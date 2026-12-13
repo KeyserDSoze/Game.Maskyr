@@ -6,4 +6,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup><ProjectReference Include="../../../src/backend/Domains/Domains.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/unity/Assets/Maskyr/Runtime/Rules/*.cs" Link="GameRules/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
