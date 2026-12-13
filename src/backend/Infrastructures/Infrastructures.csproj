@@ -6,5 +6,6 @@
   <ItemGroup>
     <ProjectReference Include="../Domains/Domains.csproj" />
     <ProjectReference Include="../Business/Business.csproj" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 </Project>

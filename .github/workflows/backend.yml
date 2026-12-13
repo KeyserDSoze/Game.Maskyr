@@ -1,0 +1,45 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore Game.Maskyr.slnx
+      - name: Build
+        run: dotnet build Game.Maskyr.slnx -c Release --no-restore
+      - name: Test
+        run: dotnet test Game.Maskyr.slnx -c Release --no-build --no-restore --logger trx --results-directory "$GITHUB_WORKSPACE/TestResults"
+      - name: Require actual test results
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("TestResults").rglob("*.trx"))
+          total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
+          print(f"Executed tests: {total}")
+          if total < 5:
+              raise SystemExit("Expected at least five executed tests.")
+          PY
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults/
+          if-no-files-found: warn
+      - name: Docker smoke test (real PostgreSQL)
+        run: bash scripts/smoke.sh
