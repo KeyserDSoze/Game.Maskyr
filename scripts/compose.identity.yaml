@@ -1,5 +1,18 @@
 # Explicitly opt-in, local-only development identity stack.
 services:
+  identity-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${MASKYR_IDENTITY_DB_PASSWORD:-maskyr-local-identity-db-only}
+    volumes:
+      - identity-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   identity:
     image: quay.io/keycloak/keycloak:26.8.2
     command: ["start-dev", "--import-realm"]
@@ -7,11 +20,17 @@ services:
       KC_HOSTNAME: "http://127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}"
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HTTP_ENABLED: "true"
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://identity-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${MASKYR_IDENTITY_DB_PASSWORD:-maskyr-local-identity-db-only}
     ports:
       - "127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}:8080"
     volumes:
       - ./identity/maskyr-realm.json:/opt/keycloak/data/import/maskyr-realm.json:ro
-      - identity-data:/opt/keycloak/data/h2
+    depends_on:
+      identity-db:
+        condition: service_healthy
   api:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
@@ -23,4 +42,4 @@ services:
       identity:
         condition: service_started
 volumes:
-  identity-data:
+  identity-postgres-data:
