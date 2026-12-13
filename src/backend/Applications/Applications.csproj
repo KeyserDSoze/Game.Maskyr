@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Game.Maskyr.Applications</RootNamespace>
+    <AssemblyName>Game.Maskyr.Applications</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Business/Business.csproj" />
+    <ProjectReference Include="../Infrastructures/Infrastructures.csproj" />
+  </ItemGroup>
+</Project>

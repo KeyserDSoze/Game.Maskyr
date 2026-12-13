@@ -1,0 +1,19 @@
+name: maskyr-local
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: maskyr
+      POSTGRES_USER: maskyr
+      POSTGRES_PASSWORD: ${MASKYR_DB_PASSWORD:-maskyr-local-dev-only}
+    ports:
+      - "127.0.0.1:${MASKYR_DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maskyr -d maskyr"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+volumes:
+  postgres-data:

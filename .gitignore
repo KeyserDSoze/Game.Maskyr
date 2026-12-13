@@ -1,0 +1,25 @@
+# .NET and IDE
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+TestResults/
+coverage/
+# Unity generated files
+/src/unity/Library/
+/src/unity/Temp/
+/src/unity/Obj/
+/src/unity/Logs/
+/src/unity/UserSettings/
+/src/unity/Builds/
+/src/unity/*.csproj
+/src/unity/*.sln
+/src/unity/*.slnx
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pfx
+*.keystore
+.DS_Store
