@@ -1,0 +1,26 @@
+# Explicitly opt-in, local-only development identity stack.
+services:
+  identity:
+    image: quay.io/keycloak/keycloak:26.8.2
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_HOSTNAME: "http://127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}:8080"
+    volumes:
+      - ./identity/maskyr-realm.json:/opt/keycloak/data/import/maskyr-realm.json:ro
+      - identity-data:/opt/keycloak/data/h2
+  api:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Identity__Authority: ""
+      Identity__Audience: ""
+      Identity__LocalOidc: "true"
+      Identity__LocalIssuer: "http://127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}/realms/maskyr"
+    depends_on:
+      identity:
+        condition: service_started
+volumes:
+  identity-data:

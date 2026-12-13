@@ -1,4 +1,6 @@
 using Game.Maskyr.Applications.Operations;
+using Game.Maskyr.Applications.Identity;
+using Game.Maskyr.Applications.Progression;
 using Game.Maskyr.Applications.Players;
 using Game.Maskyr.Business.Operations;
 using Game.Maskyr.Business.Players;
@@ -24,23 +26,21 @@ builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
-var authority = builder.Configuration["Identity:Authority"];
-var audience = builder.Configuration["Identity:Audience"];
-if (!migrate && (!string.IsNullOrWhiteSpace(authority) || !string.IsNullOrWhiteSpace(audience)) &&
-    (string.IsNullOrWhiteSpace(audience) || !Uri.TryCreate(authority, UriKind.Absolute, out var authorityUri) ||
-        authorityUri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(authorityUri.Host)))
-    throw new InvalidOperationException("Identity requires an HTTPS authority and a dedicated API audience.");
+var identity = migrate
+    ? IdentityConfiguration.Resolve(null, null, false, false, null)
+    : IdentityConfiguration.Resolve(builder.Configuration["Identity:Authority"], builder.Configuration["Identity:Audience"],
+        builder.Configuration.GetValue<bool>("Identity:LocalOidc"), builder.Environment.IsDevelopment(),
+        builder.Configuration["Identity:LocalIssuer"]);
+
+builder.Services.AddSingleton(ProgressionConfiguration.Load(builder.Configuration));
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
     // With no authority and no signing keys, authentication fails closed.
-    if (!string.IsNullOrWhiteSpace(authority) && !string.IsNullOrWhiteSpace(audience))
-    {
-        options.Authority = authority;
-        options.Audience = audience;
-    }
-
-    options.RequireHttpsMetadata = true;
+    options.Authority = identity.Authority;
+    options.Audience = identity.Audience;
+    options.MetadataAddress = identity.MetadataAddress;
+    options.RequireHttpsMetadata = identity.RequireHttpsMetadata;
     options.MapInboundClaims = false;
     options.IncludeErrorDetails = false;
     options.TokenValidationParameters = new TokenValidationParameters
@@ -48,13 +48,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         ValidateIssuer = true,
         ValidateAudience = true,
         IgnoreTrailingSlashWhenValidatingAudience = false,
-        ValidAudience = audience,
+        ValidAudience = identity.Audience,
         ValidateIssuerSigningKey = true,
         RequireSignedTokens = true,
         RequireExpirationTime = true,
         ValidateLifetime = true,
         ClockSkew = TimeSpan.FromSeconds(30)
     };
+    if (!identity.RequireHttpsMetadata)
+    {
+        options.TokenValidationParameters.IssuerValidator = (issuer, _, _) =>
+            string.Equals(issuer, identity.Authority, StringComparison.Ordinal)
+                ? issuer
+                : throw new SecurityTokenInvalidIssuerException("Unexpected local issuer.");
+    }
     options.Events = new JwtBearerEvents
     {
         OnTokenValidated = context =>
