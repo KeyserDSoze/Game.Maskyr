@@ -1,0 +1,8 @@
+{
+  "name": "Maskyr.Runtime",
+  "rootNamespace": "Maskyr",
+  "references": [
+    "Unity.InputSystem"
+  ],
+  "autoReferenced": true
+}

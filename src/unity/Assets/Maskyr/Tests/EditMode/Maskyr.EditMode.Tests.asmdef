@@ -1,0 +1,13 @@
+{
+  "name": "Maskyr.EditMode.Tests",
+  "references": [
+    "Maskyr.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

@@ -1,0 +1,7 @@
+# Art direction — first vertical slice
+
+Proposed original setting: a late-Renaissance Italian market district, working title The Hollow City. The development courtyard is a greybox, not the release map. Four provisional playable archetypes remain Noble, Alchemist, Mercenary, Phantom. No final art assets are present.
+
+Visual priorities: believable stone/plaster/wood, layered cloth and leather, coherent warm sunlight and cool shadow, human-scale alleys and arcades, crowd silhouettes that do not disclose player identity, restrained UI. HDRP is the candidate desktop pipeline; configure its asset and global settings in the licensed editor using HDRP Wizard, then commit generated settings and verify material compatibility. Do not treat package installation as active HDRP. Target quality is Brotherhood/Revelations-era richness or better, subject to screenshot review and performance capture. Define reference PC before claiming 60 FPS.
+
+Next art milestone: one finished representative courtyard corner, PBR materials, lighting, one rigged character, animation, crowd and spatial ambience. Original or redistributable assets only; inventory author, source, license and modifications. No copied Assassin's Creed assets. Art review and audio listening review required alongside automated tests.

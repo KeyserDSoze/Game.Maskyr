@@ -1,0 +1,9 @@
+{
+  "name": "Maskyr.Editor",
+  "references": [
+    "Maskyr.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

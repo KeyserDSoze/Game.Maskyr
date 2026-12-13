@@ -1,0 +1,3 @@
+# ADR 0006 — Unity bootstrap
+
+Pin Unity 6000.0.62f1 as initial reproducible editor baseline (not a claim of latest patch); evaluate updates before release. Unity runtime is independent of net10.0. HDRP 17.0.4 is declared as candidate dependency, not yet activated; configure and validate in editor. Input System, runtime/editor/test assembly boundaries, local motor and follow camera, en/it prototype strings and deterministic editor scene generator establish the first offline greybox. No final graphics, networking, animation or server authority yet. Unity license/editor required to import packages, generate scene and execute tests; commit generated settings, package lock and scene metadata after validation. See #12 #17 #23 #27 #30.
