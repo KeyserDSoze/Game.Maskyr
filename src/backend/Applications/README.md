@@ -8,4 +8,4 @@ ASP.NET Core .NET 10 control plane entry point.
 
 Configure ConnectionStrings__Maskyr and optionally Postgres__Password. Run the separate `--migrate` command before serving player requests (Compose does this automatically). Configure Identity__Authority (HTTPS OIDC) and Identity__Audience (dedicated API audience); absent keys/authority reject authentication. Optional local Keycloak OIDC is enabled only in Development via the explicit compose overlay; no default production credentials or public fake login endpoint. The browser test client lives in scripts/local-login.py. See ADR 0003.
 
-The alpha-v1 progression policy is loaded from appsettings.json. Persistent XP settlement, matchmaking, social-provider adapters, session lifecycle and Unity login UI remain pending.
+The alpha-v1 progression policy is loaded from appsettings.json. Persistent per-player XP settlement is implemented as an internal port; no grant endpoint is exposed. GET /api/players/me/progression returns the authenticated player's current snapshot. Trusted match-server submission, matchmaking, social-provider adapters, session lifecycle and Unity login UI remain pending.

@@ -33,8 +33,8 @@ jobs:
           files = [p for name in ("Domains", "Applications") for p in (pathlib.Path("TestResults") / name).rglob("*.trx")]
           total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
           print(f"Executed tests: {total}")
-          if total < 51:
-              raise SystemExit("Expected at least 51 executed non-Postgres tests.")
+          if total < 53:
+              raise SystemExit("Expected at least 53 executed non-Postgres tests.")
           PY
       - name: Docker smoke test (real PostgreSQL)
         run: bash scripts/smoke.sh
@@ -46,8 +46,8 @@ jobs:
           files = list(pathlib.Path("TestResults/Postgres").rglob("*.trx"))
           total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
           print(f"Executed PostgreSQL tests: {total}")
-          if total < 3:
-              raise SystemExit("Expected three executed PostgreSQL integration tests.")
+          if total < 10:
+              raise SystemExit("Expected at least ten executed PostgreSQL integration tests.")
           PY
       - name: Local OIDC authorization-code and PKCE smoke test
         run: bash scripts/smoke-identity.sh

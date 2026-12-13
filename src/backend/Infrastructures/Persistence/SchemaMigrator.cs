@@ -18,6 +18,28 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 PRIMARY KEY (issuer, subject)
             );
             CREATE INDEX maskyr_external_identities_player_idx ON maskyr_external_identities(player_id);
+            """),
+        (2, """
+            ALTER TABLE maskyr_players ADD COLUMN total_xp bigint NOT NULL DEFAULT 0 CHECK (total_xp >= 0);
+            CREATE TABLE maskyr_xp_ledger (
+                match_id uuid NOT NULL,
+                player_id uuid NOT NULL REFERENCES maskyr_players(id),
+                outcome text NOT NULL CHECK (outcome IN ('Victory', 'Defeat')),
+                policy_version text NOT NULL CHECK (length(policy_version) > 0),
+                awarded_xp integer NOT NULL CHECK (awarded_xp > 0),
+                total_xp_after bigint NOT NULL CHECK (total_xp_after >= awarded_xp),
+                awarded_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (match_id, player_id)
+            );
+            CREATE INDEX maskyr_xp_ledger_player_idx ON maskyr_xp_ledger(player_id);
+            CREATE TABLE maskyr_player_unlocks (
+                player_id uuid NOT NULL REFERENCES maskyr_players(id),
+                kind text NOT NULL CHECK (kind IN ('Character', 'Skill')),
+                content_id text COLLATE "C" NOT NULL CHECK (length(content_id) > 0),
+                policy_version text NOT NULL CHECK (length(policy_version) > 0),
+                earned_at timestamptz NOT NULL DEFAULT now(),
+                PRIMARY KEY (player_id, kind, content_id)
+            );
             """)
     ];
 

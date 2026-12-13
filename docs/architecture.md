@@ -59,3 +59,6 @@ The player profile uses a stable internal UUID and exact issuer/subject external
 
 ## Progression rules
 The immutable, versioned domain policy validates cumulative XP thresholds, victory/defeat rewards and catalog unlock definitions. Applications loads alpha-v1 from appsettings.json; no player XP write endpoint exists yet. The future trusted match-result handler must persist settlement atomically and preserve historical awards/unlocks across version changes. See [progression](progression.md) and [ADR 0004](../adr/0004-local-identity-and-progression.md).
+
+## Durable progression
+Migration 2 adds a nonnegative XP projection, a match/player award ledger and earned content. The internal settlement port serializes per-player writes with a row lock; the API exposes only a private read. A trusted match authority is required before settlement is wired to gameplay. See [ADR 0005](../adr/0005-persistent-progression.md).

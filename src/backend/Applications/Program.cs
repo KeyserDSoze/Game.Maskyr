@@ -4,9 +4,11 @@ using Game.Maskyr.Applications.Progression;
 using Game.Maskyr.Applications.Players;
 using Game.Maskyr.Business.Operations;
 using Game.Maskyr.Business.Players;
+using Game.Maskyr.Business.Progression;
 using Game.Maskyr.Infrastructures.Operations;
 using Game.Maskyr.Infrastructures.Persistence;
 using Game.Maskyr.Infrastructures.Players;
+using Game.Maskyr.Infrastructures.Progression;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -33,6 +35,9 @@ var identity = migrate
         builder.Configuration["Identity:LocalIssuer"]);
 
 builder.Services.AddSingleton(ProgressionConfiguration.Load(builder.Configuration));
+builder.Services.AddSingleton<PostgresProgressionStore>();
+builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequiredService<PostgresProgressionStore>());
+builder.Services.AddSingleton<IMatchXpSettlement>(services => services.GetRequiredService<PostgresProgressionStore>());
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
@@ -89,6 +94,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapPlayers();
+app.MapProgression();
 
 await app.RunAsync();
 
