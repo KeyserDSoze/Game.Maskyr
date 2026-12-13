@@ -39,7 +39,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     // With no authority and no signing keys, authentication fails closed.
     options.Authority = identity.Authority;
     options.Audience = identity.Audience;
-    options.MetadataAddress = identity.MetadataAddress;
+    if (identity.MetadataAddress is { } metadataAddress)
+        options.MetadataAddress = metadataAddress;
     options.RequireHttpsMetadata = identity.RequireHttpsMetadata;
     options.MapInboundClaims = false;
     options.IncludeErrorDetails = false;
