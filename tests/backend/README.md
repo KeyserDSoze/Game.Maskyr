@@ -1,5 +1,3 @@
 # Backend tests
 
-Applications.Tests uses xUnit and WebApplicationFactory for HTTP contracts with a replaceable database probe. Five cases cover liveness independent of storage, ready/unready HTTP statuses, private connection details not in responses, and unknown routes returning 404. Run scripts/test.sh or scripts/test.ps1 with the .NET 10 SDK. Real PostgreSQL outage/recovery is exercised separately by scripts/smoke.sh and Backend CI.
-
-Domain, Business and Infrastructures test projects will be added test-first with their first behavior. No empty test project is counted as coverage. See #30 and docs/testing.md.
+`Domains.Tests` tests exact issuer/subject validation and equality. `Applications.Tests` tests health, actual signed synthetic JWT validation, player profile idempotence and rejection without creating a player. Synthetic signing keys exist only in the test process. Fast tests use in-memory ports. `Category=Postgres` contains three real PostgreSQL persistence/migration/concurrency tests; run using scripts/smoke.sh with its isolated database. Fast tests: scripts/test.sh or scripts/test.ps1. CI runs both paths and stores TRX. No external provider or credentials needed.

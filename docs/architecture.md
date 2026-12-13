@@ -1,6 +1,6 @@
 # Architecture
 
-Status: initial design; operational ASP.NET Core host and PostgreSQL readiness probe implemented, build/test verification tracked in CI. Other application modules are pending. Reference: [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
+Status: initial design; operational ASP.NET Core host and PostgreSQL readiness probe implemented, build/test verification tracked in CI. Initial player identity/persistence module implemented; other application modules are pending. Reference: [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
 
 ## Repository layout
 ```text
@@ -52,4 +52,7 @@ Game modes: definition + registered rules for lifecycle, targets, scoring, win c
 The control plane exposes `/health/live` independently of storage and `/health/ready` with an authenticated `SELECT 1` against PostgreSQL. Business owns the database-probe port, Infrastructure implements it with Npgsql, and Applications hosts health checks. See [ADR 0002](../adr/0002-operational-health.md). The local stack binds API and database to loopback; Unity and identity services are pending.
 
 ## Persistence
-PostgreSQL via EF Core/Npgsql proposed. Players, external identities (issuer + subject unique), match results, immutable XP ledger (match ID + player ID unique), unlocks, content versions. Atomic settlement and concurrency tests. Store only required personal data. Credentials stay in local secret storage/env, not Git.
+PostgreSQL via Npgsql with explicit versioned SQL migrations (ADR 0003); EF Core remains an option. Players, external identities (issuer + subject unique), match results, immutable XP ledger (match ID + player ID unique), unlocks, content versions. Atomic settlement and concurrency tests. Store only required personal data. Credentials stay in local secret storage/env, not Git.
+
+## Player identity
+The player profile uses a stable internal UUID and exact issuer/subject external identity. A dedicated JWT API audience and HTTPS OIDC metadata validate bearer tokens. POST /api/players/me creates or retrieves the profile transactionally; email is not stored or used as identity. Missing issuer configuration rejects login. The provider browser flow and local OIDC provider remain pending. See [ADR 0003](../adr/0003-player-identity.md).

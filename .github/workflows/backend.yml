@@ -22,7 +22,7 @@ jobs:
       - name: Build
         run: dotnet build Game.Maskyr.slnx -c Release --no-restore
       - name: Test
-        run: dotnet test Game.Maskyr.slnx -c Release --no-build --no-restore --logger trx --results-directory "$GITHUB_WORKSPACE/TestResults"
+        run: dotnet test Game.Maskyr.slnx -c Release --no-build --no-restore --filter "Category!=Postgres" --logger trx --results-directory "$GITHUB_WORKSPACE/TestResults"
       - name: Require actual test results
         run: |
           python3 - <<'PY'
@@ -31,8 +31,21 @@ jobs:
           files = list(pathlib.Path("TestResults").rglob("*.trx"))
           total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
           print(f"Executed tests: {total}")
-          if total < 5:
-              raise SystemExit("Expected at least five executed tests.")
+          if total < 20:
+              raise SystemExit("Expected at least twenty executed non-Postgres tests.")
+          PY
+      - name: Docker smoke test (real PostgreSQL)
+        run: bash scripts/smoke.sh
+      - name: Require actual PostgreSQL test results
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("TestResults/Postgres").rglob("*.trx"))
+          total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
+          print(f"Executed PostgreSQL tests: {total}")
+          if total < 3:
+              raise SystemExit("Expected three executed PostgreSQL integration tests.")
           PY
       - name: Upload test results
         if: always()
@@ -41,5 +54,3 @@ jobs:
           name: backend-test-results
           path: TestResults/
           if-no-files-found: warn
-      - name: Docker smoke test (real PostgreSQL)
-        run: bash scripts/smoke.sh

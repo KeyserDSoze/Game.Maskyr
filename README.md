@@ -22,7 +22,7 @@ Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [game design]
 
 ## Status
 
-Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, initial xUnit HTTP tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. No playable Unity build or social login yet.
+Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, xUnit domain, HTTP and PostgreSQL integration tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. Player UUID persistence, versioned schema migration and JWT bearer validation are implemented; full social OAuth login, local identity provider and playable Unity build remain pending.
 
 ### Run the current backend slice locally
 

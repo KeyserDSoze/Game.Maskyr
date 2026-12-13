@@ -32,6 +32,9 @@ expect_status() {
 "${compose[@]}" up -d --build --wait --wait-timeout 180
 expect_status /health/live 200
 expect_status /health/ready 200
+export MASKYR_TEST_POSTGRES="Host=127.0.0.1;Port=${MASKYR_DB_PORT};Database=maskyr;Username=maskyr;Password=${MASKYR_DB_PASSWORD}"
+dotnet test ../tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --filter 'Category=Postgres' --logger 'trx;LogFilePrefix=postgres' --results-directory "$PWD/../TestResults/Postgres"
+unset MASKYR_TEST_POSTGRES
 "${compose[@]}" stop postgres
 expect_status /health/ready 503
 expect_status /health/live 200

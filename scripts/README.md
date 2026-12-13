@@ -1,6 +1,6 @@
 # Local development
 
-Current slice: .NET 10 API + PostgreSQL 17 in Docker Compose. Docker Desktop/Engine and Compose v2 required; Unity editor/client and local identity provider/headless server are not implemented yet.
+Current slice: .NET 10 API + PostgreSQL 17 and a one-shot versioned schema migration in Docker Compose. Docker Desktop/Engine and Compose v2 required; Unity editor/client and local identity provider/headless server are not implemented yet.
 
 From repository root (Linux/macOS):
 ```sh
@@ -13,8 +13,13 @@ bash scripts/stop.sh
 
 Windows: `./scripts/start.ps1`, `Invoke-WebRequest http://localhost:8080/health/ready`, `./scripts/status.ps1`, `./scripts/stop.ps1`. Data persists on stop. Both published ports bind to loopback. Default PostgreSQL port 5432, API 8080. Override MASKYR_DB_PASSWORD, MASKYR_DB_PORT, MASKYR_API_PORT consistently using environment variables. Default password is development-only; changing it on an existing volume requires updating the actual PostgreSQL role password. Never use development defaults in production.
 
-Backend automated HTTP tests (requires .NET 10 SDK): `bash scripts/test.sh` or `./scripts/test.ps1`. Results in TestResults/. The HTTP tests use an injected test database probe. For real PostgreSQL outage/recovery testing, run `bash scripts/smoke.sh` (Bash, curl, Docker). It uses a unique temporary Compose project and volume, with ports 15432 and 18080 by default; override MASKYR_SMOKE_DB_PORT and MASKYR_SMOKE_API_PORT if busy. It stops/restarts only its own database and removes only its own volume on exit. CI runs both test paths.
+Backend automated HTTP tests (requires .NET 10 SDK): `bash scripts/test.sh` or `./scripts/test.ps1`. Results in TestResults/. The fast tests use synthetic signed JWTs and an injected test database probe/store. For real PostgreSQL persistence/concurrency and outage/recovery testing, run `bash scripts/smoke.sh` (Bash, curl, Docker and .NET 10 SDK). It uses a unique temporary Compose project and volume, with ports 15432 and 18080 by default; override MASKYR_SMOKE_DB_PORT and MASKYR_SMOKE_API_PORT if busy. It stops/restarts only its own database and removes only its own volume on exit. CI runs both test paths.
 
 Without Docker, launch the API using `dotnet run --project src/backend/Applications` with ConnectionStrings__Maskyr and optional Postgres__Password set; choose the URL from startup logs. Without a configured database, liveness stays healthy and readiness returns 503.
 
-Migrations, local identity provider, Unity build/server, full gameplay and end-to-end stack remain tracked in #11, #12 and #30. No build/test execution was possible in the kickoff authoring environment; consult GitHub Actions for actual evidence.
+Local identity provider, Unity build/server, full gameplay and end-to-end stack remain tracked in #11, #12 and #30. No build/test execution was possible in the kickoff authoring environment; consult GitHub Actions for actual evidence.
+
+## Identity and schema
+Compose runs a migration service before starting the API. Re-run safely with `docker compose -f scripts/compose.yaml run --rm migrate` after the database starts. For a non-Docker setup: `dotnet run --project src/backend/Applications -- --migrate` with the database environment configured. Do not edit applied migration versions.
+
+Set MASKYR_IDENTITY_AUTHORITY (HTTPS) and MASKYR_IDENTITY_AUDIENCE to validate JWT access tokens issued by a compatible OIDC authority. They are optional for health checks. With no configured provider, POST /api/players/me must return 401; no fake credentials or provider are exposed by default. Local OAuth/PKCE browser flow remains pending. Automated identity tests work offline with per-test synthetic signed tokens; never reuse these keys or trust the test issuer outside the test process.

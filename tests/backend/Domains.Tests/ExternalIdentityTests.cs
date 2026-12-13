@@ -26,7 +26,7 @@ public sealed class ExternalIdentityTests
         Assert.NotEqual(first, second);
         Assert.NotEqual(first, third);
         Assert.Equal("https://issuer.example/", first!.Issuer);
-        Assert.Equal("Player", first.Subject);
+        Assert.Equal("Player", first!.Subject);
     }
 
     [Fact]
