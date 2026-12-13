@@ -1,6 +1,6 @@
 # Architecture
 
-Status: initial design, implementation pending. Reference: [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
+Status: initial design; operational ASP.NET Core host and PostgreSQL readiness probe implemented, build/test verification tracked in CI. Other application modules are pending. Reference: [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
 
 ## Repository layout
 ```text
@@ -47,6 +47,9 @@ Unity client handles input, rendering, animation, localized UI and sound. Dedica
 
 ## Extensibility
 Game modes: definition + registered rules for lifecycle, targets, scoring, win conditions. Skills: versioned definition, activation validation, cooldown, target query, registered effect handlers. Stable IDs for all catalog entries; versioned match configuration and unlock policies. Unity assets are presentation bindings, not trusted rules. Make a second test mode/ability without modifying core orchestration. Use dependency injection and pure rule tests.
+
+## Operational endpoints
+The control plane exposes `/health/live` independently of storage and `/health/ready` with an authenticated `SELECT 1` against PostgreSQL. Business owns the database-probe port, Infrastructure implements it with Npgsql, and Applications hosts health checks. See [ADR 0002](../adr/0002-operational-health.md). The local stack binds API and database to loopback; Unity and identity services are pending.
 
 ## Persistence
 PostgreSQL via EF Core/Npgsql proposed. Players, external identities (issuer + subject unique), match results, immutable XP ledger (match ID + player ID unique), unlocks, content versions. Atomic settlement and concurrency tests. Store only required personal data. Credentials stay in local secret storage/env, not Git.

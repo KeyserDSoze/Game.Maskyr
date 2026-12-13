@@ -1,9 +1,12 @@
 # Quality and test strategy
 
-Status: plan; no test execution claimed.
+Status: initial backend tests and CI implemented; execution evidence is tracked in the workflow and issues. Unity and broader gameplay suites remain planned.
 
 ## TDD and evidence
 For each behavior write a failing test, record failure, implement minimum change, record green, refactor and rerun. Keep issue acceptance criteria, actual commands, results, environment and commit IDs. No green claim without execution. A passing test run with zero tests is not evidence. Main-only workflow requires local verification before functional changes where possible; if unavailable, keep issue open and state blockers.
+
+## Current executable test scope
+`Applications.Tests` specifies five HTTP cases for liveness, readiness, redacted failure details and unknown routes. `scripts/test.sh` / `scripts/test.ps1` run the .NET tests; `scripts/smoke.sh` creates an isolated API/PostgreSQL stack, checks health, stops PostgreSQL, verifies HTTP 503 with live API, restarts storage and verifies recovery. The `Backend CI` workflow requires at least five executed test cases and uploads TRX reports. Test source was committed before implementation in `cab72ba`; neither a red nor a green execution is claimed from the authoring environment, which lacks the SDK and Docker. Both commits were advanced to main together to avoid leaving main at a knowingly incomplete test-only commit.
 
 ## Test matrix
 - .NET: xUnit domain invariants, application use cases, HTTP contracts and integration using a real disposable PostgreSQL instance; fake local OIDC only in development/testing. Negative auth and authorization cases.

@@ -22,6 +22,14 @@ Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [game design]
 
 ## Status
 
-Project kickoff only: architecture and backlog are being established. No claim of a playable build, successful tests, or working Docker stack yet.
+Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, initial xUnit HTTP tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. No playable Unity build or social login yet.
+
+### Run the current backend slice locally
+
+- Linux/macOS: `bash scripts/start.sh`; Windows: `./scripts/start.ps1`.
+- API: `http://localhost:8080/health/live` and `http://localhost:8080/health/ready`.
+- .NET 10 tests: `bash scripts/test.sh` or `./scripts/test.ps1`.
+- Isolated real PostgreSQL outage/recovery test: `bash scripts/smoke.sh`.
+- [Backend CI](https://github.com/KeyserDSoze/Game.Maskyr/actions/workflows/backend.yml) records actual build, test and Docker results.
 
 Track [features and stories](https://github.com/KeyserDSoze/Game.Maskyr/issues). Work directly on main, test first, record evidence, update issue tracking.
