@@ -1,0 +1,123 @@
+using System.Collections.Concurrent;
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using Game.Maskyr.Business.Players;
+using Game.Maskyr.Domains.Players;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.IdentityModel.Tokens;
+using Xunit;
+
+namespace Game.Maskyr.Applications.Tests;
+
+public sealed class PlayerIdentityTests
+{
+    private const string Issuer = "https://test-issuer.example";
+    private const string Audience = "maskyr-test-api";
+    private static readonly SymmetricSecurityKey Key = new(RandomNumberGenerator.GetBytes(32));
+
+    [Fact]
+    public async Task Anonymous_request_is_rejected()
+    {
+        using var factory = CreateFactory(new MemoryStore());
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync("/api/players/me", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("signature")]
+    [InlineData("issuer")]
+    [InlineData("audience")]
+    [InlineData("expiry")]
+    [InlineData("subject")]
+    public async Task Invalid_token_never_creates_a_player(string flaw)
+    {
+        var store = new MemoryStore();
+        using var factory = CreateFactory(store);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("player", flaw));
+        using var response = await client.PostAsync("/api/players/me", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Empty(store.Profiles);
+    }
+
+    [Fact]
+    public async Task Valid_subject_returns_same_profile_and_email_is_not_identity()
+    {
+        using var factory = CreateFactory(new MemoryStore());
+        using var client = factory.CreateClient();
+        var first = await SignIn(client, Token("first"));
+        var repeated = await SignIn(client, Token("first"));
+        var other = await SignIn(client, Token("second"));
+        Assert.NotEqual(Guid.Empty, first.Id);
+        Assert.Equal(first.Id, repeated.Id);
+        Assert.NotEqual(first.Id, other.Id);
+    }
+
+    private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var response = await client.PostAsync("/api/players/me", null);
+        response.EnsureSuccessStatusCode();
+        return Assert.IsType<PlayerProfile>(await response.Content.ReadFromJsonAsync<PlayerProfile>());
+    }
+
+    private static string Token(string subject, string? flaw = null)
+    {
+        var claims = new List<Claim> { new("email", "shared@example.test") };
+        if (flaw != "subject")
+            claims.Add(new Claim("sub", subject));
+        var now = DateTime.UtcNow;
+        var token = new JwtSecurityToken(
+            flaw == "issuer" ? "https://other.example" : Issuer,
+            flaw == "audience" ? "other-api" : Audience,
+            claims,
+            notBefore: now.AddMinutes(-10),
+            expires: flaw == "expiry" ? now.AddMinutes(-5) : now.AddMinutes(5),
+            signingCredentials: new SigningCredentials(
+                flaw == "signature" ? new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)) : Key,
+                SecurityAlgorithms.HmacSha256));
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(MemoryStore store) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Testing");
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<IPlayerStore>();
+                services.AddSingleton<IPlayerStore>(store);
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                {
+                    options.Authority = null;
+                    options.ConfigurationManager = null;
+                    options.TokenValidationParameters = new TokenValidationParameters
+                    {
+                        ValidateIssuer = true, ValidIssuer = Issuer,
+                        ValidateAudience = true, ValidAudience = Audience,
+                        ValidateIssuerSigningKey = true, IssuerSigningKey = Key,
+                        ValidateLifetime = true, RequireExpirationTime = true,
+                        RequireSignedTokens = true, ClockSkew = TimeSpan.Zero
+                    };
+                });
+            });
+        });
+
+    private sealed class MemoryStore : IPlayerStore
+    {
+        public ConcurrentDictionary<ExternalIdentity, PlayerProfile> Profiles { get; } = new();
+
+        public Task<PlayerProfile> FindOrCreateAsync(ExternalIdentity identity, CancellationToken cancellationToken) =>
+            Task.FromResult(Profiles.GetOrAdd(identity, _ => new PlayerProfile(Guid.NewGuid(), DateTimeOffset.UtcNow)));
+    }
+}

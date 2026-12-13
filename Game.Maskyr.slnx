@@ -7,5 +7,6 @@
   </Folder>
   <Folder Name="/tests/backend/">
     <Project Path="tests/backend/Applications.Tests/Applications.Tests.csproj" />
+    <Project Path="tests/backend/Domains.Tests/Domains.Tests.csproj" />
   </Folder>
 </Solution>
