@@ -48,9 +48,17 @@ class LoginForm(HTMLParser):
         if tag == "form" and values.get("id") == "kc-form-login":
             self.action = values.get("action")
 
+class LocalCookiePolicy(http.cookiejar.DefaultCookiePolicy):
+    # Keycloak may mark authentication-session cookies Secure even in local HTTP
+    # development. Only allow the exception for our exact loopback provider.
+    def return_ok_secure(self, cookie, request):
+        if cookie.secure and local_url(request.full_url):
+            return True
+        return super().return_ok_secure(cookie, request)
+
 def opener():
     return urllib.request.build_opener(urllib.request.ProxyHandler({}), LocalRedirect(),
-        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar(policy=LocalCookiePolicy())))
 
 def post_form(url, values):
     return urllib.request.Request(url, data=urllib.parse.urlencode(values).encode(),

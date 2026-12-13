@@ -27,3 +27,8 @@ Identity/persistence CI succeeded: https://github.com/KeyserDSoze/Game.Maskyr/ac
 
 ## Durable progression increment
 Previous run 49175638979: 52 fast and 3 PostgreSQL test cases passed; Keycloak smoke failed during discovery startup. Retry handling was corrected separately. New tests specify authenticated private reads and no client reward route, real PostgreSQL persistence, concurrent replay and distinct-match settlement, conflicting outcomes, overflow, unknown identities and retention of recorded unlocks. CI gates require at least 53 fast and 10 PostgreSQL tests, plus both smoke scripts. Execution of the new tests is pending CI.
+
+## Unity foundation increment
+Run 49177071864 and subsequent run 49177711722 verified 53 fast and 10 PostgreSQL tests; the Keycloak smoke remains failing. Latest logs report cookie_not_found during local browser-form emulation. The local-only Python helper now allows Secure cookies to be sent to its exact configured HTTP loopback origin, without changing production/API token validation. Regression test added; CI verification pending. Root cause is a hypothesis pending smoke evidence.
+
+Unity test source precedes runtime implementation. Nine EditMode and one PlayMode test are authored. Run scripts/unity-test.sh or scripts/unity-test.ps1 with UNITY_EDITOR set to a licensed 6000.0.62f1 editor. Missing/failed/skipped tests fail the scripts. Unity has not been imported or executed in the authoring environment; no Unity CI success claimed.

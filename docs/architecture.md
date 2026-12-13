@@ -38,7 +38,7 @@ adr/
 docs/
 .github/workflows/
 ```
-Unity-generated project and test directories are planned until editor bootstrap. Backend projects use namespaces Game.Maskyr.*. Keep shared protocol versioned and compatible with the Unity runtime; use conformance fixtures or generated DTOs when direct assembly sharing is not compatible.
+Unity project manifest, runtime/editor/test assemblies and offline scene generator are committed; editor-generated settings, package lock and scene are pending licensed import. Backend projects use namespaces Game.Maskyr.*. Keep shared protocol versioned and compatible with the Unity runtime; use conformance fixtures or generated DTOs when direct assembly sharing is not compatible.
 
 ## Boundaries
 Backend modular monolith (.NET 10 ASP.NET Core): Identity, Players, Catalog, Progression, Matchmaking, MatchResults. Domains owns invariants, Business owns use cases/ports, Infrastructures implements PostgreSQL/OIDC, Applications composes HTTP and auth. Separate processes for control plane and Unity dedicated simulation. No database or HTTP round trip in the simulation tick. Start with one deployable API and PostgreSQL; introduce Redis or orchestration only when evidence justifies it.
