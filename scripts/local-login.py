@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import http.client
 import http.cookiejar
 import http.server
 import json
@@ -63,7 +64,7 @@ def wait_provider():
                 discovery = json.load(response)
             require(discovery.get("issuer") == ISSUER, "OIDC discovery returned unexpected issuer.")
             return
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, OSError, http.client.HTTPException):
             time.sleep(2)
     raise RuntimeError("Local identity provider did not become ready.")
 
