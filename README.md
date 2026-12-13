@@ -22,7 +22,7 @@ Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [game design]
 
 ## Status
 
-Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, xUnit domain, HTTP and PostgreSQL integration tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. Player UUID persistence, versioned schema migration and JWT bearer validation are implemented; full social OAuth login, local identity provider and playable Unity build remain pending.
+Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, xUnit domain, HTTP and PostgreSQL integration tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. Player UUID persistence, versioned schema migration and JWT bearer validation are implemented; an opt-in local Keycloak OIDC stack and versioned progression rules are implemented; full social OAuth login, persistent XP settlement and playable Unity build remain pending.
 
 ### Run the current backend slice locally
 
@@ -33,3 +33,6 @@ Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL pr
 - [Backend CI](https://github.com/KeyserDSoze/Game.Maskyr/actions/workflows/backend.yml) records actual build, test and Docker results.
 
 Track [features and stories](https://github.com/KeyserDSoze/Game.Maskyr/issues). Work directly on main, test first, record evidence, update issue tracking.
+
+### Optional local login
+Stop the normal local stack first, then run `bash scripts/identity.sh start` or `./scripts/identity.ps1 start`. Run `python3 scripts/local-login.py` (Windows: `py -3 scripts/local-login.py`) to exercise the real browser authorization-code + PKCE flow with the disposable test realm. See [local scripts](scripts/README.md) for accounts, ports and security boundaries. See [progression](docs/progression.md) for draft XP and unlocks.
