@@ -47,6 +47,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         ValidateIssuer = true,
         ValidateAudience = true,
+        IgnoreTrailingSlashWhenValidatingAudience = false,
         ValidAudience = audience,
         ValidateIssuerSigningKey = true,
         RequireSignedTokens = true,

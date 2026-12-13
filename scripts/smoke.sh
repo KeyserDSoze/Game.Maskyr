@@ -5,6 +5,9 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 export MASKYR_DB_PORT="${MASKYR_SMOKE_DB_PORT:-15432}"
 export MASKYR_API_PORT="${MASKYR_SMOKE_API_PORT:-18080}"
 export MASKYR_DB_PASSWORD="smoke-local-${RANDOM}-${RANDOM}"
+# Do not inherit a developer external identity provider in isolated tests.
+export MASKYR_IDENTITY_AUTHORITY=""
+export MASKYR_IDENTITY_AUDIENCE=""
 project="maskyr-smoke-$$-${RANDOM}"
 compose=(docker compose -p "$project" -f compose.yaml)
 cleanup() {
@@ -32,6 +35,8 @@ expect_status() {
 "${compose[@]}" up -d --build --wait --wait-timeout 180
 expect_status /health/live 200
 expect_status /health/ready 200
+unauthenticated="$(curl -sS --max-time 8 -X POST -o /dev/null -w '%{http_code}' "$url/api/players/me")"
+[[ "$unauthenticated" == "401" ]] || { echo "Expected anonymous player request to return 401, got $unauthenticated" >&2; exit 1; }
 export MASKYR_TEST_POSTGRES="Host=127.0.0.1;Port=${MASKYR_DB_PORT};Database=maskyr;Username=maskyr;Password=${MASKYR_DB_PASSWORD}"
 dotnet test ../tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --filter 'Category=Postgres' --logger 'trx;LogFilePrefix=postgres' --results-directory "$PWD/../TestResults/Postgres"
 unset MASKYR_TEST_POSTGRES
