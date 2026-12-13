@@ -50,6 +50,7 @@ namespace Maskyr.Editor
             var light=sun.AddComponent<Light>(); light.type=LightType.Directional; light.intensity=1;
             new GameObject("Localized prototype overlay").AddComponent<PrototypeOverlay>();
             AddCrowd();
+            AddPracticeAbilities();
             EditorSceneManager.SaveScene(scene,path);
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(path,true)};
             AssetDatabase.SaveAssets();
@@ -77,6 +78,21 @@ namespace Maskyr.Editor
             blend.SetCrowd(crowd);
             overlay.SetBlend(blend);
             EditorUtility.SetDirty(blend);
+            EditorUtility.SetDirty(overlay);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        [MenuItem("Maskyr/Add ability timers to current development courtyard")]
+        public static void AddPracticeAbilities()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (scene.name != "DevelopmentCourtyard" && !string.IsNullOrEmpty(scene.path)) return;
+            var player = Object.FindFirstObjectByType<LocalInput>();
+            var overlay = Object.FindFirstObjectByType<PrototypeOverlay>();
+            if (!player || !overlay) return;
+            var abilities = player.GetComponent<PracticeAbilities>();
+            if (!abilities) abilities = player.gameObject.AddComponent<PracticeAbilities>();
+            overlay.SetAbilities(abilities);
             EditorUtility.SetDirty(overlay);
             EditorSceneManager.MarkSceneDirty(scene);
         }

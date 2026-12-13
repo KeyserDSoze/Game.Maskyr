@@ -35,3 +35,6 @@ Unity test source precedes runtime implementation. Nine EditMode and one PlayMod
 
 ## Crowd increment
 Backend run 49178175865 succeeded including Keycloak PKCE smoke and all 63 xUnit cases. Unity crowd tests were authored before implementation, adding 11 EditMode and one PlayMode case; 20 EditMode and 2 PlayMode total. Local scripts remove stale XML before each run and require the new minimum counts. Unity execution remains pending a licensed editor. No benchmark or visual quality claims.
+
+## Portable game rules increment
+Run 49179557226 succeeded. Added 12 xUnit cases compiling the same C# rule files used by Unity, raising fast test minimum to 65, plus two Unity EditMode smoke cases (22 EditMode + 2 PlayMode total). New execution pending CI; Unity remains unverified.

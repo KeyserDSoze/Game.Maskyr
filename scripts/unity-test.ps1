@@ -12,6 +12,6 @@ foreach ($mode in @('EditMode','PlayMode')) {
 foreach ($mode in @('EditMode','PlayMode')) {
     [xml]$result = Get-Content (Join-Path $results "$mode.xml")
     $run = $result.'test-run'
-    $minimum = if ($mode -eq 'EditMode') { 20 } else { 2 }
+    $minimum = if ($mode -eq 'EditMode') { 22 } else { 2 }
     if ([int]$run.passed -lt $minimum -or [int]$run.failed -ne 0 -or [int]$run.skipped -ne 0) { throw "Incomplete or failed $mode tests" }
 }
