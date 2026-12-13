@@ -7,7 +7,9 @@ namespace Maskyr.Localization
         {
             ["motto"] = new[] { "Trust no one.", "Fidati di nessuno." },
             ["prototype"] = new[] { "Development courtyard — movement prototype", "Cortile di sviluppo — prototipo di movimento" },
-            ["controls"] = new[] { "WASD / left stick to move", "WASD / levetta sinistra per muoverti" }
+            ["controls"] = new[] { "WASD / left stick to move; Shift to walk", "WASD / levetta sinistra per muoverti; Shift per camminare" },
+            ["blended"] = new[] { "Blended", "Mimetizzato" },
+            ["exposed"] = new[] { "Exposed", "Visibile" }
         };
         public static string Get(string key, string locale)
         {

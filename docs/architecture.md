@@ -62,3 +62,6 @@ The immutable, versioned domain policy validates cumulative XP thresholds, victo
 
 ## Durable progression
 Migration 2 adds a nonnegative XP projection, a match/player award ledger and earned content. The internal settlement port serializes per-player writes with a row lock; the API exposes only a private read. A trusted match authority is required before settlement is wired to gameplay. See [ADR 0005](../adr/0005-persistent-progression.md).
+
+## Offline crowd
+Seeded route planning, pedestrian driver and shared player motor are separate Unity runtime components. PlayerBlend is a private local prototype; online authority, spatial indexing, navigation and relevance remain future work. See [crowd simulation](crowd-simulation.md).

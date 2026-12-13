@@ -15,6 +15,8 @@ namespace Maskyr.Gameplay
             {
                 axis.x = (keyboard.dKey.isPressed ? 1 : 0) - (keyboard.aKey.isPressed ? 1 : 0);
                 axis.y = (keyboard.wKey.isPressed ? 1 : 0) - (keyboard.sKey.isPressed ? 1 : 0);
+                axis = Vector2.ClampMagnitude(axis, 1);
+                if (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed) axis *= 0.5f;
             }
             if (Gamepad.current != null && Gamepad.current.leftStick.ReadValue().sqrMagnitude > axis.sqrMagnitude)
                 axis = Gamepad.current.leftStick.ReadValue();

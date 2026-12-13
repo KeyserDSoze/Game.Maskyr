@@ -32,3 +32,6 @@ Previous run 49175638979: 52 fast and 3 PostgreSQL test cases passed; Keycloak s
 Run 49177071864 and subsequent run 49177711722 verified 53 fast and 10 PostgreSQL tests; the Keycloak smoke remains failing. Latest logs report cookie_not_found during local browser-form emulation. The local-only Python helper now allows Secure cookies to be sent to its exact configured HTTP loopback origin, without changing production/API token validation. Regression test added; CI verification pending. Root cause is a hypothesis pending smoke evidence.
 
 Unity test source precedes runtime implementation. Nine EditMode and one PlayMode test are authored. Run scripts/unity-test.sh or scripts/unity-test.ps1 with UNITY_EDITOR set to a licensed 6000.0.62f1 editor. Missing/failed/skipped tests fail the scripts. Unity has not been imported or executed in the authoring environment; no Unity CI success claimed.
+
+## Crowd increment
+Backend run 49178175865 succeeded including Keycloak PKCE smoke and all 63 xUnit cases. Unity crowd tests were authored before implementation, adding 11 EditMode and one PlayMode case; 20 EditMode and 2 PlayMode total. Local scripts remove stale XML before each run and require the new minimum counts. Unity execution remains pending a licensed editor. No benchmark or visual quality claims.

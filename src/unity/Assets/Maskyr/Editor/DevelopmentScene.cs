@@ -3,6 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using Maskyr.Gameplay;
+using Maskyr.Crowd;
 using Maskyr.Localization;
 
 namespace Maskyr.Editor
@@ -35,10 +36,7 @@ namespace Maskyr.Editor
             controller.height=2; controller.radius=0.4f;
             actor.AddComponent<PlayerMotor>();
             var input=actor.AddComponent<LocalInput>();
-            var visual=GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            visual.name="Placeholder character";
-            visual.transform.SetParent(actor.transform,false);
-            Object.DestroyImmediate(visual.GetComponent<Collider>());
+            PlaceholderAvatar.AddTo(actor);
             var cameraObject=new GameObject("Third person camera");
             cameraObject.tag="MainCamera";
             cameraObject.transform.position=new Vector3(0,4.5f,-11);
@@ -51,10 +49,38 @@ namespace Maskyr.Editor
             sun.transform.rotation=Quaternion.Euler(45,-35,0);
             var light=sun.AddComponent<Light>(); light.type=LightType.Directional; light.intensity=1;
             new GameObject("Localized prototype overlay").AddComponent<PrototypeOverlay>();
+            AddCrowd();
             EditorSceneManager.SaveScene(scene,path);
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(path,true)};
             AssetDatabase.SaveAssets();
         }
+        [MenuItem("Maskyr/Add crowd to current development courtyard")]
+        public static void AddCrowd()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (scene.name != "DevelopmentCourtyard" && !string.IsNullOrEmpty(scene.path))
+            {
+                Debug.LogWarning("Open DevelopmentCourtyard first.");
+                return;
+            }
+            var player = Object.FindFirstObjectByType<LocalInput>();
+            var overlay = Object.FindFirstObjectByType<PrototypeOverlay>();
+            if (!player || !overlay)
+            {
+                Debug.LogWarning("Development courtyard player and overlay are required.");
+                return;
+            }
+            var crowd = Object.FindFirstObjectByType<CrowdDirector>();
+            if (!crowd) crowd = new GameObject("Crowd director").AddComponent<CrowdDirector>();
+            var blend = player.GetComponent<PlayerBlend>();
+            if (!blend) blend = player.gameObject.AddComponent<PlayerBlend>();
+            blend.SetCrowd(crowd);
+            overlay.SetBlend(blend);
+            EditorUtility.SetDirty(blend);
+            EditorUtility.SetDirty(overlay);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
         private static void Cube(string name,Vector3 position,Vector3 scale)
         {
             var cube=GameObject.CreatePrimitive(PrimitiveType.Cube);
