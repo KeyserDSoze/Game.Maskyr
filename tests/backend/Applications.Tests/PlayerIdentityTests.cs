@@ -6,6 +6,8 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Game.Maskyr.Business.Players;
+using Game.Maskyr.Business.Progression;
+using Game.Maskyr.Domains.Progression;
 using Game.Maskyr.Domains.Players;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -63,6 +65,35 @@ public sealed class PlayerIdentityTests
         Assert.NotEqual(first.Id, other.Id);
     }
 
+    [Fact]
+    public async Task Progression_is_private_and_no_client_reward_route_exists()
+    {
+        var store = new MemoryStore();
+        using var factory = CreateFactory(store);
+        using var client = factory.CreateClient();
+        using var anonymous = await client.GetAsync("/api/players/me/progression");
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("first"));
+        using var absent = await client.GetAsync("/api/players/me/progression");
+        Assert.Equal(HttpStatusCode.NotFound, absent.StatusCode);
+        await SignIn(client, Token("first"));
+        using var response = await client.GetAsync("/api/players/me/progression?playerId=" + Guid.NewGuid());
+        response.EnsureSuccessStatusCode();
+        var snapshot = await response.Content.ReadFromJsonAsync<ProgressionSnapshot>();
+        Assert.NotNull(snapshot);
+        Assert.Equal(100L, snapshot.TotalXp);
+
+        await SignIn(client, Token("second"));
+        using var otherResponse = await client.GetAsync("/api/players/me/progression");
+        otherResponse.EnsureSuccessStatusCode();
+        var other = await otherResponse.Content.ReadFromJsonAsync<ProgressionSnapshot>();
+        Assert.NotNull(other);
+        Assert.Equal(0L, other.TotalXp);
+        using var forged = await client.PostAsJsonAsync("/api/players/me/progression", new { xp = 999999 });
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, forged.StatusCode);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -97,6 +128,8 @@ public sealed class PlayerIdentityTests
             {
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
+                services.RemoveAll<IProgressionReader>();
+                services.AddSingleton<IProgressionReader>(store);
                 services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 {
                     options.Authority = null;
@@ -113,9 +146,15 @@ public sealed class PlayerIdentityTests
             });
         });
 
-    private sealed class MemoryStore : IPlayerStore
+    private sealed class MemoryStore : IPlayerStore, IProgressionReader
     {
         public ConcurrentDictionary<ExternalIdentity, PlayerProfile> Profiles { get; } = new();
+
+        public Task<ProgressionSnapshot?> GetAsync(ExternalIdentity identity, CancellationToken cancellationToken) =>
+            Task.FromResult<ProgressionSnapshot?>(Profiles.ContainsKey(identity)
+                ? new ProgressionSnapshot("test", identity.Subject == "first" ? 100L : 0L, 1, 0, 250,
+                    ["noble"], ["smoke"])
+                : null);
 
         public Task<PlayerProfile> FindOrCreateAsync(ExternalIdentity identity, CancellationToken cancellationToken) =>
             Task.FromResult(Profiles.GetOrAdd(identity, _ => new PlayerProfile(Guid.NewGuid(), DateTimeOffset.UtcNow)));
