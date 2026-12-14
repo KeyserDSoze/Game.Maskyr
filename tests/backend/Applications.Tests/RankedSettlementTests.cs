@@ -1021,6 +1021,52 @@ public sealed class RankedSettlementTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>ratings.GetHistoryAsync(p[0],20,0,Ct));
     }
 
+    [Fact]
+    public async Task RankedResumeRequiresStartedScopedMembershipAndOneUseTicket()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2056,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var resume=new PostgresRankedResumeStore(db,clock);
+        var p=await NewPlayers(db,5);
+        var a=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+        var match=a.Grant.MatchId;var grant=a.Grant.Token;
+        Assert.False(await resume.OpenAsync(match,p[0],grant,Ct));
+        Assert.Null(await resume.ClaimAsync(p[0],match,Ct));
+        await AdmitRoster(db,match,clock);
+        Assert.True(await runs.StartAsync(match,grant,Ct));
+        Assert.False(await resume.OpenAsync(match,p[0],new string('F',64),Ct));
+        Assert.False(await resume.OpenAsync(match,p[4],grant,Ct));
+        Assert.Null(await resume.ClaimAsync(p[0],match,Ct));
+        Assert.True(await resume.OpenAsync(match,p[0],grant,Ct));
+        Assert.Null(await resume.ClaimAsync(p[1],match,Ct));
+        Assert.Null(await resume.ClaimAsync(p[0],Guid.NewGuid(),Ct));
+        var claims=await Task.WhenAll(resume.ClaimAsync(p[0],match,Ct),resume.ClaimAsync(p[0],match,Ct));
+        var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(Assert.Single(claims,t=>t!=null));
+        Assert.Equal(clock.Now.AddSeconds(10),ticket.ExpiresAt);
+        Assert.Null(await allocator.AdmitAsync(match,ticket.Token,grant,Ct));
+        Assert.Null(await resume.ConsumeAsync(match,ticket.Token,new string('F',64),Ct));
+        var consumed=await Task.WhenAll(resume.ConsumeAsync(match,ticket.Token,grant,Ct),resume.ConsumeAsync(match,ticket.Token,grant,Ct));
+        var pin=Assert.IsType<RankedLoadout>(Assert.Single(consumed,x=>x!=null));
+        Assert.Equal(p[0],pin.PlayerId);Assert.Equal(1,pin.Slot);
+        Assert.False(await resume.OpenAsync(match,p[0],grant,Ct));
+        Assert.Null(await resume.ClaimAsync(p[0],match,Ct));
+        Assert.True(await resume.OpenAsync(match,p[1],grant,Ct));
+        var deadline=clock.Now.AddSeconds(15);
+        clock.Now=clock.Now.AddSeconds(9);
+        Assert.True(await resume.OpenAsync(match,p[1],grant,Ct)); // cannot extend
+        var shortTicket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(await resume.ClaimAsync(p[1],match,Ct));
+        Assert.Equal(deadline,shortTicket.ExpiresAt);
+        clock.Now=deadline;
+        Assert.Null(await resume.ConsumeAsync(match,shortTicket.Token,grant,Ct));
+        Assert.False(await resume.OpenAsync(match,p[1],grant,Ct));
+        Assert.True(await resume.OpenAsync(match,p[2],grant,Ct));
+        Assert.True(await runs.AbortAsync(match,grant,Ct));
+        Assert.Null(await resume.ClaimAsync(p[2],match,Ct));
+        Assert.Equal(0L,await LedgerCount(db,match));
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);

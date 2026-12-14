@@ -80,6 +80,52 @@ public sealed class RankedRoomTests
     }
 
     [Fact]
+    public async Task RankedReconnectRetainsSlotAndRejectsOldPeerAndSecondDisconnect()
+    {
+        var clock=new Clock();var worker=new Worker(clock);worker.Start.SetResult(true);
+        var simulation=new Simulation(worker.Allocation){TerminalAfter=100};
+        using var room=new RankedMatchRoom(worker.Allocation,worker,()=>simulation,clock,true);
+        var peers=worker.Allocation.Loadouts.Select(pin=>Assert.IsType<MatchPeer>(room.Attach(pin))).ToArray();
+        room.Step();room.Step();
+        room.Detach(peers[0]);
+        Assert.Equal("running",room.State);Assert.Equal(3,room.Status.Connected);
+        Assert.Equal(1,worker.ResumeOpens);
+        room.Step();Assert.Equal(1,simulation.Steps);
+        var resumed=Assert.IsType<MatchPeer>(await room.AdmitAsync(new string('D',64),CancellationToken.None));
+        Assert.Equal(1,resumed.Slot);Assert.NotSame(peers[0],resumed);
+        Assert.Equal(4,room.Status.Connected);Assert.Equal(4,room.Status.Admitted);
+        room.Submit(peers[0],new ArenaInput(1,1,0,true));
+        Assert.Equal(0,simulation.Submissions);
+        room.Submit(resumed,new ArenaInput(2,1,0,false));
+        Assert.Equal(1,simulation.Submissions);
+        Assert.Null(await room.AdmitAsync(new string('D',64),CancellationToken.None));
+        room.Detach(peers[0]);Assert.Equal(4,room.Status.Connected);
+        room.Detach(resumed);Assert.Equal("aborted",room.State);Assert.Equal(1,worker.Aborts);
+    }
+
+    [Fact]
+    public void RankedReconnectExpiresAtMonotonicDeadlineAndTerminalCanSettle()
+    {
+        var clock=new Clock();var worker=new Worker(clock);worker.Start.SetResult(true);
+        var simulation=new Simulation(worker.Allocation){TerminalAfter=100};
+        using(var room=new RankedMatchRoom(worker.Allocation,worker,()=>simulation,clock,true))
+        {
+            var peers=worker.Allocation.Loadouts.Select(pin=>Assert.IsType<MatchPeer>(room.Attach(pin))).ToArray();
+            room.Step();room.Step();room.Detach(peers[0]);
+            clock.Advance(TimeSpan.FromSeconds(15));room.Step();
+            Assert.Equal("aborted",room.State);Assert.Equal(1,worker.Aborts);
+        }
+        var second=new Worker(clock);second.Start.SetResult(true);
+        var final=new Simulation(second.Allocation);
+        using var terminal=new RankedMatchRoom(second.Allocation,second,()=>final,clock,true);
+        var attached=second.Allocation.Loadouts.Select(pin=>Assert.IsType<MatchPeer>(terminal.Attach(pin))).ToArray();
+        terminal.Step();terminal.Step();terminal.Detach(attached[0]);terminal.Step();
+        Assert.Equal("settling",terminal.State);
+        clock.Advance(TimeSpan.FromSeconds(480));terminal.Step();
+        Assert.Equal(1,second.Settles);Assert.Equal(0,second.Aborts);
+    }
+
+    [Fact]
     public void RejectedSettlementIsUnconfirmedAndNeverSendsAbort()
     {
         var clock=new Clock();
@@ -369,7 +415,11 @@ public sealed class RankedRoomTests
             Enumerable.Range(1,4).Select(i=>new WorkerLoadout(i,Guid.NewGuid(),"alpha-v1","noble",["smoke"])).ToArray());
         public readonly TaskCompletionSource<bool> Start=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<bool> Settle=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int Starts,Settles,Aborts,ReadyCalls;
+        public int Starts,Settles,Aborts,ReadyCalls,ResumeOpens;
+        public Task<bool> OpenResumeAsync(WorkerRunGrant grant,Guid player,CancellationToken ct)
+        {Interlocked.Increment(ref ResumeOpens);return Task.FromResult(true);}
+        public Task<WorkerLoadout?> ResumeAsync(WorkerAllocation allocation,string ticket,CancellationToken ct)=>
+            Task.FromResult<WorkerLoadout?>(ticket==new string('D',64)?allocation.Loadouts[0]:null);
         public bool AcceptReady=true;
         public Func<bool>? ReadyObserver;
         public readonly TaskCompletionSource<bool> ReadyObserved=new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -404,7 +454,8 @@ public sealed class RankedRoomTests
         public string Map=>ArenaLayout.Flat;
         public bool Ready=>true;
         public bool Failed=>false;
-        public int Steps,InitialAppearance;
+        public int Steps,InitialAppearance,Submissions;
+        public int TerminalAfter=1;
         public bool Disposed;
         public SceneBridgeFrame Frame
         {
@@ -412,11 +463,11 @@ public sealed class RankedRoomTests
             {
                 var own=allocation.Loadouts.Select(p=>new ArenaPrivate(p.Slot,0,0,0,0,0,true,equippedMask:2)).ToArray();
                 var entities=own.Select(p=>new ArenaEntity(p.EntityId,InitialAppearance,0,0,0,1,0,true)).ToArray();
-                return new(Steps==0?0:14400,Steps==0?480000:0,entities,own,[],Steps==0?[]:[1,2,3,4]);
+                return new(Steps>=TerminalAfter?14400:Steps,Steps>=TerminalAfter?0:480000-Steps*1000/30,entities,own,[],Steps>=TerminalAfter?[1,2,3,4]:[]);
             }
         }
         public void PollReady(){}
-        public void Submit(int slot,ArenaInput input){}
+        public void Submit(int slot,ArenaInput input)=>Submissions++;
         public void Step()=>Steps++;
         public void Dispose()=>Disposed=true;
     }
