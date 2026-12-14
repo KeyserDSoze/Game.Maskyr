@@ -101,12 +101,25 @@ namespace Maskyr.Networking
             bool terminal=frame.state=="settling"||frame.state=="finished"||frame.state=="unconfirmed";
             if(frame.tick>14400||frame.remainingMs>480000||
                 (terminal&&(frame.tick!=14400||frame.remainingMs!=0))||
-                (frame.state=="running"&&(frame.tick>=14400||frame.remainingMs==0))||
+                (frame.state=="running"&&(frame.tick>=14400||frame.remainingMs!=480000-(long)frame.tick*1000/AuthoritativeArena.TickRate))||
+                (frame.state=="waiting"&&(frame.tick!=0||frame.remainingMs!=480000))||
                 ((terminal||frame.state=="running")&&(frame.self==null||frame.self.equippedMask==255||
                     !ArenaLoadout.ValidPrivateMask(frame.self.equippedMask)))||
                 (frame.state=="finished"?frame.outcome!="win"&&frame.outcome!="loss"&&frame.outcome!="draw":
                     !string.IsNullOrEmpty(frame.outcome)))
                 throw new InvalidDataException("Invalid ranked match state.");
+        }
+
+        public static void ValidateRankedTransition(SnapshotMessage previous,SnapshotMessage next)
+        {
+            if(next==null)throw new InvalidDataException("Missing ranked snapshot.");
+            // A pre-terminal abort intentionally carries no private frame.
+            if(previous==null||next.state=="aborted")return;
+            if(previous.self==null||next.self==null||next.state=="waiting"||
+                previous.self.entityId!=next.self.entityId||previous.self.equippedMask!=next.self.equippedMask||
+                next.tick<previous.tick||next.remainingMs>previous.remainingMs||
+                (previous.state=="settling"&&(next.state=="running"||next.self.score!=previous.self.score)))
+                throw new InvalidDataException("Inconsistent ranked snapshot transition.");
         }
 
         public static void ValidateRankedReceipt(MatchHistoryItem receipt,System.Guid match)

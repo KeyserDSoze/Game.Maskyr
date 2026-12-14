@@ -105,3 +105,5 @@ The ranked operator status/abort regression additionally verifies redacted statu
 
 ## Local ranked client and receipt contracts
 Previous orchestration run 49294519411 completed successfully. New PostgreSQL invitation regression checks wrong owner/match/token, rotation, read-only replay, consumption and expiry; exact result reads check other-player and absent match isolation and persisted XP. HTTP cases check missing opt-in/identity and exact receipt authentication. Unity EditMode sources check strict invitation format, ranked-only terminal states and receipt identity/outcome/XP invariants. Native UI and timed four-client ranked validation remain pending (#39).
+
+Additional authenticated HTTP test uses two synthetic signed JWT subjects and verifies query/body playerId overrides cannot access another player's invitation or exact receipt; no mutation route exists. Additional Unity cases cover stable private identity and equipped mask, non-regressing time, frozen terminal score and EN/IT result labels. Client tolerates bounded receipt/profile transport failures without fabricating XP or changing a valid receipt into an error. Native Unity execution pending.

@@ -219,7 +219,7 @@ namespace Maskyr.Networking
             state="network-connecting";
             try{await RunConnection(match,ticket,ct,true);}
             catch(Exception error) when(!ct.IsCancellationRequested&&
-                (error is WebSocketException||error is IOException||error is OperationCanceledException))
+                (error is WebSocketException||error is IOException||error is HttpRequestException||error is OperationCanceledException))
             {
                 // A missing terminal frame does not prove that the backend failed to settle.
                 if(state!="network-aborted")state="network-unconfirmed";
@@ -231,7 +231,9 @@ namespace Maskyr.Networking
             for(int attempt=0;attempt<3;attempt++)
             {
                 try{rankedReceipt=await control.RankedReceiptAsync(token,match,ct);}
-                catch(HttpRequestException){ }
+                catch(Exception error) when(!ct.IsCancellationRequested&&
+                    (error is HttpRequestException||error is OperationCanceledException||error is IOException||error is InvalidOperationException||error is ArgumentException))
+                { /* An unavailable or malformed receipt must not invent a result. */ }
                 if(rankedReceipt!=null)break;
                 if(attempt<2)await Task.Delay(750*(attempt+1),ct);
             }
@@ -252,7 +254,9 @@ namespace Maskyr.Networking
                         .Except(previous,StringComparer.Ordinal).Where(id=>!string.IsNullOrEmpty(id)).Take(12).ToArray();
                 }
             }
-            catch(HttpRequestException){ /* Durable receipt still valid if profile refresh is unavailable. */ }
+            catch(Exception error) when(!ct.IsCancellationRequested&&
+                (error is HttpRequestException||error is OperationCanceledException||error is IOException||error is InvalidOperationException||error is ArgumentException))
+            { /* Durable receipt still valid if profile refresh is unavailable. */ }
         }
 
         private async Task RunConnection(Guid match,string ticket,CancellationToken ct,bool ranked=false)
@@ -363,12 +367,18 @@ namespace Maskyr.Networking
                 SnapshotValidation.ValidateMode(frame,assignedMode);
                 SnapshotValidation.ValidateMatchState(frame,rankedSession);
                 // Ranked aborts deliberately carry no private frame and tick zero.
-                if(frame.tick<lastTick&&!(rankedSession&&frame.state=="aborted"))continue;
+                if(frame.tick<lastTick&&!(rankedSession&&frame.state=="aborted"))
+                {
+                    if(rankedSession)throw new InvalidDataException("Ranked tick regressed.");
+                    continue;
+                }
+                if(rankedSession)SnapshotValidation.ValidateRankedTransition(latest,frame);
                 lastTick=Math.Max(lastTick,frame.tick);
                 if(frame.state=="waiting"){state="network-waiting";continue;}
                 if(frame.entities!=null&&frame.entities.Length>0)Apply(frame);
                 else if(rankedSession&&frame.state!="aborted")throw new InvalidDataException("Missing ranked private frame.");
-                state="network-"+frame.state;
+                state=rankedSession&&(frame.state=="finished"||frame.state=="unconfirmed")?
+                    "network-ranked-receipt":"network-"+frame.state;
                 if(frame.state!="running"&&frame.state!="settling")return;
             }
         }
