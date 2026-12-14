@@ -17,6 +17,32 @@ public sealed class PresentationRulesTests
         Assert.Equal(SmokePuffShape.Alpha(.3,.4,7),SmokePuffShape.Alpha(.3,.4,7));
     }
 
+    [Theory]
+    [InlineData(0,0,0,0,0,false,0,0,true)]
+    [InlineData(3,1,1,1,4,true,2,4,true)]
+    [InlineData(3,1,1,1,3,true,2,4,false)]
+    [InlineData(3,1,1,0,3,true,2,4,false)]
+    [InlineData(1,1,0,0,3,false,0,4,false)]
+    [InlineData(1,1,0,0,3,true,5,4,false)]
+    [InlineData(0,0,0,0,0,true,1,4,false)]
+    [InlineData(0,0,0,0,0,false,0,4,true)]
+    [InlineData(-1,0,0,0,0,false,0,0,false)]
+    public void StandingCountsAndRankAreConsistent(long played,long victories,long defeats,long draws,long points,
+        bool hasPosition,long position,long participants,bool expected)
+    {
+        Assert.Equal(expected,RankedStandingRules.ValidTotals(played,victories,defeats,draws,points,hasPosition,position,participants));
+    }
+
+    [Fact]
+    public void StandingValidationRejectsOverflowAndUnsafeSeasonKeys()
+    {
+        Assert.False(RankedStandingRules.ValidTotals(long.MaxValue,long.MaxValue,0,0,0,true,1,4));
+        Assert.False(RankedStandingRules.ValidTotals(long.MaxValue,long.MaxValue,1,0,0,true,1,4));
+        Assert.True(RankedStandingRules.ValidKey("alpha-1"));
+        Assert.False(RankedStandingRules.ValidKey("<b>"));
+        Assert.False(RankedStandingRules.ValidKey("Alpha"));
+    }
+
     [Fact]
     public void SettingsNormalizeCorruptValuesAndSupportedLanguages()
     {

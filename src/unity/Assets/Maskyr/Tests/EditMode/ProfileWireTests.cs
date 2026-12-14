@@ -43,6 +43,30 @@ namespace Maskyr.Tests
             Assert.IsFalse(unranked.hasPosition);
         }
 
+        [Test] public void SeasonValidationRejectsContradictoryOrMalformedViews()
+        {
+            var season=JsonUtility.FromJson<RankedSeasonMessage>("{\"state\":\"active\",\"seasonKey\":\"alpha-1\",\"startsAt\":\"2026-12-01T00:00:00Z\",\"endsAt\":\"2027-01-01T00:00:00Z\",\"participants\":4,\"hasPosition\":false}");
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateSeason(season));
+            season.played=1;season.victories=1;season.points=3;season.hasPosition=true;season.position=1;
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateSeason(season));
+            season.position=5;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeason(season));
+            season.position=1;season.endsAt="2026-11-01T00:00:00Z";
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeason(season));
+        }
+
+        [Test] public void InactiveSeasonAndUnrankedLabelAreExplicit()
+        {
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateSeason(new RankedSeasonMessage{state="inactive"}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeason(new RankedSeasonMessage{state="unknown"}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeason(new RankedSeasonMessage{state="inactive",participants=4}));
+            foreach(string key in new[]{"season-unranked","season-participants"})
+            {
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"en"));
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"it"));
+            }
+        }
+
         [Test] public void QueueWireReportsOnlyOwnAdmission()
         {
             var view=JsonUtility.FromJson<QueueMessage>("{\"state\":\"assigned\",\"mode\":\"deathmatch\",\"admitted\":true}");
