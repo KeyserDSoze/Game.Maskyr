@@ -167,7 +167,11 @@ namespace Maskyr.Rules
             if(match.Round!=previousRound)
             {
                 poisons.Clear();
-                foreach(var input in inputs.Values){input.Strike=false;input.Ability=0;}
+                foreach(var slot in roster)
+                {
+                    ClearPersonalEffects(players[slot]);
+                    var input=inputs[slot];input.Strike=false;input.Ability=0;
+                }
             }
             if(Finished)return;
             smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
@@ -177,7 +181,11 @@ namespace Maskyr.Rules
             {
                 var e=players[slot];var state=inputs[slot];
                 if(!match.IsAlive(slot))
-                { if(e.Visible)world.SetVisible(e.Id,false);e.Visible=false;e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;e.AppearanceOverride=-1;poisons.Remove(slot);continue; }
+                {
+                    if(e.Visible)Hide(e);
+                    e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;
+                    continue;
+                }
                 if(!e.Visible)
                 {
                     var spawn=new ArenaPoint(e.SpawnX,e.SpawnZ);
@@ -331,7 +339,7 @@ namespace Maskyr.Rules
         {
             foreach(var entry in poisons.ToArray())
             {
-                if(entry.Value.Due>ElapsedMs)continue;
+                if(!poisons.ContainsKey(entry.Key)||entry.Value.Due>ElapsedMs)continue;
                 poisons.Remove(entry.Key);
                 var actor=players[entry.Key];
                 var target=entities.Concat(decoys.Values).FirstOrDefault(e=>e.Id==entry.Value.VictimEntity);
@@ -342,14 +350,29 @@ namespace Maskyr.Rules
                 if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
             }
         }
+        private void ClearPersonalEffects(Entity actor)
+        {
+            actor.AppearanceOverride=-1;actor.AppearanceUntil=0;
+            abilities.CancelActive(actor.Slot,ElapsedMs);
+            poisons.Remove(actor.Slot);
+        }
+
         private void Hide(Entity target)
-        {target.Visible=false;target.Speed=0;target.AppearanceOverride=-1;world.SetVisible(target.Id,false);}
+        {
+            target.Visible=false;target.Speed=0;target.AppearanceOverride=-1;
+            world.SetVisible(target.Id,false);
+            if(target.Slot!=0)ClearPersonalEffects(target);
+            // Remove pending marks on the hidden entity immediately. A later
+            // iteration over a captured poison list must skip removed entries.
+            foreach(var entry in poisons.ToArray())
+                if(entry.Value.VictimEntity==target.Id)poisons.Remove(entry.Key);
+        }
         private ArenaSkillView SkillView(int slot)
         {
             var actor=players[slot];
-            bool silenced=abilities.IsActive(slot,"silence",ElapsedMs);
+            bool silenced=actor.Visible&&match.IsAlive(slot)&&abilities.IsActive(slot,"silence",ElapsedMs);
             int reveal=0;
-            if(actor.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs))
+            if(actor.Visible&&match.IsAlive(slot)&&abilities.IsActive(slot,"reveal",ElapsedMs))
             {
                 var target=players.Values.Where(e=>match.IsOpponent(slot,e.Slot)&&e.Visible&&
                     !abilities.IsActive(e.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,e)<=144&&Clear(actor,e))

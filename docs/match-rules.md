@@ -19,3 +19,6 @@ Decoy keeps the existing six-second lifetime, twenty-second cooldown, legal plac
 
 ### Morph target privacy
 Morph now copies the current appearance of the nearest other visible body within 3m and clear line, independent of hidden role, including players and decoys. Distance and public entity ID determine selection; no body means no cooldown. Duration, cooldown, loadout eligibility and scoring remain unchanged. This supersedes civilian-only eligibility, which could reveal hidden classification through activation. Applies to both practice and ranked preview; balance/native validation pending (#61).
+
+### Personal skill lifecycle
+Death immediately clears the victim's personal disguise/morph, reveal, silence and outgoing pending poison, and removes all marks on the hidden body. Manhunt role swap clears all personal effects and pending poison. Ability cancellation closes only the active window, preserving the original cooldown/ready time; death or role swap cannot refresh an ability. Already placed ownerless smoke and independent decoys retain their existing lifetimes. No change to public effect ownership, scoring, loadouts or wire schema. This intentionally changes transient effect behavior in practice and ranked preview; balance remains provisional (#63).

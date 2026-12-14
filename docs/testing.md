@@ -187,3 +187,5 @@ Deferred locomotion filter sources cover equivalent 30/120Hz one-second response
 Deferred Morph privacy regressions cover a player-only scene, copying current disguise, decoy appearance, no nearby body, blocked world line, cooldown and expiry. No test/build execution (#61).
 
 Deferred smoke/dwell regressions cover inclusive boundary, exact expiry, invalid geometry, live segment occlusion, interruption and deterministic dwell random draws. No execution (#62).
+
+Deferred lifecycle regression sources exercise active-window cancellation without cooldown refund or cross-actor changes, immediate death/respawn clearing of Silence and poison, and Manhunt role-swap clearing of disguise/Silence while public smoke persists. No build or test run (#63).

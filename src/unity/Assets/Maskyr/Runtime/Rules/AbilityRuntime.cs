@@ -29,7 +29,7 @@ namespace Maskyr.Rules
     {
         private readonly Dictionary<string, (AbilityDefinition Definition, IAbilityEffect Effect)> catalog = new(StringComparer.Ordinal);
         private readonly Dictionary<int, HashSet<string>> loadouts = new();
-        private readonly Dictionary<(int Actor, string Ability), (long Ready, long End)> windows = new();
+        private readonly Dictionary<(int Actor, string Ability), (long Ready, long Start, long End)> windows = new();
         private long lastActivationTime;
 
         public void Register(AbilityDefinition definition, IAbilityEffect effect)
@@ -61,7 +61,7 @@ namespace Maskyr.Rules
             if (!entry.Effect.CanActivate(actor)) return ActivationResult.Rejected;
             var ready = checked(timeMs + entry.Definition.CooldownMs);
             var end = checked(timeMs + entry.Definition.DurationMs);
-            windows[(actor, id)] = (ready, end);
+            windows[(actor, id)] = (ready, timeMs, end);
             return ActivationResult.Applied;
         }
 
@@ -75,7 +75,19 @@ namespace Maskyr.Rules
         {
             if (timeMs < 0) throw new ArgumentOutOfRangeException(nameof(timeMs));
             return windows.TryGetValue((actor, id), out var window) &&
-                timeMs >= window.End - catalog[id].Definition.DurationMs && timeMs < window.End;
+                timeMs >= window.Start && timeMs < window.End;
+        }
+
+        // Discard active effects at a lifecycle boundary, never refund the
+        // original ready time. This is live state, not an historical ledger.
+        public void CancelActive(int actor,long timeMs)
+        {
+            if(actor<=0)throw new ArgumentOutOfRangeException(nameof(actor));
+            if(timeMs<lastActivationTime)throw new ArgumentOutOfRangeException(nameof(timeMs));
+            lastActivationTime=timeMs;
+            foreach(var id in catalog.Keys)
+                if(windows.TryGetValue((actor,id),out var window)&&window.End>timeMs)
+                    windows[(actor,id)]=(window.Ready,window.Start,window.Start);
         }
 
         public static AbilityRuntime CreateAlpha()
