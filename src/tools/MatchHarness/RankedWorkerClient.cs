@@ -32,12 +32,15 @@ public static class RankedWorkerFrames
         if(pins is null||pins.Count!=4)throw new InvalidDataException("Expected restricted ranked roster.");
         var ordered=ArenaLoadout.Validate(pins,PracticeModeCatalog.Deathmatch);
         if(frame is null||frame.Tick!=TerminalTick||frame.RemainingMs!=0||frame.Private is not {Length:4}||
-            frame.Winners is null||frame.Private.Select(p=>p.EntityId).Distinct().Count()!=4)
+            frame.Winners is null||frame.Entities is null||frame.Entities.Length<4||frame.Entities.Length>SceneBridgeCodec.MaxCrowd+8||
+            frame.Private.Select(p=>p.EntityId).Distinct().Count()!=4)
             throw new InvalidDataException("Invalid ranked terminal frame.");
+        var entities=frame.Entities.Select(e=>e.EntityId).ToHashSet();
+        if(entities.Count!=frame.Entities.Length)throw new InvalidDataException("Duplicate ranked entity.");
         for(int i=0;i<4;i++)
         {
             var own=frame.Private[i];
-            if(own.EntityId<=0||own.EquippedMask!=ordered[i].EquippedMask||own.Score< -48000||own.Score>72000||
+            if(own.EntityId<=0||!entities.Contains(own.EntityId)||own.EquippedMask!=ordered[i].EquippedMask||own.Score< -48000||own.Score>72000||
                 own.Team!=0||own.Round!=0||own.Hunter||own.TeamScore!=0||own.RoundRemainingMs!=0)
                 throw new InvalidDataException("Ranked terminal roster mismatch.");
         }

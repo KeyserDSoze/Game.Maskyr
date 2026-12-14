@@ -13,3 +13,5 @@ Eight practice skills now use portable server-side effects and cooldowns. The Un
 
 ## Ranked worker adapter foundation
 The local harness has a separate loopback-only ranked machine client and a frame adapter converting all four pinned private loadouts into restricted startup and terminal private scores into ordered settlement entries. It checks exact 14,400 terminal tick, zero remaining time, equipped masks, distinct private entities, bounded scores and Deathmatch winner consistency. The Unity child does not receive the ranked API key or run token. The public practice socket directory remains unchanged; no ranked connection is yet wired. See ADR 0036.
+
+The terminal projection additionally rejects duplicate public entity IDs or missing private entities. A portable deterministic full-duration logical simulation is covered in test source, and a separate real PostgreSQL HTTP test uses a controlled clock to cover durable settlement. Neither is a native real-time match.

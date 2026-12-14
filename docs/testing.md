@@ -93,3 +93,5 @@ Two real PostgreSQL regression cases cover admission and lease cutoffs, bounded/
 
 ## Local ranked worker bridge
 Run 49282721660 completed successfully for the previous recovery increment. New test-first HTTP cases cover disabled/production absence, practice-key rejection on all six routes, and scoped endpoint contract; a frame case covers restricted pins, terminal tick, winner and mask validation. These are HTTP tests with fake ports, not a native timed ranked match or PostgreSQL HTTP end-to-end. Execution pending (#37).
+
+Additional regression sources exercise the complete opt-in HTTP flow with the real PostgreSQL allocator/admission/start/settlement ports and a controlled clock, including ticket replay, too-early/wrong-proof settlement, durable 100/40 XP, idempotent finish and rejected post-completion abort. A separate flat portable arena executes the full logical tick count and projects its actual terminal frame; no fabricated result in that test. This is not a real-time or native Unity match. Terminal projection now also requires unique public entity IDs and all four private IDs present. Execution pending.
