@@ -21,6 +21,7 @@ internal sealed class RankedOperatorCredential
 internal static class RankedRoomEndpoints
 {
     private sealed record CreateRequest(Guid[]? Players);
+    private sealed record CandidateRequest(Guid[]? Candidates);
     private sealed record TicketRequest(Guid MatchId,Guid PlayerId);
     private sealed record AbortRequest(Guid MatchId);
     private static bool Local(HttpContext context)=>
@@ -44,6 +45,13 @@ internal static class RankedRoomEndpoints
                 return Results.BadRequest();
             var room=await directory.AllocateAsync(request.Players,ct);
             return room is { } value?Results.Ok(new{value.MatchId,value.ExpiresAt}):Results.Conflict();
+        });
+        group.MapPost("/next",async(CandidateRequest request,RankedMatchDirectory directory,CancellationToken ct)=>
+        {
+            if(request.Candidates is not {Length:>=4 and <=16}||request.Candidates.Any(p=>p==Guid.Empty)||
+                request.Candidates.Distinct().Count()!=request.Candidates.Length)return Results.BadRequest();
+            var room=await directory.AllocateNextAsync(request.Candidates,ct);
+            return room is { } value?Results.Ok(new{value.MatchId,value.ExpiresAt,value.Players}):Results.Conflict();
         });
         group.MapPost("/ticket",async(TicketRequest request,RankedMatchDirectory directory,CancellationToken ct)=>
         {

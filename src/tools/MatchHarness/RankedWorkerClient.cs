@@ -56,6 +56,7 @@ public static class RankedWorkerFrames
 public interface IRankedWorkerClient
 {
     Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct);
+    Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct);
     Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct);
     Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
     Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct);
@@ -108,18 +109,30 @@ public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
         return true;
     }
 
-    public async Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)
+    public Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>
+        AllocatePoolAsync(players,true,ct);
+
+    public Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
+        AllocatePoolAsync(candidates,false,ct);
+
+    private async Task<WorkerAllocation?> AllocatePoolAsync(IReadOnlyList<Guid> players,bool exact,CancellationToken ct)
     {
-        if(players is null||players.Count!=4||players.Any(p=>p==Guid.Empty)||players.Distinct().Count()!=4)
-            throw new ArgumentException("Expected four distinct players.",nameof(players));
+        if(players is null||players.Count<4||players.Count>16||(exact&&players.Count!=4)||
+            players.Any(p=>p==Guid.Empty)||players.Distinct().Count()!=players.Count)
+            throw new ArgumentException("Expected a bounded distinct candidate pool.",nameof(players));
         var roster=players.ToArray();
-        var allocation=await ReadAsync<WorkerAllocation>("allocate",new{players=roster},ct);
+        var allocation=exact?await ReadAsync<WorkerAllocation>("allocate",new{players=roster},ct):
+            await ReadAsync<WorkerAllocation>("allocate-next",new{candidates=roster},ct);
         if(allocation is null)return null;
         if(allocation.Grant is null||allocation.Grant.MatchId==Guid.Empty||allocation.Grant.Token is not {Length:64}||
             !allocation.Grant.Token.All(Uri.IsHexDigit)||allocation.Grant.ExpiresAt<=DateTimeOffset.UtcNow)
             throw new InvalidDataException("Invalid ranked grant.");
         _=RankedWorkerFrames.Loadouts(allocation.Loadouts);
-        if(!allocation.Loadouts.OrderBy(p=>p.Slot).Select(p=>p.PlayerId).SequenceEqual(roster))
+        var selected=allocation.Loadouts.OrderBy(p=>p.Slot).Select(p=>p.PlayerId).ToArray();
+        // Candidate selection must preserve supplied priority and never introduce an outside identity.
+        var positions=selected.Select(p=>Array.IndexOf(roster,p)).ToArray();
+        if(positions.Any(p=>p<0)||!positions.SequenceEqual(positions.OrderBy(p=>p))||
+            (exact&&!selected.SequenceEqual(roster)))
             throw new InvalidDataException("Ranked allocation roster mismatch.");
         return allocation;
     }
