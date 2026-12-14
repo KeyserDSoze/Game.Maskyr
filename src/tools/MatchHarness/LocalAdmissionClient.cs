@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 namespace Game.Maskyr.MatchHarness;
 
 public sealed record HarnessAdmission(Guid MatchId,Guid PlayerId,int Slot,int Population,string Mode,
-    string PolicyVersion,DateTimeOffset MatchExpiresAt,string Kind="practice");
+    string PolicyVersion,DateTimeOffset MatchExpiresAt,string Kind="practice",bool Resumed=false);
 
 public sealed record HarnessScore(int Slot,int Score);
 

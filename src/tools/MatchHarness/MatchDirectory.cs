@@ -16,6 +16,9 @@ internal sealed class MatchRoom
 {
     private readonly object gate=new();
     private readonly Dictionary<int,MatchPeer> peers=new();
+    private readonly Dictionary<int,Guid> roster=new();
+    private readonly Dictionary<int,DateTimeOffset> disconnected=new();
+    private readonly int reconnectSeconds;
     private readonly DateTimeOffset waitUntil;
     private readonly Action<string,HarnessScore[]?> onClosed;
     public DateTimeOffset ExpiresAt{get;}
@@ -24,18 +27,28 @@ internal sealed class MatchRoom
     private readonly RoomSimulationFactory factory;
     private int lastBroadcast=-1;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires,Action<string,HarnessScore[]?> onClosed,RoomSimulationFactory factory,string mode)
+    public MatchRoom(DateTimeOffset expires,Action<string,HarnessScore[]?> onClosed,RoomSimulationFactory factory,string mode,int reconnectSeconds)
     {
-        this.onClosed=onClosed;this.factory=factory;Mode=mode;
+        this.onClosed=onClosed;this.factory=factory;Mode=mode;this.reconnectSeconds=reconnectSeconds;
         ExpiresAt=expires;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2)<expires?DateTimeOffset.UtcNow.AddMinutes(2):expires;
     }
 
-    public MatchPeer? Attach(int slot)
+    public MatchPeer? Attach(int slot,Guid player,bool resumed)
     {
         lock(gate)
         {
-            if(state!="waiting"||DateTimeOffset.UtcNow>=waitUntil||slot<1||slot>4||peers.ContainsKey(slot))return null;
+            var now=DateTimeOffset.UtcNow;
+            if(player==Guid.Empty||slot<1||slot>4||peers.ContainsKey(slot)||now>=ExpiresAt)return null;
+            if(resumed)
+            {
+                if(state!="running"||!roster.TryGetValue(slot,out var original)||original!=player||
+                    !disconnected.TryGetValue(slot,out var until)||now>=until)return null;
+                disconnected.Remove(slot);
+                var recovered=new MatchPeer(slot);peers.Add(slot,recovered);Broadcast();return recovered;
+            }
+            if(state!="waiting"||now>=waitUntil||roster.ContainsKey(slot)||roster.ContainsValue(player))return null;
+            roster.Add(slot,player);
             var peer=new MatchPeer(slot);peers.Add(slot,peer);
             if(peers.Count==4)
             {
@@ -67,7 +80,9 @@ internal sealed class MatchRoom
         {
             if(!peers.TryGetValue(peer.Slot,out var actual)||actual!=peer)return;
             peers.Remove(peer.Slot);peer.Frames.Writer.TryComplete();
-            if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
+            if(state=="running"&&reconnectSeconds>0)
+                disconnected[peer.Slot]=DateTimeOffset.UtcNow.AddSeconds(reconnectSeconds);
+            else if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
         }
     }
 
@@ -77,7 +92,7 @@ internal sealed class MatchRoom
         {
             if(state=="waiting"&&now>=waitUntil){Finish("aborted");return;}
             if((state!="running"&&state!="starting")||arena is null)return;
-            if(now>=ExpiresAt){Finish("aborted");return;}
+            if(now>=ExpiresAt||disconnected.Values.Any(deadline=>now>=deadline)){Finish("aborted");return;}
             arena.Step();
             if(arena.Failed){Finish("aborted");return;}
             if(!arena.Ready)return;
@@ -119,10 +134,17 @@ internal sealed class MatchRoom
     }
 }
 
-internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulationFactory factory) : BackgroundService
+internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulationFactory factory,IConfiguration configuration) : BackgroundService
 {
     private readonly object gate=new();
     private readonly Dictionary<Guid,MatchRoom> rooms=new();
+    private readonly int reconnectSeconds=ReadReconnectSeconds(configuration);
+    private static int ReadReconnectSeconds(IConfiguration configuration)
+    {
+        int seconds=configuration.GetValue("Harness:ReconnectSeconds",0);
+        if(seconds<0||seconds>30)throw new InvalidOperationException("Invalid reconnect grace.");
+        return seconds;
+    }
     public (MatchRoom Room,MatchPeer Peer)? Attach(HarnessAdmission admission)
     {
         if(admission.Kind!="practice"||admission.Population!=4||!PracticeModeCatalog.Supports(admission.Mode)||admission.PolicyVersion!="alpha-v1"||
@@ -131,12 +153,12 @@ internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulatio
         {
             if(!rooms.TryGetValue(admission.MatchId,out var room))
             {
-                if(rooms.Count>=32)return null;
-                room=new MatchRoom(admission.MatchExpiresAt,(state,scores)=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state,scores)),factory,admission.Mode);
+                if(admission.Resumed||rooms.Count>=32)return null;
+                room=new MatchRoom(admission.MatchExpiresAt,(state,scores)=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state,scores)),factory,admission.Mode,reconnectSeconds);
                 rooms.Add(admission.MatchId,room);
             }
             if(room.Mode!=admission.Mode||room.ExpiresAt!=admission.MatchExpiresAt)return null;
-            var peer=room.Attach(admission.Slot);
+            var peer=room.Attach(admission.Slot,admission.PlayerId,admission.Resumed);
             return peer is null?null:(room,peer);
         }
     }

@@ -33,7 +33,7 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
     internal static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct)
     {
         await using(var cmd=Cmd(c,tx,"""
-            SELECT m.id, p.slot, m.expires_at, m.mode
+            SELECT m.id, p.slot, m.expires_at, m.mode,p.admitted_at IS NOT NULL
             FROM maskyr_match_members p JOIN maskyr_matches m ON m.id=p.match_id
             WHERE p.player_id=@player AND m.state='allocated' AND m.expires_at>@now
             AND (m.admission_until>@now OR
@@ -43,7 +43,7 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
             if(await reader.ReadAsync(ct))
                 return new QueueView("assigned",reader.GetGuid(0),reader.GetInt32(1),
-                    reader.GetFieldValue<DateTimeOffset>(2),reader.GetString(3));
+                    reader.GetFieldValue<DateTimeOffset>(2),reader.GetString(3),reader.GetBoolean(4));
         await using(var cmd=Cmd(c,tx,"SELECT expires_at,mode FROM maskyr_match_queue WHERE player_id=@player AND expires_at>@now",
             ("player",player),("now",now)))
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
@@ -136,6 +136,25 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
             return await reader.ReadAsync(ct) ? new AdmissionTicket(match,token,reader.GetFieldValue<DateTimeOffset>(0)) : null;
         },ct);
 
+    public Task<AdmissionTicket?> IssueResumeAsync(Guid playerId,Guid matchId,CancellationToken ct)
+    {
+        if(playerId==Guid.Empty||matchId==Guid.Empty)return Task.FromResult<AdmissionTicket?>(null);
+        return Transaction<AdmissionTicket?>(async(c,tx,now)=>
+        {
+            var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var hash=SHA256.HashData(Convert.FromHexString(token));
+            await using var cmd=Cmd(c,tx,"""
+                UPDATE maskyr_match_members p SET ticket_hash=@hash,ticket_until=LEAST(@expiry,m.expires_at)
+                FROM maskyr_matches m WHERE p.match_id=m.id AND p.match_id=@match AND p.player_id=@player
+                AND p.admitted_at IS NOT NULL AND m.state='allocated' AND m.kind='practice' AND m.expires_at>@now
+                AND (SELECT count(*) FROM maskyr_match_members a WHERE a.match_id=m.id AND a.admitted_at IS NOT NULL)=4
+                RETURNING p.ticket_until
+                """,("hash",hash),("expiry",now.AddSeconds(15)),("match",matchId),("player",playerId),("now",now));
+            await using var reader=await cmd.ExecuteReaderAsync(ct);
+            return await reader.ReadAsync(ct)?new AdmissionTicket(matchId,token,reader.GetFieldValue<DateTimeOffset>(0)):null;
+        },ct);
+    }
+
     public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<PracticeScore>? scores=null)
     {
         if(matchId==Guid.Empty||(state!="completed"&&state!="aborted")||(state=="aborted"&&scores is not null))
@@ -195,15 +214,23 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         return Transaction<MatchAdmission?>(async(c,tx,now)=>
         {
             await using var cmd=Cmd(c,tx,"""
-                UPDATE maskyr_match_members p SET admitted_at=@now,ticket_hash=NULL,ticket_until=NULL
-                FROM maskyr_matches m
-                WHERE m.id=p.match_id AND p.match_id=@match AND p.ticket_hash=@hash
-                AND p.admitted_at IS NULL AND m.state='allocated' AND m.kind='practice' AND p.ticket_until>@now AND m.admission_until>@now AND m.expires_at>@now
-                RETURNING p.player_id,p.slot,m.mode,m.policy_version,m.expires_at,m.kind
+                WITH candidate AS (
+                    SELECT p.player_id,p.match_id,p.admitted_at IS NOT NULL AS resumed
+                    FROM maskyr_match_members p JOIN maskyr_matches m ON m.id=p.match_id
+                    WHERE p.match_id=@match AND p.ticket_hash=@hash AND p.ticket_until>@now
+                      AND m.state='allocated' AND m.kind='practice' AND m.expires_at>@now
+                      AND ((p.admitted_at IS NULL AND m.admission_until>@now) OR
+                          (p.admitted_at IS NOT NULL AND
+                            (SELECT count(*) FROM maskyr_match_members a WHERE a.match_id=m.id AND a.admitted_at IS NOT NULL)=4))
+                )
+                UPDATE maskyr_match_members p SET admitted_at=COALESCE(p.admitted_at,@now),ticket_hash=NULL,ticket_until=NULL
+                FROM maskyr_matches m,candidate q
+                WHERE m.id=p.match_id AND q.match_id=p.match_id AND q.player_id=p.player_id
+                RETURNING p.player_id,p.slot,m.mode,m.policy_version,m.expires_at,m.kind,q.resumed
                 """,("match",matchId),("hash",hash),("now",now));
             await using var reader=await cmd.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct) ? new MatchAdmission(matchId,reader.GetGuid(0),reader.GetInt32(1),
-                Size,reader.GetString(2),reader.GetString(3),reader.GetFieldValue<DateTimeOffset>(4),reader.GetString(5)) : null;
+                Size,reader.GetString(2),reader.GetString(3),reader.GetFieldValue<DateTimeOffset>(4),reader.GetString(5),reader.GetBoolean(6)) : null;
         },ct);
     }
 }

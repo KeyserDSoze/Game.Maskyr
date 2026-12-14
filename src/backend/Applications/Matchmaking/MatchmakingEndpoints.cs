@@ -8,6 +8,7 @@ namespace Game.Maskyr.Applications.Matchmaking;
 
 internal static class MatchmakingEndpoints
 {
+    private sealed record ResumeRequest(Guid MatchId);
     private sealed record AdmitRequest(Guid MatchId,string Ticket);
     private sealed record CloseRequest(Guid MatchId,string State,PracticeScore[]? Scores=null);
 
@@ -34,6 +35,16 @@ internal static class MatchmakingEndpoints
             if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
             var player=await players.FindOrCreateAsync(identity,ct);
             return await store.LeaveAsync(player.Id,ct) ? Results.NoContent() : Results.Conflict();
+        });
+        group.MapPost("/resume",async(HttpContext context,ResumeRequest request,ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!app.Environment.IsDevelopment()||!app.Configuration.GetValue<bool>("MatchServer:ReconnectEnabled"))
+                return Results.NotFound();
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            var ticket=await store.IssueResumeAsync(player.Id,request.MatchId,ct);
+            return ticket is null?Results.Conflict():Results.Ok(ticket);
         });
         group.MapPost("/ticket",async(HttpContext context,ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
         {
