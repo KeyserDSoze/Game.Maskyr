@@ -98,4 +98,15 @@ public sealed class ArenaWorldTests
         Assert.Equal(preferred,RespawnOrder.Rank(preferred,ArenaLayout.Spawns,Array.Empty<ArenaEntity>(),clouds,1000)[0]);
     }
 
+
+    [Fact]
+    public void RespawnDeduplicatesNearIdenticalCardinalPositions()
+    {
+        var preferred=new ArenaPoint(.0000001f,-5);
+        var ranked=RespawnOrder.Rank(preferred,ArenaLayout.Spawns,Array.Empty<ArenaEntity>(),Array.Empty<ArenaSmoke>(),0);
+        Assert.Equal(4,ranked.Length);
+        Assert.Equal(preferred,ranked[0]);
+        Assert.DoesNotContain(new ArenaPoint(0,-5),ranked);
+    }
+
 }
