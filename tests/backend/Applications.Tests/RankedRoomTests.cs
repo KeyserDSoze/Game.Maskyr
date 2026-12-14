@@ -1,0 +1,229 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.WebSockets;
+using System.Text.Json;
+using Game.Maskyr.MatchHarness;
+using Maskyr.Rules;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+namespace Game.Maskyr.Applications.Tests;
+
+public sealed class RankedRoomTests
+{
+    [Fact]
+    public void StartAcknowledgementGatesTicksAndSettlementAcknowledgementGatesFinish()
+    {
+        var clock=new Clock();
+        var client=new Worker(clock);
+        var simulation=new Simulation(client.Allocation);
+        using var room=new RankedMatchRoom(client.Allocation,client,()=>simulation,clock);
+        var peers=client.Allocation.Loadouts.Select(pin=>Assert.IsType<MatchPeer>(room.Attach(pin))).ToArray();
+        room.Step();
+        Assert.Equal(0,simulation.Steps);
+        Assert.Equal(1,client.Starts);
+        room.Step();
+        Assert.Equal(0,simulation.Steps);
+        client.Start.SetResult(true);
+        room.Step();
+        Assert.Equal(0,simulation.Steps);
+        room.Step();
+        Assert.Equal(1,simulation.Steps);
+        // Fake simulation jumps to a terminal frame; the real-time gate still prevents settlement.
+        Assert.Equal(0,client.Settles);
+        clock.Advance(TimeSpan.FromSeconds(479));
+        room.Step();
+        Assert.Equal(0,client.Settles);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        room.Step();
+        Assert.Equal(1,client.Settles);
+        room.Detach(peers[0]);
+        Assert.Equal(0,client.Aborts);
+        Assert.False(peers[1].Frames.Reader.Completion.IsCompleted);
+        client.Settle.SetResult(true);
+        room.Step();
+        Assert.Equal("finished",room.State);
+        Assert.Equal(1,client.Settles);
+        Assert.Equal(0,client.Aborts);
+        Assert.True(simulation.Disposed);
+        Assert.Contains(Drain(peers[1]),f=>f.State=="finished"&&f.Outcome=="draw");
+    }
+
+    [Fact]
+    public void DisconnectBeforeTerminalAbortsAndCannotRestart()
+    {
+        var clock=new Clock();
+        var client=new Worker(clock);
+        var simulation=new Simulation(client.Allocation);
+        using var room=new RankedMatchRoom(client.Allocation,client,()=>simulation,clock);
+        var first=Assert.IsType<MatchPeer>(room.Attach(client.Allocation.Loadouts[0]));
+        Assert.Null(room.Attach(client.Allocation.Loadouts[0]));
+        Assert.Null(room.Attach(client.Allocation.Loadouts[1] with {CharacterId="phantom"}));
+        room.Detach(first);
+        Assert.Equal("aborted",room.State);
+        Assert.Equal(1,client.Aborts);
+        Assert.Null(room.Attach(client.Allocation.Loadouts[1]));
+        Assert.Equal(0,client.Settles);
+    }
+
+    [Fact]
+    public void RejectedSettlementIsUnconfirmedAndNeverSendsAbort()
+    {
+        var clock=new Clock();
+        var client=new Worker(clock);
+        client.Start.SetResult(true);
+        client.Settle.SetResult(false);
+        var simulation=new Simulation(client.Allocation);
+        using var room=new RankedMatchRoom(client.Allocation,client,()=>simulation,clock);
+        foreach(var pin in client.Allocation.Loadouts)Assert.NotNull(room.Attach(pin));
+        room.Step();room.Step();room.Step();
+        clock.Advance(TimeSpan.FromSeconds(480));
+        room.Step();room.Step();
+        Assert.Equal("unconfirmed",room.State);
+        Assert.Equal(1,client.Settles);
+        Assert.Equal(0,client.Aborts);
+    }
+
+    [Fact]
+    public async Task OptInSocketUsesTicketOnlyAndNeverPracticeAdmission()
+    {
+        var clock=new Clock();
+        var worker=new Worker(clock);
+        var practice=new Practice();
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:Key",new string('A',64));
+            b.UseSetting("MatchServer:Key",new string('B',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IRankedWorkerClient>();s.AddSingleton<IRankedWorkerClient>(worker);
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(practice);
+            });
+        });
+        using var client=factory.CreateClient();
+        using var denied=await client.PostAsJsonAsync("/internal/ranked/rooms",new{players=worker.Allocation.Loadouts.Select(p=>p.PlayerId)});
+        Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        using var created=await client.PostAsJsonAsync("/internal/ranked/rooms",new{players=worker.Allocation.Loadouts.Select(p=>p.PlayerId)});
+        created.EnsureSuccessStatusCode();
+        var payload=await created.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(worker.Allocation.Grant.Token,payload);
+        Assert.DoesNotContain("loadouts",payload);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct=timeout.Token;
+        var sockets=new List<WebSocket>();
+        try
+        {
+            foreach(var pin in worker.Allocation.Loadouts)
+            {
+                using var ticketResponse=await client.PostAsJsonAsync("/internal/ranked/rooms/ticket",new{matchId=worker.Allocation.Grant.MatchId,playerId=pin.PlayerId},ct);
+                ticketResponse.EnsureSuccessStatusCode();
+                var ticket=Assert.IsType<WorkerTicket>(await ticketResponse.Content.ReadFromJsonAsync<WorkerTicket>(cancellationToken:ct));
+                var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/ranked/match/{ticket.MatchId}"),ct);
+                sockets.Add(socket);
+                await socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(new{version=1,ticket=ticket.Token})),WebSocketMessageType.Text,true,ct);
+            }
+            worker.Start.TrySetResult(true);
+            var frame=await Until(sockets[0],"running",ct);
+            Assert.Equal(2,frame.GetProperty("self").GetProperty("equippedMask").GetInt32());
+            Assert.DoesNotContain(worker.Allocation.Grant.Token,frame.GetRawText());
+            Assert.Equal(0,practice.Admissions);
+            await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            await Until(sockets[1],"aborted",ct);
+            Assert.Equal(1,worker.Aborts);
+            Assert.Equal(0,worker.Settles);
+        }
+        finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
+    }
+
+    private static List<SnapshotFrame> Drain(MatchPeer peer)
+    {
+        var frames=new List<SnapshotFrame>();
+        while(peer.Frames.Reader.TryRead(out var frame))frames.Add(frame);
+        return frames;
+    }
+
+    private static async Task<JsonElement> Until(WebSocket socket,string state,CancellationToken ct)
+    {
+        var buffer=new byte[4096];
+        while(true)
+        {
+            using var memory=new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),ct);
+                if(result.MessageType==WebSocketMessageType.Close)throw new InvalidOperationException("Unexpected socket closure.");
+                memory.Write(buffer,0,result.Count);
+            }while(!result.EndOfMessage);
+            using var document=JsonDocument.Parse(memory.ToArray());
+            if(document.RootElement.GetProperty("state").GetString()==state)return document.RootElement.Clone();
+        }
+    }
+
+    private sealed class Clock:TimeProvider
+    {
+        private DateTimeOffset now=DateTimeOffset.UtcNow;
+        private long ticks;
+        public override DateTimeOffset GetUtcNow()=>now;
+        public override long GetTimestamp()=>ticks;
+        public override long TimestampFrequency=>TimeSpan.TicksPerSecond;
+        public void Advance(TimeSpan by){now+=by;ticks+=by.Ticks;}
+    }
+    private sealed class Worker(Clock clock):IRankedWorkerClient
+    {
+        public WorkerAllocation Allocation{get;}=new(new(Guid.NewGuid(),new string('C',64),clock.GetUtcNow().AddMinutes(15)),
+            Enumerable.Range(1,4).Select(i=>new WorkerLoadout(i,Guid.NewGuid(),"alpha-v1","noble",["smoke"])).ToArray());
+        public readonly TaskCompletionSource<bool> Start=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public readonly TaskCompletionSource<bool> Settle=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int Starts,Settles,Aborts;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string,WorkerLoadout> tickets=new();
+        public Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>Task.FromResult<WorkerAllocation?>(Allocation);
+        public Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct)
+        {
+            var pin=Allocation.Loadouts.Single(p=>p.PlayerId==playerId);
+            string token=pin.Slot.ToString("X64");tickets[token]=pin;
+            return Task.FromResult<WorkerTicket?>(new(grant.MatchId,token,clock.GetUtcNow().AddSeconds(45)));
+        }
+        public Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct)=>
+            Task.FromResult(tickets.TryRemove(ticket,out var pin)?pin:null);
+        public Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct){Interlocked.Increment(ref Starts);return Start.Task;}
+        public Task<bool> AbortAsync(WorkerRunGrant grant,CancellationToken ct){Interlocked.Increment(ref Aborts);return Task.FromResult(true);}
+        public Task<bool> SettleFrameAsync(WorkerAllocation allocation,SceneBridgeFrame frame,CancellationToken ct)
+        {Interlocked.Increment(ref Settles);return Settle.Task;}
+    }
+    private sealed class Simulation(WorkerAllocation allocation):IRoomSimulation
+    {
+        public string Map=>ArenaLayout.Flat;
+        public bool Ready=>true;
+        public bool Failed=>false;
+        public int Steps;
+        public bool Disposed;
+        public SceneBridgeFrame Frame
+        {
+            get
+            {
+                var own=allocation.Loadouts.Select(p=>new ArenaPrivate(p.Slot,0,0,0,0,0,true,equippedMask:2)).ToArray();
+                var entities=own.Select(p=>new ArenaEntity(p.EntityId,0,0,0,0,1,0,true)).ToArray();
+                return new(Steps==0?0:14400,Steps==0?480000:0,entities,own,[],Steps==0?[]:[1,2,3,4]);
+            }
+        }
+        public void PollReady(){}
+        public void Submit(int slot,ArenaInput input){}
+        public void Step()=>Steps++;
+        public void Dispose()=>Disposed=true;
+    }
+    private sealed class Practice:IMatchAdmissionClient
+    {
+        public int Admissions;
+        public Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)
+        {Interlocked.Increment(ref Admissions);return Task.FromResult<HarnessAdmission?>(null);}
+        public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null)=>Task.FromResult(false);
+    }
+}
