@@ -350,7 +350,8 @@ namespace Maskyr.Rules
             if(distance<.08f)
             {
                 var arrived=e.Waypoint;
-                e.Waypoint=routine.NextWaypoint(navigation,arrived,e.Previous,congestion);
+                var preferred=routine.NextWaypoint(navigation,arrived,e.Previous,congestion);
+                e.Waypoint=routine.DetourSmoke(navigation,arrived,preferred,e.Previous,smoke,ElapsedMs);
                 e.Previous=arrived;e.StuckTicks=0;
                 int pause=routine.ArrivalPauseTicks(arrived);
                 if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}

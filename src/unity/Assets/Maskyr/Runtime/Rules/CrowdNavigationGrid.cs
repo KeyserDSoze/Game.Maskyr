@@ -79,6 +79,50 @@ namespace Maskyr.Rules
             return options[random.Next(options.Length)];
         }
 #nullable restore
+
+        // Consider only public, live spatial effects at a junction. Keep the
+        // normal route on equal exposure; a detour must strictly improve it.
+        public ArenaPoint NextAvoidingSmoke(ArenaPoint point,ArenaPoint preferred,ArenaPoint previous,
+            IReadOnlyList<ArenaSmoke> smoke,long nowMs)
+        {
+            if(!graph.TryGetValue(point,out var options)||!options.Contains(preferred))
+            {
+                if(point.Equals(preferred))return preferred;
+                throw new ArgumentException("Expected adjacent route edge.",nameof(preferred));
+            }
+            if(smoke.Count==0)return preferred;
+            double best=Exposure(point,preferred,smoke,nowMs);
+            if(best<=0)return preferred;
+            var selected=preferred;
+            foreach(var next in options)
+            {
+                double cost=Exposure(point,next,smoke,nowMs);
+                if(cost<best-1e-8||(cost>0&&Math.Abs(cost-best)<=1e-8&&
+                    !selected.Equals(preferred)&&selected.Equals(previous)&&!next.Equals(previous)))
+                {selected=next;best=cost;}
+                else if(best==0&&cost==0&&!selected.Equals(preferred)&&selected.Equals(previous)&&!next.Equals(previous))
+                    selected=next;
+            }
+            return selected;
+        }
+
+        private static double Exposure(ArenaPoint from,ArenaPoint to,IReadOnlyList<ArenaSmoke> smoke,long nowMs)
+        {
+            double cost=0;
+            foreach(var cloud in smoke)
+            {
+                if(cloud.EndsAtMs<=nowMs||!(cloud.Radius>0)||float.IsInfinity(cloud.Radius)||
+                    float.IsNaN(cloud.X)||float.IsNaN(cloud.Z)||float.IsInfinity(cloud.X)||float.IsInfinity(cloud.Z))continue;
+                var center=new ArenaPoint(cloud.X,cloud.Z);
+                if(!ArenaLayout.SegmentTouchesCircle(from,to,center,cloud.Radius))continue;
+                double dx=(double)to.X-cloud.X,dz=(double)to.Z-cloud.Z;
+                // Crossing carries a cost; when inside a cloud, shallower
+                // endpoint penetration makes an exit edge preferable.
+                cost+=1+Math.Max(0,1-Math.Sqrt(dx*dx+dz*dz)/cloud.Radius);
+            }
+            return cost;
+        }
+
         private bool Clear(ArenaPoint p,float margin)=>!obstacles.Any(o=>o.Contains(p,margin));
         private static float DistanceSquared(ArenaPoint a,ArenaPoint b)
         {float dx=a.X-b.X,dz=a.Z-b.Z;return dx*dx+dz*dz;}

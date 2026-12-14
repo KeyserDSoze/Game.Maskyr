@@ -171,3 +171,5 @@ Deferred congestion regression sources check visible-position counting independe
 Deferred social feedback cases cover public-only distance/pace/appearance boundaries, hidden/missing own entity, input permutation, duplicate IDs and invalid values. No score or server protocol changes; Unity native review and full tests pending (#53).
 
 Deferred routine style source tests exercise seeded reproducibility, all three styles, style-specific pace/dwell bounds and landmark probabilities, alongside existing independent route and congestion checks. No execution (#54).
+
+Deferred smoke route cases exercise live crossing avoidance, adjacent-only geometry, lower exposure from inside the cloud, deterministic selection, invalid edge rejection and exact expiry. No full test or native run (#55).

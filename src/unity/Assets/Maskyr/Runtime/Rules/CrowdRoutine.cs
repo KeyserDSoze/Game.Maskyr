@@ -87,6 +87,13 @@ namespace Maskyr.Rules
                 grid.NextToward(point,DestinationIndex,routeRandom,occupancy);
         }
 #nullable restore
+        public ArenaPoint DetourSmoke(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint preferred,ArenaPoint previous,
+            IReadOnlyList<ArenaSmoke> smoke,long nowMs)
+        {
+            var next=grid.NextAvoidingSmoke(point,preferred,previous,smoke,nowMs);
+            if(!next.Equals(preferred))DestinationIndex=-1;
+            return next;
+        }
         public ArenaPoint RecoverWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint blocked)
         {
             DestinationIndex=-1;
