@@ -93,6 +93,12 @@ def main():
                           "Private practice history missing or invalid.")
             login.require("playerId" not in row and "slot" not in row, "History disclosed roster identity.")
         print("Mode verified: " + mode)
+    for token in tokens:
+        statistics = call(token, "/api/players/me/statistics")["modes"]
+        for mode in ("deathmatch", "wanted", "assassinate", "manhunt"):
+            row = next((r for r in statistics if r["mode"] == mode and r["kind"] == "practice"), None)
+            login.require(row is not None and row["aborted"] >= 1 and row["awardedXp"] == 0,
+                          "Private mode statistics missing or invalid.")
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
     print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four modes with four WebSockets each, private history, ownerless smoke, no XP.")

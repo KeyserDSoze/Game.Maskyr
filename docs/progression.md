@@ -22,3 +22,5 @@ GET `/api/players/me/matches?limit=20` (1–50) reads the authenticated player's
 
 ## Private lifetime statistics
 `GET /api/players/me/statistics` groups only the authenticated player's admitted explicitly closed matches by mode and kind (practice/ranked). Completed and aborted counts are separate; scored counts, victory/defeat/draw, total/best score and actual awarded XP derive from persisted rows. Unknown historical scores are not fabricated; bestScore is null until a scored result exists. No public leaderboard, cross-player identity or season claims.
+
+The Unity profile cycles between loadout, recent history and lifetime statistics with EN/IT labels and score/unknown distinction. Native Unity validation pending.

@@ -14,11 +14,13 @@ namespace Maskyr.Networking
         private readonly List<string> skills=new();
         private string character;
         private readonly MatchHistoryItem[] history;
-        private bool showHistory;
+        private int page;
+        private readonly ModeStatisticsMessage[] statistics;
+        private Vector2 statisticsScroll;
         private Vector2 historyScroll;
         public bool Confirmed {get;private set;}
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
-        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null)
+        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null)
         {
             this.profile=profile??throw new ArgumentNullException(nameof(profile));
             if(saved==null||!Contains(profile.unlockedCharacters,saved.characterId)||saved.skills==null||
@@ -27,6 +29,7 @@ namespace Maskyr.Networking
                 throw new InvalidOperationException("Invalid saved profile selection.");
             character=saved.characterId;skills.AddRange(saved.skills);
             history=(recent?.items??Array.Empty<MatchHistoryItem>()).Where(i=>i!=null).Take(20).ToArray();
+            statistics=(stats?.modes??Array.Empty<ModeStatisticsMessage>()).Where(i=>i!=null).Take(16).ToArray();
         }
         private static bool Contains(string[] values,string id)=>values!=null&&Array.IndexOf(values,id)>=0;
         public void Draw(string locale)
@@ -34,9 +37,10 @@ namespace Maskyr.Networking
             GUI.Box(new Rect(20,120,640,340),LocalText.Get("profile-title",locale));
             GUI.Label(new Rect(35,148,390,24),LocalText.Get("profile-level",locale)+": "+profile.level+
                 "   |   XP: "+profile.totalXp);
-            if(GUI.Button(new Rect(452,148,193,28),LocalText.Get(showHistory?"history-back":"history-title",locale)))
-                showHistory=!showHistory;
-            if(showHistory){DrawHistory(locale);return;}
+            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":"history-back",locale)))
+                page=(page+1)%3;
+            if(page==1){DrawHistory(locale);return;}
+            if(page==2){DrawStatistics(locale);return;}
             GUI.Label(new Rect(35,178,390,24),LocalText.Get("profile-character",locale));
             for(int i=0;i<AvatarCatalog.Count;i++)
             {
@@ -67,6 +71,26 @@ namespace Maskyr.Networking
             GUI.enabled=original;
             GUI.Label(new Rect(35,422,390,28),LocalText.Get("profile-practice",locale));
         }
+        private void DrawStatistics(string locale)
+        {
+            if(statistics.Length==0){GUI.Label(new Rect(35,188,610,25),LocalText.Get("stats-empty",locale));return;}
+            statisticsScroll=GUI.BeginScrollView(new Rect(35,184,610,255),statisticsScroll,new Rect(0,0,585,statistics.Length*110));
+            for(int i=0;i<statistics.Length;i++)
+            {
+                var m=statistics[i];float y=i*110;
+                string mode=PracticeModeCatalog.Supports(m.mode)?LocalText.Get("mode-"+m.mode,locale):LocalText.Get("history-unknown-mode",locale);
+                GUI.Box(new Rect(0,y,580,105),"");
+                GUI.Label(new Rect(8,y+3,565,24),mode+" | "+LocalText.Get(m.kind=="ranked"?"history-ranked":"history-practice",locale));
+                GUI.Label(new Rect(8,y+27,565,24),LocalText.Get("stats-completed",locale)+": "+m.completed+" | "+
+                    LocalText.Get("stats-aborted",locale)+": "+m.aborted+" | "+LocalText.Get("stats-scored",locale)+": "+m.scored);
+                GUI.Label(new Rect(8,y+51,565,24),LocalText.Get("history-victory",locale)+": "+m.victories+" | "+
+                    LocalText.Get("history-defeat",locale)+": "+m.defeats+" | "+LocalText.Get("history-draw",locale)+": "+m.draws);
+                GUI.Label(new Rect(8,y+75,565,24),LocalText.Get("stats-best",locale)+": "+(m.hasBestScore?m.bestScore.ToString():"—")+
+                    " | "+LocalText.Get("stats-total",locale)+": "+m.totalScore+" | XP: "+m.awardedXp);
+            }
+            GUI.EndScrollView();
+        }
+
         private void DrawHistory(string locale)
         {
             if(history.Length==0){GUI.Label(new Rect(35,188,610,25),LocalText.Get("history-empty",locale));return;}
