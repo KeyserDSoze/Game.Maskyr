@@ -28,6 +28,12 @@ jobs:
       - name: Compile managed host
         shell: pwsh
         run: ./scripts/unreal-dev.ps1 worker-build
+      - name: Verify direct managed loading and native physics
+        shell: pwsh
+        run: ./scripts/unreal-dev.ps1 probe-library
+      - name: Embedded crowd benchmark
+        shell: pwsh
+        run: ./scripts/unreal-dev.ps1 benchmark-library
       - name: Native collision tests
         shell: pwsh
         run: ./scripts/unreal-dev.ps1 test-native

@@ -10,6 +10,22 @@ try
 {
     static string Required(string name)=>Environment.GetEnvironmentVariable(name)
         ??throw new InvalidOperationException("Missing worker configuration.");
+    if(args.Length>0)
+    {
+        if(args.Length==1&&args[0]=="--probe")
+        {
+            using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"));
+            UnrealProbe.Collision(engine);
+            return 0;
+        }
+        if(args.Length==2&&args[0]=="--benchmark"&&int.TryParse(args[1],out int count)&&count is 100 or 200 or 300)
+        {
+            using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"));
+            UnrealProbe.Benchmark(engine,count);
+            return 0;
+        }
+        throw new ArgumentException("Unsupported worker arguments.");
+    }
     if(!int.TryParse(Required("MASKYR_SCENE_PORT"),out int port)||port is <1 or >65535)
         throw new InvalidOperationException("Invalid private scene endpoint.");
     string key=Required("MASKYR_SCENE_KEY");

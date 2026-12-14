@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT
 )
@@ -9,6 +9,24 @@ $project=Join-Path $root 'src/unreal/Maskyr.uproject'
 if($Action -eq 'worker-build'){
     & dotnet publish (Join-Path $root 'src/tools/UnrealWorker/UnrealWorker.csproj') -c Release -r win-x64 --self-contained false
     if($LASTEXITCODE -ne 0){throw 'Managed worker build failed'}
+    exit 0
+}
+if($Action -in @('probe-library','benchmark-library')){
+    if(!$env:MASKYR_UNREAL_LIBRARY -or !(Test-Path $env:MASKYR_UNREAL_LIBRARY)){throw 'Set MASKYR_UNREAL_LIBRARY to the staged Win64 engine DLL'}
+    $env:MASKYR_UNREAL_PROJECT=$project
+    $worker=Join-Path $root 'src/tools/UnrealWorker/bin/Release/net10.0/win-x64/publish/Game.Maskyr.UnrealWorker.exe'
+    if(!(Test-Path $worker)){throw 'Run worker-build first'}
+    if($Action -eq 'probe-library'){
+        & $worker --probe
+        if($LASTEXITCODE -ne 0){throw 'Embedded DLL probe failed'}
+    }else{
+        $report=Join-Path $root 'TestResults/Unreal/benchmark'
+        New-Item $report -ItemType Directory -Force | Out-Null
+        foreach($count in @(100,200,300)){
+            & $worker --benchmark $count | Tee-Object -FilePath (Join-Path $report "crowd-$count.json")
+            if($LASTEXITCODE -ne 0){throw "Embedded benchmark failed: $count"}
+        }
+    }
     exit 0
 }
 if(!$EngineRoot){throw 'Set UNREAL_ENGINE_ROOT to a UE 5.9 installation (source build for library/server).'}
