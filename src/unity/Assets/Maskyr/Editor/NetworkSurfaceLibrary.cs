@@ -1,0 +1,115 @@
+using System;
+using System.IO;
+using Maskyr.Rules;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Maskyr.Editor
+{
+    // Persistent, explicitly generated assets referenced by the client scene.
+    internal sealed class NetworkSurfaceLibrary
+    {
+        public readonly string Folder;
+        public readonly bool Hdrp;
+        public readonly Shader Lit;
+        public NetworkSurfaceLibrary()
+        {
+            var pipeline=GraphicsSettings.currentRenderPipeline;
+            Hdrp=pipeline&&pipeline.GetType().Name.Contains("HDRenderPipeline");
+            if(pipeline&&!Hdrp)throw new InvalidOperationException("Use Built-in or the configured HDRP pipeline.");
+            Lit=Shader.Find(Hdrp?"HDRP/Lit":"Standard");
+            if(!Lit)throw new InvalidOperationException("Required lit shader unavailable.");
+            Ensure("Assets/Maskyr","GeneratedNetworkArt");
+            Ensure("Assets/Maskyr/GeneratedNetworkArt",Hdrp?"HDRP-v1":"BuiltIn-v1");
+            Folder="Assets/Maskyr/GeneratedNetworkArt/"+(Hdrp?"HDRP-v1":"BuiltIn-v1");
+        }
+        private static void Ensure(string parent,string name)
+        {if(!AssetDatabase.IsValidFolder(parent+"/"+name))AssetDatabase.CreateFolder(parent,name);}
+        private static byte Byte(double value)=>(byte)Math.Round(Math.Max(0,Math.Min(1,value))*255);
+        private Texture2D Texture(SurfaceKind kind,string channel,int seed)
+        {
+            string path=Folder+"/"+kind+"-"+channel+".png";
+            var existing=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if(existing)return existing;
+            const int size=256;
+            bool normal=channel=="normal";
+            var texture=new Texture2D(size,size,TextureFormat.RGBA32,false,channel!="albedo");
+            var pixels=new Color32[size*size];
+            try
+            {
+                for(int y=0;y<size;y++)
+                for(int x=0;x<size;x++)
+                {
+                    double u=(x+.5)/size,v=(y+.5)/size;
+                    var s=SurfaceRelief.Sample(kind,u,v,seed);
+                    if(normal)
+                    {
+                        var n=SurfaceRelief.Normal(kind,u,v,seed,1d/size);
+                        pixels[y*size+x]=new Color32(Byte(n.X*.5+.5),Byte(n.Y*.5+.5),Byte(n.Z*.5+.5),255);
+                    }
+                    else if(channel=="mask")
+                        pixels[y*size+x]=new Color32(0,Byte(s.Occlusion),255,Byte(s.Smoothness));
+                    else
+                    {
+                        byte gray=Byte(s.Albedo);
+                        pixels[y*size+x]=new Color32(gray,gray,gray,255);
+                    }
+                }
+                texture.SetPixels32(pixels);texture.Apply(false,false);
+                File.WriteAllBytes(path,texture.EncodeToPNG());
+            }
+            finally{UnityEngine.Object.DestroyImmediate(texture);}
+            AssetDatabase.ImportAsset(path,ImportAssetOptions.ForceSynchronousImport);
+            var importer=AssetImporter.GetAtPath(path) as TextureImporter;
+            if(importer==null)throw new InvalidOperationException("Texture import failed.");
+            importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
+            importer.convertToNormalmap=false;importer.sRGBTexture=channel=="albedo";
+            importer.wrapMode=TextureWrapMode.Repeat;importer.filterMode=FilterMode.Trilinear;
+            importer.mipmapEnabled=true;importer.anisoLevel=4;
+            importer.textureCompression=TextureImporterCompression.CompressedHQ;
+            importer.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+        public Material Surface(string name,SurfaceKind kind,Color color,float tiling=1)
+        {
+            string path=Folder+"/"+name+".mat";
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material)return material;
+            int seed=31+(int)kind*17;
+            var albedo=Texture(kind,"albedo",seed);
+            var normal=Texture(kind,"normal",seed);
+            var mask=Texture(kind,"mask",seed);
+            material=new Material(Lit){name=name,enableInstancing=true};
+            material.SetColor(Hdrp?"_BaseColor":"_Color",color);
+            string baseMap=Hdrp?"_BaseColorMap":"_MainTex";
+            material.SetTexture(baseMap,albedo);material.SetTextureScale(baseMap,Vector2.one*tiling);
+            material.SetTexture(Hdrp?"_NormalMap":"_BumpMap",normal);
+            material.EnableKeyword("_NORMALMAP");
+            material.SetFloat("_Metallic",0);
+            if(Hdrp)
+            {
+                material.SetTexture("_MaskMap",mask);material.EnableKeyword("_MASKMAP");
+                material.SetFloat("_Smoothness",.25f);
+            }
+            else
+            {
+                material.SetTexture("_OcclusionMap",mask);
+                material.SetTextureScale("_BumpMap",Vector2.one*tiling);
+                material.SetTextureScale("_OcclusionMap",Vector2.one*tiling);
+                material.SetFloat("_Glossiness",.25f);
+            }
+            AssetDatabase.CreateAsset(material,path);return material;
+        }
+        public Material Solid(string name,Color color,float smoothness)
+        {
+            string path=Folder+"/"+name+".mat";
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material)return material;
+            material=new Material(Lit){name=name,enableInstancing=true};
+            material.SetColor(Hdrp?"_BaseColor":"_Color",color);
+            material.SetFloat("_Metallic",0);material.SetFloat(Hdrp?"_Smoothness":"_Glossiness",smoothness);
+            AssetDatabase.CreateAsset(material,path);return material;
+        }
+    }
+}
