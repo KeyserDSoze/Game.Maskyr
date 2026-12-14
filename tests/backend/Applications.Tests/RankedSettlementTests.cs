@@ -908,6 +908,65 @@ public sealed class RankedSettlementTests
         Assert.True(await runs.AbortAsync(manual.Grant.MatchId,manual.Grant.Token,Ct));
     }
 
+    [Fact]
+    public async Task RatingFailureRollsBackWholeSettlementAndMissingRatedReplayIsRejected()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2054,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        var ratings=new PostgresRankedRatingStore(db);
+        var players=await NewPlayers(db,4);
+        var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(players,Ct));
+        var match=allocation.Grant.MatchId;var token=allocation.Grant.Token;
+        await AdmitRoster(db,match,clock);
+        Assert.True(await runs.StartAsync(match,token,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        // Deliberate isolated corruption fixture: count overflow happens inside the
+        // rating writer after the ordinary authoritative result/XP writes.
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="INSERT INTO maskyr_ranked_ratings(player_id,policy_version,rating,played) VALUES(@player,'elo-v1',1000,@played)";
+            cmd.Parameters.AddWithValue("player",players[0]);cmd.Parameters.AddWithValue("played",long.MaxValue);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        RankedScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        await Assert.ThrowsAsync<OverflowException>(()=>settlement.SettleRunAsync(match,token,14400,scores,Ct));
+        Assert.Equal("allocated",await MatchState(db,match));
+        Assert.Equal(0L,await LedgerCount(db,match));
+        foreach(var player in players.Skip(1))
+            Assert.Equal(0L,(await ratings.GetAsync(player,Ct)).Played);
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="""
+                SELECT (SELECT count(*) FROM maskyr_ranked_results WHERE match_id=@match)
+                  + (SELECT count(*) FROM maskyr_ranked_rating_changes WHERE match_id=@match)
+                  + (SELECT sum(total_xp) FROM maskyr_players WHERE id=ANY(@players))
+                """;
+            cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("players",players);
+            Assert.Equal(0m,Convert.ToDecimal(await cmd.ExecuteScalarAsync(Ct)));
+            cmd.CommandText="DELETE FROM maskyr_ranked_ratings WHERE player_id=@player";
+            cmd.Parameters.AddWithValue("player",players[0]);await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        var original=await settlement.SettleRunAsync(match,token,14400,scores,Ct);
+        Assert.Equal(4,original.Count);
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="DELETE FROM maskyr_ranked_rating_changes WHERE match_id=@match AND player_id=@player";
+            cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("player",players[0]);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match,token,14400,scores,Ct));
+        Assert.Equal("completed",await MatchState(db,match));
+        Assert.Equal(4L,await LedgerCount(db,match));
+        Assert.Equal(1L,(await ratings.GetAsync(players[0],Ct)).Played);
+        Assert.Null(await ratings.GetChangeAsync(players[0],match,Ct));
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
