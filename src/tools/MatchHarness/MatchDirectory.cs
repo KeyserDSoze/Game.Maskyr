@@ -4,7 +4,7 @@ using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
-internal sealed record SnapshotFrame(int Version,string State,int Tick,long RemainingMs,ArenaEntity[] Entities,ArenaPrivate? Self,string? Outcome=null);
+internal sealed record SnapshotFrame(int Version,string State,int Tick,long RemainingMs,ArenaEntity[] Entities,ArenaPrivate? Self,string? Outcome=null,ArenaSmoke[]? Smoke=null,string Map=ArenaLayout.Flat);
 internal sealed class MatchPeer(int slot)
 {
     public int Slot{get;}=slot;
@@ -85,7 +85,7 @@ internal sealed class MatchRoom
         {
             string? outcome=state!="finished"?null:winners.Contains(peer.Slot)?(winners.Length==1?"win":"draw"):"loss";
             peer.Frames.Writer.TryWrite(new SnapshotFrame(1,state,arena?.Tick??0,arena?.RemainingMs??0,
-                entities,arena?.PrivateFor(peer.Slot),outcome));
+                entities,arena?.PrivateFor(peer.Slot),outcome,arena?.PublicSmoke()));
         }
     }
     private void Finish(string terminal)

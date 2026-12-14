@@ -14,7 +14,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8
     };
     private sealed record Hello(int Version,string? Ticket);
-    private sealed record Input(int Version,int Sequence,float X,float Z,bool Strike);
+    private sealed record Input(int Version,int Sequence,float X,float Z,bool Strike,int Ability=0);
 
     public async Task RunAsync(HttpContext context,Guid matchId)
     {
@@ -106,7 +106,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
             if(++count>90)throw new InvalidDataException("Input rate exceeded.");
             var input=JsonSerializer.Deserialize<Input>(data,Wire);
             if(input is null||input.Version!=1)throw new InvalidDataException("Invalid input protocol.");
-            room.Submit(peer,new ArenaInput(input.Sequence,input.X,input.Z,input.Strike));
+            room.Submit(peer,new ArenaInput(input.Sequence,input.X,input.Z,input.Strike,input.Ability));
         }
     }
 
