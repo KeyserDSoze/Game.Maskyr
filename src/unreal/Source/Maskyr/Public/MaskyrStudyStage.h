@@ -22,6 +22,7 @@ public:
     void BeginBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
     bool EndBodies();
+    void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
 private:
     static constexpr int32 BatchCount=3*static_cast<int32>(EMaskyrStudyTone::Count);
     UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> StaticBatches;
@@ -29,6 +30,7 @@ private:
     TArray<TArray<FTransform>> Pending;
     TArray<FMaskyrStudyPart> Scratch;
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
+    bool bSmokeMaterial=false;
     bool InitMaterials();
     UInstancedStaticMeshComponent* Batch(TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Batches,int32 Key);
     static int32 Key(const FMaskyrStudyPart& P);

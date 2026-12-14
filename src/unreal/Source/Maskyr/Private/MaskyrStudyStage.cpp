@@ -20,14 +20,17 @@ bool AMaskyrStudyStage::InitMaterials()
     auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy"));
     if(!Base)Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     if(!Base)return false;
+    auto* SmokeBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrSmoke.M_MaskyrSmoke"));
+    bSmokeMaterial=SmokeBase!=nullptr;
     for(int32 I=0;I<static_cast<int32>(EMaskyrStudyTone::Count);++I)
     {
         const auto Tone=static_cast<EMaskyrStudyTone>(I);
-        auto* M=UMaterialInstanceDynamic::Create(Base,this);
+        auto* M=UMaterialInstanceDynamic::Create(Tone==EMaskyrStudyTone::Smoke&&SmokeBase?SmokeBase:Base,this);
         if(!M){Materials.Reset();return false;}
         M->SetVectorParameterValue(TEXT("Color"),FMaskyrArtStudy::Color(Tone));
         M->SetScalarParameterValue(TEXT("Roughness"),FMaskyrArtStudy::Roughness(Tone));
         M->SetScalarParameterValue(TEXT("Metallic"),Tone==EMaskyrStudyTone::Metal?.65f:0.f);
+        if(Tone==EMaskyrStudyTone::Smoke)M->SetScalarParameterValue(TEXT("Opacity"),.10f);
         Materials.Add(M);
     }
     return true;
@@ -77,6 +80,22 @@ void AMaskyrStudyStage::AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,boo
 {
     FMaskyrArtStudy::Avatar(Appearance,Pose,Detail,Scratch);
     for(const auto& P:Scratch)Pending[Key(P)].Add(P.Transform*World);
+}
+void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds)
+{
+    // Bounded translucent procedural wisps. Never create opaque substitutes
+    // if the generated smoke material is missing. Ownerless public effect ID.
+    if(!InitMaterials()||!bSmokeMaterial)return;
+    const int32 Index=static_cast<int32>(EMaskyrStudyShape::Sphere)*static_cast<int32>(EMaskyrStudyTone::Count)
+        +static_cast<int32>(EMaskyrStudyTone::Smoke);
+    for(int32 I=0;I<12;++I)
+    {
+        const double A=I*(2*PI/12)+Id*.37+LogicalSeconds*.35;
+        const double R=95+(I%3)*39;
+        const double H=60+(I%4)*28+15*FMath::Sin(LogicalSeconds*1.1+I);
+        const FVector P=Center+FVector(FMath::Cos(A)*R,FMath::Sin(A)*R,H);
+        Pending[Index].Add(FTransform(FRotator::ZeroRotator,P,FVector(1.7,1.7,1.4)));
+    }
 }
 bool AMaskyrStudyStage::EndBodies()
 {

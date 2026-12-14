@@ -1,0 +1,47 @@
+"""Original procedural material inputs; no external textures or paid content."""
+import unreal
+
+DIRECTORY = "/Game/Generated/Materials"
+
+def ensure_material(name, translucent=False):
+    path = DIRECTORY + "/" + name
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    if assets.does_asset_exist(path):
+        material = unreal.load_asset(path)
+        if not isinstance(material, unreal.Material):
+            raise RuntimeError("Unexpected generated material type")
+        return material
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    material = tools.create_asset(name, DIRECTORY, unreal.Material, unreal.MaterialFactoryNew())
+    if not material:
+        raise RuntimeError("Cannot create " + name)
+    edit = unreal.MaterialEditingLibrary
+
+    def parameter(cls, label, value, prop, y):
+        node = edit.create_material_expression(material, cls, -400, y)
+        if not node:
+            raise RuntimeError("Cannot create material parameter " + label)
+        node.set_editor_property("parameter_name", label)
+        node.set_editor_property("default_value", value)
+        if not edit.connect_material_property(node, "", prop):
+            raise RuntimeError("Cannot connect material parameter " + label)
+
+    parameter(unreal.MaterialExpressionVectorParameter, "Color",
+              unreal.LinearColor(.5, .5, .5, 1), unreal.MaterialProperty.MP_BASE_COLOR, 0)
+    parameter(unreal.MaterialExpressionScalarParameter, "Roughness", .85,
+              unreal.MaterialProperty.MP_ROUGHNESS, 150)
+    parameter(unreal.MaterialExpressionScalarParameter, "Metallic", 0.,
+              unreal.MaterialProperty.MP_METALLIC, 300)
+    if translucent:
+        material.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        material.set_editor_property("two_sided", True)
+        parameter(unreal.MaterialExpressionScalarParameter, "Opacity", .10,
+                  unreal.MaterialProperty.MP_OPACITY, 450)
+    edit.recompile_material(material)
+    if not assets.save_loaded_asset(material, only_if_is_dirty=False):
+        raise RuntimeError("Cannot save " + name)
+    return material
+
+ensure_material("M_MaskyrStudy")
+ensure_material("M_MaskyrSmoke", True)
+unreal.log("MASKYR_MATERIALS_GENERATED")

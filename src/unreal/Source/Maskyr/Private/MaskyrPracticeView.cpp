@@ -244,6 +244,10 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
         const auto Pose=V.Gait.Sample(Pair.Key,bAnimate?V.Gait.Speed:0,bAnimate?Now-ConnectedAt:0);
         Stage->AddBody(V.Appearance,Pose,V.bDetailed,FTransform(V.Rotation,V.Position));
     }
+    if(bAnimate)
+        for(const auto& Smoke:Latest->Smoke)
+            if(Smoke.EndsAtMs>Latest->Tick*1000/30)
+                Stage->AddSmoke(Smoke.Id,FVector(Smoke.Position.X*100,Smoke.Position.Y*100,0),Latest->Tick/30.0);
     return Stage->EndBodies();
 }
 void AMaskyrPracticeView::Tick(float DeltaSeconds)

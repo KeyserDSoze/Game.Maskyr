@@ -56,7 +56,7 @@ FLinearColor FMaskyrArtStudy::Color(T Tone)
         FColor(179,136,104),FColor(70,43,29),FColor(204,187,154),FColor(128,133,132),
         FColor(158,144,122),FColor(202,177,142),FColor(104,72,47),FColor(64,132,142),
         FColor(126,117,105),FColor(137,66,50),FColor(176,174,166)};
-    const int32 Index=FMath::Clamp(static_cast<int32>(Tone),0,UE_ARRAY_COUNT(Colors)-1);
+    const int32 Index=FMath::Clamp(static_cast<int32>(Tone),0,static_cast<int32>(UE_ARRAY_COUNT(Colors))-1);
     return FLinearColor(Colors[Index]);
 }
 float FMaskyrArtStudy::Roughness(T Tone)

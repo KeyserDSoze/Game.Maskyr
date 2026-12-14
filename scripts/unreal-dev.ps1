@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch'
@@ -64,16 +64,22 @@ switch($Action){
     'server' {Build-Target 'MaskyrServer'}
     'library' {Build-Target 'MaskyrLibrary'}
     'editor' {Build-Target 'MaskyrEditor'; Start-Process $editor -ArgumentList ('"'+$project+'"')}
+    'generate-materials' {
+        Build-Target 'MaskyrEditor'
+        $script=Join-Path $root 'src/unreal/Editor/generate_materials.py'
+        Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Materials/M_MaskyrStudy.uasset'))){throw 'Material not generated'}
+    }
     'generate-review' {
         Build-Target 'MaskyrEditor'
         $script=Join-Path $root 'src/unreal/Editor/generate_review.py'
         Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
-        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV1.umap'))){throw 'Review map not generated'}
+        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap')) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrCrowdReviewV2.umap'))){throw 'Review maps not generated'}
     }
-    'play-review' {Start-Process $editor -ArgumentList ('"'+$project+'" /Game/Generated/MaskyrReviewV1')}
+    'play-review' {Start-Process $editor -ArgumentList ('"'+$project+'" /Game/Generated/MaskyrReviewV2')}
     'test-native' {Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')}
     'test-visual' {
-        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV1.umap'))){throw 'Generate review map first'}
+        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap'))){throw 'Generate review map first'}
         Run-Tests 'visual' 'MaskyrReview_' @('-RenderOffscreen','-ResX=1280','-ResY=720','-windowed')
     }
 }
