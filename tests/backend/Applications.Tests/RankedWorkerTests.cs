@@ -29,6 +29,7 @@ public sealed class RankedWorkerTests
             {
                 s.RemoveAll<IRankedAllocator>();s.AddSingleton<IRankedAllocator>(ports);
                 s.RemoveAll<IRankedCandidateAllocator>();s.AddSingleton<IRankedCandidateAllocator>(ports);
+                s.RemoveAll<IRankedTicketDelivery>();s.AddSingleton<IRankedTicketDelivery>(ports);
                 s.RemoveAll<IRankedRunStore>();s.AddSingleton<IRankedRunStore>(ports);
                 s.RemoveAll<IRankedRunSettlement>();s.AddSingleton<IRankedRunSettlement>(ports);
             });
@@ -52,6 +53,7 @@ public sealed class RankedWorkerTests
     [InlineData("allocate")]
     [InlineData("allocate-next")]
     [InlineData("allocate-queued")]
+    [InlineData("ready")]
     [InlineData("ticket")]
     [InlineData("admit")]
     [InlineData("start")]
@@ -158,8 +160,24 @@ public sealed class RankedWorkerTests
         Assert.All(scores,x=>Assert.Equal(0,x.Score));
     }
 
+    [Fact]
+    public async Task ReadyRequiresScopedProofAndOwnTicketRequiresPlayerAuthentication()
+    {
+        var ports=new Ports();
+        using var factory=Factory(ports);
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",Key);
+        using var wrong=await client.PostAsJsonAsync(Prefix+"ready",new{matchId=ports.Match,runToken=Key});
+        Assert.Equal(HttpStatusCode.Conflict,wrong.StatusCode);
+        using var ready=await client.PostAsJsonAsync(Prefix+"ready",new{matchId=ports.Match,runToken=RunToken});
+        Assert.Equal(HttpStatusCode.NoContent,ready.StatusCode);
+        using var anonymous=await client.PostAsync("/api/players/me/ranked-ticket",null);
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymous.StatusCode);
+        Assert.Equal(2,ports.Calls);
+    }
+
     private static RankedScore[] Scores()=>[new(1,100),new(2,50),new(3,0),new(4,-100)];
-    private sealed class Ports:IRankedAllocator,IRankedCandidateAllocator,IRankedRunStore,IRankedRunSettlement
+    private sealed class Ports:IRankedAllocator,IRankedCandidateAllocator,IRankedRunStore,IRankedRunSettlement,IRankedTicketDelivery
     {
         public readonly Guid Match=Guid.NewGuid();
         public readonly Guid[] Players=Enumerable.Range(1,4).Select(_=>Guid.NewGuid()).ToArray();
@@ -170,6 +188,9 @@ public sealed class RankedWorkerTests
         public Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
             AllocateAsync(candidates,ct);
         public Task<RankedAllocation?> AllocateQueuedAsync(CancellationToken ct)=>AllocateAsync(Players,ct);
+        public Task<bool> MarkReadyAsync(Guid matchId,string token,CancellationToken ct)
+        {Calls++;return Task.FromResult(matchId==Match&&token==RunToken);}
+        public Task<AdmissionTicket?> ClaimOwnTicketAsync(Guid playerId,CancellationToken ct)=>throw new NotSupportedException();
         public Task<AdmissionTicket?> IssueTicketAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct)
         {Calls++;return Task.FromResult<AdmissionTicket?>(matchId==Match&&runToken==RunToken?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(45)):null);}
         public Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct)

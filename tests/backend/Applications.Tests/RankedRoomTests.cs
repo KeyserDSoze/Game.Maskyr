@@ -265,9 +265,34 @@ public sealed class RankedRoomTests
         string payload=await response.Content.ReadAsStringAsync();
         Assert.DoesNotContain(worker.Allocation.Grant.Token,payload);
         Assert.DoesNotContain("loadouts",payload);
+        Assert.Equal(route=="queue"?1:0,worker.ReadyCalls);
         using var json=JsonDocument.Parse(payload);
         Assert.Equal(worker.Allocation.Loadouts.Select(p=>p.PlayerId),
             json.RootElement.GetProperty("players").EnumerateArray().Select(p=>p.GetGuid()));
+    }
+
+    [Fact]
+    public async Task FailedReadyAcknowledgementAbortsQueuedRoom()
+    {
+        var clock=new Clock();var worker=new Worker(clock){AcceptReady=false};
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:Key",new string('A',64));b.UseSetting("MatchServer:Key",new string('B',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IRankedWorkerClient>();s.AddSingleton<IRankedWorkerClient>(worker);
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(new Practice());
+            });
+        });
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        using var response=await client.PostAsync("/internal/ranked/rooms/queue",null);
+        Assert.Equal(HttpStatusCode.Conflict,response.StatusCode);
+        Assert.Equal(1,worker.ReadyCalls);Assert.Equal(1,worker.Aborts);
+        using var status=await client.GetAsync($"/internal/ranked/rooms/{worker.Allocation.Grant.MatchId}");
+        status.EnsureSuccessStatusCode();
+        Assert.Contains("aborted",await status.Content.ReadAsStringAsync());
     }
 
     private static List<SnapshotFrame> Drain(MatchPeer peer)
@@ -310,7 +335,10 @@ public sealed class RankedRoomTests
             Enumerable.Range(1,4).Select(i=>new WorkerLoadout(i,Guid.NewGuid(),"alpha-v1","noble",["smoke"])).ToArray());
         public readonly TaskCompletionSource<bool> Start=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<bool> Settle=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public int Starts,Settles,Aborts;
+        public int Starts,Settles,Aborts,ReadyCalls;
+        public bool AcceptReady=true;
+        public Task<bool> MarkReadyAsync(WorkerRunGrant grant,CancellationToken ct)
+        {Interlocked.Increment(ref ReadyCalls);return Task.FromResult(AcceptReady);}
         public readonly System.Collections.Concurrent.ConcurrentQueue<Task<bool>> SettlementReplies=new();
         public readonly System.Collections.Concurrent.ConcurrentQueue<SceneBridgeFrame> SubmittedFrames=new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string,WorkerLoadout> tickets=new();

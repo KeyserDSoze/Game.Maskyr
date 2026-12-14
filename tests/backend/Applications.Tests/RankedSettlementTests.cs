@@ -655,6 +655,50 @@ public sealed class RankedSettlementTests
         Assert.Equal("idle",(await queue.GetAsync(p[0],Ct)).State);
     }
 
+    [Fact]
+    public async Task QueuedTicketDeliveryRequiresReadyRoomAndCannotRotateLiveTicket()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2048,1,1,12,0,0,TimeSpan.Zero)};
+        var queue=new PostgresRankedIntentQueue(db,clock);
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var p=await NewPlayers(db,5);
+        var manual=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+        Assert.False(await allocator.MarkReadyAsync(manual.Grant.MatchId,manual.Grant.Token,Ct));
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[0],Ct));
+        Assert.True(await runs.AbortAsync(manual.Grant.MatchId,manual.Grant.Token,Ct));
+        for(int i=0;i<4;i++){await queue.JoinAsync(p[i],Ct);clock.Now=clock.Now.AddSeconds(1);}
+        var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateQueuedAsync(Ct));
+        var match=allocation.Grant.MatchId;var grant=allocation.Grant.Token;
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[0],Ct));
+        Assert.False(await allocator.MarkReadyAsync(match,manual.Grant.Token,Ct));
+        Assert.True(await allocator.MarkReadyAsync(match,grant,Ct));
+        Assert.True(await allocator.MarkReadyAsync(match,grant,Ct));
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[4],Ct));
+        var concurrent=await Task.WhenAll(allocator.ClaimOwnTicketAsync(p[0],Ct),allocator.ClaimOwnTicketAsync(p[0],Ct));
+        var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(Assert.Single(concurrent,t=>t!=null));
+        Assert.Equal(match,ticket.MatchId);
+        Assert.True(await allocator.CheckInvitationAsync(match,p[0],ticket.Token,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,p[1],ticket.Token,Ct));
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[0],Ct));
+        Assert.Null(await allocator.IssueTicketAsync(match,p[0],grant,Ct));
+        var second=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(await allocator.ClaimOwnTicketAsync(p[1],Ct));
+        Assert.NotEqual(ticket.Token,second.Token);
+        Assert.NotNull(await allocator.AdmitAsync(match,ticket.Token,grant,Ct));
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[0],Ct));
+        clock.Now=second.ExpiresAt;
+        var replacement=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(await allocator.ClaimOwnTicketAsync(p[1],Ct));
+        Assert.NotEqual(second.Token,replacement.Token);
+        Assert.False(await allocator.CheckInvitationAsync(match,p[1],second.Token,Ct));
+        clock.Now=clock.Now.AddSeconds(75);
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[2],Ct));
+        Assert.False(await allocator.MarkReadyAsync(match,grant,Ct));
+        Assert.True(await runs.AbortAsync(match,grant,Ct));
+        Assert.Null(await allocator.ClaimOwnTicketAsync(p[3],Ct));
+        Assert.Equal(0L,await LedgerCount(db,match));
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);

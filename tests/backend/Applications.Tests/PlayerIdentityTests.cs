@@ -158,6 +158,24 @@ public sealed class PlayerIdentityTests
         Assert.Empty(ranked.Queued);
     }
 
+    [Fact]
+    public async Task RankedTicketDeliveryIgnoresIdentityAndMatchOverrides()
+    {
+        var store=new MemoryStore();var ranked=new RankedReads();
+        using var factory=CreateFactory(store,ranked);
+        using var client=factory.CreateClient();
+        var owner=await SignIn(client,Token("owner"));ranked.Owner=owner.Id;
+        using var own=await client.PostAsJsonAsync("/api/players/me/ranked-ticket",new{playerId=Guid.NewGuid(),matchId=Guid.NewGuid()});
+        own.EnsureSuccessStatusCode();
+        Assert.True(own.Headers.CacheControl?.NoStore);
+        var ticket=Assert.IsType<AdmissionTicket>(await own.Content.ReadFromJsonAsync<AdmissionTicket>());
+        Assert.Equal(ranked.Match,ticket.MatchId);Assert.Equal(ranked.Ticket,ticket.Token);
+        await SignIn(client,Token("other"));
+        using var stolen=await client.PostAsJsonAsync($"/api/players/me/ranked-ticket?playerId={owner.Id}",new{playerId=owner.Id,matchId=ranked.Match});
+        Assert.Equal(HttpStatusCode.Conflict,stolen.StatusCode);
+        Assert.DoesNotContain(ranked.Ticket,await stolen.Content.ReadAsStringAsync());
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -201,6 +219,7 @@ public sealed class PlayerIdentityTests
                     services.RemoveAll<IRankedInvitationCheck>();services.AddSingleton<IRankedInvitationCheck>(ranked);
                     services.RemoveAll<IMatchReceiptReader>();services.AddSingleton<IMatchReceiptReader>(ranked);
                     services.RemoveAll<IRankedIntentQueue>();services.AddSingleton<IRankedIntentQueue>(ranked);
+                    services.RemoveAll<IRankedTicketDelivery>();services.AddSingleton<IRankedTicketDelivery>(ranked);
                 }
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
@@ -222,9 +241,12 @@ public sealed class PlayerIdentityTests
             });
         });
 
-    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue
+    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery
     {
         public Guid Owner;
+        public Task<bool> MarkReadyAsync(Guid matchId,string token,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<AdmissionTicket?> ClaimOwnTicketAsync(Guid playerId,CancellationToken ct)=>
+            Task.FromResult<AdmissionTicket?>(playerId==Owner?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(45)):null);
         public ConcurrentDictionary<Guid,DateTimeOffset> Queued{get;}=new();
         public Task<RankedQueueStatus> GetAsync(Guid playerId,CancellationToken ct)=>
             Task.FromResult(Queued.TryGetValue(playerId,out var expiry)?new RankedQueueStatus("queued",expiry):new RankedQueueStatus("idle"));

@@ -6,6 +6,21 @@ namespace Maskyr.Tests
 {
     public sealed class ProfileWireTests
     {
+        [Test] public void AutomaticRankedTicketIsBoundedAndNeverIncludesRosterOrGrant()
+        {
+            var now=new System.DateTimeOffset(2026,12,14,12,0,0,System.TimeSpan.Zero);
+            var ticket=new TicketMessage{matchId=System.Guid.NewGuid().ToString("D"),token=new string('A',64),expiresAt=now.AddSeconds(45).ToString("O")};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedTicket(ticket,now));
+            ticket.expiresAt=now.ToString("O");
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTicket(ticket,now));
+            ticket.expiresAt=now.AddMinutes(2).ToString("O");
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTicket(ticket,now));
+            ticket.expiresAt=now.AddSeconds(45).ToString("O");ticket.token=new string('Z',64);
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTicket(ticket,now));
+            Assert.IsNull(typeof(TicketMessage).GetField("runToken"));
+            Assert.IsNull(typeof(TicketMessage).GetField("players"));
+        }
+
         [Test] public void RankedQueueStatusHasOnlyOwnLeaseAndExplicitStates()
         {
             var queued=JsonUtility.FromJson<RankedQueueMessage>("{\"state\":\"queued\",\"expiresAt\":\"2026-12-14T12:00:00Z\"}");
