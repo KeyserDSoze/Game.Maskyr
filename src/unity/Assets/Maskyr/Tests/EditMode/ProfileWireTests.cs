@@ -6,6 +6,36 @@ namespace Maskyr.Tests
 {
     public sealed class ProfileWireTests
     {
+        [Test] public void RatingHistoryWireRejectsInvalidOrderCursorAndDuplicateMatch()
+        {
+            RankedRatingHistoryItemMessage Item(long played,int before,int after)=>new RankedRatingHistoryItemMessage{
+                matchId=System.Guid.NewGuid().ToString("D"),policyVersion="elo-v1",before=before,after=after,
+                playedAfter=played,delta=after-before,closedAt="2026-12-14T12:00:00Z"};
+            var page=new RankedRatingHistoryMessage{items=new[]{Item(3,1016,1020),Item(2,1000,1016)},hasMore=true,nextBeforePlayed=2};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRatingHistory(page,2));
+            page.nextBeforePlayed=3;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingHistory(page,2));
+            page.nextBeforePlayed=2;page.items[1].matchId=page.items[0].matchId;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingHistory(page,2));
+            page.items[1]=Item(4,1000,1016);
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingHistory(page,2));
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRatingHistory(new RankedRatingHistoryMessage{items=new RankedRatingHistoryItemMessage[0]},20));
+        }
+
+        [Test] public void RatingStandingWireRequiresPlacementAndValidRank()
+        {
+            var standing=new RankedRatingStandingMessage{policyVersion="elo-v1",rating=1000,played=0,tier="provisional",peakRating=1000,participants=12};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRatingStanding(standing));
+            standing.hasPosition=true;standing.position=1;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingStanding(standing));
+            standing.played=10;standing.tier="silver";
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRatingStanding(standing));
+            standing.position=13;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingStanding(standing));
+            standing.position=1;standing.peakRating=999;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingStanding(standing));
+        }
+
         [Test] public void PrivateRatingWireValidatesTierBoundsAndExactReceipt()
         {
             var rating=new RankedRatingMessage{policyVersion="elo-v1",rating=1000,played=0,tier="provisional"};

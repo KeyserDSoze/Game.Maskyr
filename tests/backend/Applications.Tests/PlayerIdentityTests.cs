@@ -200,6 +200,36 @@ public sealed class PlayerIdentityTests
         Assert.Equal(HttpStatusCode.MethodNotAllowed,mutation.StatusCode);
     }
 
+    [Fact]
+    public async Task RatingHistoryAndStandingArePrivateAndBounded()
+    {
+        var ranked=new RankedReads();
+        using var factory=CreateFactory(new MemoryStore(),ranked);
+        using var client=factory.CreateClient();
+        using var anonymous=await client.GetAsync("/api/players/me/rating/history");
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymous.StatusCode);
+        using var anonymousStanding=await client.GetAsync("/api/players/me/rating/standing");
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymousStanding.StatusCode);
+        var owner=await SignIn(client,Token("owner"));ranked.Owner=owner.Id;
+        using var history=await client.GetAsync("/api/players/me/rating/history?limit=1");
+        history.EnsureSuccessStatusCode();Assert.True(history.Headers.CacheControl?.NoStore);
+        var page=Assert.IsType<RankedRatingHistory>(await history.Content.ReadFromJsonAsync<RankedRatingHistory>());
+        Assert.Equal(ranked.Match,Assert.Single(page.Items).MatchId);
+        using var standing=await client.GetAsync("/api/players/me/rating/standing");
+        standing.EnsureSuccessStatusCode();Assert.True(standing.Headers.CacheControl?.NoStore);
+        Assert.Equal(1016,(await standing.Content.ReadFromJsonAsync<RankedRatingStanding>())!.PeakRating);
+        foreach(string query in new[]{"limit=0","limit=51","beforePlayed=0","beforePlayed=-1","beforePlayed=no"})
+        {
+            using var invalid=await client.GetAsync("/api/players/me/rating/history?"+query);
+            Assert.Equal(HttpStatusCode.BadRequest,invalid.StatusCode);
+        }
+        await SignIn(client,Token("other"));
+        using var hidden=await client.GetAsync($"/api/players/me/rating/history?playerId={owner.Id}");
+        Assert.Empty((await hidden.Content.ReadFromJsonAsync<RankedRatingHistory>())!.Items);
+        using var own=await client.GetAsync($"/api/players/me/rating/standing?playerId={owner.Id}");
+        Assert.Equal(1000,(await own.Content.ReadFromJsonAsync<RankedRatingStanding>())!.Rating);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -269,6 +299,8 @@ public sealed class PlayerIdentityTests
     private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery,IRankedRatingReader
     {
         public Guid Owner;
+        public Task<RankedRatingHistory> GetHistoryAsync(Guid playerId,int limit,long? beforePlayed,CancellationToken ct)=>Task.FromResult(new RankedRatingHistory(playerId==Owner&&(!beforePlayed.HasValue||beforePlayed.Value>1)?[new(Match,"elo-v1",1000,1016,1,DateTimeOffset.UtcNow)]:[],null));
+        public Task<RankedRatingStanding> GetStandingAsync(Guid playerId,CancellationToken ct)=>Task.FromResult(playerId==Owner?new RankedRatingStanding("elo-v1",1016,1,"provisional",1016,null,0):new RankedRatingStanding("elo-v1",1000,0,"provisional",1000,null,0));
         Task<RankedRatingView> IRankedRatingReader.GetAsync(Guid playerId,CancellationToken ct)=>Task.FromResult(playerId==Owner?new RankedRatingView("elo-v1",1016,1,"provisional"):new RankedRatingView("elo-v1",1000,0,"provisional"));
         public Task<RankedRatingChange?> GetChangeAsync(Guid playerId,Guid matchId,CancellationToken ct)=>Task.FromResult<RankedRatingChange?>(playerId==Owner&&matchId==Match?new(Match,"elo-v1",1000,1016,1):null);
         public Task<bool> MarkReadyAsync(Guid matchId,string token,CancellationToken ct)=>throw new NotSupportedException();

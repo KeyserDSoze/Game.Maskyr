@@ -967,6 +967,60 @@ public sealed class RankedSettlementTests
         Assert.Null(await ratings.GetChangeAsync(players[0],match,Ct));
     }
 
+    [Fact]
+    public async Task PrivateRatingHistoryPagesByPlayedOrdinalAndStandingSharesRanksAfterPlacement()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2055,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        var ratings=new PostgresRankedRatingStore(db);
+        var p=await NewPlayers(db,5);
+        var initial=await ratings.GetStandingAsync(p[4],Ct);
+        Assert.Equal(1000,initial.Rating);Assert.Equal(1000,initial.PeakRating);
+        Assert.False(initial.HasPosition);Assert.Null(initial.Position);
+        Assert.Empty((await ratings.GetHistoryAsync(p[4],20,null,Ct)).Items);
+        var matches=new List<Guid>();
+        for(int i=0;i<11;i++)
+        {
+            var a=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+            matches.Add(a.Grant.MatchId);
+            await AdmitRoster(db,a.Grant.MatchId,clock);
+            Assert.True(await runs.StartAsync(a.Grant.MatchId,a.Grant.Token,Ct));
+            clock.Now=clock.Now.AddMinutes(8);
+            await settlement.SettleRunAsync(a.Grant.MatchId,a.Grant.Token,14400,[new(1,100),new(2,100),new(3,0),new(4,0)],Ct);
+            if(i==8)Assert.False((await ratings.GetStandingAsync(p[0],Ct)).HasPosition);
+            clock.Now=clock.Now.AddHours(1);
+        }
+        var first=await ratings.GetHistoryAsync(p[0],3,null,Ct);
+        Assert.Equal(new long[]{11,10,9},first.Items.Select(x=>x.PlayedAfter));
+        Assert.Equal(matches.TakeLast(3).Reverse(),first.Items.Select(x=>x.MatchId));
+        Assert.True(first.HasMore);Assert.Equal(9L,first.NextBeforePlayed);
+        Assert.All(first.Items,x=>Assert.Equal("elo-v1",x.PolicyVersion));
+        var second=await ratings.GetHistoryAsync(p[0],3,first.NextBeforePlayed,Ct);
+        Assert.Equal(new long[]{8,7,6},second.Items.Select(x=>x.PlayedAfter));
+        var rest=await ratings.GetHistoryAsync(p[0],50,second.NextBeforePlayed,Ct);
+        Assert.Equal(new long[]{5,4,3,2,1},rest.Items.Select(x=>x.PlayedAfter));
+        Assert.False(rest.HasMore);Assert.Null(rest.NextBeforePlayed);
+        Assert.Empty((await ratings.GetHistoryAsync(p[0],20,1,Ct)).Items);
+        Assert.Empty((await ratings.GetHistoryAsync(p[4],20,null,Ct)).Items);
+        var high=await ratings.GetStandingAsync(p[0],Ct);
+        var tied=await ratings.GetStandingAsync(p[1],Ct);
+        var low=await ratings.GetStandingAsync(p[2],Ct);
+        Assert.Equal(11L,high.Played);Assert.Equal(high.Rating,high.PeakRating);
+        Assert.Equal(high.Position,tied.Position);Assert.True(high.HasPosition);
+        Assert.True(low.Position>high.Position);Assert.Equal(1000,low.PeakRating);
+        Assert.True(high.Participants>=4);
+        Assert.Equal(high.Participants,(await ratings.GetStandingAsync(p[4],Ct)).Participants);
+        var aborted=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+        Assert.True(await runs.AbortAsync(aborted.Grant.MatchId,aborted.Grant.Token,Ct));
+        Assert.Equal(11,(await ratings.GetHistoryAsync(p[0],50,null,Ct)).Items.Count);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>ratings.GetHistoryAsync(p[0],0,null,Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>ratings.GetHistoryAsync(p[0],51,null,Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>ratings.GetHistoryAsync(p[0],20,0,Ct));
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
