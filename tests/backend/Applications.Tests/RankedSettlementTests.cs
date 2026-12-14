@@ -783,6 +783,90 @@ public sealed class RankedSettlementTests
         await cmd.ExecuteNonQueryAsync(Ct);
     }
 
+    [Fact]
+    public async Task ScopedRatingIsAtomicPrivateAndNeverReappliedOnReplay()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2051,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        var ratings=new PostgresRankedRatingStore(db);
+        var p=await NewPlayers(db,5);
+        Assert.Equal(new RankedRatingView("elo-v1",1000,0,"provisional"),await ratings.GetAsync(p[0],Ct));
+        var first=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+        Assert.Null(await ratings.GetChangeAsync(p[0],first.Grant.MatchId,Ct));
+        for(int i=0;i<4;i++)
+        {
+            var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(await allocator.IssueTicketAsync(first.Grant.MatchId,p[i],first.Grant.Token,Ct));
+            Assert.NotNull(await allocator.AdmitAsync(first.Grant.MatchId,ticket.Token,first.Grant.Token,Ct));
+        }
+        Assert.True(await runs.StartAsync(first.Grant.MatchId,first.Grant.Token,Ct));
+        RankedScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(first.Grant.MatchId,first.Grant.Token,14400,scores,Ct));
+        Assert.Equal(0L,(await ratings.GetAsync(p[0],Ct)).Played);
+        clock.Now=clock.Now.AddMinutes(8);
+        var replies=await Task.WhenAll(settlement.SettleRunAsync(first.Grant.MatchId,first.Grant.Token,14400,scores,Ct),
+            settlement.SettleRunAsync(first.Grant.MatchId,first.Grant.Token,14400,scores.Reverse().ToArray(),Ct));
+        Assert.Equal(replies[0].ToArray(),replies[1].ToArray());
+        var expected=new[]{1016,1005,995,984};
+        for(int i=0;i<4;i++)
+        {
+            var change=Assert.IsType<RankedRatingChange>(await ratings.GetChangeAsync(p[i],first.Grant.MatchId,Ct));
+            Assert.Equal(new RankedRatingChange(first.Grant.MatchId,"elo-v1",1000,expected[i],1),change);
+            Assert.Equal(new RankedRatingView("elo-v1",expected[i],1,"provisional"),await ratings.GetAsync(p[i],Ct));
+        }
+        Assert.Null(await ratings.GetChangeAsync(p[4],first.Grant.MatchId,Ct));
+        Assert.Null(await ratings.GetChangeAsync(p[0],Guid.NewGuid(),Ct));
+        Assert.Equal(4L,await LedgerCount(db,first.Grant.MatchId));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(first.Grant.MatchId,first.Grant.Token,14400,
+            [new(1,0),new(2,50),new(3,0),new(4,-100)],Ct));
+        Assert.Equal(1L,(await ratings.GetAsync(p[0],Ct)).Played);
+        var aborted=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Take(4).ToArray(),Ct));
+        Assert.True(await runs.AbortAsync(aborted.Grant.MatchId,aborted.Grant.Token,Ct));
+        Assert.Null(await ratings.GetChangeAsync(p[0],aborted.Grant.MatchId,Ct));
+        Assert.Equal(1L,(await ratings.GetAsync(p[0],Ct)).Played);
+        var legacy=await Fixture(db,"ranked");
+        await new PostgresRankedSettlement(db,Policy(),TimeProvider.System).SettleAsync(legacy.Id,scores,Ct);
+        Assert.Equal(0L,(await ratings.GetAsync(legacy.Players[0],Ct)).Played);
+        Assert.Null(await ratings.GetChangeAsync(legacy.Players[0],legacy.Id,Ct));
+    }
+
+    [Fact]
+    public async Task ScopedRatingDrawsCountButOldUnversionedGrantsRemainUnrated()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2052,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        var ratings=new PostgresRankedRatingStore(db);
+        var p=await NewPlayers(db,4);
+        for(int run=0;run<2;run++)
+        {
+            var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p,Ct));
+            var id=allocation.Grant.MatchId;var token=allocation.Grant.Token;
+            if(run==1)
+            {
+                await using var c=await db.OpenAsync(Ct);
+                await using var cmd=c.CreateCommand();
+                cmd.CommandText="UPDATE maskyr_ranked_runs SET rating_version=NULL WHERE match_id=@match";
+                cmd.Parameters.AddWithValue("match",id);await cmd.ExecuteNonQueryAsync(Ct);
+            }
+            await AdmitRoster(db,id,clock);
+            Assert.True(await runs.StartAsync(id,token,Ct));
+            clock.Now=clock.Now.AddMinutes(8);
+            await settlement.SettleRunAsync(id,token,14400,[new(1,0),new(2,0),new(3,0),new(4,0)],Ct);
+            Assert.Equal(0L,await LedgerCount(db,id));
+            foreach(var player in p)
+            {
+                Assert.Equal(new RankedRatingView("elo-v1",1000,1,"provisional"),await ratings.GetAsync(player,Ct));
+                if(run==0)Assert.Equal(new RankedRatingChange(id,"elo-v1",1000,1000,1),await ratings.GetChangeAsync(player,id,Ct));
+                else Assert.Null(await ratings.GetChangeAsync(player,id,Ct));
+            }
+        }
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);

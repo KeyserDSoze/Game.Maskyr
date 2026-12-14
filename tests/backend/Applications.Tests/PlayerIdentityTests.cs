@@ -176,6 +176,30 @@ public sealed class PlayerIdentityTests
         Assert.DoesNotContain(ranked.Ticket,await stolen.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task RatingReadsOnlyAuthenticatedPlayerAndOwnReceipt()
+    {
+        var ranked=new RankedReads();
+        using var factory=CreateFactory(new MemoryStore(),ranked);
+        using var client=factory.CreateClient();
+        using var anonymous=await client.GetAsync("/api/players/me/rating");
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymous.StatusCode);
+        var owner=await SignIn(client,Token("owner"));ranked.Owner=owner.Id;
+        using var current=await client.GetAsync($"/api/players/me/rating?playerId={Guid.NewGuid()}");
+        current.EnsureSuccessStatusCode();Assert.True(current.Headers.CacheControl?.NoStore);
+        Assert.Equal(new RankedRatingView("elo-v1",1016,1,"provisional"),await current.Content.ReadFromJsonAsync<RankedRatingView>());
+        using var receipt=await client.GetAsync($"/api/players/me/matches/{ranked.Match}/rating");
+        receipt.EnsureSuccessStatusCode();Assert.True(receipt.Headers.CacheControl?.NoStore);
+        Assert.Equal(new RankedRatingChange(ranked.Match,"elo-v1",1000,1016,1),await receipt.Content.ReadFromJsonAsync<RankedRatingChange>());
+        await SignIn(client,Token("other"));
+        using var hidden=await client.GetAsync($"/api/players/me/matches/{ranked.Match}/rating?playerId={owner.Id}");
+        Assert.Equal(HttpStatusCode.NotFound,hidden.StatusCode);
+        using var own=await client.GetAsync($"/api/players/me/rating?playerId={owner.Id}");
+        Assert.Equal(new RankedRatingView("elo-v1",1000,0,"provisional"),await own.Content.ReadFromJsonAsync<RankedRatingView>());
+        using var mutation=await client.PostAsJsonAsync("/api/players/me/rating",new{rating=3000});
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,mutation.StatusCode);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -220,6 +244,7 @@ public sealed class PlayerIdentityTests
                     services.RemoveAll<IMatchReceiptReader>();services.AddSingleton<IMatchReceiptReader>(ranked);
                     services.RemoveAll<IRankedIntentQueue>();services.AddSingleton<IRankedIntentQueue>(ranked);
                     services.RemoveAll<IRankedTicketDelivery>();services.AddSingleton<IRankedTicketDelivery>(ranked);
+                    services.RemoveAll<IRankedRatingReader>();services.AddSingleton<IRankedRatingReader>(ranked);
                 }
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
@@ -241,9 +266,11 @@ public sealed class PlayerIdentityTests
             });
         });
 
-    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery
+    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery,IRankedRatingReader
     {
         public Guid Owner;
+        Task<RankedRatingView> IRankedRatingReader.GetAsync(Guid playerId,CancellationToken ct)=>Task.FromResult(playerId==Owner?new RankedRatingView("elo-v1",1016,1,"provisional"):new RankedRatingView("elo-v1",1000,0,"provisional"));
+        public Task<RankedRatingChange?> GetChangeAsync(Guid playerId,Guid matchId,CancellationToken ct)=>Task.FromResult<RankedRatingChange?>(playerId==Owner&&matchId==Match?new(Match,"elo-v1",1000,1016,1):null);
         public Task<bool> MarkReadyAsync(Guid matchId,string token,CancellationToken ct)=>throw new NotSupportedException();
         public Task<AdmissionTicket?> ClaimOwnTicketAsync(Guid playerId,CancellationToken ct)=>
             Task.FromResult<AdmissionTicket?>(playerId==Owner?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(45)):null);

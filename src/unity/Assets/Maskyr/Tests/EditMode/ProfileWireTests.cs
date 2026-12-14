@@ -6,6 +6,28 @@ namespace Maskyr.Tests
 {
     public sealed class ProfileWireTests
     {
+        [Test] public void PrivateRatingWireValidatesTierBoundsAndExactReceipt()
+        {
+            var rating=new RankedRatingMessage{policyVersion="elo-v1",rating=1000,played=0,tier="provisional"};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRating(rating));
+            rating.rating=1016;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRating(rating));
+            rating.played=10;rating.tier="silver";
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRating(rating));
+            rating.tier="gold";
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRating(rating));
+            var match=System.Guid.NewGuid();
+            var receipt=new RankedRatingChangeMessage{matchId=match.ToString("D"),policyVersion="elo-v1",before=1000,after=1016,playedAfter=1,delta=16};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRatingChange(receipt,match));
+            receipt.delta=99;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingChange(receipt,match));
+            receipt.delta=16;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingChange(receipt,System.Guid.NewGuid()));
+            receipt.after=1033;receipt.delta=33;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingChange(receipt,match));
+            Assert.IsNull(typeof(RankedRatingMessage).GetField("players"));
+        }
+
         [Test] public void AutomaticRankedTicketIsBoundedAndNeverIncludesRosterOrGrant()
         {
             var now=new System.DateTimeOffset(2026,12,14,12,0,0,System.TimeSpan.Zero);
