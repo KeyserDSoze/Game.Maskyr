@@ -53,6 +53,9 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
         lock(gate)return !stopping&&rooms.TryGetValue(matchId,out var room)?room:null;
     }
 
+    public RankedRoomStatus? GetStatus(Guid matchId)=>Find(matchId)?.Status;
+    public bool? Abort(Guid matchId)=>Find(matchId)?.TryAbort();
+
     public Task<WorkerTicket?> IssueAsync(Guid matchId,Guid player,CancellationToken ct)=>
         Find(matchId)?.IssueAsync(player,ct)??Task.FromResult<WorkerTicket?>(null);
 

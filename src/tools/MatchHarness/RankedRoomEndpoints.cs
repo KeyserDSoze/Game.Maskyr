@@ -22,6 +22,7 @@ internal static class RankedRoomEndpoints
 {
     private sealed record CreateRequest(Guid[]? Players);
     private sealed record TicketRequest(Guid MatchId,Guid PlayerId);
+    private sealed record AbortRequest(Guid MatchId);
     private static bool Local(HttpContext context)=>
         (context.Connection.RemoteIpAddress is not { } address||IPAddress.IsLoopback(address))&&
         !context.Request.Headers.ContainsKey("Origin");
@@ -49,6 +50,21 @@ internal static class RankedRoomEndpoints
             if(request.MatchId==Guid.Empty||request.PlayerId==Guid.Empty)return Results.BadRequest();
             var ticket=await directory.IssueAsync(request.MatchId,request.PlayerId,ct);
             return ticket is null?Results.Conflict():Results.Ok(ticket);
+        });
+        group.MapGet("/{matchId:guid}",(Guid matchId,RankedMatchDirectory directory)=>
+        {
+            var status=directory.GetStatus(matchId);
+            return status is null?Results.NotFound():Results.Ok(status);
+        });
+        group.MapPost("/abort",(AbortRequest request,RankedMatchDirectory directory)=>
+        {
+            if(request.MatchId==Guid.Empty)return Results.BadRequest();
+            return directory.Abort(request.MatchId) switch
+            {
+                true=>Results.NoContent(),
+                false=>Results.Conflict(),
+                null=>Results.NotFound()
+            };
         });
         app.MapGet("/ranked/match/{matchId:guid}",async(HttpContext context,Guid matchId,SocketGateway gateway,RankedMatchDirectory directory)=>
         {

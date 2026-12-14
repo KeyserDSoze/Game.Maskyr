@@ -2,6 +2,8 @@ using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
+internal sealed record RankedRoomStatus(Guid MatchId,string State,int Admitted,int Connected,DateTimeOffset ExpiresAt);
+
 // The room is the only owner of the run proof. No public snapshot contains it.
 internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
 {
@@ -24,6 +26,19 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
     public Guid MatchId=>allocation.Grant.MatchId;
     public DateTimeOffset ExpiresAt=>allocation.Grant.ExpiresAt;
     public string State{get{lock(gate)return state;}}
+    public RankedRoomStatus Status
+    {
+        get{lock(gate)return new(MatchId,state,admitted.Count,peers.Count,ExpiresAt);}
+    }
+    // Never revoke a run whose terminal result might be committed.
+    public bool TryAbort()
+    {
+        lock(gate)
+        {
+            if(state is "settling" or "finished" or "unconfirmed")return false;
+            AbortCore();return true;
+        }
+    }
 
     public RankedMatchRoom(WorkerAllocation allocation,IRankedWorkerClient client,Func<IRoomSimulation> create,TimeProvider clock)
     {
