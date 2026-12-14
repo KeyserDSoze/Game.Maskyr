@@ -14,7 +14,7 @@ namespace Maskyr.Editor
     {
         public static GameObject GetOrCreate(NetworkSurfaceLibrary surfaces)
         {
-            string path=surfaces.Folder+"/HollowCourtyard.prefab";
+            string path=surfaces.Folder+"/HollowCourtyardV2.prefab";
             var saved=AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if(saved)return saved;
             var root=new GameObject("The Hollow City — network courtyard");
@@ -39,6 +39,13 @@ namespace Maskyr.Editor
                     if(i==0)
                     {
                         Box(art,"Square fountain plinth",new Vector3(o.X,.14f,o.Z),new Vector3(o.Width,.28f,o.Depth),stone);
+                        for(int s=-1;s<=1;s+=2)
+                        {
+                            Box(art,"Square basin rim",new Vector3(o.X+s*(o.Width/2-.085f),.74f,o.Z),
+                                new Vector3(.17f,.92f,o.Depth),stone);
+                            Box(art,"Square basin rim",new Vector3(o.X,.74f,o.Z+s*(o.Depth/2-.085f)),
+                                new Vector3(o.Width-.34f,.92f,.17f),stone);
+                        }
                         Cylinder(art,"Carved basin",new Vector3(o.X,.55f,o.Z),new Vector3(2.6f,.37f,2.6f),stone);
                         Cylinder(art,"Water surface",new Vector3(o.X,.94f,o.Z),new Vector3(2.20f,.016f,2.20f),water);
                         Cylinder(art,"Central finial",new Vector3(o.X,1.055f,o.Z),new Vector3(.38f,.145f,.38f),stone);
