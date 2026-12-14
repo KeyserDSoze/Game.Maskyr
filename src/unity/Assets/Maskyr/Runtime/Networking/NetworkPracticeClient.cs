@@ -583,6 +583,7 @@ namespace Maskyr.Networking
             foreach(int id in removed)remotes.Remove(id);
             effects.SetMap(SnapshotValidation.Map(frame.map));
             effects.Apply(frame.smoke);
+            effects.ApplyCrowdAmbience(frame.entities,frame.state=="running");
             socialBlend=!rankedSession&&frame.state=="running"&&frame.self.alive?
                 SocialBlendRules.Observe(frame.self.entityId,frame.entities.Select(e=>new ArenaEntity(e.entityId,e.appearance,
                     e.x,e.z,e.facingX,e.facingZ,e.speed,e.visible)).ToArray()):SocialBlendHint.Unavailable;

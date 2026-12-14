@@ -14,11 +14,14 @@ namespace Maskyr.Networking
         private GameObject environment,courtyardArt,flatFloor;
         private bool ownsMaterial;
         private string currentMap;
+        private CourtyardAmbience[] ambience=System.Array.Empty<CourtyardAmbience>();
         public void Configure(GameObject art,GameObject flat,Material smokeMaterial)
         {courtyardArt=art;flatFloor=flat;material=smokeMaterial;currentMap=null;}
         public void SetMap(string map)
         {
             if(map==currentMap)return;
+            ResetCrowdAmbience();
+            ambience=System.Array.Empty<CourtyardAmbience>();
             if(environment){environment.SetActive(false);Destroy(environment);}
             currentMap=map;
             environment=null;
@@ -26,6 +29,29 @@ namespace Maskyr.Networking
             if(flatFloor)flatFloor.SetActive(!courtyard||!courtyardArt);
             if(courtyardArt)courtyardArt.SetActive(courtyard);
             else if(courtyard)environment=CourtyardBlockout.Build(transform,true);
+            if(courtyard)
+            {
+                var root=courtyardArt?courtyardArt:environment;
+                if(root)ambience=root.GetComponentsInChildren<CourtyardAmbience>(true);
+            }
+        }
+        public void ApplyCrowdAmbience(EntityMessage[] entities,bool running)
+        {
+            if(!running||entities==null){ResetCrowdAmbience();return;}
+            foreach(var source in ambience)
+            {
+                if(!source||source.Kind!=SoundscapeKind.Market)continue;
+                var position=source.transform.position;
+                var anchor=new ArenaPoint(position.x,position.z);
+                int nearby=0;
+                foreach(var entity in entities)
+                    if(entity!=null&&MarketAmbienceRules.Near(anchor,new ArenaPoint(entity.x,entity.z),entity.visible))nearby++;
+                source.SetCrowdDensity(nearby);
+            }
+        }
+        public void ResetCrowdAmbience()
+        {
+            foreach(var source in ambience)if(source)source.ResetCrowdDensity();
         }
         public void Apply(SmokeMessage[] smoke)
         {
@@ -72,7 +98,7 @@ namespace Maskyr.Networking
             foreach(var pair in effects)if(!seen.Contains(pair.Key)){pair.Value.SetActive(false);Destroy(pair.Value);removed.Add(pair.Key);}
             foreach(int id in removed)effects.Remove(id);
         }
-        public void Clear(){Apply(null);SetMap(ArenaLayout.Flat);}
+        public void Clear(){Apply(null);ResetCrowdAmbience();SetMap(ArenaLayout.Flat);}
         private void OnDestroy(){if(ownsMaterial&&material)Destroy(material);}
     }
 }

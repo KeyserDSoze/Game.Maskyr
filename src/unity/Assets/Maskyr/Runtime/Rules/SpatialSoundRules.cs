@@ -90,6 +90,25 @@ namespace Maskyr.Rules
         }
     }
 
+    // Local rustle mix only; no classification, visibility inference or speech.
+    public static class MarketAmbienceRules
+    {
+        public static float Gain(int count)=>.35f+.65f*Math.Min(20,Math.Max(0,count))/20f;
+        public static bool Near(ArenaPoint anchor,ArenaPoint body,bool visible)
+        {
+            if(!visible)return false;
+            float dx=body.X-anchor.X,dz=body.Z-anchor.Z;
+            return dx*dx+dz*dz<=36;
+        }
+        public static float Approach(float current,float target,double dt)
+        {
+            if(!(current>=.34999f&&current<=1)||!(target>=.34999f&&target<=1)||
+                double.IsNaN(dt)||double.IsInfinity(dt)||dt<0)
+                throw new ArgumentOutOfRangeException(nameof(dt));
+            return (float)(target+((double)current-target)*Math.Exp(-2*dt));
+        }
+    }
+
     public enum SoundscapeKind { Water, Wind, Market }
 
     public static class SoundscapeSound

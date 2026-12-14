@@ -191,3 +191,5 @@ Deferred smoke/dwell regressions cover inclusive boundary, exact expiry, invalid
 Deferred lifecycle regression sources exercise active-window cancellation without cooldown refund or cross-actor changes, immediate death/respawn clearing of Silence and poison, and Manhunt role-swap clearing of disguise/Silence while public smoke persists. No build or test run (#63).
 
 Deferred audio budget tests check 300 requests in forward/reverse order against a nearest-first reference, tie ordering, fixed capacity, invalid and distant requests, clearing, and a Unity source test for bounded pending requests/voice lifecycle. No suite or audio listening run (#64).
+
+Deferred market ambience sources cover visibility, radius and finite geometry, bounded gain and 30/120Hz smoothing equivalence, reset, unaffected water and one existing source per ambience component. No Unity listening or test run (#65).

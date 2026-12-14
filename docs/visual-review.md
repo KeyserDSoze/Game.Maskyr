@@ -18,3 +18,6 @@ Latest network scene generator version: V6; art review scene V2. The review scen
 
 ## Bounded spatial footstep requests
 The existing twelve spatial voices now receive at most twelve pending requests per frame, selected by nearest squared listener distance and public entity ID (geometry/speed tie-break only). Nonfinite, out-of-range or invalid-speed requests are discarded. Already playing sources are not interrupted, and no new voice is created for dense crowds. Gain, distance cadence, volume preferences and original synthesized variants remain; no role-specific branch. Listen with 100/200/300-agent scenes and check source prioritization, voice dropouts and settings; no measured audio/performance approval (#64).
+
+## Density-responsive market rustle
+In a running network match, each authored market ambience source counts all visible bodies in a six-metre horizontal radius from validated snapshots. Gain interpolates from 35% of the authored market bed at zero bodies to 100% at twenty or more, with exponential local smoothing (2/s). This is only an original non-vocal rustle loop, not intelligible conversation or a role cue. Water/wind and audio preferences are unchanged; map/session exit resets the multiplier, and standalone art-review scenes retain authored gain. Listen and profile in a native match before approval (#65).
