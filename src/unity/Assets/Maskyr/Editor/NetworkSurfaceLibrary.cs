@@ -65,6 +65,7 @@ namespace Maskyr.Editor
             if(importer==null)throw new InvalidOperationException("Texture import failed.");
             importer.textureType=normal?TextureImporterType.NormalMap:TextureImporterType.Default;
             importer.convertToNormalmap=false;importer.sRGBTexture=channel=="albedo";
+            importer.alphaSource=TextureImporterAlphaSource.FromInput;importer.alphaIsTransparency=false;
             importer.wrapMode=TextureWrapMode.Repeat;importer.filterMode=FilterMode.Trilinear;
             importer.mipmapEnabled=true;importer.anisoLevel=4;
             importer.textureCompression=TextureImporterCompression.CompressedHQ;
@@ -91,6 +92,7 @@ namespace Maskyr.Editor
             {
                 material.SetTexture("_MaskMap",mask);material.EnableKeyword("_MASKMAP");
                 material.SetFloat("_Smoothness",.25f);
+                UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
             }
             else
             {
@@ -146,6 +148,7 @@ namespace Maskyr.Editor
             palette.skin=Solid("Avatar skin study",Color.white,.31f);
             palette.metal=Solid("Avatar metal study",Color.white,.65f);
             palette.metal.SetFloat("_Metallic",.65f);
+            if(Hdrp)UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(palette.metal);
             EditorUtility.SetDirty(palette.metal);
             AssetDatabase.CreateAsset(palette,path);AssetDatabase.SaveAssets();return palette;
         }
@@ -157,6 +160,7 @@ namespace Maskyr.Editor
             material=new Material(Lit){name=name,enableInstancing=true};
             material.SetColor(Hdrp?"_BaseColor":"_Color",color);
             material.SetFloat("_Metallic",0);material.SetFloat(Hdrp?"_Smoothness":"_Glossiness",smoothness);
+            if(Hdrp)UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material);
             AssetDatabase.CreateAsset(material,path);return material;
         }
     }

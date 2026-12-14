@@ -14,7 +14,7 @@ namespace Maskyr.Editor
         {
             if(!Application.isBatchMode&&!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())return;
             var surfaces=new NetworkSurfaceLibrary();
-            string path="Assets/Maskyr/Scenes/HollowCityNetworkReviewV1"+(surfaces.Hdrp?"HDRP":"BuiltIn")+".unity";
+            string path="Assets/Maskyr/Scenes/HollowCityNetworkReviewV2"+(surfaces.Hdrp?"HDRP":"BuiltIn")+".unity";
             if(AssetDatabase.LoadAssetAtPath<SceneAsset>(path)){EditorSceneManager.OpenScene(path);return;}
             if(!AssetDatabase.IsValidFolder("Assets/Maskyr/Scenes"))AssetDatabase.CreateFolder("Assets/Maskyr","Scenes");
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);

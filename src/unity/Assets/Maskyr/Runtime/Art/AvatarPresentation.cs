@@ -12,10 +12,10 @@ namespace Maskyr.Art
         [SerializeField,Range(0,3)] private int archetype;
         private Transform visual,leftLeg,rightLeg,leftArm,rightArm,leftKnee,rightKnee,leftElbow,rightElbow;
         private Renderer[] cachedRenderers=System.Array.Empty<Renderer>();
-        private AvatarMaterialPalette palette;
+        [SerializeField] private AvatarMaterialPalette palette;
         private double animationTime;
         private Material ownedMaterial;
-        private Material sharedTemplate;
+        [SerializeField] private Material sharedTemplate;
         public void ConfigureMaterial(Material template)=>sharedTemplate=template;
         public void ConfigurePalette(AvatarMaterialPalette value)=>palette=value;
         private PlayerMotor motor;

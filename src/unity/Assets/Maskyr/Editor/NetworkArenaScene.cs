@@ -18,7 +18,7 @@ namespace Maskyr.Editor
             {
                 var pipeline=GraphicsSettings.currentRenderPipeline;
                 bool hdrp=pipeline&&pipeline.GetType().Name.Contains("HDRenderPipeline");
-                return "Assets/Maskyr/Scenes/NetworkArenaArtV5"+(hdrp?"HDRP":"BuiltIn")+".unity";
+                return "Assets/Maskyr/Scenes/NetworkArenaArtV6"+(hdrp?"HDRP":"BuiltIn")+".unity";
             }
         }
         [MenuItem("Maskyr/Create local network arena")]
