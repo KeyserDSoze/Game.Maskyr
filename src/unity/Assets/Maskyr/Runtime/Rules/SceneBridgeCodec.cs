@@ -27,6 +27,35 @@ namespace Maskyr.Rules
             arena.PublicSmoke(),arena.Finished?arena.Winners():Array.Empty<int>());
     }
 
+    // Stateful validation at the trusted gateway: a structurally valid packet
+    // must also extend the previous accepted observation.
+    public static class SceneFrameContinuity
+    {
+        public static void Validate(SceneBridgeFrame previous,SceneBridgeFrame next,int[] highestSent,long durationMs)
+        {
+            if(durationMs<=0||durationMs>1800000||previous.Tick<0||previous.RemainingMs<=0||
+                next.Tick!=(long)previous.Tick+1||next.Tick<1||highestSent.Length!=4||
+                previous.Private.Length!=4||next.Private.Length!=4)
+                throw new InvalidDataException("Worker frame sequence mismatch.");
+            long previousRemaining=Math.Max(0,durationMs-(long)previous.Tick*1000/AuthoritativeArena.TickRate);
+            long remaining=Math.Max(0,durationMs-(long)next.Tick*1000/AuthoritativeArena.TickRate);
+            if(previous.RemainingMs!=previousRemaining||next.RemainingMs!=remaining)
+                throw new InvalidDataException("Worker frame clock mismatch.");
+            for(int i=0;i<4;i++)
+            {
+                var old=previous.Private[i];var current=next.Private[i];
+                if(old.EntityId!=current.EntityId||old.EquippedMask!=current.EquippedMask||
+                    current.AcknowledgedSequence<old.AcknowledgedSequence||current.AcknowledgedSequence>highestSent[i])
+                    throw new InvalidDataException("Worker private slot continuity mismatch.");
+                if(remaining==0&&(current.Skills.Poisoned||current.Skills.Silenced||current.Skills.RevealedEntityId!=0))
+                    throw new InvalidDataException("Worker terminal effects not frozen.");
+            }
+            if(remaining==0)
+                foreach(var entity in next.Entities)
+                    if(entity.Speed!=0)throw new InvalidDataException("Worker terminal motion not frozen.");
+        }
+    }
+
     // Private loopback worker wire. Distinct from the public WebSocket protocol.
     // Little-endian, length-prefixed binary; bounded before allocation.
     public static class SceneBridgeCodec
@@ -147,18 +176,19 @@ namespace Maskyr.Rules
         public static SceneBridgeFrame DecodeSnapshot(byte[] data)=>Decode(data,r=>
         {
             int tick=r.ReadInt32();long remaining=r.ReadInt64();
-            if(tick<0||remaining<0||remaining>1800000)throw new InvalidDataException("Invalid tick.");
+            if(tick<0||tick>1800*AuthoritativeArena.TickRate||remaining<0||remaining>1800000)
+                throw new InvalidDataException("Invalid tick.");
             var entities=new ArenaEntity[Count(r,MaxCrowd+8)];
-            var ids=new System.Collections.Generic.HashSet<int>();
+            var ids=new System.Collections.Generic.Dictionary<int,ArenaEntity>();
             foreach(int i in System.Linq.Enumerable.Range(0,entities.Length))
             {
                 var e=new ArenaEntity(r.ReadInt32(),r.ReadInt32(),r.ReadSingle(),r.ReadSingle(),
                     r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadBoolean());
-                if(e.EntityId<=0||!ids.Add(e.EntityId)||e.Appearance<0||e.Appearance>=AvatarCatalog.Count||
+                if(e.EntityId<=0||ids.ContainsKey(e.EntityId)||e.Appearance<0||e.Appearance>=AvatarCatalog.Count||
                     !Finite(e.X)||!Finite(e.Z)||Math.Abs(e.X)>12.01f||Math.Abs(e.Z)>10.01f||
                     !Finite(e.FacingX)||!Finite(e.FacingZ)||!(e.Speed>=0&&e.Speed<=10))
                     throw new InvalidDataException("Invalid scene entity.");
-                entities[i]=e;
+                entities[i]=e;ids.Add(e.EntityId,e);
             }
             var own=new ArenaPrivate[Count(r,4)];
             if(own.Length!=4)throw new InvalidDataException("Invalid private roster.");
@@ -168,11 +198,15 @@ namespace Maskyr.Rules
                 var p=new ArenaPrivate(r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadSingle(),r.ReadSingle(),
                     r.ReadBoolean(),r.ReadInt64(),r.ReadInt64(),new ArenaSkillView(r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),
                         r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),r.ReadInt32(),r.ReadBoolean(),r.ReadBoolean()),r.ReadInt64(),r.ReadInt32(),r.ReadInt32(),r.ReadBoolean(),r.ReadInt32(),r.ReadInt64(),r.ReadInt32());
-                if(!ids.Contains(p.EntityId)||!ownIds.Add(p.EntityId)||p.TargetAppearance< -1||p.ContractRemainingMs<0||p.ContractRemainingMs>30000||
+                if(!ids.TryGetValue(p.EntityId,out var body)||!ownIds.Add(p.EntityId)||
+                    p.X!=body.X||p.Z!=body.Z||p.Alive!=body.Visible||
+                    p.TargetAppearance< -1||p.ContractRemainingMs<0||p.ContractRemainingMs>30000||
                     p.TargetAppearance>=AvatarCatalog.Count||p.AcknowledgedSequence<0||!Finite(p.X)||!Finite(p.Z)||
                     p.DisguiseCooldownMs<0||p.SmokeCooldownMs<0||p.Skills.DecoyCooldownMs<0||p.Skills.MorphCooldownMs<0||
                     p.Skills.RevealCooldownMs<0||p.Skills.PoisonCooldownMs<0||p.Skills.SilenceCooldownMs<0||p.Skills.BlinkCooldownMs<0||
-                    (p.Skills.RevealedEntityId!=0&&!ids.Contains(p.Skills.RevealedEntityId)))throw new InvalidDataException("Invalid private state.");
+                    (p.Skills.RevealedEntityId!=0&&(!p.Alive||p.Skills.RevealedEntityId==p.EntityId||
+                    !ids.TryGetValue(p.Skills.RevealedEntityId,out var revealed)||!revealed.Visible)))
+                    throw new InvalidDataException("Invalid private state.");
                 if(!ArenaLoadout.ValidPrivateMask(p.EquippedMask)||p.Team<0||p.Team>2||p.Round<0||p.Round>2||p.RoundRemainingMs<0||p.RoundRemainingMs>900000||
                     (p.Team==0&&(p.Round!=0||p.Hunter||p.TeamScore!=0||p.RoundRemainingMs!=0))||
                     (p.Team!=0&&(p.Round==0||p.Hunter!=(p.Team==p.Round)||p.TargetAppearance!=-1)))
@@ -180,10 +214,13 @@ namespace Maskyr.Rules
                 own[i]=p;
             }
             var smoke=new ArenaSmoke[Count(r,4)];
+            var effects=new System.Collections.Generic.HashSet<int>();
+            long elapsed=(long)tick*1000/AuthoritativeArena.TickRate;
             for(int i=0;i<smoke.Length;i++)
             {
                 var s=new ArenaSmoke(r.ReadInt32(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadInt64());
-                if(s.EffectId<=0||!Finite(s.X)||!Finite(s.Z)||s.Radius!=3||s.EndsAtMs<0)
+                if(s.EffectId<=0||!effects.Add(s.EffectId)||!Finite(s.X)||!Finite(s.Z)||
+                    Math.Abs(s.X)>12.01f||Math.Abs(s.Z)>10.01f||s.Radius!=3||s.EndsAtMs<=elapsed||s.EndsAtMs>elapsed+3000)
                     throw new InvalidDataException("Invalid scene smoke.");
                 smoke[i]=s;
             }

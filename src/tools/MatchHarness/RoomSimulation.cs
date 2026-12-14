@@ -62,6 +62,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
     private readonly Task<WorkerConnection> starting;
     private readonly Dictionary<int,ArenaInput> pending=new();
     private readonly int[] accepted=new int[4];
+    private readonly int[] highestSent=new int[4];
     private WorkerConnection? worker;
     private Task<SceneBridgeFrame>? exchange;
     private SceneBridgeFrame? frame;
@@ -109,12 +110,14 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
             {
                 if(!exchange.IsCompleted)return;
                 var next=exchange.GetAwaiter().GetResult();
-                if(frame is null||next.Tick!=frame.Tick+1)throw new InvalidDataException("Worker tick out of order.");
+                if(frame is null)throw new InvalidDataException("Worker frame missing.");
+                SceneFrameContinuity.Validate(frame,next,highestSent,480000);
                 frame=next;exchange=null;
             }
             if(frame is null||frame.RemainingMs==0)return;
             var inputs=pending.Select(p=>new SceneInput(p.Key,p.Value)).ToArray();
             pending.Clear();
+            foreach(var input in inputs)highestSent[input.Slot-1]=input.Input.Sequence;
             exchange=worker.ExchangeAsync(inputs,stop.Token);
         }
         catch(Exception){failed=true;Dispose();}
@@ -177,9 +180,17 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 var initial=SceneBridgeCodec.DecodeSnapshot(await SceneBridgeCodec.ReadPacketAsync(stream,token));
                 if(initial.Tick!=0||initial.RemainingMs!=480000||initial.Entities.Length!=crowd+4)
                     throw new InvalidDataException("Invalid worker initial state.");
+                if(initial.Smoke.Length!=0||initial.Winners.Length!=0)
+                    throw new InvalidDataException("Worker initial effects.");
                 for(int i=0;i<4;i++)
-                    if(initial.Private[i].EquippedMask!=(loadouts.Length==0?255:loadouts[i].EquippedMask))
-                        throw new InvalidDataException("Worker loadout mismatch.");
+                {
+                    var own=initial.Private[i];
+                    int appearance=loadouts.Length==0?i%AvatarCatalog.Count:loadouts[i].Appearance;
+                    if(own.EquippedMask!=(loadouts.Length==0?255:loadouts[i].EquippedMask)||own.Score!=0||
+                        own.AcknowledgedSequence!=0||!own.Alive||
+                        !initial.Entities.Any(e=>e.EntityId==own.EntityId&&e.Appearance==appearance))
+                        throw new InvalidDataException("Worker initial slot mismatch.");
+                }
                 return new WorkerConnection(process,socket,initial);
             }
             catch

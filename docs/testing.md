@@ -215,3 +215,5 @@ Deferred native line regression sources cover clear paths, self-to-point checks,
 Deferred machine HTTP regressions cover unauthorized malformed/oversized bodies, authorized malformed and known/unknown-length oversized bodies, Origin rejection, no-store, no port invocation and existing valid contracts. No execution (#75).
 
 Deferred WebSocket sources cover duplicate/unknown and missing hello fields with ticket reuse, valid fragmented hello, and duplicate or missing input fields causing existing disconnect/abort behavior. Further binary, oversize and fragment-limit regressions accompany this boundary. No execution (#76).
+
+Deferred scene bridge regression sources cover actual portable frames, wrong sent acknowledgement bounds, swapped private slots, incorrect logical clock, private/public mismatch and duplicate smoke identity. Native continuity, failure handling and terminal validation require licensed worker regression. No execution (#77).
