@@ -39,6 +39,31 @@ internal static class RankedWorkerEndpoints
             return await invitations.CheckInvitationAsync(request.MatchId,player.Id,request.Ticket!,ct)
                 ?Results.NoContent():Results.Conflict();
         }).RequireAuthorization();
+        app.MapGet("/api/players/me/ranked-queue",async(HttpContext context,ClaimsPrincipal principal,
+            IPlayerStore players,IRankedIntentQueue queue,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return Results.Ok(await queue.GetAsync(player.Id,ct));
+        }).RequireAuthorization();
+        app.MapPost("/api/players/me/ranked-queue",async(HttpContext context,ClaimsPrincipal principal,
+            IPlayerStore players,IRankedIntentQueue queue,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return Results.Ok(await queue.JoinAsync(player.Id,ct));
+        }).RequireAuthorization();
+        app.MapDelete("/api/players/me/ranked-queue",async(HttpContext context,ClaimsPrincipal principal,
+            IPlayerStore players,IRankedIntentQueue queue,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            await queue.LeaveAsync(player.Id,ct);
+            return Results.NoContent();
+        }).RequireAuthorization();
         var group=app.MapGroup("/internal/ranked");
         group.AddEndpointFilter(async(context,next)=>
         {
@@ -60,6 +85,11 @@ internal static class RankedWorkerEndpoints
         {
             if(request.Candidates is null||!RankedRosterRules.ValidPool(request.Candidates))return Results.BadRequest();
             var allocation=await allocator.AllocateNextAsync(request.Candidates,ct);
+            return allocation is null?Results.Conflict():Results.Ok(allocation);
+        });
+        group.MapPost("/allocate-queued",async(IRankedCandidateAllocator allocator,CancellationToken ct)=>
+        {
+            var allocation=await allocator.AllocateQueuedAsync(ct);
             return allocation is null?Results.Conflict():Results.Ok(allocation);
         });
         group.MapPost("/ticket",async(TicketRequest request,IRankedAllocator allocator,CancellationToken ct)=>

@@ -30,7 +30,7 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         return cmd;
     }
 
-    internal static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct)
+    internal static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct,bool ignoreRankedIntent=false)
     {
         await using(var cmd=Cmd(c,tx,"""
             SELECT m.id, p.slot, m.expires_at, m.mode,p.admitted_at IS NOT NULL,m.kind
@@ -54,6 +54,12 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
             if(await reader.ReadAsync(ct))
                 return new QueueView("queued",ExpiresAt:reader.GetFieldValue<DateTimeOffset>(0),Mode:reader.GetString(1));
+        if(!ignoreRankedIntent)
+        {
+            await using var ranked=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_ranked_queue WHERE player_id=@player AND expires_at>@now)",
+                ("player",player),("now",now));
+            if(await ranked.ExecuteScalarAsync(ct) is true)return new QueueView("busy");
+        }
         return new QueueView("idle");
     }
 

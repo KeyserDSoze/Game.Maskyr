@@ -187,6 +187,15 @@ public sealed class SchemaMigrator(PostgresConnection database)
             """),
         (14, """
             CREATE INDEX maskyr_ranked_runs_issued_idx ON maskyr_ranked_runs(issued_at,match_id);
+            """),
+        (15, """
+            CREATE TABLE maskyr_ranked_queue (
+                player_id uuid PRIMARY KEY REFERENCES maskyr_players(id) ON DELETE CASCADE,
+                joined_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL CHECK(expires_at>joined_at)
+            );
+            CREATE INDEX maskyr_ranked_queue_order_idx ON maskyr_ranked_queue(joined_at,player_id);
+            CREATE INDEX maskyr_ranked_queue_expiry_idx ON maskyr_ranked_queue(expires_at);
             """)
     ];
 

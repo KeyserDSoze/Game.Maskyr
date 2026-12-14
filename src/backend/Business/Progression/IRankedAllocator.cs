@@ -14,6 +14,7 @@ public interface IRankedAllocator
 public interface IRankedCandidateAllocator
 {
     Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct);
+    Task<RankedAllocation?> AllocateQueuedAsync(CancellationToken ct);
 }
 
 // Read-only ownership preflight; the actual one-use admission remains worker-scoped.
