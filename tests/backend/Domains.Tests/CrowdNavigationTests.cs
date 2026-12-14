@@ -137,4 +137,40 @@ public sealed class CrowdNavigationTests
         Assert.Throws<ArgumentException>(()=>grid.NextAvoidingSmoke(point,new ArenaPoint(8,8),point,clouds,10));
     }
 
+
+    [Fact]
+    public void AllocationFreeRouteChoiceMatchesOrderedReferenceWithIdenticalSeed()
+    {
+        var grid=new CrowdNavigationGrid();var occupancy=new CrowdCongestion();
+        var points=grid.PlanSpawns(300,9);
+        foreach(var p in points.Take(120))occupancy.Add(p,true);
+        var actualRandom=new Random(104);var referenceRandom=new Random(104);
+        foreach(var point in points)
+        for(int goal=0;goal<grid.LandmarkCount;goal++)
+        {
+            int distance=grid.DistanceToLandmark(point,goal);
+            if(distance==0){Assert.Equal(point,grid.NextToward(point,goal,actualRandom,occupancy));continue;}
+            var options=grid.Neighbours(point).Where(p=>grid.DistanceToLandmark(p,goal)==distance-1).ToArray();
+            int least=options.Min(occupancy.Count);
+            options=options.Where(p=>occupancy.Count(p)==least).ToArray();
+            Assert.Equal(options[referenceRandom.Next(options.Length)],grid.NextToward(point,goal,actualRandom,occupancy));
+        }
+    }
+
+    [Fact]
+    public void NearestClearCellUsesStableTieOrderingAndRejectsNonFiniteInput()
+    {
+        var grid=new CrowdNavigationGrid();
+        Assert.Equal(new ArenaPoint(0,-5),grid.Nearest(new ArenaPoint(.5f,-5)));
+        Assert.Equal(new ArenaPoint(-1,-5),grid.Nearest(new ArenaPoint(-.5f,-5)));
+        Assert.Equal(new ArenaPoint(0,-5),grid.Nearest(new ArenaPoint(.2f,-5.1f)));
+        var aroundFountain=grid.Nearest(new ArenaPoint(0,0));
+        Assert.DoesNotContain(ArenaLayout.Obstacles,o=>o.Contains(aroundFountain,.5f));
+        Assert.NotEmpty(grid.Neighbours(aroundFountain));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>grid.Nearest(new ArenaPoint(float.NaN,0)));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>grid.Nearest(new ArenaPoint(0,float.PositiveInfinity)));
+        Assert.Equal(new ArenaPoint(0f,-0f),new ArenaPoint(-0f,0f));
+        Assert.Equal(new ArenaPoint(0f,-0f).GetHashCode(),new ArenaPoint(-0f,0f).GetHashCode());
+    }
+
 }

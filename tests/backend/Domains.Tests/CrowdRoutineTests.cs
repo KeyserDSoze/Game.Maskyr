@@ -176,4 +176,30 @@ public sealed class CrowdRoutineTests
         Assert.Equal(.50,CrowdRoutine.LandmarkPauseChance(CrowdRoutineStyle.Browser));
     }
 
+
+    [Fact]
+    public void FixedOccupancyGridHandlesAllBoundaryCellsAndNeverCountsOutsideOrHiddenBodies()
+    {
+        var grid=new CrowdCongestion();
+        for(int x=-12;x<=12;x++)
+        for(int z=-10;z<=10;z++)
+            grid.Add(new ArenaPoint(x,z),true);
+        for(int x=-12;x<=12;x++)
+        for(int z=-10;z<=10;z++)
+            Assert.Equal(1,grid.Count(new ArenaPoint(x,z)));
+        grid.Add(new ArenaPoint(-12.01f,0),true);
+        grid.Add(new ArenaPoint(0,10.01f),true);
+        grid.Add(new ArenaPoint(float.NaN,0),true);
+        grid.Add(new ArenaPoint(0,0),false);
+        Assert.Equal(1,grid.Count(new ArenaPoint(-12,0)));
+        Assert.Equal(1,grid.Count(new ArenaPoint(0,10)));
+        Assert.Equal(1,grid.Count(new ArenaPoint(0,0)));
+        Assert.Equal(0,grid.Ahead(new ArenaPoint(.2f,.2f),new ArenaPoint(0,0)));
+        Assert.Equal(1,grid.Ahead(new ArenaPoint(.2f,.2f),new ArenaPoint(1,0)));
+        grid.Clear();
+        for(int x=-12;x<=12;x++)
+        for(int z=-10;z<=10;z++)
+            Assert.Equal(0,grid.Count(new ArenaPoint(x,z)));
+    }
+
 }
