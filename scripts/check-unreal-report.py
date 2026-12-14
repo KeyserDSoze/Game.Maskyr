@@ -1,0 +1,21 @@
+"""Fail closed if a real Unreal Automation JSON report is missing or incomplete."""
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+kind = sys.argv[2]
+report = json.loads(path.read_text(encoding="utf-8-sig"))
+tests = report.get("tests")
+if not isinstance(tests, list) or not tests:
+    raise SystemExit("No Unreal test results")
+required = ("Maskyr.Native.WorldCollision",) if kind == "native" else (
+    "MaskyrReview_Overview", "MaskyrReview_Courtyard", "MaskyrReview_Characters")
+for name in required:
+    matches = [t for t in tests if name in str(t.get("fullTestPath", "")) or name in str(t.get("testDisplayName", ""))]
+    if len(matches) != 1 or matches[0].get("state") != "Success":
+        raise SystemExit(f"Missing, duplicate or unsuccessful test: {name}")
+for test in tests:
+    if test.get("state") != "Success" or int(test.get("errors", 0)) != 0:
+        raise SystemExit(f"Unsuccessful Unreal test: {test.get('fullTestPath')}")
+print(f"Verified {len(tests)} successful Unreal tests ({kind})")

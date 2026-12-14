@@ -64,7 +64,9 @@ public sealed class UnrealArenaWorldTests
     {
         var native=new Fake();
         using var world=new UnrealArenaWorld(native);
-        var error=Task.Run(()=>Record.Exception(()=>world.Register(1,new ArenaPoint(0,5)))).GetAwaiter().GetResult();
+        Exception? error=null;
+        var thread=new Thread(()=>error=Record.Exception(()=>world.Register(1,new ArenaPoint(0,5))));
+        thread.Start();thread.Join();
         Assert.IsType<InvalidOperationException>(error);
     }
 
