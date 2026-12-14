@@ -4,6 +4,7 @@
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Components/BoxComponent.h"
+#include "Components/ShapeComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "CollisionQueryParams.h"
 #include "Engine/EngineTypes.h"
@@ -34,6 +35,7 @@ namespace
     }
     void Configure(AActor* Actor,UShapeComponent* Shape,ECollisionChannel Channel)
     {
+        Actor->AddInstanceComponent(Shape);
         Actor->SetRootComponent(Shape);
         Shape->SetMobility(EComponentMobility::Movable);
         Shape->SetCollisionObjectType(Channel);

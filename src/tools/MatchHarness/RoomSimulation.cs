@@ -44,11 +44,15 @@ internal sealed class RoomSimulationFactory
     {
         executable=configuration["Harness:SceneExecutable"];
         string? unrealExecutable=configuration["Harness:UnrealWorkerExecutable"];
-        if(!string.IsNullOrWhiteSpace(unrealExecutable))
+        bool unrealRequested=!string.IsNullOrWhiteSpace(unrealExecutable)||
+            !string.IsNullOrWhiteSpace(configuration["Harness:UnrealLibrary"])||
+            !string.IsNullOrWhiteSpace(configuration["Harness:UnrealProject"]);
+        if(unrealRequested)
         {
             if(!string.IsNullOrWhiteSpace(executable))throw new InvalidOperationException("Configure only one scene provider.");
             if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)
                 throw new PlatformNotSupportedException("Embedded Unreal requires Win64.");
+            if(string.IsNullOrWhiteSpace(unrealExecutable))throw new InvalidOperationException("Missing Unreal worker executable.");
             executable=Path.GetFullPath(unrealExecutable);
             string library=Path.GetFullPath(configuration["Harness:UnrealLibrary"]??throw new InvalidOperationException("Missing Unreal library."));
             string project=Path.GetFullPath(configuration["Harness:UnrealProject"]??throw new InvalidOperationException("Missing Unreal project."));

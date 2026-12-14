@@ -77,3 +77,6 @@ Deathmatch, Wanted, Assassinate and two-round Manhunt, mode-isolated practice qu
 
 ### Competitive preparation and reconnection
 Scoped internal ranked run grants, explicit start/terminal-tick proof, worker-restricted loadouts, immutable optional competitive season windows and private standing points. Ranked queue and result ingress remain disabled. Optional practice reconnect via `MASKYR_RECONNECT_SECONDS=15` before the multiplayer start script; default abort behavior unchanged. Rebuild gateway and dedicated worker for private bridge v5. See ADR 0030–0033.
+
+## Unreal Engine 5.9 migration
+Unreal is the new client/spatial-engine direction, with Unity kept as a reference. The managed UnrealWorker loads a source-built native Unreal DLL directly via a versioned C ABI behind IArenaWorld; the existing gateway starts one isolated managed process per room, retaining .NET rules, authenticated scene bridge v5, public protocol, API and database. Embedded Win64 native startup is experimental and not verified. See [Unreal setup](src/unreal/README.md) and [ADR 0074](adr/0074-unreal-embedded-worker.md). No playable Unreal client or final art claim yet.
