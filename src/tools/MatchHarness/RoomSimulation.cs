@@ -54,15 +54,64 @@ internal sealed class RoomSimulationFactory
         new FlatRoomSimulation(seed,crowd,mode,loadouts):new UnityRoomSimulation(executable,seed,crowd,mode,loadouts);
 }
 
+// One unsent command per slot, coalesced against the worker's actual
+// acknowledged sequence, not merely the last command received from a socket.
+internal sealed class NativeInputMailbox
+{
+    private readonly ArenaInput?[] pending=new ArenaInput?[4];
+    private readonly int[] accepted=new int[4];
+    private readonly int[] highestSent=new int[4];
+    public int[] HighestSent=>highestSent;
+
+    public bool Offer(SceneBridgeFrame frame,int slot,ArenaInput input)
+    {
+        if(slot<1||slot>4||frame.RemainingMs==0||frame.Private.Length!=4)return false;
+        int index=slot-1;
+        var own=frame.Private[index];
+        if(!own.Alive||input.Sequence<=Math.Max(accepted[index],own.AcknowledgedSequence)||
+            (long)input.Sequence-own.AcknowledgedSequence>1024||
+            !(input.X>=-1&&input.X<=1)||!(input.Z>=-1&&input.Z<=1)||!ArenaSkillCatalog.IsValid(input.Ability))
+            return false;
+        accepted[index]=input.Sequence;
+        if(pending[index] is { } old)
+            input=new ArenaInput(input.Sequence,input.X,input.Z,input.Strike||old.Strike,old.Ability!=0?old.Ability:input.Ability);
+        pending[index]=input;
+        return true;
+    }
+
+    public SceneInput[] TakeBatch()
+    {
+        var batch=new List<SceneInput>(4);
+        for(int i=0;i<4;i++)
+        {
+            if(pending[i] is not { } input)continue;
+            batch.Add(new SceneInput(i+1,input));
+            highestSent[i]=Math.Max(highestSent[i],input.Sequence);
+            pending[i]=null;
+        }
+        return batch.ToArray();
+    }
+
+    public void Observe(SceneBridgeFrame frame)
+    {
+        for(int i=0;i<4;i++)
+        {
+            var own=frame.Private[i];
+            if(!own.Alive||frame.RemainingMs==0||
+                (pending[i] is { } input&&input.Sequence<=own.AcknowledgedSequence))
+                pending[i]=null;
+            accepted[i]=Math.Max(own.AcknowledgedSequence,pending[i]?.Sequence??0);
+        }
+    }
+}
+
 // One process per room. Only one bounded exchange outstanding; never block the gateway tick.
 // No fallback to flat rules if the explicitly configured Unity worker fails.
 internal sealed class UnityRoomSimulation:IRoomSimulation
 {
     private readonly CancellationTokenSource stop=new();
     private readonly Task<WorkerConnection> starting;
-    private readonly Dictionary<int,ArenaInput> pending=new();
-    private readonly int[] accepted=new int[4];
-    private readonly int[] highestSent=new int[4];
+    private readonly NativeInputMailbox mailbox=new();
     private WorkerConnection? worker;
     private Task<SceneBridgeFrame>? exchange;
     private SceneBridgeFrame? frame;
@@ -80,13 +129,8 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
 
     public void Submit(int slot,ArenaInput input)
     {
-        if(disposed||failed||!Ready||slot<1||slot>4||input.Sequence<=accepted[slot-1]||
-            (long)input.Sequence-accepted[slot-1]>1024||!(input.X>=-1&&input.X<=1)||
-            !(input.Z>=-1&&input.Z<=1)||!ArenaSkillCatalog.IsValid(input.Ability))return;
-        accepted[slot-1]=input.Sequence;
-        if(pending.TryGetValue(slot,out var old))
-            input=new ArenaInput(input.Sequence,input.X,input.Z,input.Strike||old.Strike,old.Ability!=0?old.Ability:input.Ability);
-        pending[slot]=input;
+        if(disposed||failed||frame is null)return;
+        mailbox.Offer(frame,slot,input);
     }
 
     public void PollReady()
@@ -96,6 +140,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         {
             worker=starting.GetAwaiter().GetResult();
             frame=worker.Initial;
+            mailbox.Observe(frame);
         }
         catch(Exception){failed=true;Dispose();}
     }
@@ -111,14 +156,12 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 if(!exchange.IsCompleted)return;
                 var next=exchange.GetAwaiter().GetResult();
                 if(frame is null)throw new InvalidDataException("Worker frame missing.");
-                SceneFrameContinuity.Validate(frame,next,highestSent,480000);
+                SceneFrameContinuity.Validate(frame,next,mailbox.HighestSent,480000);
+                mailbox.Observe(next);
                 frame=next;exchange=null;
             }
             if(frame is null||frame.RemainingMs==0)return;
-            var inputs=pending.Select(p=>new SceneInput(p.Key,p.Value)).ToArray();
-            pending.Clear();
-            foreach(var input in inputs)highestSent[input.Slot-1]=input.Input.Sequence;
-            exchange=worker.ExchangeAsync(inputs,stop.Token);
+            exchange=worker.ExchangeAsync(mailbox.TakeBatch(),stop.Token);
         }
         catch(Exception){failed=true;Dispose();}
     }

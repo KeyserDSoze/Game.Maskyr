@@ -67,6 +67,10 @@ internal static class MachineRequestGuard
             using var bounded=new MemoryStream(buffer,0,used,writable:false);
             http.Request.Body=bounded;
             try{await next(http);}
+            catch(BadHttpRequestException error) when(!http.Response.HasStarted)
+            {
+                http.Response.StatusCode=error.StatusCode;
+            }
             finally{http.Request.Body=original;}
         });
     }

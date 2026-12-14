@@ -217,3 +217,5 @@ Deferred machine HTTP regressions cover unauthorized malformed/oversized bodies,
 Deferred WebSocket sources cover duplicate/unknown and missing hello fields with ticket reuse, valid fragmented hello, and duplicate or missing input fields causing existing disconnect/abort behavior. Further binary, oversize and fragment-limit regressions accompany this boundary. No execution (#76).
 
 Deferred scene bridge regression sources cover actual portable frames, wrong sent acknowledgement bounds, swapped private slots, incorrect logical clock, private/public mismatch and duplicate smoke identity. Native continuity, failure handling and terminal validation require licensed worker regression. No execution (#77).
+
+Deferred mailbox sources cover coalescing, acknowledgement-relative gap bounds (including merged jumps), duplicate sequence rejection, unsent action clearing on death and later live input. Additional socket regressions cover empty, binary and oversized messages without ticket consumption. A bounded body-binding failure is converted to the ordinary HTTP error status if no response has started. No execution (#78 #76 #75).

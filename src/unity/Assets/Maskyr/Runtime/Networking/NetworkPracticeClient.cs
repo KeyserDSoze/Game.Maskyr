@@ -506,7 +506,11 @@ namespace Maskyr.Networking
             while(!ct.IsCancellationRequested)
             {
                 await Task.Delay(33,ct);
-                if(state!="network-running")continue;
+                if(state!="network-running"||latest?.self==null||!latest.self.alive)
+                {
+                    pendingStrike=false;pendingAbility=0;
+                    continue;
+                }
                 var keyboard=Keyboard.current;
                 var axis=Vector2.zero;
                 if(keyboard!=null)
@@ -550,6 +554,7 @@ namespace Maskyr.Networking
             }
             if(!seen.Contains(frame.self.entityId)||frame.self.acknowledgedSequence<0)throw new InvalidDataException("Invalid own entity or acknowledgement.");
             sequence=Math.Max(sequence,frame.self.acknowledgedSequence);
+            if(!frame.self.alive){pendingStrike=false;pendingAbility=0;}
             foreach(var e in frame.entities)
             {
                 var point=new Vector3(e.x,1,e.z);
@@ -592,7 +597,7 @@ namespace Maskyr.Networking
 
         private void Update()
         {
-            if(state=="network-running"&&Application.isFocused&&!showSettings)
+            if(state=="network-running"&&latest?.self!=null&&latest.self.alive&&Application.isFocused&&!showSettings)
             {
                 var keyboard=Keyboard.current;
                 if(pendingAbility==0&&keyboard!=null)
