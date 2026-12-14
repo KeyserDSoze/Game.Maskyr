@@ -867,6 +867,47 @@ public sealed class RankedSettlementTests
         }
     }
 
+    [Fact]
+    public async Task QueuedRatingSelectionSkipsIncompatibleCandidateAndExpandsOnlyAfterAllWait()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2053,1,1,12,0,0,TimeSpan.Zero)};
+        var queue=new PostgresRankedIntentQueue(db,clock);
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var p=await NewPlayers(db,9);
+        // Controlled matchmaking fixture: seed current rating, not historical match receipts.
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="INSERT INTO maskyr_ranked_ratings(player_id,policy_version,rating,played) VALUES(@a,'elo-v1',1500,10),(@b,'elo-v1',1600,10)";
+            cmd.Parameters.AddWithValue("a",p[3]);cmd.Parameters.AddWithValue("b",p[8]);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        for(int i=0;i<5;i++){await queue.JoinAsync(p[i],Ct);clock.Now=clock.Now.AddSeconds(1);}
+        var selected=Assert.IsType<RankedAllocation>(await allocator.AllocateQueuedAsync(Ct));
+        Assert.Equal(new[]{p[0],p[1],p[2],p[4]},selected.Loadouts.Select(x=>x.PlayerId));
+        Assert.Equal("queued",(await queue.GetAsync(p[3],Ct)).State);
+        Assert.True(await runs.AbortAsync(selected.Grant.MatchId,selected.Grant.Token,Ct));
+        await queue.LeaveAsync(p[3],Ct);
+        for(int i=5;i<8;i++)await queue.JoinAsync(p[i],Ct);
+        clock.Now=clock.Now.AddSeconds(30);
+        await queue.JoinAsync(p[8],Ct);
+        Assert.Null(await allocator.AllocateQueuedAsync(Ct));
+        clock.Now=clock.Now.AddSeconds(29);
+        for(int i=5;i<8;i++)await queue.JoinAsync(p[i],Ct);
+        Assert.Null(await allocator.AllocateQueuedAsync(Ct));
+        clock.Now=clock.Now.AddSeconds(30);
+        Assert.Null(await allocator.AllocateQueuedAsync(Ct));
+        clock.Now=clock.Now.AddSeconds(1);
+        var expanded=Assert.IsType<RankedAllocation>(await allocator.AllocateQueuedAsync(Ct));
+        Assert.True(p.Skip(5).ToHashSet().SetEquals(expanded.Loadouts.Select(x=>x.PlayerId)));
+        Assert.True(await runs.AbortAsync(expanded.Grant.MatchId,expanded.Grant.Token,Ct));
+        // Explicit operator practice of a mixed-skill roster is not the automatic queue.
+        var manual=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(p.Skip(5).ToArray(),Ct));
+        Assert.True(await runs.AbortAsync(manual.Grant.MatchId,manual.Grant.Token,Ct));
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
