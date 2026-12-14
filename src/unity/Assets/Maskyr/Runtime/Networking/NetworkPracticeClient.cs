@@ -30,6 +30,8 @@ namespace Maskyr.Networking
             public Vector3 Target;
             public Quaternion Rotation;
             public bool Visible;
+            public float Speed;
+            public readonly StepCadence Cadence=new();
         }
         private readonly Dictionary<int,Remote> remotes=new();
         private CancellationTokenSource active;
@@ -37,6 +39,7 @@ namespace Maskyr.Networking
         private bool disposed,pendingStrike;
         private int lastTick=-1,sequence,pendingAbility;
         private NetworkEffects effects;
+        private SpatialFootsteps footsteps;
         private ProfilePanel profilePanel;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
@@ -49,6 +52,7 @@ namespace Maskyr.Networking
             // Four local desktop windows must continue receiving snapshots while unfocused.
             Application.runInBackground=true;
             effects=gameObject.AddComponent<NetworkEffects>();
+            footsteps=gameObject.AddComponent<SpatialFootsteps>();
             effects.Configure(courtyardArt,flatFloor,smokeMaterial);
             effects.SetMap(ArenaLayout.Flat);
             locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
@@ -59,7 +63,7 @@ namespace Maskyr.Networking
             if(active!=null)return;
             ClearActors();
             latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
-            effects.Clear();
+            effects.Clear();footsteps.Clear();
             active=new CancellationTokenSource();
             _=Run(active);
         }
@@ -236,8 +240,9 @@ namespace Maskyr.Networking
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }
-                if(remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f)remote.Actor.transform.SetPositionAndRotation(point,rotation);
-                remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;
+                if(remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f)
+                {remote.Actor.transform.SetPositionAndRotation(point,rotation);remote.Cadence.Reset();}
+                remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;remote.Speed=e.speed;
                 remote.Avatar.SetArchetype(e.appearance);
                 remote.Avatar.SetReplicatedState(e.speed,e.visible);
                 if(e.entityId==frame.self.entityId&&follow)follow.SetTarget(remote.Actor.transform);
@@ -271,12 +276,18 @@ namespace Maskyr.Networking
                     (Gamepad.current!=null&&Gamepad.current.buttonWest.wasPressedThisFrame);
             }
             float factor=SnapshotInterpolation.Factor(Time.deltaTime,12);
+            var listener=follow?follow.transform:null;
             foreach(var remote in remotes.Values)
             {
                 var t=remote.Actor.transform;
+                var before=t.position;
                 t.position=Vector3.Lerp(t.position,remote.Target,factor);
                 t.rotation=Quaternion.Slerp(t.rotation,remote.Rotation,factor);
+                bool audible=remote.Visible&&state=="network-running"&&remote.Speed>.05f;
+                if(remote.Cadence.Advance(Vector3.Distance(before,t.position),audible)&&listener)
+                    footsteps.Request(t.position-Vector3.up*.85f,listener.position,remote.Speed);
             }
+            footsteps.Flush();
         }
 
         private void OnGUI()

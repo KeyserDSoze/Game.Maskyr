@@ -12,3 +12,8 @@ Public repository: only original or redistributable assets. No third-party art o
 | Four articulated avatar prototypes | AvatarPresentation original layout, Unity primitives, procedural gait | Project-generated geometry layout; no imported meshes or animations | Prototype |
 
 For every future imported asset record source URL, author, license/version, redistribution permission, attribution and modifications; do not commit paid/nonredistributable source assets to this public repository. Commit reviewed Unity .meta files alongside assets and follow Git LFS policy for large binaries.
+
+| Network courtyard v3 and paving | NetworkCourtyardArt original geometry | Project-generated, no imported assets | Prototype |
+| Albedo, tangent normals, AO/smoothness mask | SurfaceRelief / NetworkSurfaceLibrary | Original procedural maps | PBR-style material study |
+| Shared avatar joints and palette | AvatarPresentation / ArticulatedGait | Original rigid geometry and motion | Prototype |
+| Stone step and water/wind/market rustle | FootstepSound / SoundscapeSound | Original synthesis; market bed has no vocals | Prototype |

@@ -14,7 +14,7 @@ namespace Maskyr.Editor
     {
         public static GameObject GetOrCreate(NetworkSurfaceLibrary surfaces)
         {
-            string path=surfaces.Folder+"/HollowCourtyardV2.prefab";
+            string path=surfaces.Folder+"/HollowCourtyardV3.prefab";
             var saved=AssetDatabase.LoadAssetAtPath<GameObject>(path);
             if(saved)return saved;
             var root=new GameObject("The Hollow City — network courtyard");
@@ -97,6 +97,12 @@ namespace Maskyr.Editor
                         Box(art,"Palazzo shutter",new Vector3(x+j*.9f-.45f,5.25f,10.66f),new Vector3(.18f,1.2f,.025f),timber);
                     }
                 }
+                var wind=new GameObject("Courtyard wind bed");wind.transform.SetParent(art,false);
+                wind.transform.localPosition=new Vector3(0,3,-7);
+                wind.AddComponent<CourtyardAmbience>().Configure(SoundscapeKind.Wind,187,.16f,25);
+                var market=new GameObject("Market rustle bed");market.transform.SetParent(art,false);
+                market.transform.localPosition=new Vector3(4,1,7);
+                market.AddComponent<CourtyardAmbience>().Configure(SoundscapeKind.Market,293,.19f,16);
                 saved=PrefabUtility.SaveAsPrefabAsset(root,path);
                 if(!saved)throw new InvalidOperationException("Network courtyard prefab could not be saved.");
                 AssetDatabase.SaveAssets();return saved;

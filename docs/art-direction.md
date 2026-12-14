@@ -11,3 +11,6 @@ Original procedural courtyard study generator, reusable arch mesh, albedo materi
 
 ## Character study 01
 Four role-independent articulated avatar prototypes and distance-driven gait are implemented in source. See [character pipeline](character-pipeline.md). These are not final skinned characters or realistic animations; actual Unity review remains required.
+
+## Network courtyard and sound study 02
+The network presentation is generated from shared authoritative geometry: facades, market counters, fountain, batched paving and distant scenery, renderer-specific procedural material maps and an opt-in HDRP global volume. Four avatars share a richer rigid hierarchy and palette. Water, wind and non-vocal market rustle are original synthetic spatial loops; footsteps use a shared 12-voice pool and observed locomotion only. No final art/audio or role-cue review. See ADR 0021/0022.
