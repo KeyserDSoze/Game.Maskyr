@@ -40,6 +40,36 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 earned_at timestamptz NOT NULL DEFAULT now(),
                 PRIMARY KEY (player_id, kind, content_id)
             );
+            """),
+        (3, """
+            CREATE TABLE maskyr_match_queue (
+                player_id uuid PRIMARY KEY REFERENCES maskyr_players(id),
+                joined_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL CHECK(expires_at>joined_at)
+            );
+            CREATE INDEX maskyr_match_queue_order_idx ON maskyr_match_queue(joined_at,player_id);
+            CREATE TABLE maskyr_matches (
+                id uuid PRIMARY KEY,
+                mode text NOT NULL,
+                policy_version text NOT NULL,
+                created_at timestamptz NOT NULL,
+                admission_until timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL,
+                CHECK(created_at<admission_until AND admission_until<expires_at)
+            );
+            CREATE TABLE maskyr_match_members (
+                match_id uuid NOT NULL REFERENCES maskyr_matches(id),
+                player_id uuid NOT NULL REFERENCES maskyr_players(id),
+                slot integer NOT NULL CHECK(slot BETWEEN 1 AND 4),
+                ticket_hash bytea UNIQUE,
+                ticket_until timestamptz,
+                admitted_at timestamptz,
+                PRIMARY KEY(match_id,player_id),
+                UNIQUE(match_id,slot),
+                CHECK((ticket_hash IS NULL)=(ticket_until IS NULL)),
+                CHECK(ticket_hash IS NULL OR octet_length(ticket_hash)=32)
+            );
+            CREATE INDEX maskyr_match_members_player_idx ON maskyr_match_members(player_id);
             """)
     ];
 

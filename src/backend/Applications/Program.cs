@@ -1,4 +1,7 @@
 using Game.Maskyr.Applications.Operations;
+using Game.Maskyr.Applications.Matchmaking;
+using Game.Maskyr.Business.Matchmaking;
+using Game.Maskyr.Infrastructures.Matchmaking;
 using Game.Maskyr.Applications.Identity;
 using Game.Maskyr.Applications.Progression;
 using Game.Maskyr.Applications.Players;
@@ -24,6 +27,9 @@ builder.Services.AddSingleton(services =>
 builder.Services.AddSingleton<IDatabaseProbe, PostgresDatabaseProbe>();
 builder.Services.AddSingleton<IPlayerStore, PostgresPlayerStore>();
 builder.Services.AddSingleton<SchemaMigrator>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IMatchmakingStore,PostgresMatchmakingStore>();
+builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuration["MatchServer:Key"]));
 
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
@@ -95,6 +101,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapPlayers();
 app.MapProgression();
+app.MapMatchmaking();
 
 await app.RunAsync();
 

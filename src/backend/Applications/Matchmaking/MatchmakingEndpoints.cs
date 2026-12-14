@@ -1,0 +1,55 @@
+using System.Security.Claims;
+using Game.Maskyr.Applications.Players;
+using Game.Maskyr.Business.Matchmaking;
+using Game.Maskyr.Business.Players;
+
+namespace Game.Maskyr.Applications.Matchmaking;
+
+internal static class MatchmakingEndpoints
+{
+    private sealed record AdmitRequest(Guid MatchId,string Ticket);
+
+    public static void MapMatchmaking(this WebApplication app)
+    {
+        var group=app.MapGroup("/api/matchmaking").RequireAuthorization();
+        group.MapPost("/join",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return Results.Ok(await store.JoinAsync(player.Id,ct));
+        });
+        group.MapGet("/me",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return Results.Ok(await store.GetAsync(player.Id,ct));
+        });
+        group.MapDelete("/me",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return await store.LeaveAsync(player.Id,ct) ? Results.NoContent() : Results.Conflict();
+        });
+        group.MapPost("/ticket",async(HttpContext context,ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            var ticket=await store.IssueAsync(player.Id,ct);
+            return ticket is null ? Results.Conflict() : Results.Ok(ticket);
+        });
+
+        // A separate machine credential, disabled unless explicitly configured.
+        // Deploy behind private TLS; never give this key to a game client.
+        app.MapPost("/internal/matches/admit",async(HttpContext context,AdmitRequest request,
+            ServerAdmissionCredential credential,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if((!app.Environment.IsDevelopment() && !context.Request.IsHttps) ||
+                !credential.Accepts(context.Request.Headers["X-Maskyr-Server-Key"].ToString()))
+                return Results.Unauthorized();
+            var result=await store.ConsumeAsync(request.MatchId,request.Ticket,ct);
+            return result is null ? Results.Unauthorized() : Results.Ok(result);
+        });
+    }
+}

@@ -1,0 +1,12 @@
+using Game.Maskyr.Domains.Matchmaking;
+
+namespace Game.Maskyr.Business.Matchmaking;
+
+public interface IMatchmakingStore
+{
+    Task<QueueView> JoinAsync(Guid playerId,CancellationToken ct);
+    Task<QueueView> GetAsync(Guid playerId,CancellationToken ct);
+    Task<bool> LeaveAsync(Guid playerId,CancellationToken ct);
+    Task<AdmissionTicket?> IssueAsync(Guid playerId,CancellationToken ct);
+    Task<MatchAdmission?> ConsumeAsync(Guid matchId,string token,CancellationToken ct);
+}

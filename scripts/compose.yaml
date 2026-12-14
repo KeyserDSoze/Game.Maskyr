@@ -35,6 +35,7 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       Identity__Authority: ${MASKYR_IDENTITY_AUTHORITY:-}
       Identity__Audience: ${MASKYR_IDENTITY_AUDIENCE:-}
+      MatchServer__Key: ${MASKYR_MATCH_SERVER_KEY:-}
       ConnectionStrings__Maskyr: "Host=postgres;Port=5432;Database=maskyr;Username=maskyr"
       Postgres__Password: ${MASKYR_DB_PASSWORD:-maskyr-local-dev-only}
     ports:
