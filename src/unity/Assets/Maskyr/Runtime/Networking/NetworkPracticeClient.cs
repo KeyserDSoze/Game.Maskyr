@@ -563,6 +563,7 @@ namespace Maskyr.Networking
                     actor.AddComponent<PlayerMotor>();
                     actor.GetComponent<CharacterController>().enabled=false;
                     var avatar=actor.AddComponent<AvatarPresentation>();
+                    avatar.SetAnimationIdentity(e.entityId);
                     avatar.ConfigureMaterial(avatarMaterial);
                     avatar.ConfigurePalette(avatarPalette);
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};

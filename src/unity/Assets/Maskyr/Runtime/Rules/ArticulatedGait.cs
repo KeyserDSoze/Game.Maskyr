@@ -8,6 +8,37 @@ namespace Maskyr.Rules
         public ArticulatedPose(float leftKnee,float rightKnee,float leftElbow,float rightElbow,float yaw,float breath)
         {LeftKnee=leftKnee;RightKnee=rightKnee;LeftElbow=leftElbow;RightElbow=rightElbow;BodyYaw=yaw;Breath=breath;}
     }
+    public readonly struct IdleGesturePose
+    {
+        public readonly float HeadYaw,BodyRoll,ShoulderPitch;
+        public IdleGesturePose(float headYaw,float bodyRoll,float shoulderPitch)
+        {HeadYaw=headYaw;BodyRoll=bodyRoll;ShoulderPitch=shoulderPitch;}
+    }
+
+    // Public entity identity only decorrelates visual motion. No target, role,
+    // input, proximity or hidden state participates in the gesture.
+    public static class IdleGestureRules
+    {
+        public static IdleGesturePose Sample(int identity,double time,float speed)
+        {
+            if(double.IsNaN(time)||double.IsInfinity(time)||time<0||!(speed>=0&&speed<=100))
+                throw new ArgumentOutOfRangeException(nameof(time));
+            double weight=Math.Max(0,1-speed/1.5);
+            weight=weight*weight*(3-2*weight);
+            if(weight==0)return default;
+            uint seed=unchecked((uint)identity*2654435761u+2246822519u);
+            double phase=(seed&65535u)*(2*Math.PI/65536);
+            double rate=.42+((seed>>16)&255u)/255d*.27;
+            // Reduce elapsed time before multiplying to keep finite input safe.
+            double t=time%3600;
+            double glance=Math.Sin(t*rate+phase);
+            double gaze=.72*glance+.28*Math.Sin(t*rate*.47+phase*1.7);
+            return new IdleGesturePose((float)(18*weight*gaze),
+                (float)(2.5*weight*Math.Sin(t*.61+phase)),
+                (float)(5*weight*Math.Sin(t*.83+phase*1.3)));
+        }
+    }
+
     // Same speed/phase curves for all visible actors. No role-aware animation branch.
     public static class ArticulatedGait
     {

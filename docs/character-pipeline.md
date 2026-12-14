@@ -11,3 +11,6 @@ Create original/licensed high-quality four skinned meshes with common humanoid s
 
 ## Network character study 02
 All four share a two-joint limb hierarchy (hips/knees, shoulders/elbows), bounded secondary body yaw/idle breathing and existing distance gait. Persistent cloth, fine linen, leather study, skin study and metal palette, with per-part tint. LODGroup drops small cuff/buckle/vial detail at a distance while preserving role-independent primary silhouettes. This does not constitute a skinned humanoid rig, realistic faces, IK or mocap; no actual Unity rendering/LOD/performance reviewed. See ADR 0022.
+
+## Role-neutral idle gesture variation
+All avatars use the same portable idle curve: seeded head yaw up to ±18°, body roll up to ±2.5°, shoulder pitch up to ±5°, smoothly fading to zero by 1.5m/s. Public entity ID decorrelates network actors, with no role or target inputs; offline actors use a local instance identity. The shared head pivot carries the head and archetype-specific cap/hood while preserving the original neutral dimensions. No collision, visibility, gameplay or protocol changes. This is procedural idle motion, not facial animation, skinning, mocap or measured visual indistinguishability (#59).

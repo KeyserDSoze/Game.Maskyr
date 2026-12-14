@@ -179,3 +179,5 @@ Deferred moving-decoy cases cover deterministic displacement in flat geometry, u
 Deferred navigation optimization cases cover fixed occupancy boundaries/clear/self exclusion, deterministic reference-equivalent shortest-edge selection over 300 spawn cells and six goals, nearest-cell tie order and blocked fallback, nonfinite coordinates and signed-zero hash equality. No test/build run (#57).
 
 Deferred social-pair source regressions check bounded/disjoint assignments, distinct reachable adjacent anchors, strict path progress, arrival/wait/cancel/deadline boundaries and deterministic 100-civilian public frames. No test execution or native validation (#58).
+
+Deferred idle animation regressions check deterministic identity-seeded samples, distinct phase variation, bounded rotations, walking fade and invalid values, plus native source checks for a shared head pivot. No actual Unity execution (#59).
