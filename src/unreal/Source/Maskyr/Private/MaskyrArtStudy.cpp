@@ -143,6 +143,7 @@ void FMaskyrArtStudy::Courtyard(bool bCourtyard,TArray<FMaskyrStudyPart>& Out)
     for(int32 I=0;I<Layout.Num();++I)
     {
         const auto& B=Layout[I];
+        if(I==0)continue; // basin is modeled below, not a solid block over the water
         Part(Out,S::Box,I>=7?T::Stone:I>=5?T::Wood:T::Plaster,B.Center,B.Size);
         if(I>=1&&I<=4)
         {
@@ -174,8 +175,13 @@ void FMaskyrArtStudy::Courtyard(bool bCourtyard,TArray<FMaskyrStudyPart>& Out)
         }
     }
     // Fountain is a layered study contained in its 2.8m square collision footprint.
-    Part(Out,S::Cylinder,T::Stone,FVector(0,0,25),FVector(275,275,45));
-    Part(Out,S::Cylinder,T::Water,FVector(0,0,116),FVector(230,230,5));
+    Part(Out,S::Box,T::Stone,FVector(0,0,20),FVector(280,280,40));
+    for(int32 Side:{-1,1})
+    {
+        Part(Out,S::Box,T::Stone,FVector(Side*125,0,80),FVector(30,280,80));
+        Part(Out,S::Box,T::Stone,FVector(0,Side*125,80),FVector(220,30,80));
+    }
+    Part(Out,S::Box,T::Water,FVector(0,0,91),FVector(220,220,4));
     Part(Out,S::Cylinder,T::Stone,FVector(0,0,75),FVector(54,54,90));
     Part(Out,S::Cylinder,T::Stone,FVector(0,0,111),FVector(110,110,14));
 }
