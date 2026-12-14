@@ -33,6 +33,7 @@ namespace Maskyr.Editor
             var surfaces=new NetworkSurfaceLibrary();
             var scene=EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
             var prefab=NetworkCourtyardArt.GetOrCreate(surfaces);
+            NetworkArtAudit.Validate(prefab,surfaces);
             var art=(GameObject)PrefabUtility.InstantiatePrefab(prefab,scene);
             art.SetActive(false);
             var floor=GameObject.CreatePrimitive(PrimitiveType.Cube);

@@ -20,6 +20,8 @@ jobs:
         run: |
           test -n "${UNITY_EDITOR:-}"
           test -x "$UNITY_EDITOR"
+      - name: Audit generated network art assets
+        run: bash scripts/unity-art-audit.sh
       - name: EditMode and PlayMode
         run: bash scripts/unity-test.sh
       - name: Build native Linux preview

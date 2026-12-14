@@ -55,3 +55,6 @@ Persistent four-player queue, one-use match tickets, 30 Hz portable simulation, 
 
 ### Dedicated worker and skill sandbox
 Dedicated Windows/Linux build scripts, shared collision world and crowd navigation graph, eight server-owned practice skill effects, localized profile and saved loadout UI, persistent authenticated loadouts. Practice remains non-rewarding, ranked admission not connected. See [scene worker](docs/scene-worker.md), [benchmark](docs/crowd-benchmark.md), ADRs 0016–0020. Unity editor/build and visual verification pending.
+
+### Network visual presentation
+Original geometry-aligned Hollow City network courtyard, procedural material maps, optional configured HDRP lighting, shared articulated avatars, spatial sound and smoke particles, local presentation settings and a separate art review scene. See [visual review](docs/visual-review.md). Native Unity import/build and visual/audio/performance approval pending.
