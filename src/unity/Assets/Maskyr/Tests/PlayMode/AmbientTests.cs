@@ -26,5 +26,29 @@ namespace Maskyr.Tests
             }
             finally { Object.Destroy(actor); }
         }
+
+        [UnityTest] public IEnumerator MarketDensityResetsWithoutChangingWaterOrCreatingSources()
+        {
+            var root=new GameObject("Market ambience test");
+            var water=new GameObject("Water ambience test");
+            try
+            {
+                var market=root.AddComponent<CourtyardAmbience>();
+                market.Configure(Maskyr.Rules.SoundscapeKind.Market,293,.19f,16);
+                var other=water.AddComponent<CourtyardAmbience>();
+                market.Initialize();other.Initialize();
+                market.SetCrowdDensity(0);other.SetCrowdDensity(0);
+                Assert.AreEqual(.35f,market.TargetCrowdGain,.0001f);
+                Assert.AreEqual(1f,other.TargetCrowdGain);
+                market.SetCrowdDensity(300);
+                Assert.AreEqual(1f,market.TargetCrowdGain);
+                market.SetCrowdDensity(0);market.ResetCrowdDensity();
+                Assert.AreEqual(1f,market.TargetCrowdGain);
+                Assert.AreEqual(1,root.GetComponents<AudioSource>().Length);
+            }
+            finally{Object.Destroy(root);Object.Destroy(water);}
+            yield return null;
+        }
+
     }
 }

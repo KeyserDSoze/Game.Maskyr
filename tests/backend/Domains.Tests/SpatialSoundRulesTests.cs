@@ -86,4 +86,31 @@ public sealed class SpatialSoundRulesTests
         Assert.False(budget.Add(new FootstepRequest(4,new ArenaPoint(0,0),5,1)));
     }
 
+
+    [Theory]
+    [InlineData(0,.35f)]
+    [InlineData(10,.675f)]
+    [InlineData(20,1f)]
+    [InlineData(300,1f)]
+    public void MarketAmbienceGainIsBoundedByVisibleCrowdDensity(int count,float expected)
+    {
+        Assert.Equal(expected,MarketAmbienceRules.Gain(count),5);
+    }
+
+    [Fact]
+    public void MarketCountsOnlyFiniteVisiblePositionsWithinSixMetres()
+    {
+        var anchor=new ArenaPoint(4,7);
+        Assert.True(MarketAmbienceRules.Near(anchor,new ArenaPoint(10,7),true));
+        Assert.False(MarketAmbienceRules.Near(anchor,new ArenaPoint(10.01f,7),true));
+        Assert.False(MarketAmbienceRules.Near(anchor,new ArenaPoint(4,7),false));
+        Assert.False(MarketAmbienceRules.Near(anchor,new ArenaPoint(float.NaN,7),true));
+        float a=1,b=1;
+        for(int j=0;j<30;j++)a=MarketAmbienceRules.Approach(a,.35f,1d/30);
+        for(int j=0;j<120;j++)b=MarketAmbienceRules.Approach(b,.35f,1d/120);
+        Assert.Equal(a,b,4);
+        Assert.InRange(a,.35f,.7f);
+        Assert.Equal(1f,MarketAmbienceRules.Approach(1,.35f,0));
+    }
+
 }
