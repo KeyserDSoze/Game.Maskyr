@@ -43,8 +43,8 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
             if(RankedRosterRules.Select(roster,exposure) is null)return null;
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             await using var insert=Cmd(c,tx,"""
-                INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at,season_key)
-                SELECT m.id,@hash,@now,m.expires_at,(SELECT season_key FROM maskyr_ranked_seasons WHERE starts_at<=@now AND ends_at>@now)
+                INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at,season_key,rating_version)
+                SELECT m.id,@hash,@now,m.expires_at,(SELECT season_key FROM maskyr_ranked_seasons WHERE starts_at<=@now AND ends_at>@now),@rating
                 FROM maskyr_matches m
                 WHERE m.id=@match AND m.kind='ranked' AND m.mode='deathmatch' AND m.state='allocated'
                   AND m.admission_until>@now AND m.expires_at>@finish
@@ -53,7 +53,7 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                   AND NOT EXISTS(SELECT 1 FROM maskyr_xp_ledger l WHERE l.match_id=m.id)
                   AND NOT EXISTS(SELECT 1 FROM maskyr_ranked_results r WHERE r.match_id=m.id)
                 ON CONFLICT(match_id) DO NOTHING RETURNING expires_at
-                """,("hash",TokenHash(token)!),("now",now),("match",matchId),("finish",now.AddSeconds(RankedRunRules.DurationSeconds)));
+                """,("hash",TokenHash(token)!),("now",now),("match",matchId),("finish",now.AddSeconds(RankedRunRules.DurationSeconds)),("rating",RankedRatingRules.Version));
             await using var reader=await insert.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct)?new RankedRunGrant(matchId,token,reader.GetFieldValue<DateTimeOffset>(0)):null;
     }

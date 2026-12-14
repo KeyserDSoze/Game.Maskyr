@@ -51,7 +51,8 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
             created=reader.GetFieldValue<DateTimeOffset>(4);expires=reader.GetFieldValue<DateTimeOffset>(5);
         }
         if(kind!="ranked"||mode!="deathmatch")throw new InvalidOperationException("Practice or unsupported match cannot award XP.");
-        await using(var proof=new NpgsqlCommand("SELECT token_hash,started_at,expires_at,revoked_at FROM maskyr_ranked_runs WHERE match_id=@match FOR UPDATE",connection,tx))
+        string? ratingVersion=null;
+        await using(var proof=new NpgsqlCommand("SELECT token_hash,started_at,expires_at,revoked_at,rating_version FROM maskyr_ranked_runs WHERE match_id=@match FOR UPDATE",connection,tx))
         {
             proof.Parameters.AddWithValue("match",matchId);
             await using var reader=await proof.ExecuteReaderAsync(ct);
@@ -63,6 +64,7 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
                     (state!="completed"&&(now<reader.GetFieldValue<DateTimeOffset>(1).AddSeconds(RankedRunRules.DurationSeconds)||
                         now>=reader.GetFieldValue<DateTimeOffset>(2))))
                     throw new InvalidOperationException("Ranked run proof rejected.");
+                ratingVersion=reader.IsDBNull(4)?null:reader.GetString(4);
             }
             else if(runHash is not null)throw new InvalidOperationException("Ranked run proof rejected.");
         }
@@ -131,6 +133,12 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
                 await insert.ExecuteNonQueryAsync(ct);
             }
             awards.Add(award);
+        }
+
+        if(ratingVersion is not null)
+        {
+            if(ratingVersion!=RankedRatingRules.Version)throw new InvalidOperationException("Unknown pinned rating policy.");
+            await PostgresRankedRatingStore.ApplyWithinAsync(connection,tx,matchId,awards,ct);
         }
 
         await using(var finish=new NpgsqlCommand("""

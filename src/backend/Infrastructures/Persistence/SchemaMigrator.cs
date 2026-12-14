@@ -202,6 +202,29 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 ADD COLUMN ready_at timestamptz;
             ALTER TABLE maskyr_ranked_runs ADD CONSTRAINT maskyr_ranked_runs_ready_scope
                 CHECK(ready_at IS NULL OR (queue_origin AND ready_at>=issued_at AND ready_at<expires_at));
+            """),
+        (17, """
+            ALTER TABLE maskyr_ranked_runs ADD COLUMN rating_version text CHECK(rating_version='elo-v1');
+            CREATE TABLE maskyr_ranked_ratings (
+                player_id uuid NOT NULL REFERENCES maskyr_players(id),
+                policy_version text NOT NULL CHECK(policy_version='elo-v1'),
+                rating integer NOT NULL CHECK(rating BETWEEN 100 AND 3000),
+                played bigint NOT NULL CHECK(played>0),
+                PRIMARY KEY(player_id,policy_version)
+            );
+            CREATE TABLE maskyr_ranked_rating_changes (
+                match_id uuid NOT NULL,
+                player_id uuid NOT NULL,
+                policy_version text NOT NULL CHECK(policy_version='elo-v1'),
+                rating_before integer NOT NULL CHECK(rating_before BETWEEN 100 AND 3000),
+                rating_after integer NOT NULL CHECK(rating_after BETWEEN 100 AND 3000),
+                played_after bigint NOT NULL CHECK(played_after>0),
+                PRIMARY KEY(match_id,player_id),
+                UNIQUE(player_id,policy_version,played_after),
+                FOREIGN KEY(match_id,player_id) REFERENCES maskyr_ranked_results(match_id,player_id),
+                CHECK(abs(rating_after-rating_before)<=32),
+                CHECK(played_after<>1 OR rating_before=1000)
+            );
             """)
     ];
 

@@ -65,6 +65,7 @@ builder.Services.AddSingleton<IRankedTicketDelivery>(s=>s.GetRequiredService<Pos
 builder.Services.AddSingleton<IRankedIntentQueue,PostgresRankedIntentQueue>();
 builder.Services.AddSingleton<IRankedInvitationCheck>(s=>s.GetRequiredService<PostgresRankedAllocator>());
 builder.Services.AddSingleton<IRankedSeasonStore,PostgresRankedSeasonStore>();
+builder.Services.AddSingleton<IRankedRatingReader,PostgresRankedRatingStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();
 
@@ -150,6 +151,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 app.MapPlayers();
 app.MapProgression();
 app.MapSeason();
+app.MapRating();
 app.MapRankedWorker();
 app.MapLoadout();
 app.MapMatchmaking();
