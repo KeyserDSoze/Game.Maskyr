@@ -241,4 +241,81 @@ public sealed class AuthoritativeArenaTests
         }
     }
 
+
+    [Fact]
+    public void OnlineRespawnWaitsForWorldAndRetriesWithBoundedFrequency()
+    {
+        var world=new RespawnFixture();
+        var a=new AuthoritativeArena(new[]{1,2},0,0,30,world);
+        ApproachBoth(a);
+        Assert.True(a.Submit(1,new ArenaInput(41,0,0,true)));a.Step();
+        int victim=a.PrivateFor(2).EntityId;
+        Assert.False(a.PrivateFor(2).Alive);
+        while(a.Tick<131)a.Step();
+        Assert.False(a.PrivateFor(2).Alive);
+        Assert.InRange(world.Attempts,1,5);
+        int attempts=world.Attempts;
+        for(int i=0;i<5;i++)a.Step();
+        Assert.Equal(attempts,world.Attempts);
+        Assert.False(a.Submit(2,new ArenaInput(41,0,0,false,2)));
+        world.AllowPlacement=true;
+        a.Step();
+        Assert.True(a.PrivateFor(2).Alive);
+        Assert.True(a.PublicSnapshot().Single(e=>e.EntityId==victim).Visible);
+        Assert.True(a.Submit(2,new ArenaInput(41,0,0,false,2)));
+        a.Step();Assert.True(a.PrivateFor(2).SmokeCooldownMs>0);
+    }
+
+    private sealed class RespawnFixture:IArenaWorld
+    {
+        public bool AllowPlacement;
+        public int Attempts;
+        public void Register(int id,ArenaPoint point){}
+        public ArenaPoint Move(int id,ArenaPoint from,ArenaPoint desired)=>desired;
+        public bool TryPlace(int id,ArenaPoint point){Attempts++;return AllowPlacement;}
+        public void SetVisible(int id,bool visible){}
+        public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>true;
+    }
+
+    [Fact]
+    public void TerminalTickFreezesMovementAndCancelsPendingPersonalEffects()
+    {
+        var a=new AuthoritativeArena(new[]{1,2},0,0,3);
+        ApproachBoth(a);
+        a.Submit(1,new ArenaInput(41,0,0,false,6));a.Step();
+        Assert.True(a.PrivateFor(2).Skills.Poisoned);
+        a.Submit(2,new ArenaInput(41,0,0,false,5));a.Step();
+        Assert.NotEqual(0,a.PrivateFor(2).Skills.RevealedEntityId);
+        a.Submit(1,new ArenaInput(42,0,0,false,2));a.Step();
+        while(a.Tick<89)a.Step();
+        Assert.True(a.Submit(2,new ArenaInput(42,1,0,false,3)));
+        var before=a.PrivateFor(2);
+        a.Step();
+        Assert.True(a.Finished);Assert.Equal(90,a.Tick);
+        Assert.Equal(before.X,a.PrivateFor(2).X);Assert.Equal(before.Z,a.PrivateFor(2).Z);
+        Assert.All(a.PublicSnapshot(),e=>Assert.Equal(0f,e.Speed));
+        Assert.Equal(0,a.PrivateFor(2).Skills.RevealedEntityId);
+        Assert.False(a.PrivateFor(2).Skills.Poisoned);
+        Assert.Equal(0,a.PrivateFor(2).Skills.DecoyCooldownMs);
+        Assert.True(a.PrivateFor(1).Skills.PoisonCooldownMs>0);
+        Assert.Single(a.PublicSmoke());Assert.Equal(0,a.PrivateFor(1).Score);
+        Assert.False(a.Submit(1,new ArenaInput(43,1,0,true)));
+        var final=a.PublicSnapshot();a.Step();Assert.Equal(final,a.PublicSnapshot());
+    }
+
+    [Fact]
+    public void TerminalTickRemovesEffectsExpiringAtExactBoundary()
+    {
+        var a=new AuthoritativeArena(new[]{1,2},24,0,7);
+        while(a.Tick<29)a.Step();
+        a.Submit(1,new ArenaInput(1,0,0,false,3));a.Step();
+        while(a.Tick<119)a.Step();
+        a.Submit(1,new ArenaInput(2,0,0,false,2));a.Step();
+        Assert.Single(a.PublicSmoke());
+        while(!a.Finished)a.Step();
+        Assert.Empty(a.PublicSmoke());
+        Assert.Equal(26,a.PublicSnapshot().Length);
+        Assert.All(a.PublicSnapshot(),e=>Assert.Equal(0f,e.Speed));
+    }
+
 }

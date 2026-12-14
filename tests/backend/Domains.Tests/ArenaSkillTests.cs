@@ -307,4 +307,47 @@ public sealed class ArenaSkillTests
         Assert.Single(arena.PublicSmoke());
     }
 
+
+    [Fact]
+    public void ContractRotationClearsRevealAndPoisonWithoutRefundingCooldown()
+    {
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,60,new FlatArenaWorld(),PracticeModeCatalog.Wanted);
+        var contract=new MatchSession(new WantedRules(),new[]{1,2,3,4},60000,7);
+        int target=contract.TargetOf(1);
+        int sequence=Approach(a,target);
+        a.Submit(1,new ArenaInput(++sequence,0,0,false));a.Step();
+        while(a.Tick<869)a.Step();
+        a.Submit(1,new ArenaInput(++sequence,0,0,false,5));a.Step();
+        Assert.NotEqual(0,a.PrivateFor(1).Skills.RevealedEntityId);
+        a.Submit(1,new ArenaInput(++sequence,0,0,false,6));a.Step();
+        Assert.True(a.PrivateFor(target).Skills.Poisoned);
+        a.Submit(1,new ArenaInput(++sequence,0,0,false,1));a.Step();
+        int own=a.PrivateFor(1).EntityId;
+        int appearance=a.PublicSnapshot().Single(e=>e.EntityId==own).Appearance;
+        while(a.Tick<900)a.Step();
+        Assert.False(a.PrivateFor(target).Skills.Poisoned);
+        Assert.Equal(0,a.PrivateFor(1).Skills.RevealedEntityId);
+        Assert.True(a.PrivateFor(1).Skills.PoisonCooldownMs>0);
+        Assert.True(a.PrivateFor(1).Skills.RevealCooldownMs>0);
+        Assert.Equal(appearance,a.PublicSnapshot().Single(e=>e.EntityId==own).Appearance);
+        for(int i=0;i<61;i++)a.Step();
+        Assert.Equal(0,a.PrivateFor(1).Score);
+        Assert.True(a.PrivateFor(target).Alive);
+    }
+
+    [Fact]
+    public void DeathmatchHitCancelsOldRevealButKeepsItsCooldown()
+    {
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        var contract=new MatchSession(new DeathmatchRules(),new[]{1,2,3,4},30000,7);
+        int target=contract.TargetOf(1);
+        int sequence=Approach(a,target);
+        a.Submit(1,new ArenaInput(++sequence,0,0,false,5));a.Step();
+        Assert.NotEqual(0,a.PrivateFor(1).Skills.RevealedEntityId);
+        a.Submit(1,new ArenaInput(++sequence,0,0,true));a.Step();
+        Assert.Equal(100,a.PrivateFor(1).Score);
+        Assert.Equal(0,a.PrivateFor(1).Skills.RevealedEntityId);
+        Assert.True(a.PrivateFor(1).Skills.RevealCooldownMs>0);
+    }
+
 }

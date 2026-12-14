@@ -82,4 +82,20 @@ public sealed class ArenaWorldTests
         public void SetVisible(int id,bool visible){}
         public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>false;
     }
+
+    [Fact]
+    public void RespawnCandidatesDeduplicateAndPreferClearUncrowdedPositions()
+    {
+        var preferred=new ArenaPoint(0,5);
+        var bodies=new[]{new ArenaEntity(1,0,0,5,0,1,0,true),new ArenaEntity(2,0,5,0,0,1,0,false)};
+        ArenaSmoke[] clouds=[new(1,-5,0,3,1000)];
+        var ranked=RespawnOrder.Rank(preferred,ArenaLayout.Spawns,bodies,clouds,999);
+        Assert.Equal(4,ranked.Length);Assert.Equal(4,ranked.Distinct().Count());
+        Assert.Equal(new ArenaPoint(5,0),ranked[0]);
+        Assert.Equal(new ArenaPoint(0,-5),ranked[1]);
+        Assert.Equal(preferred,ranked[2]);
+        Assert.Equal(new ArenaPoint(-5,0),ranked[3]);
+        Assert.Equal(preferred,RespawnOrder.Rank(preferred,ArenaLayout.Spawns,Array.Empty<ArenaEntity>(),clouds,1000)[0]);
+    }
+
 }

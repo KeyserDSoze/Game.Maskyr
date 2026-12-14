@@ -120,4 +120,34 @@ public sealed class ManhuntTests
         Assert.Equal(stepped.Winners(),catchup.Winners());
     }
 
+
+    [Fact]
+    public void ConfirmedRespawnRequiresPlacementAndRestartsSurvivalInterval()
+    {
+        var match=new MatchSession(new ManhuntRules(),new[]{1,2,3,4},120000,42,requireRespawnConfirmation:true);
+        match.AdvanceTo(1000);
+        Assert.Equal(StrikeResult.Hit,match.Strike(1,3,true,false));
+        Assert.False(match.CanRespawn(3));Assert.False(match.ConfirmRespawn(3));
+        match.AdvanceTo(4000);
+        Assert.True(match.CanRespawn(3));Assert.False(match.IsAlive(3));
+        Assert.Equal(StrikeResult.Rejected,match.Strike(1,3,true,false));
+        match.AdvanceTo(30000);
+        Assert.Equal(0,match.ScoreOf(3));
+        Assert.True(match.ConfirmRespawn(3));Assert.True(match.IsAlive(3));
+        Assert.False(match.ConfirmRespawn(3));Assert.False(match.CanRespawn(3));
+        match.AdvanceTo(45000);
+        Assert.Equal(50,match.ScoreOf(3));
+        Assert.Equal(150,match.ScoreOf(4));
+        Assert.False(match.ConfirmRespawn(99));
+    }
+
+    [Fact]
+    public void TerminalMatchCannotConfirmPendingRespawn()
+    {
+        var match=new MatchSession(new DeathmatchRules(),new[]{1,2},4000,42,requireRespawnConfirmation:true);
+        Assert.Equal(StrikeResult.Hit,match.Strike(1,2,true,false));
+        match.AdvanceTo(4000);
+        Assert.False(match.CanRespawn(2));Assert.False(match.ConfirmRespawn(2));Assert.False(match.IsAlive(2));
+    }
+
 }
