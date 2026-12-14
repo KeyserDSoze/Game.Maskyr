@@ -1,7 +1,8 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local')]
     [string]$Action='editor',
-    [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT
+    [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
+    [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch'
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -48,13 +49,18 @@ function Run-Tests([string]$name,[string]$filter,[string[]]$extra){
     $report=Join-Path $root "TestResults/Unreal/$name"
     if(Test-Path $report){Remove-Item $report -Recurse -Force}
     New-Item $report -ItemType Directory -Force | Out-Null
-    Invoke-Checked $cmd (@($project,'-unattended','-nop4','-nosound',"-ReportExportPath=$report","-ExecCmds=Automation RunTests $filter;Quit",'-TestExit=Automation Test Queue Empty')+$extra)
+    Invoke-Checked $cmd (@($project,'-unattended','-nop4','-nosound',"-ReportExportPath=$report","-ExecCmds=Automation RunTests $filter",'-TestExit=Automation Test Queue Empty')+$extra)
     $gate=Join-Path $root 'scripts/check-unreal-report.py'
     & python $gate (Join-Path $report 'index.json') $name
     if($LASTEXITCODE -ne 0){throw 'Unreal report gate failed'}
 }
 switch($Action){
     'build' {Build-Target 'MaskyrEditor'; Build-Target 'Maskyr'; Build-Target 'MaskyrServer'; Build-Target 'MaskyrLibrary'}
+    'play-local' {
+        Build-Target 'MaskyrEditor'
+        & python (Join-Path $root 'scripts/unreal-local.py') --editor $editor --mode $Mode
+        if($LASTEXITCODE -ne 0){throw 'Local Unreal match launcher failed'}
+    }
     'server' {Build-Target 'MaskyrServer'}
     'library' {Build-Target 'MaskyrLibrary'}
     'editor' {Build-Target 'MaskyrEditor'; Start-Process $editor -ArgumentList ('"'+$project+'"')}

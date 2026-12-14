@@ -9,6 +9,9 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -37,7 +40,11 @@ AMaskyrPracticeView::AMaskyrPracticeView()
 void AMaskyrPracticeView::BeginPlay()
 {
     Super::BeginPlay();
-    if(GetNetMode()!=NM_Standalone||IsRunningDedicatedServer()){Destroy();return;}
+    if(GetNetMode()!=NM_Standalone||IsRunningDedicatedServer()||
+       !FParse::Param(FCommandLine::Get(),TEXT("MaskyrLocalPractice"))){Destroy();return;}
+#if UE_BUILD_SHIPPING
+    Destroy();return;
+#endif
     Status=Local(TEXT("Connecting"),TEXT("Connessione"));
     // The launcher gives each local process its own one-use ticket.
     // Never use URL query parameters, command line, or log output for the ticket.
@@ -55,7 +62,7 @@ void AMaskyrPracticeView::BeginPlay()
     Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if(!Mesh){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
-    {PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
+    {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
     Socket=FWebSocketsModule::Get().CreateWebSocket(
         FString::Printf(TEXT("ws://127.0.0.1:%d/match/%s"),Port,*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);

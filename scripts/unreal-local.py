@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Explicit local-only launcher: real synthetic OIDC identities, private practice lobby, four native clients."""
+import argparse
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT = Path(__file__).resolve().parent.parent
+MODES = ("deathmatch", "wanted", "assassinate", "manhunt")
+spec = importlib.util.spec_from_file_location("smoke_multiplayer", ROOT / "scripts/smoke-multiplayer.py")
+smoke = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(smoke)
+login = smoke.login
+
+def assignment(views, mode):
+    if mode not in MODES or len(views) != 4:
+        raise RuntimeError("Expected four practice assignments")
+    match = views[0].get("matchId")
+    try:
+        valid = isinstance(match, str) and str(uuid.UUID(match)) == match and uuid.UUID(match).int != 0
+    except (ValueError, AttributeError):
+        valid = False
+    if not valid or any(v.get("state") != "assigned" or v.get("mode") != mode or
+        v.get("matchId") != match or type(v.get("slot")) is not int or v.get("admitted") is True
+        for v in views) or {v.get("slot") for v in views} != {1, 2, 3, 4}:
+        raise RuntimeError("Invalid local assignment")
+    return match
+
+def client_environment(source, ticket, match, mode, port):
+    value = ticket.get("token")
+    if (ticket.get("matchId") != match or not isinstance(value, str) or
+        not re.fullmatch(r"[0-9a-fA-F]{64}", value) or mode not in MODES or not 1 <= port <= 65535):
+        raise RuntimeError("Invalid local admission ticket")
+    # Keep runtime/OS variables; never inherit Maskyr server credentials or old tickets.
+    prefixes = ("maskyr_", "harness__", "matchserver__", "rankedworker__", "connectionstrings__",
+                "aspnetcore_", "postgres_", "keycloak_", "kc_")
+    env = {k:v for k,v in source.items() if not k.lower().startswith(prefixes)}
+    env.update(MASKYR_CLIENT_TICKET=value, MASKYR_CLIENT_MATCH=match, MASKYR_CLIENT_MODE=mode,
+               MASKYR_CLIENT_PORT=str(port))
+    return env
+
+def leave_lobby(token):
+    request = urllib.request.Request(login.API + "/api/lobbies/me", method="DELETE",
+                                     headers={"Authorization":"Bearer " + token})
+    try:
+        with smoke.http.open(request,timeout=5):
+            pass
+    except (urllib.error.URLError,OSError):
+        pass
+
+def stop_children(children):
+    for child in children:
+        if child.poll() is None:
+            child.terminate()
+    for child in children:
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait(timeout=5)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--editor",required=True,type=Path)
+    parser.add_argument("--mode",choices=MODES,default="deathmatch")
+    args=parser.parse_args()
+    editor=args.editor.resolve()
+    project=ROOT / "src/unreal/Maskyr.uproject"
+    port=int(os.environ.get("MASKYR_HARNESS_PORT","8090"))
+    if not editor.is_file() or editor.name.lower()!="unrealeditor.exe" or not 1<=port<=65535:
+        raise RuntimeError("Local Win64 Unreal editor or port unavailable")
+    with smoke.http.open(f"http://127.0.0.1:{port}/health/live", timeout=5) as response:
+        if response.status!=200:
+            raise RuntimeError("Start local multiplayer services first")
+    login.wait_provider()
+    tokens=[]
+    for name in ("One","Two","Three","Four"):
+        token=login.exchange(*login.authorize(("player-"+name.lower(),"Maskyr-Local-"+name+"-Only!")))["access_token"]
+        tokens.append(token)
+    ids=[login.player(t)["id"] for t in tokens]
+    login.require(len(set(ids))==4,"Expected four distinct synthetic users")
+    for t in tokens:
+        login.require(smoke.call(t,"/api/lobbies/me")["state"]=="idle" and
+                      smoke.call(t,"/api/matchmaking/me")["state"]=="idle",
+                      "Synthetic user is already in a lobby or queue; do not overwrite")
+    children=[]
+    joined=[]
+    started=False
+    try:
+        created=smoke.call(tokens[0],"/api/lobbies","POST",{"mode":args.mode})
+        joined.append(tokens[0])
+        code=created["inviteCode"]
+        for t in tokens[1:]:
+            member=smoke.call(t,"/api/lobbies/join","POST",{"inviteCode":code})
+            joined.append(t)
+            login.require(member["lobbyId"]==created["lobby"]["lobbyId"],"Wrong private lobby")
+        login.require(smoke.call(tokens[0],"/api/lobbies/start","POST")["state"]=="assigned","Lobby start failed")
+        started=True
+        match=assignment([smoke.call(t,"/api/matchmaking/me") for t in tokens],args.mode)
+        for i,t in enumerate(tokens):
+            ticket=smoke.call(t,"/api/matchmaking/ticket","POST")
+            env=client_environment(os.environ,ticket,match,args.mode,port)
+            cmd=[str(editor),str(project),"/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
+                 "-game","-MaskyrLocalPractice","-windowed","-ResX=640","-ResY=360",
+                 f"-WinX={(i%2)*650}",f"-WinY={(i//2)*410}","-NoSplash","-nosound","-NoVSync"]
+            children.append(subprocess.Popen(cmd,env=env,cwd=project.parent))
+        print("Four local Unreal clients launched. WASD / E / 1-8; close a window or Ctrl+C to stop the group.",flush=True)
+        deadline=time.monotonic()+660
+        while time.monotonic()<deadline:
+            exits=[c.poll() for c in children]
+            if any(code is not None for code in exits):
+                if any(code not in (None,0) for code in exits):
+                    raise RuntimeError("A local Unreal client exited with an error")
+                break
+            time.sleep(.5)
+    finally:
+        stop_children(children)
+        if not started:
+            for t in reversed(joined):
+                leave_lobby(t)
+        # Once assigned, room closure/lease is authoritative. Never manufacture a server abort or XP.
+
+if __name__=="__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        # Keep tickets, account tokens and HTTP response contents out of logs.
+        raise SystemExit("Local Unreal launch failed; check the local stack and editor readiness.")

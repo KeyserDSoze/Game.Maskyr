@@ -9,7 +9,7 @@ report = json.loads(path.read_text(encoding="utf-8-sig"))
 tests = report.get("tests")
 if not isinstance(tests, list) or not tests:
     raise SystemExit("No Unreal test results")
-required = ("Maskyr.Native.WorldCollision",) if kind == "native" else (
+required = ("Maskyr.Native.WorldCollision", "Maskyr.Native.PracticeWire") if kind == "native" else (
     "MaskyrReview_Overview", "MaskyrReview_Courtyard", "MaskyrReview_Characters")
 for name in required:
     matches = [t for t in tests if name in str(t.get("fullTestPath", "")) or name in str(t.get("testDisplayName", ""))]

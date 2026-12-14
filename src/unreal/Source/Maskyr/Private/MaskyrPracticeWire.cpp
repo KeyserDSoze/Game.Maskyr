@@ -6,16 +6,22 @@
 namespace
 {
     using FObject=TSharedPtr<FJsonObject>;
+    bool Type(const FObject& O,const TCHAR* Key,EJson Expected)
+    {
+        if(!O.IsValid())return false;
+        const auto* V=O->Values.Find(Key);
+        return V&&V->IsValid()&&(*V)->Type==Expected;
+    }
     bool Integer(const FObject& O,const TCHAR* Key,int32 Min,int32 Max,int32& Out)
     {
         double V=0;
-        if(!O.IsValid()||!O->TryGetNumberField(Key,V)||!FMath::IsFinite(V)||V<Min||V>Max)return false;
+        if(!Type(O,Key,EJson::Number)||!O->TryGetNumberField(Key,V)||!FMath::IsFinite(V)||V<Min||V>Max)return false;
         int32 I=static_cast<int32>(V);
         if(V!=I)return false;
         Out=I;return true;
     }
     bool Number(const FObject& O,const TCHAR* Key,double Min,double Max,double& Out)
-    {return O.IsValid()&&O->TryGetNumberField(Key,Out)&&FMath::IsFinite(Out)&&Out>=Min&&Out<=Max;}
+    {return Type(O,Key,EJson::Number)&&O->TryGetNumberField(Key,Out)&&FMath::IsFinite(Out)&&Out>=Min&&Out<=Max;}
     bool Position(const FObject& O,FVector2D& Out)
     {
         double X=0,Z=0;
@@ -35,7 +41,7 @@ namespace
         if(!Integer(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Integer(O,TEXT("appearance"),0,3,B.Appearance)||
            !Position(O,B.Position)||!Number(O,TEXT("facingX"),-1.001,1.001,X)||
            !Number(O,TEXT("facingZ"),-1.001,1.001,Z)||!Number(O,TEXT("speed"),0,10,Speed)||
-           !O->TryGetBoolField(TEXT("visible"),B.bVisible))return false;
+           !Type(O,TEXT("visible"),EJson::Boolean)||!O->TryGetBoolField(TEXT("visible"),B.bVisible))return false;
         B.Facing=FVector2D(X,Z);B.Speed=static_cast<float>(Speed);return true;
     }
     bool Smoke(const FObject& O,bool bEmpty)
@@ -101,7 +107,7 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
        !Integer(*Self,TEXT("acknowledgedSequence"),0,HighestSent,F.Ack)||
        !Integer(*Self,TEXT("equippedMask"),255,255,Mask)||
        !Integer(*Self,TEXT("score"),-48000,72000,F.Score)||!Position(*Self,OwnPosition)||
-       !(*Self)->TryGetBoolField(TEXT("alive"),F.bAlive))return false;
+       !Type(*Self,TEXT("alive"),EJson::Boolean)||!(*Self)->TryGetBoolField(TEXT("alive"),F.bAlive))return false;
     TSet<int32> Ids;bool bOwn=false;
     for(const auto& V:*Items)
     {
