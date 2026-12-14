@@ -16,3 +16,6 @@ Two fixed teams of two, 240-second rounds, roles swap halfway. Hunters score exi
 
 ### Decoy locomotion preview
 Decoy keeps the existing six-second lifetime, twenty-second cooldown, legal placement and civilian-hit semantics. While visible it follows ordinary seeded crowd navigation and world collision rather than remaining a stationary figure. This changes movement only; ability eligibility, score, XP and public schema are unchanged. Balance/native review pending (#56).
+
+### Morph target privacy
+Morph now copies the current appearance of the nearest other visible body within 3m and clear line, independent of hidden role, including players and decoys. Distance and public entity ID determine selection; no body means no cooldown. Duration, cooldown, loadout eligibility and scoring remain unchanged. This supersedes civilian-only eligibility, which could reveal hidden classification through activation. Applies to both practice and ranked preview; balance/native validation pending (#61).

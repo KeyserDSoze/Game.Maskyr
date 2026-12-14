@@ -183,3 +183,5 @@ Deferred social-pair source regressions check bounded/disjoint assignments, dist
 Deferred idle animation regressions check deterministic identity-seeded samples, distinct phase variation, bounded rotations, walking fade and invalid values, plus native source checks for a shared head pivot. No actual Unity execution (#59).
 
 Deferred locomotion filter sources cover equivalent 30/120Hz one-second response, no overshoot, exact zero-time behavior, idle snap and invalid values. Unity PlayMode source covers shared head pivot, equal seeded setup, hide/show speed reset and unchanged collider radius. No build or test run (#59 #60).
+
+Deferred Morph privacy regressions cover a player-only scene, copying current disguise, decoy appearance, no nearby body, blocked world line, cooldown and expiry. No test/build execution (#61).

@@ -275,10 +275,12 @@ namespace Maskyr.Rules
                     PlaceDecoy(actor,id);
                     break;
                 case 4:
-                    var civilian=entities.Where(e=>e.Slot==0&&e.Visible&&DistanceSquared(actor,e)<=9&&Clear(actor,e))
+                    // Hidden classification must not decide whether a visible
+                    // body is eligible for appearance copying.
+                    var body=entities.Concat(decoys.Values).Where(e=>e!=actor&&e.Visible&&DistanceSquared(actor,e)<=9&&Clear(actor,e))
                         .OrderBy(e=>DistanceSquared(actor,e)).ThenBy(e=>e.Id).FirstOrDefault();
-                    if(civilian!=null&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
-                    {actor.AppearanceOverride=Appearance(civilian);actor.AppearanceUntil=ElapsedMs+6000;}
+                    if(body!=null&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                    {actor.AppearanceOverride=Appearance(body);actor.AppearanceUntil=ElapsedMs+6000;}
                     break;
                 case 5:
                 case 7:
