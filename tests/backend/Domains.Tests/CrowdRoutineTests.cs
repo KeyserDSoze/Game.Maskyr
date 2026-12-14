@@ -89,4 +89,61 @@ public sealed class CrowdRoutineTests
         Assert.InRange(routine.DestinationIndex,0,grid.LandmarkCount-1);
     }
 
+
+    [Theory]
+    [InlineData(0,1.0f)]
+    [InlineData(1,.85f)]
+    [InlineData(2,.70f)]
+    [InlineData(3,.55f)]
+    [InlineData(100,.55f)]
+    public void CongestionPaceIsBoundedAndChangesGradually(int count,float expected)
+    {
+        Assert.Equal(expected,CrowdCongestion.TargetScale(count),5);
+        var routine=new CrowdRoutine(7,1);
+        float previous=1;
+        for(int tick=0;tick<30;tick++)
+        {
+            float pace=routine.PaceForDensity(count);
+            float scale=pace/routine.Pace;
+            Assert.InRange(scale,.55f-.00001f,1.00001f);
+            Assert.InRange(previous-scale,-.00001f,.02501f);
+            previous=scale;
+        }
+        Assert.Equal(expected,previous,5);
+        for(int tick=0;tick<30;tick++)routine.PaceForDensity(0);
+        Assert.Equal(routine.Pace,routine.PaceForDensity(0),5);
+    }
+
+    [Fact]
+    public void OccupancyCountsVisibleBodiesWithoutIdentityOrAppearanceBias()
+    {
+        var occupancy=new CrowdCongestion();
+        occupancy.Add(new ArenaEntity(1,0,1.2f,2.1f,0,1,1,true));
+        occupancy.Add(new ArenaEntity(99,3,1.4f,2.4f,1,0,0,true));
+        occupancy.Add(new ArenaEntity(2,2,1.4f,2.4f,1,0,0,false));
+        occupancy.Add(new ArenaEntity(3,1,2.6f,2.4f,1,0,0,true));
+        Assert.Equal(2,occupancy.Count(new ArenaPoint(1,2)));
+        Assert.Equal(1,occupancy.Count(new ArenaPoint(3,2)));
+        Assert.Equal(0,occupancy.Count(new ArenaPoint(2,2)));
+        occupancy.Clear();
+        Assert.Equal(0,occupancy.Count(new ArenaPoint(1,2)));
+    }
+
+    [Fact]
+    public void DenseCrowdRemainsDeterministicWithNoNewPublicFields()
+    {
+        var first=new AuthoritativeArena(new[]{1,2,3,4},300,5,30);
+        var second=new AuthoritativeArena(new[]{1,2,3,4},300,5,30);
+        for(int i=0;i<180;i++)
+        {
+            first.Step();second.Step();
+        }
+        var snapshot=first.PublicSnapshot();
+        Assert.Equal(304,snapshot.Length);
+        Assert.Equal(snapshot,second.PublicSnapshot());
+        Assert.All(snapshot,e=>Assert.InRange(e.Speed,0,3.21f));
+        Assert.DoesNotContain(typeof(ArenaEntity).GetFields(),f=>f.Name.Contains("density",StringComparison.OrdinalIgnoreCase)||
+            f.Name.Contains("goal",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("congestion",StringComparison.OrdinalIgnoreCase));
+    }
+
 }

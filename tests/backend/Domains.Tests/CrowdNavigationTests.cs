@@ -90,5 +90,23 @@ public sealed class CrowdNavigationTests
         Assert.Throws<ArgumentException>(()=>grid.NextToward(new ArenaPoint(0,0),0,new Random(1)));
     }
 
+    [Fact]
+    public void CongestionBreaksOnlyEqualProgressRouteTies()
+    {
+        var grid=new CrowdNavigationGrid();
+        var occupancy=new CrowdCongestion();
+        var start=new ArenaPoint(3,5);
+        int goal=0;
+        var point=grid.PlanSpawns(300,42).First(p=>grid.DistanceToLandmark(p,goal)>0&&
+            grid.Neighbours(p).Count(n=>grid.DistanceToLandmark(n,goal)==grid.DistanceToLandmark(p,goal)-1)>1);
+        var alternatives=grid.Neighbours(point).Where(n=>grid.DistanceToLandmark(n,goal)==grid.DistanceToLandmark(point,goal)-1).ToArray();
+        foreach(var crowded in alternatives.Skip(1))
+            occupancy.Add(new ArenaEntity(1,0,crowded.X,crowded.Z,0,1,0,true));
+        for(int seed=0;seed<20;seed++)
+            Assert.Equal(alternatives[0],grid.NextToward(point,goal,new Random(seed),occupancy));
+        Assert.Equal(grid.DistanceToLandmark(point,goal)-1,grid.DistanceToLandmark(alternatives[0],goal));
+        Assert.True(grid.DistanceToLandmark(start,goal)>0);
+    }
+
     private static double Distance(ArenaPoint a,ArenaPoint b)=>Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Z-b.Z,2));
 }
