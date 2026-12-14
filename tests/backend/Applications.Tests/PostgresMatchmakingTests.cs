@@ -1,0 +1,99 @@
+using Game.Maskyr.Domains.Players;
+using Game.Maskyr.Domains.Matchmaking;
+using Game.Maskyr.Infrastructures.Matchmaking;
+using Game.Maskyr.Infrastructures.Persistence;
+using Game.Maskyr.Infrastructures.Players;
+using Xunit;
+
+namespace Game.Maskyr.Applications.Tests;
+
+[Trait("Category","Postgres")]
+public sealed class PostgresMatchmakingTests
+{
+    private static readonly CancellationToken Ct=CancellationToken.None;
+    private static PostgresConnection Database()=>new(Environment.GetEnvironmentVariable("MASKYR_TEST_POSTGRES")
+        ?? throw new InvalidOperationException("Run the isolated PostgreSQL smoke script."),null);
+
+    private static async Task<Guid[]> Players(PostgresConnection db,int count)
+    {
+        await new SchemaMigrator(db).MigrateAsync(Ct);
+        // Only this test class uses the matchmaking queue; smoke DB is disposable.
+        await using(var connection=await db.OpenAsync(Ct))
+        await using(var command=connection.CreateCommand())
+        {
+            command.CommandText="DELETE FROM maskyr_match_queue";
+            await command.ExecuteNonQueryAsync(Ct);
+        }
+        var players=new Guid[count];
+        for(int i=0;i<count;i++)
+        {
+            Assert.True(ExternalIdentity.TryCreate("https://matchmaking.test",Guid.NewGuid().ToString("N"),out var identity));
+            players[i]=(await new PostgresPlayerStore(db).FindOrCreateAsync(identity!,Ct)).Id;
+        }
+        return players;
+    }
+
+    [Fact]
+    public async Task FourConcurrentPlayersReceiveOneRosterAndDuplicateJoinIsIdempotent()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        await Task.WhenAll(ids.Select(id=>store.JoinAsync(id,Ct)));
+        var views=await Task.WhenAll(ids.Select(id=>store.GetAsync(id,Ct)));
+        Assert.All(views,v=>Assert.Equal("assigned",v.State));
+        Assert.Single(views.Select(v=>v.MatchId).Distinct());
+        Assert.Equal(4,views.Select(v=>v.Slot).Distinct().Count());
+        Assert.Equal(views[0],await store.JoinAsync(ids[0],Ct));
+        Assert.False(await store.LeaveAsync(ids[0],Ct));
+    }
+
+    [Fact]
+    public async Task QueueExpiresAndCanBeCancelledBeforeAssignment()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var clock=new ManualClock();
+        var store=new PostgresMatchmakingStore(db,clock);
+        Assert.Equal("queued",(await store.JoinAsync(ids[0],Ct)).State);
+        Assert.True(await store.LeaveAsync(ids[0],Ct));
+        Assert.Equal("idle",(await store.GetAsync(ids[0],Ct)).State);
+        await store.JoinAsync(ids[1],Ct);
+        clock.Now=clock.Now.AddSeconds(91);
+        Assert.Equal("idle",(await store.GetAsync(ids[1],Ct)).State);
+        await Task.WhenAll(new[]{ids[0],ids[2],ids[3]}.Select(id=>store.JoinAsync(id,Ct)));
+        Assert.Equal("queued",(await store.GetAsync(ids[0],Ct)).State);
+    }
+
+    [Fact]
+    public async Task TicketsAreScopedRotatableExpiringAndConsumedExactlyOnce()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var clock=new ManualClock();
+        var store=new PostgresMatchmakingStore(db,clock);
+        foreach(var id in ids) await store.JoinAsync(id,Ct);
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        var old=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        var fresh=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        Assert.NotEqual(old.Token,fresh.Token);
+        Assert.Null(await store.ConsumeAsync(match,old.Token,Ct));
+        Assert.Null(await store.ConsumeAsync(Guid.NewGuid(),fresh.Token,Ct));
+        var admissions=await Task.WhenAll(Enumerable.Range(0,8).Select(_=>store.ConsumeAsync(match,fresh.Token,Ct)));
+        var admission=Assert.Single(admissions.Where(x=>x!=null));
+        Assert.Equal(ids[0],admission!.PlayerId);
+        Assert.Equal(match,admission.MatchId);
+        Assert.Null(await store.IssueAsync(ids[0],Ct));
+        var expiring=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[1],Ct));
+        clock.Now=clock.Now.AddSeconds(46);
+        Assert.Null(await store.ConsumeAsync(match,expiring.Token,Ct));
+        clock.Now=clock.Now.AddMinutes(16);
+        Assert.Equal("idle",(await store.GetAsync(ids[0],Ct)).State);
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow()=>Now;
+    }
+}
