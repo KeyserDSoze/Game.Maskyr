@@ -9,6 +9,10 @@ namespace Maskyr.Networking
         public long played,victories,defeats,draws,points,position,participants;
         public bool hasPosition;
     }
+    [Serializable] public sealed class RankedSeasonHistoryMessage
+    {
+        public RankedSeasonMessage[] items;
+    }
     [Serializable] public sealed class ProgressionMessage
     {
         public string policyVersion;

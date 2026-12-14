@@ -62,6 +62,27 @@ namespace Maskyr.Networking
                 throw new InvalidDataException("Invalid competitive season.");
         }
 
+        public static void ValidateSeasonHistory(RankedSeasonHistoryMessage history)
+        {
+            if(history==null||history.items==null||history.items.Length>12)
+                throw new InvalidDataException("Invalid season history size.");
+            var keys=new HashSet<string>();
+            System.DateTimeOffset? previousStart=null;
+            foreach(var season in history.items)
+            {
+                ValidateSeason(season);
+                if(season.state!="closed"||season.played<1||!keys.Add(season.seasonKey))
+                    throw new InvalidDataException("Unexpected season history entry.");
+                var start=System.DateTimeOffset.Parse(season.startsAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind);
+                var end=System.DateTimeOffset.Parse(season.endsAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind);
+                if(previousStart.HasValue&&end>previousStart.Value)
+                    throw new InvalidDataException("Unsorted or overlapping season history.");
+                previousStart=start;
+            }
+        }
+
         public static void ValidateLobby(LobbyMessage lobby)
         {
             if(lobby==null||!System.Guid.TryParse(lobby.lobbyId,out var id)||id==System.Guid.Empty||

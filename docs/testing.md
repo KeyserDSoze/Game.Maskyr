@@ -84,3 +84,6 @@ Run 49276383982 fully green (213 .NET). Run 49278247824 green (182+33=215), scop
 
 ## Competitive profile input hardening
 Added ten portable standings cases (including overflow, invalid keys and absent rank) and two Unity EditMode cases for invalid wire totals, season windows and bilingual unranked/participant labels. Validation runs before rendering the private season data; zero completed matches and no active season remain distinct. Test sources precede implementation in Git history. Execution pending; no verified Red/Green cycle claimed.
+
+## Competitive season archive
+Added two HTTP authorization cases, extended the existing real PostgreSQL season fixture with a second scoped run across consecutive seasons, and added two Unity EditMode cases for bounded unique ordered historical views and localization. Source tests precede implementation; actual execution and native review pending. See #35.

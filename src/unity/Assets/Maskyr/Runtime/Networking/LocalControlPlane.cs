@@ -145,6 +145,12 @@ namespace Maskyr.Networking
             SnapshotValidation.ValidateSeason(season);
             return season;
         }
+        public async Task<RankedSeasonHistoryMessage> SeasonHistoryAsync(string token,CancellationToken ct)
+        {
+            var history=await Request<RankedSeasonHistoryMessage>(HttpMethod.Get,"/api/players/me/seasons?limit=12",token,ct);
+            SnapshotValidation.ValidateSeasonHistory(history);
+            return history;
+        }
         public Task<PlayerStatisticsMessage> StatisticsAsync(string token,CancellationToken ct)=>
             Request<PlayerStatisticsMessage>(HttpMethod.Get,"/api/players/me/statistics",token,ct);
         public Task<MatchHistoryMessage> HistoryAsync(string token,CancellationToken ct)=>

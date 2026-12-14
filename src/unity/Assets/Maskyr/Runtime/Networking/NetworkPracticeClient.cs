@@ -93,7 +93,8 @@ namespace Maskyr.Networking
                 var history=await control.HistoryAsync(token,ct);
                 var statistics=await control.StatisticsAsync(token,ct);
                 var season=await control.SeasonAsync(token,ct);
-                profilePanel=new ProfilePanel(profile,saved,history,statistics,season);
+                var seasons=await control.SeasonHistoryAsync(token,ct);
+                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons);
                 state="network-profile";
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);

@@ -6,8 +6,11 @@ public sealed record RankedSeasonView(string State,string? SeasonKey=null,DateTi
     public bool HasPosition=>Position.HasValue;
 }
 
+public sealed record RankedSeasonHistory(IReadOnlyList<RankedSeasonView> Items);
+
 public static class RankedSeasonRules
 {
+    public const int HistoryLimit=12;
     public static bool ValidKey(string? key)=>key is {Length:>=1 and <=64}&&
         key[0]>='a'&&key[0]<='z'&&key.All(c=>c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-');
     public static bool ValidWindow(DateTimeOffset start,DateTimeOffset end)=>end>start&&end-start<=TimeSpan.FromDays(180);

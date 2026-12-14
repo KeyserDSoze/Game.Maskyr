@@ -16,15 +16,19 @@ namespace Maskyr.Networking
         private readonly MatchHistoryItem[] history;
         private int page;
         private readonly RankedSeasonMessage season;
+        private readonly RankedSeasonMessage[] seasonHistory;
+        private Vector2 seasonHistoryScroll;
         private readonly ModeStatisticsMessage[] statistics;
         private Vector2 statisticsScroll;
         private Vector2 historyScroll;
         public bool Confirmed {get;private set;}
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
-        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null)
+        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null)
         {
             if(rankedSeason!=null)SnapshotValidation.ValidateSeason(rankedSeason);
             season=rankedSeason;
+            if(archivedSeasons!=null)SnapshotValidation.ValidateSeasonHistory(archivedSeasons);
+            seasonHistory=archivedSeasons?.items??Array.Empty<RankedSeasonMessage>();
             this.profile=profile??throw new ArgumentNullException(nameof(profile));
             if(saved==null||!Contains(profile.unlockedCharacters,saved.characterId)||saved.skills==null||
                 saved.skills.Length<1||saved.skills.Length>2||saved.skills.Distinct().Count()!=saved.skills.Length||
@@ -40,11 +44,12 @@ namespace Maskyr.Networking
             GUI.Box(new Rect(20,120,640,340),LocalText.Get("profile-title",locale));
             GUI.Label(new Rect(35,148,390,24),LocalText.Get("profile-level",locale)+": "+profile.level+
                 "   |   XP: "+profile.totalXp);
-            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":"history-back",locale)))
-                page=(page+1)%4;
+            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":page==3?"season-history":"history-back",locale)))
+                page=(page+1)%5;
             if(page==1){DrawHistory(locale);return;}
             if(page==2){DrawStatistics(locale);return;}
             if(page==3){DrawSeason(locale);return;}
+            if(page==4){DrawSeasonHistory(locale);return;}
             GUI.Label(new Rect(35,178,390,24),LocalText.Get("profile-character",locale));
             for(int i=0;i<AvatarCatalog.Count;i++)
             {
@@ -94,6 +99,32 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(35,352,610,28),LocalText.Get("season-ends",locale)+": "+
                     end.ToLocalTime().ToString("g",System.Globalization.CultureInfo.GetCultureInfo(locale=="it"?"it-IT":"en-US")));
             GUI.Label(new Rect(35,391,610,28),LocalText.Get("season-preview",locale));
+        }
+
+        private void DrawSeasonHistory(string locale)
+        {
+            if(seasonHistory.Length==0)
+            {
+                GUI.Label(new Rect(35,188,610,25),LocalText.Get("season-history-empty",locale));return;
+            }
+            GUI.Label(new Rect(35,180,610,25),LocalText.Get("season-history-provisional",locale));
+            seasonHistoryScroll=GUI.BeginScrollView(new Rect(35,210,610,230),seasonHistoryScroll,
+                new Rect(0,0,585,seasonHistory.Length*110));
+            var culture=System.Globalization.CultureInfo.GetCultureInfo(locale=="it"?"it-IT":"en-US");
+            string Date(string value)=>DateTimeOffset.Parse(value,System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.RoundtripKind).ToLocalTime().ToString("d",culture);
+            for(int i=0;i<seasonHistory.Length;i++)
+            {
+                var item=seasonHistory[i];float y=i*110;
+                GUI.Box(new Rect(0,y,580,105),"");
+                GUI.Label(new Rect(8,y+3,565,24),item.seasonKey+" | "+Date(item.startsAt)+" – "+Date(item.endsAt));
+                GUI.Label(new Rect(8,y+27,565,24),LocalText.Get("season-points",locale)+": "+item.points+
+                    " | "+LocalText.Get("season-rank",locale)+": "+item.position+"/"+item.participants);
+                GUI.Label(new Rect(8,y+51,565,24),LocalText.Get("stats-completed",locale)+": "+item.played);
+                GUI.Label(new Rect(8,y+75,565,24),LocalText.Get("history-victory",locale)+": "+item.victories+
+                    " | "+LocalText.Get("history-defeat",locale)+": "+item.defeats+" | "+LocalText.Get("history-draw",locale)+": "+item.draws);
+            }
+            GUI.EndScrollView();
         }
 
         private void DrawStatistics(string locale)

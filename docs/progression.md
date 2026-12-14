@@ -40,3 +40,6 @@ Competitive client validation checks the season key, bounded window, nonnegative
 
 ## Internal ranked allocation
 The internal allocator creates a four-player idle roster, exact pinned loadouts and scoped grant atomically. Only the matching grant authorizes issuance and consumption of one-use ranked player tickets. The same grant controls start and terminal settlement. Practice cannot consume ranked tickets. No public queue, native gateway or result submission route is registered; the current client remains practice-only. See ADR 0034.
+
+## Private competitive season archive
+Authenticated GET `/api/players/me/seasons?limit=12` returns up to 12 closed seasons where the caller has at least one completed scoped ranked result, newest first. Invalid limits (outside 1–12) return 400; absent history is an empty items array. The same SQL standings projection serves both current/exact lookup and archive; rank is partitioned per season and only the caller's row and aggregate participant count leave the database. Late authoritative settlement may change closed-season standings, which are live projections, not frozen awards. The Unity profile adds a scrollable EN/IT archive page and validates bounded, unique, ordered nonoverlapping closed windows before display. No ranked queue, player directory or new XP mutation.
