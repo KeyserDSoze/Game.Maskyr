@@ -171,6 +171,7 @@ namespace Maskyr.Networking
                 var frame=JsonUtility.FromJson<SnapshotMessage>(Encoding.UTF8.GetString(buffer,0,used));
                 if(frame==null||frame.version!=1||frame.tick<0||frame.remainingMs<0)
                     throw new InvalidDataException("Invalid protocol.");
+                SnapshotValidation.ValidateEffects(frame);
                 if(frame.tick<lastTick)continue;
                 lastTick=frame.tick;
                 if(frame.state=="waiting"){state="network-waiting";continue;}
@@ -216,7 +217,7 @@ namespace Maskyr.Networking
         {
             if(disposed)return;
             if(frame.self==null||frame.self.entityId<=0||frame.self.targetAppearance<0||
-                frame.self.targetAppearance>=AvatarCatalog.Count||frame.entities.Length>1008)
+                frame.self.targetAppearance>=AvatarCatalog.Count||frame.entities.Length>SceneBridgeCodec.MaxCrowd+8)
                 throw new InvalidDataException("Invalid private snapshot.");
             var seen=new HashSet<int>();
             foreach(var e in frame.entities)
@@ -255,7 +256,7 @@ namespace Maskyr.Networking
             var removed=new List<int>();
             foreach(var pair in remotes)if(!seen.Contains(pair.Key)){Destroy(pair.Value.Actor);removed.Add(pair.Key);}
             foreach(int id in removed)remotes.Remove(id);
-            effects.SetMap(frame.map==ArenaLayout.Courtyard?ArenaLayout.Courtyard:ArenaLayout.Flat);
+            effects.SetMap(SnapshotValidation.Map(frame.map));
             effects.Apply(frame.smoke);
             latest=frame;
         }
