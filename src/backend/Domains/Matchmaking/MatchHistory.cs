@@ -4,6 +4,7 @@ public sealed record MatchHistoryEntry(Guid MatchId,string Mode,string Kind,stri
     int? Score,string? Outcome,int AwardedXp,long? TotalXpAfter)
 {
     public bool HasScore=>Score.HasValue;
+    public bool HasTotalXpAfter=>TotalXpAfter.HasValue;
 }
 
 public sealed record MatchHistoryPage(IReadOnlyList<MatchHistoryEntry> Items);

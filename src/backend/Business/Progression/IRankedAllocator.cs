@@ -9,3 +9,9 @@ public interface IRankedAllocator
     Task<AdmissionTicket?> IssueTicketAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct);
     Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct);
 }
+
+// Read-only ownership preflight; the actual one-use admission remains worker-scoped.
+public interface IRankedInvitationCheck
+{
+    Task<bool> CheckInvitationAsync(Guid matchId,Guid playerId,string ticket,CancellationToken ct);
+}

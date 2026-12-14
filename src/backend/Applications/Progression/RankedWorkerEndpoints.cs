@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using Game.Maskyr.Applications.Players;
+using Game.Maskyr.Business.Players;
 using Game.Maskyr.Applications.Matchmaking;
 using Game.Maskyr.Business.Progression;
 using Game.Maskyr.Domains.Progression;
@@ -8,6 +11,7 @@ namespace Game.Maskyr.Applications.Progression;
 internal static class RankedWorkerEndpoints
 {
     private sealed record AllocateRequest(Guid[]? Players);
+    private sealed record InvitationRequest(Guid MatchId,string? Ticket);
     private sealed record TicketRequest(Guid MatchId,Guid PlayerId,string? RunToken);
     private sealed record AdmitRequest(Guid MatchId,string? Ticket,string? RunToken);
     private sealed record RunRequest(Guid MatchId,string? RunToken);
@@ -23,6 +27,17 @@ internal static class RankedWorkerEndpoints
         if(!ValidToken(key)||string.Equals(key,app.Configuration["MatchServer:Key"],StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Configure a distinct ranked worker key.");
         var credential=new ServerAdmissionCredential(key);
+        // Ownership check only, no ticket issuance/rotation or roster information.
+        app.MapPost("/api/players/me/ranked-invitation",async(HttpContext context,ClaimsPrincipal principal,
+            InvitationRequest request,IPlayerStore players,IRankedInvitationCheck invitations,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            if(request.MatchId==Guid.Empty||!ValidToken(request.Ticket))return Results.BadRequest();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return await invitations.CheckInvitationAsync(request.MatchId,player.Id,request.Ticket!,ct)
+                ?Results.NoContent():Results.Conflict();
+        }).RequireAuthorization();
         var group=app.MapGroup("/internal/ranked");
         group.AddEndpointFilter(async(context,next)=>
         {

@@ -8,7 +8,7 @@ using static Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore;
 
 namespace Game.Maskyr.Infrastructures.Progression;
 
-public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock):IRankedAllocator
+public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock):IRankedAllocator,IRankedInvitationCheck
 {
     private async Task<T> Transaction<T>(Func<NpgsqlConnection,NpgsqlTransaction,DateTimeOffset,Task<T>> action,CancellationToken ct)
     {
@@ -77,6 +77,28 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
                 ("player",playerId),("run",hash),("now",now));
             await using var reader=await update.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct)?new AdmissionTicket(matchId,token,reader.GetFieldValue<DateTimeOffset>(0)):null;
+        },ct);
+    }
+
+    public Task<bool> CheckInvitationAsync(Guid matchId,Guid playerId,string ticket,CancellationToken ct)
+    {
+        var hash=PostgresRankedRunStore.TokenHash(ticket);
+        if(hash is null||matchId==Guid.Empty||playerId==Guid.Empty)return Task.FromResult(false);
+        return Transaction(async(c,tx,now)=>
+        {
+            await using var check=Cmd(c,tx,"""
+                SELECT EXISTS(
+                    SELECT 1 FROM maskyr_match_members p
+                    JOIN maskyr_matches m ON m.id=p.match_id
+                    JOIN maskyr_ranked_runs run ON run.match_id=m.id
+                    JOIN maskyr_ranked_loadouts pin ON pin.match_id=p.match_id AND pin.player_id=p.player_id
+                        AND pin.slot=p.slot AND pin.policy_version=m.policy_version
+                    WHERE p.match_id=@match AND p.player_id=@player AND p.ticket_hash=@ticket AND p.ticket_until>@now
+                      AND p.admitted_at IS NULL AND m.kind='ranked' AND m.state='allocated'
+                      AND m.admission_until>@now AND m.expires_at>@now
+                      AND run.revoked_at IS NULL AND run.started_at IS NULL AND run.expires_at>@now)
+                """,("match",matchId),("player",playerId),("ticket",hash),("now",now));
+            return await check.ExecuteScalarAsync(ct) is true;
         },ct);
     }
 
