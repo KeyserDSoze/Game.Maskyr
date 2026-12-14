@@ -367,6 +367,46 @@ public sealed class MatchTransportTests
         finally{room.Abort();}
     }
 
+    [Theory]
+    [InlineData(-120)]
+    [InlineData(120)]
+    public void PracticeResumeGraceIgnoresWallClockCorrection(int wallShiftSeconds)
+    {
+        var clock=new PracticeClock();
+        var factory=new RoomSimulationFactory(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var room=new MatchRoom(clock.GetUtcNow().AddMinutes(10),(_,_)=>{},factory,PracticeModeCatalog.Deathmatch,15,clock);
+        var players=Enumerable.Range(0,4).Select(_=>Guid.NewGuid()).ToArray();
+        var peers=players.Select((p,i)=>Assert.IsType<MatchPeer>(room.Attach(i+1,p,false))).ToArray();
+        try
+        {
+            room.Detach(peers[0]);
+            clock.ShiftWall(TimeSpan.FromSeconds(wallShiftSeconds));
+            clock.AdvanceMonotonic(TimeSpan.FromMilliseconds(14999));
+            room.Step(clock.GetUtcNow());
+            var resumed=Assert.IsType<MatchPeer>(room.Attach(1,players[0],true));
+            room.Detach(resumed);
+            clock.AdvanceMonotonic(TimeSpan.FromSeconds(15));
+            Assert.Null(room.Attach(1,players[0],true));
+            room.Step(clock.GetUtcNow());
+            SnapshotFrame? latest=null;
+            while(peers[1].Frames.Reader.TryRead(out var frame))latest=frame;
+            Assert.NotNull(latest);
+            Assert.Equal("aborted",latest.State);
+        }
+        finally{room.Abort();}
+    }
+
+    private sealed class PracticeClock:TimeProvider
+    {
+        private DateTimeOffset wall=new(2026,1,1,0,0,0,TimeSpan.Zero);
+        private long ticks;
+        public override DateTimeOffset GetUtcNow()=>wall;
+        public override long TimestampFrequency=>TimeSpan.TicksPerSecond;
+        public override long GetTimestamp()=>ticks;
+        public void ShiftWall(TimeSpan value)=>wall+=value;
+        public void AdvanceMonotonic(TimeSpan value)=>ticks+=value.Ticks;
+    }
+
     private static SceneBridgeFrame WithOwnState(SceneBridgeFrame frame,int ack,bool alive)
     {
         var own=frame.Private.ToArray();var p=own[0];
