@@ -217,7 +217,7 @@ namespace Maskyr.Networking
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }
-                if(remote.Visible!=e.visible)remote.Actor.transform.SetPositionAndRotation(point,rotation);
+                if(remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f)remote.Actor.transform.SetPositionAndRotation(point,rotation);
                 remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;
                 remote.Avatar.SetArchetype(e.appearance);
                 remote.Avatar.SetReplicatedState(e.speed,e.visible);
@@ -240,6 +240,13 @@ namespace Maskyr.Networking
                 {
                     if(keyboard.qKey.wasPressedThisFrame)pendingAbility=1;
                     else if(keyboard.fKey.wasPressedThisFrame)pendingAbility=2;
+                    else
+                    {
+                        var keys=new[]{keyboard.digit1Key,keyboard.digit2Key,keyboard.digit3Key,keyboard.digit4Key,
+                            keyboard.digit5Key,keyboard.digit6Key,keyboard.digit7Key,keyboard.digit8Key};
+                        for(int i=0;i<keys.Length;i++)
+                            if(keys[i].wasPressedThisFrame){pendingAbility=i+1;break;}
+                    }
                 }
                 pendingStrike|=(Keyboard.current!=null&&Keyboard.current.eKey.wasPressedThisFrame)||
                     (Gamepad.current!=null&&Gamepad.current.buttonWest.wasPressedThisFrame);
@@ -270,10 +277,33 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(20,148,650,25),LocalText.Get("match-target",locale)+": "+
                     LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale));
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
-                GUI.Label(new Rect(20,204,650,25),"Q: "+LocalText.Get("disguise",locale)+" "+Cooldown(latest.self.disguiseCooldownMs)+" | F: "+LocalText.Get("smoke",locale)+" "+Cooldown(latest.self.smokeCooldownMs));
+                DrawAbilities(latest.self);
                 if(!string.IsNullOrEmpty(latest.outcome))
-                    GUI.Label(new Rect(20,232,650,25),LocalText.Get("match-"+latest.outcome,locale));
+                    GUI.Label(new Rect(20,352,650,25),LocalText.Get("match-"+latest.outcome,locale));
             }
+        }
+
+        private void DrawAbilities(PrivateMessage self)
+        {
+            var skills=self.skills;
+            long[] times={self.disguiseCooldownMs,self.smokeCooldownMs,skills?.decoyCooldownMs??0,
+                skills?.morphCooldownMs??0,skills?.revealCooldownMs??0,skills?.poisonCooldownMs??0,
+                skills?.silenceCooldownMs??0,skills?.blinkCooldownMs??0};
+            for(int i=0;i<ArenaSkillCatalog.Count;i++)
+            {
+                var rect=new Rect(20+(i%2)*210,204+(i/2)*28,205,26);
+                GUI.Label(rect,(i+1)+"  "+LocalText.Get(ArenaSkillCatalog.Id(i+1),locale)+"  "+Cooldown(times[i]));
+            }
+            if(skills==null)return;
+            if(skills.silenced)GUI.Label(new Rect(20,318,210,25),LocalText.Get("silence-active",locale));
+            if(skills.poisoned)GUI.Label(new Rect(230,318,210,25),LocalText.Get("poison-active",locale));
+            if(state!="network-running"||skills.revealedEntityId<=0||
+                !remotes.TryGetValue(skills.revealedEntityId,out var target)||!target.Visible)return;
+            var camera=Camera.main;
+            if(!camera)return;
+            var screen=camera.WorldToScreenPoint(target.Actor.transform.position+Vector3.up*1.25f);
+            if(screen.z>0&&screen.x>=0&&screen.x<=Screen.width&&screen.y>=0&&screen.y<=Screen.height)
+                GUI.Box(new Rect(screen.x-60,Screen.height-screen.y-28,120,28),LocalText.Get("revealed-target",locale));
         }
 
         private string Cooldown(long ms)=>ms>0?((ms+999)/1000)+"s":LocalText.Get("ready",locale);

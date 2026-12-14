@@ -13,6 +13,15 @@ namespace Maskyr.Localization
             ["ability-demo"] = new[] { "Ability timer prototype (no visual effects)", "Prototipo timer abilità (senza effetti visivi)" },
             ["disguise"] = new[] { "Disguise", "Travestimento" },
             ["smoke"] = new[] { "Smoke", "Fumogeno" },
+            ["decoy"] = new[] { "Decoy", "Esca" },
+            ["morph"] = new[] { "Morph", "Mimetismo" },
+            ["reveal"] = new[] { "Reveal", "Rivelazione" },
+            ["poison"] = new[] { "Poison", "Veleno" },
+            ["silence"] = new[] { "Silence", "Silenzio" },
+            ["blink"] = new[] { "Blink", "Scatto" },
+            ["silence-active"] = new[] { "Reveal protection active", "Protezione rivelazione attiva" },
+            ["poison-active"] = new[] { "Marked by poison", "Marchiato dal veleno" },
+            ["revealed-target"] = new[] { "Target", "Bersaglio" },
             ["active"] = new[] { "Active", "Attiva" },
             ["ready"] = new[] { "Ready", "Pronta" },
             ["match-score"] = new[] { "Score", "Punteggio" },
@@ -50,7 +59,7 @@ namespace Maskyr.Localization
             ["network-error"] = new[] { "Local connection or login failed", "Connessione locale o accesso non riusciti" },
             ["network-start"] = new[] { "Sign in and find match", "Accedi e trova partita" },
             ["network-cancel"] = new[] { "Cancel / disconnect", "Annulla / disconnetti" },
-            ["network-controls"] = new[] { "WASD / left stick; Shift walk; E strike", "WASD / levetta; Shift cammina; E attacca" }
+            ["network-controls"] = new[] { "WASD / left stick; Shift walk; E strike; 1–8 skills", "WASD / levetta; Shift cammina; E attacca; 1–8 abilità" }
         };
         public static string Get(string key, string locale)
         {

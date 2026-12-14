@@ -34,6 +34,13 @@ namespace Maskyr.Networking
         public float x,z;
         public bool alive;
         public long disguiseCooldownMs,smokeCooldownMs;
+        public SkillMessage skills;
+    }
+    [Serializable] public sealed class SkillMessage
+    {
+        public long decoyCooldownMs,morphCooldownMs,revealCooldownMs,poisonCooldownMs,silenceCooldownMs,blinkCooldownMs;
+        public int revealedEntityId;
+        public bool silenced,poisoned;
     }
     [Serializable] public sealed class SmokeMessage
     {

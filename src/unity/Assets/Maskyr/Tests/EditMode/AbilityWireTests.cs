@@ -6,6 +6,15 @@ namespace Maskyr.Tests
 {
     public sealed class AbilityWireTests
     {
+        [Test] public void AdditionalSkillFieldsArePrivateAndDeserialize()
+        {
+            var frame=JsonUtility.FromJson<SnapshotMessage>("{\"version\":1,\"self\":{\"skills\":{\"blinkCooldownMs\":18000,\"revealedEntityId\":42,\"silenced\":true,\"poisoned\":false}}}");
+            Assert.AreEqual(42,frame.self.skills.revealedEntityId);
+            Assert.AreEqual(18000,frame.self.skills.blinkCooldownMs);
+            Assert.IsTrue(frame.self.skills.silenced);
+            StringAssert.Contains("\"ability\":8",JsonUtility.ToJson(new InputMessage{sequence=2,ability=8}));
+        }
+
         [Test] public void StarterIntentAndCooldownsUseCompatibleWireFields()
         {
             var input=JsonUtility.ToJson(new InputMessage{sequence=8,ability=2});
