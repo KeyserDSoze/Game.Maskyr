@@ -75,6 +75,7 @@ namespace Maskyr.Rules
         private readonly MatchSession match;
         private readonly IArenaWorld world;
         private readonly CrowdNavigationGrid navigation=new();
+        private readonly CrowdCongestion congestion=new();
         private readonly AbilityRuntime abilities=ArenaSkillCatalog.CreatePractice();
         private readonly Dictionary<int,Entity> decoys=new();
         private readonly Dictionary<int,(int VictimEntity,int AssignedAtCast,long Due)> poisons=new();
@@ -182,6 +183,12 @@ namespace Maskyr.Rules
                 bool valid=Tick-state.ReceivedTick<=InputLifetimeTicks;
                 Move(e,valid?state.X:0,valid?state.Z:0);
             }
+            // Snapshot occupancy before moving any civilian, so later agents
+            // do not observe a partially updated crowd. Players and decoys use
+            // the same visible-position contribution as every other body.
+            congestion.Clear();
+            foreach(var e in entities)congestion.Add(Point(e),e.Visible);
+            foreach(var e in decoys.Values)congestion.Add(Point(e),e.Visible);
             foreach(var e in entities)
             {
                 if(e.Slot!=0)continue;
@@ -343,7 +350,7 @@ namespace Maskyr.Rules
             if(distance<.08f)
             {
                 var arrived=e.Waypoint;
-                e.Waypoint=routine.NextWaypoint(navigation,arrived,e.Previous);
+                e.Waypoint=routine.NextWaypoint(navigation,arrived,e.Previous,congestion);
                 e.Previous=arrived;e.StuckTicks=0;
                 int pause=routine.ArrivalPauseTicks(arrived);
                 if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}
@@ -351,7 +358,7 @@ namespace Maskyr.Rules
                 distance=(float)Math.Sqrt(dx*dx+dz*dz);
             }
             if(distance<.00001f){SetMotion(e,0,0);return;}
-            float strength=Math.Min(routine.Pace,distance/(SpeedLimit*Dt));
+            float strength=Math.Min(routine.PaceForDensity(congestion.Ahead(Point(e),e.Waypoint)),distance/(SpeedLimit*Dt));
             Move(e,dx/distance*strength,dz/distance*strength);
             e.StuckTicks=e.Speed<.08f?e.StuckTicks+1:0;
             if(e.StuckTicks>=30)

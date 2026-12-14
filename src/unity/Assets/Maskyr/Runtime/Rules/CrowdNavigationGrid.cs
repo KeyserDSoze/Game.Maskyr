@@ -64,14 +64,21 @@ namespace Maskyr.Rules
             _=Landmark(index);
             return landmarkDistances[index].TryGetValue(point,out int distance)?distance:-1;
         }
-        public ArenaPoint NextToward(ArenaPoint point,int index,Random random)
+#nullable enable
+        public ArenaPoint NextToward(ArenaPoint point,int index,Random random,CrowdCongestion? occupancy=null)
         {
             int distance=DistanceToLandmark(point,index);
             if(distance<0)throw new ArgumentException("Point cannot reach landmark.",nameof(point));
             if(distance==0)return point;
             var options=graph[point].Where(p=>DistanceToLandmark(p,index)==distance-1).ToArray();
+            if(occupancy is not null&&options.Length>1)
+            {
+                int least=options.Min(occupancy.Count);
+                options=options.Where(p=>occupancy.Count(p)==least).ToArray();
+            }
             return options[random.Next(options.Length)];
         }
+#nullable restore
         private bool Clear(ArenaPoint p,float margin)=>!obstacles.Any(o=>o.Contains(p,margin));
         private static float DistanceSquared(ArenaPoint a,ArenaPoint b)
         {float dx=a.X-b.X,dz=a.Z-b.Z;return dx*dx+dz*dz;}

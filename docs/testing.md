@@ -165,3 +165,5 @@ Use `git tag build-001` and `git push origin refs/tags/build-001` on the selecte
 
 ## Deferred crowd journey checks
 Test-first portable navigation sources cover all 300 seeded spawn cells against every landmark, strict progress on clear adjacent edges, invalid index/unreachable rejection, independent route/dwell streams and blocked-edge replanning. Full suites remain deferred under the explicit tag policy (#51 #50); no red/green execution or native performance claim.
+
+Deferred congestion regression sources check visible-position counting independent of identity/appearance, hidden body exclusion, pace bounds and gradual recovery, least-congested equal-progress route choice, deterministic 300-agent snapshots and public schema privacy. No suite or benchmark executed (#52).

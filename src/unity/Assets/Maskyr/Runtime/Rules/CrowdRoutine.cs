@@ -1,13 +1,46 @@
 using System;
+using System.Collections.Generic;
 
 namespace Maskyr.Rules
 {
+    // One bounded, role-neutral cell snapshot per simulation tick. Only visible
+    // positions enter the map; appearance, owner, slot and identity do not.
+    public sealed class CrowdCongestion
+    {
+        private readonly Dictionary<(int X,int Z),int> counts=new();
+        private static bool Valid(ArenaPoint point)=>point.X>=-12&&point.X<=12&&point.Z>=-10&&point.Z<=10;
+        private static (int X,int Z) Cell(ArenaPoint point)=>((int)Math.Floor(point.X+.5f),(int)Math.Floor(point.Z+.5f));
+        public void Clear()=>counts.Clear();
+        public void Add(ArenaEntity entity)=>Add(new ArenaPoint(entity.X,entity.Z),entity.Visible);
+        public void Add(ArenaPoint point,bool visible)
+        {
+            if(!visible||!Valid(point))return;
+            var cell=Cell(point);
+            counts.TryGetValue(cell,out int count);
+            counts[cell]=count+1;
+        }
+        public int Count(ArenaPoint point)=>Valid(point)&&counts.TryGetValue(Cell(point),out int count)?count:0;
+        public int Ahead(ArenaPoint from,ArenaPoint toward)
+        {
+            int count=Count(toward);
+            return Valid(from)&&Valid(toward)&&Cell(from)==Cell(toward)?Math.Max(0,count-1):count;
+        }
+        public static float TargetScale(int count)=>1f-.15f*Math.Min(3,Math.Max(0,count));
+    }
+
     // Private deterministic civilian routine. Only resulting position, facing and speed are published.
     public sealed class CrowdRoutine
     {
         private readonly Random random;
         private readonly Random routeRandom;
+        private float paceScale=1;
         public float Pace {get;}
+        public float PaceForDensity(int bodies)
+        {
+            float target=CrowdCongestion.TargetScale(bodies);
+            paceScale+=Math.Max(-.025f,Math.Min(.025f,target-paceScale));
+            return Pace*paceScale;
+        }
         public int DestinationIndex {get;private set;}=-1;
         public CrowdRoutine(int matchSeed,int ordinal)
         {
@@ -15,7 +48,8 @@ namespace Maskyr.Rules
             routeRandom=new Random(unchecked(matchSeed*104729^ordinal*48611^0x35ac1));
             Pace=.36f+(float)random.NextDouble()*.22f;
         }
-        public ArenaPoint NextWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint previous)
+#nullable enable
+        public ArenaPoint NextWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint previous,CrowdCongestion? occupancy=null)
         {
             if(DestinationIndex<0||grid.DistanceToLandmark(point,DestinationIndex)<=0)
             {
@@ -26,8 +60,9 @@ namespace Maskyr.Rules
                 DestinationIndex=count==0?-1:candidates[routeRandom.Next(count)];
             }
             return DestinationIndex<0?grid.Next(point,previous,routeRandom):
-                grid.NextToward(point,DestinationIndex,routeRandom);
+                grid.NextToward(point,DestinationIndex,routeRandom,occupancy);
         }
+#nullable restore
         public ArenaPoint RecoverWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint blocked)
         {
             DestinationIndex=-1;
