@@ -11,6 +11,9 @@ export MASKYR_IDENTITY_AUTHORITY=""
 export MASKYR_IDENTITY_AUDIENCE=""
 export MASKYR_MATCH_SERVER_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
 export Harness__Port="${MASKYR_SMOKE_HARNESS_PORT:-28090}"
+export Harness__Crowd=24
+# Flat by default; opt in to an explicitly built worker.
+export Harness__SceneExecutable="${MASKYR_SMOKE_SCENE_EXECUTABLE:-}"
 harness_pid=""
 harness_log=""
 project="maskyr-identity-smoke-$$-${RANDOM}"

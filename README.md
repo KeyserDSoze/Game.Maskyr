@@ -52,3 +52,6 @@ Four original role-independent articulated avatar prototypes with distance-drive
 
 ### Local multiplayer foundation
 Persistent four-player queue, one-use match tickets, 30 Hz portable simulation, separate development-only WebSocket harness and Unity native-client preview. Run `bash scripts/multiplayer.sh start` or `./scripts/multiplayer.ps1 start`; see [multiplayer foundation](docs/multiplayer-foundation.md). Not the production Unity dedicated server; no real XP from practice.
+
+### Dedicated worker and skill sandbox
+Dedicated Windows/Linux build scripts, shared collision world and crowd navigation graph, eight server-owned practice skill effects, localized profile and saved loadout UI, persistent authenticated loadouts. Practice remains non-rewarding, ranked admission not connected. See [scene worker](docs/scene-worker.md), [benchmark](docs/crowd-benchmark.md), ADRs 0016–0020. Unity editor/build and visual verification pending.

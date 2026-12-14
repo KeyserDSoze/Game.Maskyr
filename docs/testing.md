@@ -60,3 +60,6 @@ Latest run 49253370611 passed 108 fast + 20 PostgreSQL (128) but failed the fina
 
 ## Scene worker and navigation
 Run 49256275791 passed 117 fast + 20 PostgreSQL tests and native flat-process smoke. Added four grid/initial spawn cases, one Unity wire case, dedicated build scripts and client map/effect adapter. Gates 121 fast + 20 PostgreSQL; 27 EditMode + 7 PlayMode. Native Unity worker not built or executed. See ADR 0018.
+
+## Extended skill and profile increment
+Run 49258581008 passed 121 fast + 20 PostgreSQL tests, and run 49259399412 passed 127 fast + 20 PostgreSQL, including all prior native smoke. Added four fast loadout cases and two PostgreSQL cases; gates 131 fast + 22 PostgreSQL (153 total), Unity 29 EditMode + 7 PlayMode (36). Real process smoke now saves and rejects loadouts through authenticated API and verifies ownerless smoke/private cooldown through two actual sockets. Optional dedicated process smoke uses MASKYR_SMOKE_SCENE_EXECUTABLE. New benchmark CLI and manual licensed workflow exercise 100/200/300 NPCs after the real server build. All Unity and benchmark execution pending; see docs/crowd-benchmark.md. Test source precedes domain and persistence implementations; not a verified full Red-Green cycle.

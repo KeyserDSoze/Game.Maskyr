@@ -8,6 +8,8 @@ public class HarnessProgram
     public static async Task Main(string[] args)
     {
         if(args is ["--probe"]){await HarnessProbe.RunAsync();return;}
+        if(args is ["--benchmark"]){await SimulationBenchmark.RunAsync(false);return;}
+        if(args is ["--scene-benchmark"]){await SimulationBenchmark.RunAsync(true);return;}
         var builder=WebApplication.CreateBuilder(args);
         var port=builder.Configuration.GetValue("Harness:Port",8090);
         builder.WebHost.ConfigureKestrel(options=>options.Listen(IPAddress.Loopback,port));

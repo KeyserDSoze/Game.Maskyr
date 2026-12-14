@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 import urllib.request
+import urllib.error
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("local_login", ROOT / "scripts/local-login.py")
@@ -19,10 +20,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 http = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
 
-def call(token, path, method="GET"):
-    request = urllib.request.Request(login.API + path, method=method,
-        headers={"Authorization": "Bearer " + token},
-        data=b"" if method == "POST" else None)
+def call(token, path, method="GET", body=None):
+    headers = {"Authorization": "Bearer " + token}
+    data = b"" if method == "POST" else None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(login.API + path, method=method, headers=headers, data=data)
     with http.open(request, timeout=15) as response:
         return json.load(response)
 
@@ -35,6 +39,19 @@ def main():
     before = [login.player(token)["id"] for token in tokens]
     login.require(len(set(before)) == 4, "Expected four distinct real OIDC identities.")
     xp = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
+    default = call(tokens[1], "/api/players/me/loadout")
+    login.require(default["characterId"] == "noble" and set(default["skills"]) == {"disguise", "smoke"},
+                  "Starter loadout missing.")
+    choice = {"characterId": "noble", "skills": ["smoke"]}
+    login.require(call(tokens[0], "/api/players/me/loadout", "PUT", choice) == choice,
+                  "Valid loadout not saved.")
+    try:
+        call(tokens[0], "/api/players/me/loadout", "PUT", {"characterId": "phantom", "skills": ["blink"]})
+        raise RuntimeError("Locked loadout was accepted.")
+    except urllib.error.HTTPError as error:
+        login.require(error.code == 400, "Unexpected locked-loadout status.")
+    login.require(call(tokens[0], "/api/players/me/loadout") == choice, "Invalid choice overwrote saved selection.")
+    login.require(call(tokens[1], "/api/players/me/loadout") == default, "Loadout crossed player identity.")
     for token in tokens:
         call(token, "/api/matchmaking/join", "POST")
     views = [call(token, "/api/matchmaking/me") for token in tokens]
@@ -49,7 +66,7 @@ def main():
     env.pop("MatchServer__Key", None)
     dll = ROOT / "src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll"
     subprocess.run(["dotnet", str(dll), "--probe"], input=json.dumps(payload),
-        text=True, check=True, timeout=60, env=env)
+        text=True, check=True, timeout=120, env=env)
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         if all(call(token, "/api/matchmaking/me")["state"] == "idle" for token in tokens):
@@ -59,7 +76,7 @@ def main():
         raise RuntimeError("Aborted match did not release its roster.")
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
-    print("Full local multiplayer smoke passed: real OIDC, PostgreSQL queue, tickets, four WebSockets, no XP.")
+    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four WebSockets, ownerless smoke, no XP.")
 
 if __name__ == "__main__":
     main()

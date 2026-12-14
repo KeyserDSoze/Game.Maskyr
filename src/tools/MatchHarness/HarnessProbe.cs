@@ -11,7 +11,7 @@ internal static class HarnessProbe
 
     public static async Task RunAsync()
     {
-        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(100));
         var ct=timeout.Token;
         var request=JsonSerializer.Deserialize<Request>(await Console.In.ReadToEndAsync(ct),Json);
         if(request is null||request.MatchId==Guid.Empty||request.Tickets.Length!=4)
@@ -54,12 +54,22 @@ internal static class HarnessProbe
             await Until(sockets[0],f=>State(f)=="running"&&
                 f.GetProperty("self").GetProperty("acknowledgedSequence").GetInt32()==1&&
                 f.GetProperty("self").GetProperty("x").GetSingle()>before,ct);
+            await Send(sockets[0],new{version=1,sequence=2,x=0,z=0,strike=false,ability=2},ct);
+            var cast=await Until(sockets[0],f=>State(f)=="running"&&
+                f.GetProperty("self").GetProperty("smokeCooldownMs").GetInt64()>0&&
+                f.GetProperty("smoke").GetArrayLength()==1,ct);
+            int effect=cast.GetProperty("smoke")[0].GetProperty("effectId").GetInt32();
+            var observer=await Until(sockets[1],f=>State(f)=="running"&&
+                f.GetProperty("smoke").GetArrayLength()==1&&f.GetProperty("smoke")[0].GetProperty("effectId").GetInt32()==effect,ct);
+            Require(observer.GetProperty("self").GetProperty("smokeCooldownMs").GetInt64()==0,
+                "Another player received the caster's cooldown.");
+            Require(!observer.GetProperty("smoke")[0].TryGetProperty("owner",out _),"Smoke exposed its owner.");
             await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"probe",ct);
             await Until(sockets[1],f=>State(f)=="aborted",ct);
             var terminalClose=await sockets[1].ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct);
             Require(terminalClose.MessageType==WebSocketMessageType.Close,"Expected close after terminal snapshot.");
             await sockets[1].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"ack",ct);
-            Console.WriteLine("Four real sockets: admission, consumed-ticket replay rejection, private state, movement and disconnect passed.");
+            Console.WriteLine("Four real sockets: admission, consumed-ticket replay rejection, private state, movement, ownerless smoke and disconnect passed.");
         }
         finally
         {

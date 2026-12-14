@@ -1,0 +1,11 @@
+# Repeatable simulation benchmark
+
+Run from the root with .NET 10:
+
+    dotnet run --project src/tools/MatchHarness -c Release -- --benchmark
+
+For the real Unity worker, build with scripts/unity-server.sh or unity-server.ps1, then set Harness__SceneExecutable to its absolute path and run:
+
+    dotnet run --project src/tools/MatchHarness -c Release -- --scene-benchmark
+
+Each case starts four actors plus 100/200/300 NPCs, fixed seed 42, 30 warmup steps and 300 measured steps, four movement intents and periodic strike/smoke. JSON reports startup, median/p95/max elapsed per advancement including snapshot serialization and (for worker) IPC/polling, count over nominal 33.3ms budget, max binary snapshot bytes. Runs are sequential, unpaced throughput/latency exercises, not a 30Hz wall-clock scheduling test. Does not report rendering FPS, bandwidth or production concurrency. Unity scene benchmark requires built licensed editor output. Record machine, OS, SDK/editor version, build configuration and reports before judging target density. No results claimed until executed. See #8 #16 #26 #30.
