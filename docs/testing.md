@@ -177,3 +177,5 @@ Deferred smoke route cases exercise live crossing avoidance, adjacent-only geome
 Deferred moving-decoy cases cover deterministic displacement in flat geometry, unchanged owner position/score, stable identity/appearance, expiry and cooldown, and a blocking world that refuses movement. Existing schema/privacy and ability cases remain. Full tests and Unity execution deferred (#56).
 
 Deferred navigation optimization cases cover fixed occupancy boundaries/clear/self exclusion, deterministic reference-equivalent shortest-edge selection over 300 spawn cells and six goals, nearest-cell tie order and blocked fallback, nonfinite coordinates and signed-zero hash equality. No test/build run (#57).
+
+Deferred social-pair source regressions check bounded/disjoint assignments, distinct reachable adjacent anchors, strict path progress, arrival/wait/cancel/deadline boundaries and deterministic 100-civilian public frames. No test execution or native validation (#58).

@@ -56,6 +56,8 @@ namespace Maskyr.Rules
             public int StuckTicks,PauseUntilTick;
             #nullable enable
             public CrowdRoutine? Routine;
+            public CrowdSocialVisit? Visit;
+            public int VisitMember;
             #nullable restore
             public int AppearanceOverride=-1;
             public long AppearanceUntil,DecoyUntil;
@@ -124,12 +126,20 @@ namespace Maskyr.Rules
                 decoyIds.Add(e.Slot,ids[roster.Length+crowdCount+i]);
             }
             var spawnPoints=navigation.PlanSpawns(crowdCount,seed,players.Values.Select(e=>new ArenaPoint(e.X,e.Z)));
+            var visits=new CrowdSocialVisit?[crowdCount];
+            var members=new int[crowdCount];
+            foreach(var pair in CrowdSocialPlanner.Plan(navigation,spawnPoints,seed))
+            {
+                var visit=new CrowdSocialVisit(pair.Landmark);
+                visits[pair.First]=visits[pair.Second]=visit;members[pair.Second]=1;
+            }
             for(int i=0;i<crowdCount;i++)
             {
                 var point=spawnPoints[i];
                 var routine=new CrowdRoutine(seed,i);
                 var e=new Entity {Id=ids[roster.Length+i],Appearance=AvatarCatalog.CrowdIndex(i),
-                    X=point.X,Z=point.Z,Previous=point,Waypoint=routine.NextWaypoint(navigation,point,point),Routine=routine};
+                    X=point.X,Z=point.Z,Previous=point,Waypoint=visits[i]!=null?point:routine.NextWaypoint(navigation,point,point),
+                    Routine=routine,Visit=visits[i],VisitMember=members[i]};
                 entities[roster.Length+i]=e;
                 world.Register(e.Id,point);
             }
@@ -354,17 +364,35 @@ namespace Maskyr.Rules
 
         private void TickCrowd(Entity e)
         {
-            if(Tick<e.PauseUntilTick){SetMotion(e,0,0);return;}
             var routine=e.Routine??throw new InvalidOperationException("Missing civilian routine.");
+            var visit=e.Visit;
+            if(visit!=null)
+            {
+                if(!visit.Active(Tick))e.Visit=visit=null;
+                else if(visit.HasArrived(e.VisitMember))
+                {
+                    if(InSmoke(Point(e))){visit.Cancel();e.Visit=visit=null;}
+                    else{FaceVisit(e,visit);return;}
+                }
+            }
+            if(Tick<e.PauseUntilTick){SetMotion(e,0,0);return;}
             float dx=e.Waypoint.X-e.X,dz=e.Waypoint.Z-e.Z;
             float distance=(float)Math.Sqrt(dx*dx+dz*dz);
             if(distance<.08f)
             {
                 var arrived=e.Waypoint;
-                var preferred=routine.NextWaypoint(navigation,arrived,e.Previous,congestion);
+                if(visit!=null&&navigation.DistanceToSocialAnchor(arrived,visit.Landmark,e.VisitMember)<=0)
+                {
+                    if(!InSmoke(Point(e))&&navigation.DistanceToSocialAnchor(arrived,visit.Landmark,e.VisitMember)==0&&visit.Arrive(e.VisitMember,Tick))
+                    {FaceVisit(e,visit);return;}
+                    visit.Cancel();e.Visit=visit=null;
+                }
+                var preferred=visit!=null?routine.NextVisitWaypoint(navigation,arrived,visit.Landmark,e.VisitMember,congestion):
+                    routine.NextWaypoint(navigation,arrived,e.Previous,congestion);
                 e.Waypoint=routine.DetourSmoke(navigation,arrived,preferred,e.Previous,smoke,ElapsedMs);
+                if(visit!=null&&!e.Waypoint.Equals(preferred)){visit.Cancel();e.Visit=null;}
                 e.Previous=arrived;e.StuckTicks=0;
-                int pause=routine.ArrivalPauseTicks(arrived);
+                int pause=visit!=null?0:routine.ArrivalPauseTicks(arrived);
                 if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}
                 dx=e.Waypoint.X-e.X;dz=e.Waypoint.Z-e.Z;
                 distance=(float)Math.Sqrt(dx*dx+dz*dz);
@@ -375,10 +403,23 @@ namespace Maskyr.Rules
             e.StuckTicks=e.Speed<.08f?e.StuckTicks+1:0;
             if(e.StuckTicks>=30)
             {
+                e.Visit?.Cancel();e.Visit=null;
                 var nearest=navigation.Nearest(new ArenaPoint(e.X,e.Z));
                 e.Waypoint=routine.RecoverWaypoint(navigation,nearest,e.Waypoint);
                 e.Previous=nearest;e.StuckTicks=0;
             }
+        }
+
+        private bool InSmoke(ArenaPoint point)=>smoke.Any(s=>s.EndsAtMs>ElapsedMs&&
+            ArenaLayout.SegmentTouchesCircle(point,point,new ArenaPoint(s.X,s.Z),s.Radius));
+
+        private void FaceVisit(Entity e,CrowdSocialVisit visit)
+        {
+            var other=navigation.SocialAnchor(visit.Landmark,1-e.VisitMember);
+            float dx=other.X-e.X,dz=other.Z-e.Z;
+            float distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            SetMotion(e,0,0);
+            if(distance>.001f){e.FacingX=dx/distance;e.FacingZ=dz/distance;}
         }
 
         private void Move(Entity e,float x,float z)

@@ -14,6 +14,8 @@ namespace Maskyr.Rules
         private readonly ArenaPoint[] clearCells;
         private readonly ArenaPoint[] landmarks={new(0,3),new(0,-3),new(-4,-5),new(4,5),new(-6,0),new(6,0)};
         private readonly Dictionary<ArenaPoint,int>[] landmarkDistances;
+        private readonly ArenaPoint[] socialAnchors;
+        private readonly Dictionary<ArenaPoint,int>[] socialDistances;
         public int LandmarkCount=>landmarks.Length;
 
         public CrowdNavigationGrid()
@@ -36,6 +38,14 @@ namespace Maskyr.Rules
             clearCells=graph.Keys.Where(p=>graph[p].Length>0).OrderBy(p=>p.X).ThenBy(p=>p.Z).ToArray();
             spawnCells=clearCells.Where(p=>ArenaLayout.Spawns.All(s=>DistanceSquared(p,s)>=1.21f)).ToArray();
             landmarkDistances=landmarks.Select(BuildDistances).ToArray();
+            socialAnchors=new ArenaPoint[LandmarkCount*2];
+            socialDistances=new Dictionary<ArenaPoint,int>[socialAnchors.Length];
+            for(int i=0;i<LandmarkCount;i++)
+            {
+                socialAnchors[2*i]=landmarks[i];socialDistances[2*i]=landmarkDistances[i];
+                socialAnchors[2*i+1]=graph[landmarks[i]][0];
+                socialDistances[2*i+1]=BuildDistances(socialAnchors[2*i+1]);
+            }
         }
         // Reverse breadth-first distance maps are built once; runtime decisions
         // examine at most four adjacent cells, never search the entire map.
@@ -65,17 +75,32 @@ namespace Maskyr.Rules
             _=Landmark(index);
             return landmarkDistances[index].TryGetValue(point,out int distance)?distance:-1;
         }
+        private int SocialIndex(int landmark,int member)
+        {
+            _=Landmark(landmark);
+            if(member<0||member>1)throw new ArgumentOutOfRangeException(nameof(member));
+            return landmark*2+member;
+        }
+        public ArenaPoint SocialAnchor(int landmark,int member)=>socialAnchors[SocialIndex(landmark,member)];
+        public int DistanceToSocialAnchor(ArenaPoint point,int landmark,int member)=>
+            socialDistances[SocialIndex(landmark,member)].TryGetValue(point,out int distance)?distance:-1;
 #nullable enable
         public ArenaPoint NextToward(ArenaPoint point,int index,Random random,CrowdCongestion? occupancy=null)
         {
-            int distance=DistanceToLandmark(point,index);
-            if(distance<0)throw new ArgumentException("Point cannot reach landmark.",nameof(point));
+            _=Landmark(index);
+            return NextTowardCore(point,landmarkDistances[index],random,occupancy);
+        }
+        public ArenaPoint NextTowardSocialAnchor(ArenaPoint point,int landmark,int member,Random random,CrowdCongestion? occupancy=null)=>
+            NextTowardCore(point,socialDistances[SocialIndex(landmark,member)],random,occupancy);
+        private ArenaPoint NextTowardCore(ArenaPoint point,Dictionary<ArenaPoint,int> distances,Random random,CrowdCongestion? occupancy)
+        {
+            if(!distances.TryGetValue(point,out int distance))throw new ArgumentException("Point cannot reach destination.",nameof(point));
             if(distance==0)return point;
             var options=graph[point];
             int least=int.MaxValue,count=0;
             foreach(var next in options)
             {
-                if(DistanceToLandmark(next,index)!=distance-1)continue;
+                if(!distances.TryGetValue(next,out int remaining)||remaining!=distance-1)continue;
                 int density=occupancy?.Count(next)??0;
                 if(density<least){least=density;count=1;}
                 else if(density==least)count++;
@@ -83,7 +108,7 @@ namespace Maskyr.Rules
             if(count==0)throw new InvalidOperationException("Missing shortest-progress edge.");
             int choice=random.Next(count);
             foreach(var next in options)
-                if(DistanceToLandmark(next,index)==distance-1&&(occupancy?.Count(next)??0)==least&&choice--==0)return next;
+                if(distances.TryGetValue(next,out int remaining)&&remaining==distance-1&&(occupancy?.Count(next)??0)==least&&choice--==0)return next;
             throw new InvalidOperationException("Route selection changed during decision.");
         }
 #nullable restore

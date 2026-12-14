@@ -27,6 +27,76 @@ namespace Maskyr.Rules
         public static float TargetScale(int count)=>1f-.15f*Math.Min(3,Math.Max(0,count));
     }
 
+    // Private startup-only pair assignments. At most one pair per landmark.
+    public readonly struct CrowdSocialPlan
+    {
+        public readonly int First,Second,Landmark;
+        public CrowdSocialPlan(int first,int second,int landmark){First=first;Second=second;Landmark=landmark;}
+    }
+    public static class CrowdSocialPlanner
+    {
+        public static CrowdSocialPlan[] Plan(CrowdNavigationGrid grid,IReadOnlyList<ArenaPoint> points,int seed)
+        {
+            int maximum=Math.Min(grid.LandmarkCount,points.Count/4);
+            if(maximum==0)return Array.Empty<CrowdSocialPlan>();
+            var plans=new List<CrowdSocialPlan>(maximum);
+            var used=new bool[points.Count];
+            var random=new Random(unchecked(seed*65497^0x2a61));
+            int start=random.Next(grid.LandmarkCount),offset=random.Next(points.Count);
+            for(int i=0;i<grid.LandmarkCount&&plans.Count<maximum;i++)
+            {
+                int landmark=(start+i)%grid.LandmarkCount;
+                int first=Closest(grid,points,used,landmark,0,offset,-1);
+                if(first<0)continue;
+                int second=Closest(grid,points,used,landmark,1,offset,first);
+                if(second<0)continue;
+                used[first]=used[second]=true;
+                plans.Add(new CrowdSocialPlan(first,second,landmark));
+            }
+            return plans.ToArray();
+        }
+        private static int Closest(CrowdNavigationGrid grid,IReadOnlyList<ArenaPoint> points,bool[] used,
+            int landmark,int member,int offset,int excluded)
+        {
+            int best=-1,distance=13;
+            for(int i=0;i<points.Count;i++)
+            {
+                int index=(offset+i)%points.Count;
+                if(used[index]||index==excluded)continue;
+                int d=grid.DistanceToSocialAnchor(points[index],landmark,member);
+                if(d>=0&&d<distance){best=index;distance=d;}
+            }
+            return best;
+        }
+    }
+
+    // One finite encounter shared by exactly two assigned civilians.
+    public sealed class CrowdSocialVisit
+    {
+        public const int DeadlineTick=900,WaitTicks=60;
+        public int Landmark {get;}
+        private readonly bool[] arrived=new bool[2];
+        private int releaseAt=DeadlineTick;
+        private bool cancelled;
+        public CrowdSocialVisit(int landmark)
+        {
+            if(landmark<0)throw new ArgumentOutOfRangeException(nameof(landmark));
+            Landmark=landmark;
+        }
+        public bool Active(int tick)=>!cancelled&&tick>=0&&tick<releaseAt;
+        public bool HasArrived(int member)=>arrived[member];
+        public bool Arrive(int member,int tick)
+        {
+            if(member<0||member>1)throw new ArgumentOutOfRangeException(nameof(member));
+            if(!Active(tick))return false;
+            if(arrived[member])return true;
+            arrived[member]=true;
+            releaseAt=Math.Min(DeadlineTick,tick+WaitTicks);
+            return true;
+        }
+        public void Cancel()=>cancelled=true;
+    }
+
     public enum CrowdRoutineStyle { Commuter, Visitor, Browser }
 
     // Private deterministic civilian routine. Only resulting position, facing and speed are published.
@@ -92,6 +162,8 @@ namespace Maskyr.Rules
             return DestinationIndex<0?grid.Next(point,previous,routeRandom):
                 grid.NextToward(point,DestinationIndex,routeRandom,occupancy);
         }
+        public ArenaPoint NextVisitWaypoint(CrowdNavigationGrid grid,ArenaPoint point,int landmark,int member,CrowdCongestion? occupancy=null)=>
+            grid.NextTowardSocialAnchor(point,landmark,member,routeRandom,occupancy);
 #nullable restore
         public ArenaPoint DetourSmoke(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint preferred,ArenaPoint previous,
             IReadOnlyList<ArenaSmoke> smoke,long nowMs)
