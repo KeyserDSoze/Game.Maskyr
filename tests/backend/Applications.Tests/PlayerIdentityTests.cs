@@ -6,6 +6,8 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using Game.Maskyr.Business.Players;
+using Game.Maskyr.Business.Matchmaking;
+using Game.Maskyr.Domains.Matchmaking;
 using Game.Maskyr.Business.Progression;
 using Game.Maskyr.Domains.Progression;
 using Game.Maskyr.Domains.Players;
@@ -94,6 +96,40 @@ public sealed class PlayerIdentityTests
         Assert.Equal(HttpStatusCode.MethodNotAllowed, forged.StatusCode);
     }
 
+    [Fact]
+    public async Task RankedInvitationAndExactReceiptUseOnlyTheAuthenticatedIdentity()
+    {
+        var store=new MemoryStore();
+        var ranked=new RankedReads();
+        using var factory=CreateFactory(store,ranked);
+        using var client=factory.CreateClient();
+        var owner=await SignIn(client,Token("owner"));
+        ranked.Owner=owner.Id;
+        using var accepted=await client.PostAsJsonAsync("/api/players/me/ranked-invitation",
+            new{matchId=ranked.Match,ticket=ranked.Ticket,playerId=Guid.NewGuid()});
+        Assert.Equal(HttpStatusCode.NoContent,accepted.StatusCode);
+        Assert.True(accepted.Headers.CacheControl?.NoStore);
+        using var own=await client.GetAsync($"/api/players/me/matches/{ranked.Match}?playerId={Guid.NewGuid()}");
+        own.EnsureSuccessStatusCode();
+        Assert.True(own.Headers.CacheControl?.NoStore);
+        var receipt=Assert.IsType<MatchHistoryEntry>(await own.Content.ReadFromJsonAsync<MatchHistoryEntry>());
+        Assert.Equal(ranked.Match,receipt.MatchId);
+        Assert.Equal(100,receipt.AwardedXp);
+        Assert.True(receipt.HasTotalXpAfter);
+        using var missing=await client.GetAsync($"/api/players/me/matches/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound,missing.StatusCode);
+        using var invalid=await client.PostAsJsonAsync("/api/players/me/ranked-invitation",new{matchId=ranked.Match,ticket="bad"});
+        Assert.Equal(HttpStatusCode.BadRequest,invalid.StatusCode);
+        await SignIn(client,Token("other"));
+        using var stolen=await client.PostAsJsonAsync($"/api/players/me/ranked-invitation?playerId={owner.Id}",
+            new{matchId=ranked.Match,ticket=ranked.Ticket,playerId=owner.Id});
+        Assert.Equal(HttpStatusCode.Conflict,stolen.StatusCode);
+        using var hidden=await client.GetAsync($"/api/players/me/matches/{ranked.Match}?playerId={owner.Id}");
+        Assert.Equal(HttpStatusCode.NotFound,hidden.StatusCode);
+        using var mutation=await client.PostAsJsonAsync($"/api/players/me/matches/{ranked.Match}",new{awardedXp=99999});
+        Assert.Equal(HttpStatusCode.MethodNotAllowed,mutation.StatusCode);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -120,12 +156,23 @@ public sealed class PlayerIdentityTests
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(MemoryStore store) =>
+    private static WebApplicationFactory<Program> CreateFactory(MemoryStore store,RankedReads? ranked=null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment("Testing");
+            builder.UseEnvironment(ranked is null?"Testing":"Development");
+            if(ranked is not null)
+            {
+                builder.UseSetting("RankedWorker:Enabled","true");
+                builder.UseSetting("RankedWorker:Key",new string('A',64));
+                builder.UseSetting("MatchServer:Key",new string('B',64));
+            }
             builder.ConfigureTestServices(services =>
             {
+                if(ranked is not null)
+                {
+                    services.RemoveAll<IRankedInvitationCheck>();services.AddSingleton<IRankedInvitationCheck>(ranked);
+                    services.RemoveAll<IMatchReceiptReader>();services.AddSingleton<IMatchReceiptReader>(ranked);
+                }
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
                 services.RemoveAll<IProgressionReader>();
@@ -145,6 +192,18 @@ public sealed class PlayerIdentityTests
                 });
             });
         });
+
+    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader
+    {
+        public Guid Owner;
+        public readonly Guid Match=Guid.NewGuid();
+        public readonly string Ticket=new('C',64);
+        public Task<bool> CheckInvitationAsync(Guid matchId,Guid playerId,string ticket,CancellationToken ct)=>
+            Task.FromResult(matchId==Match&&playerId==Owner&&ticket==Ticket);
+        public Task<MatchHistoryEntry?> GetMatchAsync(Guid playerId,Guid matchId,CancellationToken ct)=>
+            Task.FromResult<MatchHistoryEntry?>(playerId==Owner&&matchId==Match?
+                new(Match,"deathmatch","ranked","completed",DateTimeOffset.UtcNow,100,"Victory",100,100):null);
+    }
 
     private sealed class MemoryStore : IPlayerStore, IProgressionReader
     {
