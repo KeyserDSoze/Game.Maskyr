@@ -51,6 +51,7 @@ namespace Maskyr.Networking
         private string rankedQueueState="idle";
         private string invitePlayer="",inviteMatch="",inviteTicket="",inviteError="";
         private MatchHistoryItem rankedReceipt;
+        private RankedRatingChangeMessage ratingChange;
         private ProgressionMessage refreshedProfile;
         private string[] newUnlocks=Array.Empty<string>();
         private float hudScale=1;
@@ -78,7 +79,7 @@ namespace Maskyr.Networking
         {
             if(active!=null||ranked&&!rankedOptIn)return;
             rankedSession=ranked;
-            rankedReceipt=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
+            rankedReceipt=null;ratingChange=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
             invitePlayer=inviteMatch=inviteTicket=inviteError="";inviteSubmitted=false;
             rankedQueueState="idle";rankedQueueAction=0;rankedQueueBusy=rankedQueueTouched=false;
             showSettings=false;
@@ -109,7 +110,12 @@ namespace Maskyr.Networking
                 var statistics=await control.StatisticsAsync(token,ct);
                 var season=await control.SeasonAsync(token,ct);
                 var seasons=await control.SeasonHistoryAsync(token,ct);
-                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons,rankedSession);
+                RankedRatingMessage rating=null;
+                try{rating=await control.RatingAsync(token,ct);}
+                catch(Exception error) when(!ct.IsCancellationRequested&&
+                    (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
+                { /* Rating is an optional profile projection, not admission authority. */ }
+                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons,rankedSession,rating);
                 state="network-profile";
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
@@ -299,6 +305,13 @@ namespace Maskyr.Networking
                 state=aborted?"network-aborted":"network-unconfirmed";return;
             }
             state=rankedReceipt.state=="completed"?"network-finished":"network-aborted";
+            if(rankedReceipt.state=="completed")
+            {
+                try{ratingChange=await control.RatingChangeAsync(token,match,ct);}
+                catch(Exception error) when(!ct.IsCancellationRequested&&
+                    (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
+                { /* Never infer a change from the socket or current rating. */ }
+            }
             try
             {
                 var current=await control.ProgressionAsync(token,ct);
@@ -671,7 +684,12 @@ namespace Maskyr.Networking
                 string result=receipt.state=="aborted"?"history-aborted":"history-"+receipt.outcome.ToLowerInvariant();
                 GUI.Label(new Rect(35,155,610,28),LocalText.Get(result,locale)+
                     (receipt.hasScore?" | "+LocalText.Get("match-score",locale)+": "+receipt.score:""));
-                GUI.Label(new Rect(35,190,610,28),LocalText.Get("ranked-earned-xp",locale)+": "+receipt.awardedXp);
+                GUI.Label(new Rect(35,190,310,28),LocalText.Get("ranked-earned-xp",locale)+": "+receipt.awardedXp);
+                if(ratingChange!=null)
+                    GUI.Label(new Rect(350,190,295,28),"MMR: "+ratingChange.before+" → "+ratingChange.after+
+                        " ("+(ratingChange.delta>0?"+":"")+ratingChange.delta+")");
+                else if(receipt.state=="completed")
+                    GUI.Label(new Rect(350,190,295,28),LocalText.Get("rating-no-receipt",locale));
                 if(receipt.hasTotalXpAfter)GUI.Label(new Rect(35,220,610,28),LocalText.Get("ranked-total-xp",locale)+": "+receipt.totalXpAfter);
                 if(refreshedProfile!=null)
                 {
@@ -684,7 +702,7 @@ namespace Maskyr.Networking
             }
             if(active==null&&GUI.Button(new Rect(35,414,605,32),LocalText.Get("mode-return",locale)))
             {
-                latest=null;rankedReceipt=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
+                latest=null;rankedReceipt=null;ratingChange=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
                 rankedSession=false;ClearActors();effects.Clear();footsteps.Clear();state="network-idle";
             }
         }

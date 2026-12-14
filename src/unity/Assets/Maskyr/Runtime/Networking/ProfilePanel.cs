@@ -16,6 +16,7 @@ namespace Maskyr.Networking
         private readonly MatchHistoryItem[] history;
         private int page;
         private readonly bool ranked;
+        private readonly RankedRatingMessage rating;
         private readonly RankedSeasonMessage season;
         private readonly RankedSeasonMessage[] seasonHistory;
         private Vector2 seasonHistoryScroll;
@@ -24,9 +25,11 @@ namespace Maskyr.Networking
         private Vector2 historyScroll;
         public bool Confirmed {get;private set;}
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
-        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null,bool ranked=false)
+        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null,bool ranked=false,RankedRatingMessage competitiveRating=null)
         {
             this.ranked=ranked;
+            if(competitiveRating!=null)SnapshotValidation.ValidateRating(competitiveRating);
+            rating=competitiveRating;
             if(rankedSeason!=null)SnapshotValidation.ValidateSeason(rankedSeason);
             season=rankedSeason;
             if(archivedSeasons!=null)SnapshotValidation.ValidateSeasonHistory(archivedSeasons);
@@ -46,12 +49,13 @@ namespace Maskyr.Networking
             GUI.Box(new Rect(20,120,640,340),LocalText.Get("profile-title",locale));
             GUI.Label(new Rect(35,148,390,24),LocalText.Get("profile-level",locale)+": "+profile.level+
                 "   |   XP: "+profile.totalXp);
-            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":page==3?"season-history":"history-back",locale)))
-                page=(page+1)%5;
+            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":page==3?"season-history":page==4?"rating-title":"history-back",locale)))
+                page=(page+1)%6;
             if(page==1){DrawHistory(locale);return;}
             if(page==2){DrawStatistics(locale);return;}
             if(page==3){DrawSeason(locale);return;}
             if(page==4){DrawSeasonHistory(locale);return;}
+            if(page==5){DrawRating(locale);return;}
             GUI.Label(new Rect(35,178,390,24),LocalText.Get("profile-character",locale));
             for(int i=0;i<AvatarCatalog.Count;i++)
             {
@@ -82,6 +86,20 @@ namespace Maskyr.Networking
             GUI.enabled=original;
             GUI.Label(new Rect(35,422,390,28),LocalText.Get(ranked?"profile-ranked-note":"profile-practice",locale));
         }
+        private void DrawRating(string locale)
+        {
+            GUI.Label(new Rect(35,184,610,28),LocalText.Get("rating-title",locale));
+            if(rating==null)
+            {
+                GUI.Label(new Rect(35,216,610,28),LocalText.Get("rating-unavailable",locale));return;
+            }
+            GUI.Label(new Rect(35,216,610,30),"MMR: "+rating.rating+" | "+LocalText.Get("rating-"+rating.tier,locale));
+            GUI.Label(new Rect(35,250,610,28),LocalText.Get("rating-played",locale)+": "+rating.played);
+            if(rating.played<10)
+                GUI.Label(new Rect(35,284,610,28),LocalText.Get("rating-placement",locale)+": "+rating.played+"/10");
+            GUI.Label(new Rect(35,318,610,28),LocalText.Get("rating-note",locale));
+        }
+
         private void DrawSeason(string locale)
         {
             GUI.Label(new Rect(35,184,610,25),LocalText.Get("season-title",locale));

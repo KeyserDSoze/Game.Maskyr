@@ -3,6 +3,18 @@ using System;
 namespace Maskyr.Networking
 {
     // JsonUtility-compatible public fields match the harness camelCase wire.
+    [Serializable] public sealed class RankedRatingMessage
+    {
+        public string policyVersion,tier;
+        public int rating;
+        public long played;
+    }
+    [Serializable] public sealed class RankedRatingChangeMessage
+    {
+        public string matchId,policyVersion;
+        public int before,after,delta;
+        public long playedAfter;
+    }
     [Serializable] public sealed class RankedSeasonMessage
     {
         public string state,seasonKey,startsAt,endsAt;

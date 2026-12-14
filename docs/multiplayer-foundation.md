@@ -36,3 +36,6 @@ Players may opt into the local ranked intent queue after sign-in and loadout sav
 
 ## Local queue dispatch and ticket delivery
 With `RankedWorker:Enabled` and optional `RankedWorker:AutoDispatch=true` on the Development harness, a single bounded dispatcher attempts one FIFO queue claim every two seconds, sharing the existing allocation gate and eight-room cap. The gateway retains the room before acknowledging readiness. Players retrieve their own ticket from the authenticated backend and Unity reuses the preflight/socket flow. Without AutoDispatch, the operator can still trigger `/internal/ranked/rooms/queue`; queued rooms support automatic delivery either way. Manual rooms use operator invitations. No production service, distributed dispatch or ranked reconnect.
+
+## Competitive rating preview
+Lifetime rating is separate from seasonal points and XP; only new versioned scoped ranked runs update it. Unity profile has a private rating page and the result panel reads the exact durable change, never estimating it from socket outcomes. No public leaderboard or production matchmaking activation. See ADR 0043.

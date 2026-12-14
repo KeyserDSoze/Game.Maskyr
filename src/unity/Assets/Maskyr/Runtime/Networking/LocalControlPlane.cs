@@ -191,6 +191,19 @@ namespace Maskyr.Networking
 
         public Task<ProgressionMessage> ProgressionAsync(string token,CancellationToken ct)=>
             Request<ProgressionMessage>(HttpMethod.Get,"/api/players/me/progression",token,ct);
+        public async Task<RankedRatingMessage> RatingAsync(string token,CancellationToken ct)
+        {
+            var rating=await Request<RankedRatingMessage>(HttpMethod.Get,"/api/players/me/rating",token,ct,null,false,true);
+            if(rating!=null)SnapshotValidation.ValidateRating(rating);
+            return rating;
+        }
+        public async Task<RankedRatingChangeMessage> RatingChangeAsync(string token,Guid match,CancellationToken ct)
+        {
+            var change=await Request<RankedRatingChangeMessage>(HttpMethod.Get,
+                "/api/players/me/matches/"+match.ToString("D")+"/rating",token,ct,null,false,true);
+            if(change!=null)SnapshotValidation.ValidateRatingChange(change,match);
+            return change;
+        }
         public async Task<RankedSeasonMessage> SeasonAsync(string token,CancellationToken ct)
         {
             var season=await Request<RankedSeasonMessage>(HttpMethod.Get,"/api/players/me/season",token,ct);

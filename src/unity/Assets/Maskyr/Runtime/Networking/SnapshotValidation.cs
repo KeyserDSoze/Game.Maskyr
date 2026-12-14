@@ -39,6 +39,26 @@ namespace Maskyr.Networking
             else if(self.team!=0||self.round!=0||self.hunter||self.roundRemainingMs!=0||self.teamScore!=0)
                 throw new InvalidDataException("Unexpected team state.");
         }
+        private static bool RatingValue(int value)=>value>=100&&value<=3000;
+        public static void ValidateRating(RankedRatingMessage rating)
+        {
+            if(rating==null||rating.policyVersion!="elo-v1"||!RatingValue(rating.rating)||rating.played<0||
+                (rating.played==0&&rating.rating!=1000))
+                throw new InvalidDataException("Invalid competitive rating.");
+            string tier=rating.played<10?"provisional":rating.rating<800?"bronze":rating.rating<1200?"silver":
+                rating.rating<1600?"gold":rating.rating<2000?"platinum":"diamond";
+            if(rating.tier!=tier)throw new InvalidDataException("Invalid competitive tier.");
+        }
+
+        public static void ValidateRatingChange(RankedRatingChangeMessage change,System.Guid match)
+        {
+            if(change==null||match==System.Guid.Empty||!System.Guid.TryParse(change.matchId,out var id)||id!=match||
+                change.policyVersion!="elo-v1"||!RatingValue(change.before)||!RatingValue(change.after)||
+                change.playedAfter<1||(change.playedAfter==1&&change.before!=1000)||
+                change.delta!=change.after-change.before||System.Math.Abs(change.delta)>32)
+                throw new InvalidDataException("Invalid private rating receipt.");
+        }
+
         public static void ValidateSeason(RankedSeasonMessage season)
         {
             if(season==null||!RankedStandingRules.ValidTotals(season.played,season.victories,season.defeats,

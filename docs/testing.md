@@ -121,3 +121,6 @@ Additional hosted dispatcher regression verifies explicit enablement and that th
 
 ## Managed match XP boundary
 Test-first PostgreSQL sources verify managed practice/unscoped/scoped/completed IDs cannot use the legacy per-player XP writer, while standalone legacy replay and whole-roster replay still work. Explicit SQL fixtures inject partial ledger and draw result rows to test denial of grant/start/abort/reconcile; no production writer is used to construct corruption. New CI pending (#43).
+
+## Versioned ranked rating
+Previous managed XP boundary CI 49301633522 completed successfully. New domain cases cover equal ratings, ties, upset, bounds, order independence and tiers. PostgreSQL cases cover scoped version pin, four private changes, concurrent replay, early rejection, draws, abort, legacy and unversioned runs. HTTP JWT ownership and Unity wire validation added. Native profile/result review and competitive calibration remain pending (#44).
