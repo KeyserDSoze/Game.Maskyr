@@ -214,8 +214,10 @@ public sealed class RankedRoomTests
         Assert.Equal(HttpStatusCode.NotFound,response.StatusCode);
     }
 
-    [Fact]
-    public async Task OptInSocketUsesTicketOnlyAndNeverPracticeAdmission()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OptInSocketUsesTicketOnlyAndNeverPracticeAdmission(bool reconnect)
     {
         var clock=new Clock();
         var worker=new Worker(clock);
@@ -224,6 +226,7 @@ public sealed class RankedRoomTests
         {
             b.UseEnvironment("Development");
             b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:ReconnectEnabled",reconnect?"true":"false");
             b.UseSetting("RankedWorker:Key",new string('A',64));
             b.UseSetting("MatchServer:Key",new string('B',64));
             b.ConfigureTestServices(s=>
@@ -254,6 +257,7 @@ public sealed class RankedRoomTests
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var ct=timeout.Token;
         var sockets=new List<WebSocket>();
+        string? originalTicket=null;
         try
         {
             foreach(var pin in worker.Allocation.Loadouts)
@@ -261,6 +265,7 @@ public sealed class RankedRoomTests
                 using var ticketResponse=await client.PostAsJsonAsync("/internal/ranked/rooms/ticket",new{matchId=worker.Allocation.Grant.MatchId,playerId=pin.PlayerId},ct);
                 ticketResponse.EnsureSuccessStatusCode();
                 var ticket=Assert.IsType<WorkerTicket>(await ticketResponse.Content.ReadFromJsonAsync<WorkerTicket>(cancellationToken:ct));
+                if(pin.Slot==1)originalTicket=ticket.Token;
                 var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/ranked/match/{ticket.MatchId}"),ct);
                 sockets.Add(socket);
                 await socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(new{version=1,ticket=ticket.Token})),WebSocketMessageType.Text,true,ct);
@@ -270,7 +275,29 @@ public sealed class RankedRoomTests
             Assert.Equal(2,frame.GetProperty("self").GetProperty("equippedMask").GetInt32());
             Assert.DoesNotContain(worker.Allocation.Grant.Token,frame.GetRawText());
             Assert.Equal(0,practice.Admissions);
+            int originalEntity=frame.GetProperty("self").GetProperty("entityId").GetInt32();
             await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            if(reconnect)
+            {
+                while(Volatile.Read(ref worker.ResumeOpens)==0)await Task.Delay(20,ct);
+                // The original ticket cannot enter a running room.
+                using(var replay=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/ranked/match/{worker.Allocation.Grant.MatchId}"),ct))
+                {
+                    await replay.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(new{version=1,ticket=originalTicket})),WebSocketMessageType.Text,true,ct);
+                    var close=await replay.ReceiveAsync(new ArraySegment<byte>(new byte[2048]),ct);
+                    Assert.Equal(WebSocketMessageType.Close,close.MessageType);
+                    Assert.Equal(WebSocketCloseStatus.PolicyViolation,close.CloseStatus);
+                }
+                var recovered=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/ranked/match/{worker.Allocation.Grant.MatchId}"),ct);
+                sockets.Add(recovered);
+                await recovered.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(new{version=1,ticket=new string('D',64)})),WebSocketMessageType.Text,true,ct);
+                var resumed=await Until(recovered,"running",ct);
+                Assert.Equal(originalEntity,resumed.GetProperty("self").GetProperty("entityId").GetInt32());
+                Assert.Equal(2,resumed.GetProperty("self").GetProperty("equippedMask").GetInt32());
+                Assert.DoesNotContain(worker.Allocation.Grant.Token,resumed.GetRawText());
+                Assert.Equal(0,worker.Aborts);
+                await recovered.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            }
             await Until(sockets[1],"aborted",ct);
             Assert.Equal(1,worker.Aborts);
             Assert.Equal(0,worker.Settles);

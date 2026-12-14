@@ -135,3 +135,5 @@ Previous final rating/rollback CI 49304321991 completed successfully. New Postgr
 
 ## Ranked reconnect
 Rating archive/standing CI 49309466789 completed successfully. New PostgreSQL cases cover pre-start rejection, wrong scope/membership, concurrent ticket claim/consume, immutable original pin, exact expiry, no reopen and abort cleanup. Room tests cover continued ticking, stale peer rejection, same slot, second disconnect, deadline and terminal settlement. Signed JWT/opt-in HTTP tests and Unity ticket wire validation added. Native same-process disconnect and timed four-client ranked playtest remain pending (#48).
+
+The local WebSocket transport regression now also exercises opt-in reconnect against a fake scoped control plane: four connected sockets, original ticket rejection after detach, resumed private entity and equipped mask unchanged, second disconnect aborts. This is a transport test, not a Unity or real PostgreSQL-to-socket reconnect playtest.
