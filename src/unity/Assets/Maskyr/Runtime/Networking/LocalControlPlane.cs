@@ -144,6 +144,13 @@ namespace Maskyr.Networking
             return id.ToString("D");
         }
 
+        public async Task<TicketMessage> ClaimRankedTicketAsync(string token,CancellationToken ct)
+        {
+            var ticket=await Request<TicketMessage>(HttpMethod.Post,"/api/players/me/ranked-ticket",token,ct,null,true,true);
+            if(ticket!=null)SnapshotValidation.ValidateRankedTicket(ticket,DateTimeOffset.UtcNow);
+            return ticket;
+        }
+
         public async Task<RankedQueueMessage> RankedQueueAsync(string token,bool join,CancellationToken ct)
         {
             var status=await Request<RankedQueueMessage>(join?HttpMethod.Post:HttpMethod.Get,

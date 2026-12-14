@@ -58,6 +58,7 @@ public interface IRankedWorkerClient
     Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct);
     Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct);
     Task<WorkerAllocation?> AllocateQueuedAsync(CancellationToken ct);
+    Task<bool> MarkReadyAsync(WorkerRunGrant grant,CancellationToken ct);
     Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct);
     Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
     Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct);
@@ -169,6 +170,8 @@ public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
             throw new InvalidDataException("Ranked admission pin differs from allocation.");
         return pin;
     }
+    public Task<bool> MarkReadyAsync(WorkerRunGrant grant,CancellationToken ct)=>
+        AckAsync("ready",new{matchId=grant.MatchId,runToken=grant.Token},ct);
     public Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct)=>
         AckAsync("start",new{matchId=grant.MatchId,runToken=grant.Token},ct);
     public Task<bool> AbortAsync(WorkerRunGrant grant,CancellationToken ct)=>

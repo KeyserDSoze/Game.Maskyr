@@ -113,3 +113,6 @@ Previous ranked client CI 49297073064 completed successfully (backend and smoke 
 
 ## Local ranked intent queue
 Allocation guard/candidate selection run 49298591643 completed successfully. New PostgreSQL regression sources cover FIFO refresh, exact lease expiry, ranked/practice exclusion, cancellation after allocation, concurrent claims and selected-intent cleanup by manual allocation. HTTP JWT ownership and machine-key route tests, operator response redaction and Unity queue wire tests added. Native UI heartbeat/controls and timed four-client ranked run still pending (#41).
+
+## Ready-gated ranked delivery
+Queue increment CI 49299699034 completed successfully. New test-first PostgreSQL sources cover manual exclusion, wrong scoped proof, readiness replay, concurrent own claims, nonmember/consumed/expired/revoked denial, replacement at ticket expiry and no XP. HTTP tests cover machine-key isolation, ready proof and signed JWT ownership; harness tests cover queued readiness and failed acknowledgement abort. Unity wire validation rejects malformed or expired/overlong tickets; native client and timed match still pending (#42).

@@ -239,6 +239,16 @@ namespace Maskyr.Networking
                                 rankedQueueTouched=false;
                             if(renew)nextRenew=DateTime.UtcNow.AddSeconds(25);
                             nextPoll=DateTime.UtcNow.AddSeconds(status.state=="queued"||status.state=="reserved"?2:5);
+                            if(status.state=="reserved"&&!inviteSubmitted)
+                            {
+                                var delivered=await control.ClaimRankedTicketAsync(token,ct);
+                                if(delivered!=null)
+                                {
+                                    // Same preflight and socket path as the manual invitation.
+                                    inviteMatch=delivered.matchId;inviteTicket=delivered.token;
+                                    inviteSubmitted=true;
+                                }
+                            }
                         }
                         catch(Exception error) when(!ct.IsCancellationRequested&&
                             (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))

@@ -28,6 +28,8 @@ public class HarnessProgram
             builder.Services.AddSingleton<IRankedWorkerClient,RankedWorkerClient>();
             builder.Services.AddSingleton<RankedMatchDirectory>();
             builder.Services.AddHostedService<RankedMatchDirectory>(services=>services.GetRequiredService<RankedMatchDirectory>());
+            if(builder.Configuration.GetValue<bool>("RankedWorker:AutoDispatch"))
+                builder.Services.AddHostedService<RankedQueueDispatcher>();
         }
         var app=builder.Build();
         if(!app.Environment.IsDevelopment()&&!app.Environment.IsEnvironment("Testing"))

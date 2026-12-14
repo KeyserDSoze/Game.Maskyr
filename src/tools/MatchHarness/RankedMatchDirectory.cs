@@ -19,7 +19,7 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
         AllocatePoolAsync(candidates,false,ct);
 
     public Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocateQueuedAsync(CancellationToken ct)=>
-        AllocateCoreAsync(client.AllocateQueuedAsync,null,false,ct);
+        AllocateCoreAsync(client.AllocateQueuedAsync,null,false,ct,queued:true);
 
     private Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocatePoolAsync(Guid[] players,bool exact,CancellationToken ct)
     {
@@ -31,7 +31,7 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
     }
 
     private async Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocateCoreAsync(
-        Func<CancellationToken,Task<WorkerAllocation?>> allocate,Guid[]? pool,bool exact,CancellationToken ct)
+        Func<CancellationToken,Task<WorkerAllocation?>> allocate,Guid[]? pool,bool exact,CancellationToken ct,bool queued=false)
     {
         if(!await allocationGate.WaitAsync(0,ct))return null;
         try
@@ -55,9 +55,22 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
                 room=new RankedMatchRoom(allocation,client,()=>factory.CreateRanked(RandomNumberGenerator.GetInt32(int.MaxValue),allocation),clock);
                 lock(gate)
                 {
-                    if(!stopping&&rooms.TryAdd(room.MatchId,room))
-                        return (room.MatchId,room.ExpiresAt,selected);
+                    if(stopping||!rooms.TryAdd(room.MatchId,room))return null;
                 }
+                // The socket directory owns the room before the backend can deliver tickets.
+                // Keep the tombstone on failure, and abort only through the pre-terminal guard.
+                if(queued)
+                {
+                    bool ready;
+                    try{ready=await client.MarkReadyAsync(allocation.Grant,ct);}
+                    catch(OperationCanceledException) when(ct.IsCancellationRequested)
+                    {room.TryAbort();throw;}
+                    catch(Exception){room.TryAbort();return null;}
+                    if(!ready){room.TryAbort();return null;}
+                }
+                lock(gate)if(stopping)return null;
+                if(room.State=="aborted")return null;
+                return (room.MatchId,room.ExpiresAt,selected);
             }
             finally
             {

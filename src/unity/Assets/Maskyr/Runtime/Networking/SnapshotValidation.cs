@@ -83,6 +83,15 @@ namespace Maskyr.Networking
             }
         }
 
+        public static void ValidateRankedTicket(TicketMessage ticket,System.DateTimeOffset now)
+        {
+            if(ticket==null||!ValidRankedInvitation(ticket.matchId,ticket.token)||
+                !System.DateTimeOffset.TryParse(ticket.expiresAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out var expires)||
+                expires<=now||expires>now.AddSeconds(50))
+                throw new InvalidDataException("Invalid ranked admission ticket.");
+        }
+
         public static void ValidateRankedQueue(RankedQueueMessage queue)
         {
             if(queue==null)throw new InvalidDataException("Missing ranked queue state.");
