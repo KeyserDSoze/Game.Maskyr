@@ -3,11 +3,12 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
 #include "MaskyrPracticeWire.h"
+#include "MaskyrArtStudy.h"
 #include "MaskyrPracticeView.generated.h"
 
 class IWebSocket;
 class UCameraComponent;
-class UStaticMesh;
+class AMaskyrStudyStage;
 
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
@@ -22,7 +23,11 @@ public:
 private:
     struct FVisual
     {
-        TWeakObjectPtr<AActor> Actor;
+        FVector Position=FVector::ZeroVector;
+        FQuat Rotation=FQuat::Identity;
+        FMaskyrGait Gait;
+        float Speed=0;
+        bool bDetailed=false;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -30,10 +35,10 @@ private:
         int32 Appearance=-1;
     };
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-    UPROPERTY() TObjectPtr<UStaticMesh> Mesh;
+    UPROPERTY() TObjectPtr<AMaskyrStudyStage> Stage;
     TSharedPtr<IWebSocket> Socket;
     TMap<int32,FVisual> Visuals;
-    TArray<TWeakObjectPtr<AActor>> Environment;
+    TArray<TWeakObjectPtr<AActor>> Lights;
     TOptional<FMaskyrPracticeObservation> Latest;
     FString Ticket,Mode,Status;
     FString BuiltMap;
@@ -46,8 +51,8 @@ private:
     void OnClosed(int32 Code,const FString& Reason,bool bClean);
     void Fail();
     bool Apply(const FMaskyrPracticeObservation& Frame);
-    void BuildMap(const FString& Map);
-    AActor* Box(const FVector& Position,const FVector& Size);
+    bool BuildMap(const FString& Map);
+    bool RenderBodies(float DeltaSeconds,double Now);
     void Freeze();
     void Clear();
 };

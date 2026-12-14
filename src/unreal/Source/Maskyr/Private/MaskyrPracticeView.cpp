@@ -1,13 +1,15 @@
 #include "MaskyrPracticeView.h"
 #include "Camera/CameraComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "MaskyrStudyStage.h"
 #include "Components/LightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
-#include "Engine/StaticMesh.h"
+#include "Engine/SkyLight.h"
+#include "Components/SkyLightComponent.h"
+#include "Engine/SkyAtmosphere.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
-#include "Materials/MaterialInstanceDynamic.h"
+
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -26,7 +28,6 @@ namespace
     {
         return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?Italian:English;
     }
-    const FColor Palette[]={FColor(180,65,58),FColor(55,145,120),FColor(190,155,60),FColor(76,99,180)};
     FString Archetype(int32 Id)
     {
         switch(Id)
@@ -36,14 +37,6 @@ namespace
             case 2:return Local(TEXT("Mercenary / gold"),TEXT("Mercenario / oro"));
             case 3:return Local(TEXT("Phantom / blue"),TEXT("Fantasma / blu"));
             default:return TEXT("");
-        }
-    }
-    void ApplyAppearance(AActor* Actor,int32 Id)
-    {
-        if(auto* C=Cast<UStaticMeshComponent>(Actor->GetRootComponent()))
-        {
-            if(auto* M=C->CreateAndSetMaterialInstanceDynamic(0))
-                M->SetVectorParameterValue(TEXT("Color"),FLinearColor(Palette[Id]));
         }
     }
     FVector BodyPosition(const FMaskyrPublicBody& Body)
@@ -81,8 +74,8 @@ void AMaskyrPracticeView::BeginPlay()
        !FMaskyrPracticeWire::Ticket(Ticket)||!FMaskyrPracticeWire::Mode(Mode)||
        Port<1||Port>65535||(!PortText.IsEmpty()&&PortText!=FString::FromInt(Port)))
     {Fail();return;}
-    Mesh=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-    if(!Mesh){Fail();return;}
+    Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
+    if(!IsValid(Stage)){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
     Socket=FWebSocketsModule::Get().CreateWebSocket(
@@ -148,34 +141,32 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
     }
 }
 
-AActor* AMaskyrPracticeView::Box(const FVector& Position,const FVector& Size)
+bool AMaskyrPracticeView::BuildMap(const FString& Map)
 {
-    auto* A=GetWorld()->SpawnActor<AActor>();
-    if(!A)return nullptr;
-    auto* C=NewObject<UStaticMeshComponent>(A);
-    A->AddInstanceComponent(C);A->SetRootComponent(C);
-    C->SetMobility(EComponentMobility::Movable);C->SetStaticMesh(Mesh);
-    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
-    C->RegisterComponent();A->SetActorLocation(Position);A->SetActorScale3D(Size/100.0);
-    return A;
-}
-void AMaskyrPracticeView::BuildMap(const FString& Map)
-{
-    if(BuiltMap==Map)return;
-    for(auto& A:Environment)if(A.IsValid())A->Destroy();
-    Environment.Empty();BuiltMap=Map;
-    Environment.Add(Box(FVector(0,0,-20),FVector(2440,2040,40)));
-    // Versioned visual blockout only; never used to resolve collision.
-    if(Map==TEXT("hollow-courtyard-v1"))
+    if(BuiltMap==Map)return true;
+    if(!IsValid(Stage)||!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1")))return false;
+    BuiltMap=Map;
+    if(Lights.IsEmpty())
     {
-        const double Boxes[][5]={{0,0,2.8,2.8,1.2},{-9.8,-4,2.6,3,5},{9.8,-4,2.6,3,5},
-          {-9.8,4,2.6,3,5},{9.8,4,2.6,3,5},{-4.5,-7,2.4,1.4,1.1},{4.5,7,2.4,1.4,1.1},
-          {-12,0,.4,20.4,2},{12,0,.4,20.4,2},{0,-10,24.4,.4,2},{0,10,24.4,.4,2}};
-        for(const auto& B:Boxes)
-            Environment.Add(Box(FVector(B[0]*100,B[1]*100,B[4]*50),FVector(B[2]*100,B[3]*100,B[4]*100)));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),FRotator(-55,-35,0));
+        if(Sun)
+        {
+            auto* Light=Sun->GetLightComponent();
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(4);
+            Light->SetLightColor(FLinearColor(1,.83f,.64f));
+            Lights.Add(Sun);
+        }
+        auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
+        if(Sky)
+        {
+            auto* Light=Sky->GetLightComponent();
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(.7f);
+            Lights.Add(Sky);
+        }
+        if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
+        if(Sky)Sky->GetLightComponent()->RecaptureSky();
     }
-    auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),FRotator(-55,-35,0));
-    if(Sun){Sun->GetLightComponent()->SetMobility(EComponentMobility::Movable);Sun->GetLightComponent()->SetIntensity(4);Environment.Add(Sun);}
+    return true;
 }
 bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
 {
@@ -184,39 +175,32 @@ bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
         if(F.State==TEXT("aborted"))Freeze();
         return true;
     }
-    BuildMap(F.Map);
+    if(!BuildMap(F.Map))return false;
     const int32 Gap=Latest.IsSet()&&Latest->OwnId!=0?F.Tick-Latest->Tick:0;
     TSet<int32> Seen;
     for(const auto& B:F.Bodies)
     {
         Seen.Add(B.Id);
+        const bool bNew=!Visuals.Contains(B.Id);
         auto& V=Visuals.FindOrAdd(B.Id);
         const FVector P=BodyPosition(B);const FQuat R=BodyRotation(B);
-        const bool bNew=!V.Actor.IsValid();
-        if(bNew)
-        {
-            // Same mesh, dimensions and presentation path for every public body.
-            V.Actor=Box(P,FVector(60,40,180));
-            if(!V.Actor.IsValid())return false;
-        }
-        auto* A=V.Actor.Get();
-        if(V.Appearance!=B.Appearance){ApplyAppearance(A,B.Appearance);V.Appearance=B.Appearance;}
+        V.Appearance=B.Appearance;V.Speed=B.Speed;
         const bool Snap=bNew||B.bVisible!=V.bVisible||Gap>6||
             FVector::DistSquared(V.Target,P)>22500||F.State!=TEXT("running");
         if(Snap)
         {
-            A->SetActorLocationAndRotation(P,R);V.Start=V.Target=P;V.StartRotation=V.TargetRotation=R;
-            V.Elapsed=V.Duration=0;
+            V.Position=V.Start=V.Target=P;V.Rotation=V.StartRotation=V.TargetRotation=R;
+            V.Elapsed=V.Duration=0;V.Gait.Reset(B.Id);
         }
         else if(Gap>0)
         {
-            V.Start=A->GetActorLocation();V.StartRotation=A->GetActorQuat();
+            V.Start=V.Position;V.StartRotation=V.Rotation;
             V.Target=P;V.TargetRotation=R;V.Elapsed=0;V.Duration=Gap/30.f;
         }
-        V.bVisible=B.bVisible;A->SetActorHiddenInGame(!B.bVisible);
+        V.bVisible=B.bVisible;
     }
     for(auto It=Visuals.CreateIterator();It;++It)
-        if(!Seen.Contains(It.Key())){if(It.Value().Actor.IsValid())It.Value().Actor->Destroy();It.RemoveCurrent();}
+        if(!Seen.Contains(It.Key()))It.RemoveCurrent();
     return true;
 }
 void AMaskyrPracticeView::Freeze()
@@ -224,10 +208,40 @@ void AMaskyrPracticeView::Freeze()
     for(auto& Pair:Visuals)
     {
         auto& V=Pair.Value;
-        if(V.Actor.IsValid())
-        {V.Start=V.Target=V.Actor->GetActorLocation();V.StartRotation=V.TargetRotation=V.Actor->GetActorQuat();}
-        V.Elapsed=V.Duration=0;
+        V.Start=V.Target=V.Position;V.StartRotation=V.TargetRotation=V.Rotation;
+        V.Elapsed=V.Duration=0;V.Speed=0;V.Gait.Reset(Pair.Key);
     }
+}
+bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
+{
+    if(!IsValid(Stage))return Visuals.IsEmpty();
+    const bool bAnimate=!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running");
+    for(auto& Pair:Visuals)
+    {
+        auto& V=Pair.Value;
+        V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
+        const float T=V.Duration>0?V.Elapsed/V.Duration:1;
+        V.Position=FMath::Lerp(V.Start,V.Target,T);
+        V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
+    }
+    if(Latest.IsSet())
+        if(const auto* Own=Visuals.Find(Latest->OwnId))
+        {
+            const FVector P=Own->Position,C=P+FVector(-650,-650,850);
+            SetActorLocationAndRotation(C,(P-C).Rotation());
+        }
+    Stage->BeginBodies();
+    for(auto& Pair:Visuals)
+    {
+        auto& V=Pair.Value;
+        if(!V.bVisible)continue;
+        V.bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(GetActorLocation(),V.Position),V.bDetailed);
+        if(bAnimate)V.Gait.Advance(V.Speed,Dt);
+        else V.Gait.Reset(Pair.Key);
+        const auto Pose=V.Gait.Sample(Pair.Key,bAnimate?V.Gait.Speed:0,bAnimate?Now-ConnectedAt:0);
+        Stage->AddBody(V.Appearance,Pose,V.bDetailed,FTransform(V.Rotation,V.Position));
+    }
+    return Stage->EndBodies();
 }
 void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
@@ -241,23 +255,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
-    for(auto& Pair:Visuals)
-    {
-        auto& V=Pair.Value;
-        if(!V.Actor.IsValid())continue;
-        V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,DeltaSeconds));
-        const float T=V.Duration>0?V.Elapsed/V.Duration:1;
-        V.Actor->SetActorLocationAndRotation(FMath::Lerp(V.Start,V.Target,T),FQuat::Slerp(V.StartRotation,V.TargetRotation,T));
-    }
-    if(Latest.IsSet())
-    {
-        if(const auto* Own=Visuals.Find(Latest->OwnId);Own&&Own->Actor.IsValid())
-        {
-            const FVector P=Own->Actor->GetActorLocation();
-            const FVector C=P+FVector(-650,-650,850);
-            SetActorLocationAndRotation(C,(P-C).Rotation());
-        }
-    }
+    if(!RenderBodies(DeltaSeconds,Now)&&!bFailed)Fail();
     // Public, ownerless smoke boundary study, not final particles or occlusion.
     if(Latest.IsSet()&&!bFailed&&Latest->State==TEXT("running"))
         for(const auto& Smoke:Latest->Smoke)
@@ -287,9 +285,10 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
 }
 void AMaskyrPracticeView::Clear()
 {
-    for(auto& Pair:Visuals)if(Pair.Value.Actor.IsValid())Pair.Value.Actor->Destroy();
-    for(auto& A:Environment)if(A.IsValid())A->Destroy();
-    Visuals.Empty();Environment.Empty();
+    if(IsValid(Stage))Stage->Destroy();
+    Stage=nullptr;
+    for(auto& A:Lights)if(A.IsValid())A->Destroy();
+    Visuals.Empty();Lights.Empty();
 }
 void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
 {
