@@ -191,6 +191,34 @@ public sealed class PostgresMatchmakingTests
     }
 
     [Fact]
+    public async Task ManhuntPersistsBothWinningTeamMembersAndRejectsConflictingReplay()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        foreach(var id in ids)await store.JoinAsync(id,Ct,"manhunt");
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        var slots=new Dictionary<Guid,int>();
+        foreach(var id in ids)
+        {
+            var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(id,Ct));
+            var admission=await store.ConsumeAsync(match,ticket.Token,Ct);
+            Assert.Equal("manhunt",admission!.Mode);
+            slots.Add(id,admission.Slot);
+        }
+        PracticeScore[] scores=[new(1,200),new(2,-100),new(3,100),new(4,100)];
+        Assert.True(await store.ClosePracticeAsync(match,"completed",Ct,scores));
+        Assert.True(await store.ClosePracticeAsync(match,"completed",Ct,scores));
+        Assert.False(await store.ClosePracticeAsync(match,"completed",Ct,[new(1,300),new(2,-100),new(3,100),new(4,100)]));
+        foreach(var id in ids)
+        {
+            var row=Assert.Single((await new PostgresMatchHistory(db).GetAsync(id,20,Ct)).Items);
+            Assert.Equal(slots[id]<=2?"Defeat":"Victory",row.Outcome);
+            Assert.Equal(0,row.AwardedXp);
+        }
+    }
+
+    [Fact]
     public async Task AbortedPracticeHistoryOnlyIncludesActuallyAdmittedPlayers()
     {
         using var db=Database();

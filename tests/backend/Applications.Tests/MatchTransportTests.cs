@@ -18,6 +18,7 @@ public sealed class MatchTransportTests
     [InlineData("deathmatch")]
     [InlineData("wanted")]
     [InlineData("assassinate")]
+    [InlineData("manhunt")]
     public async Task FourSocketsStartOneMatchAndReceivePrivateState(string mode)
     {
         var match=Guid.NewGuid();
@@ -41,10 +42,18 @@ public sealed class MatchTransportTests
             {
                 Assert.Equal(mode,frame.GetProperty("mode").GetString());
                 var self=frame.GetProperty("self");
-                if(mode=="assassinate")Assert.Equal(-1,self.GetProperty("targetAppearance").GetInt32());
+                if(mode=="assassinate"||mode=="manhunt")Assert.Equal(-1,self.GetProperty("targetAppearance").GetInt32());
                 else Assert.InRange(self.GetProperty("targetAppearance").GetInt32(),0,3);
                 if(mode=="wanted")Assert.InRange(self.GetProperty("contractRemainingMs").GetInt64(),1,30000);
                 else Assert.Equal(0,self.GetProperty("contractRemainingMs").GetInt64());
+                if(mode=="manhunt")
+                {
+                    Assert.InRange(self.GetProperty("team").GetInt32(),1,2);
+                    Assert.Equal(1,self.GetProperty("round").GetInt32());
+                    Assert.Equal(self.GetProperty("team").GetInt32()==1,self.GetProperty("hunter").GetBoolean());
+                    Assert.InRange(self.GetProperty("roundRemainingMs").GetInt64(),1,240000);
+                }
+                else Assert.Equal(0,self.GetProperty("team").GetInt32());
                 var entities=frame.GetProperty("entities");
                 Assert.Equal(28,entities.GetArrayLength());
                 Assert.Contains(entities.EnumerateArray(),e=>e.GetProperty("entityId").GetInt32()==own[0]);
@@ -54,6 +63,8 @@ public sealed class MatchTransportTests
                     Assert.False(e.TryGetProperty("playerId",out _));
                     Assert.False(e.TryGetProperty("targetAppearance",out _));
                     Assert.False(e.TryGetProperty("role",out _));
+                    Assert.False(e.TryGetProperty("team",out _));
+                    Assert.False(e.TryGetProperty("hunter",out _));
                 }
             }
 

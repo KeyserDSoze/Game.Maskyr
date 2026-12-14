@@ -66,7 +66,7 @@ public sealed class PracticeModeTests
     [Fact]
     public void BackendAndSimulationModeCatalogsAgree()
     {
-        Assert.Equal(new[]{"deathmatch","wanted","assassinate"},Game.Maskyr.Domains.Matchmaking.PracticeModes.Ids);
+        Assert.Equal(new[]{"deathmatch","wanted","assassinate","manhunt"},Game.Maskyr.Domains.Matchmaking.PracticeModes.Ids);
         Assert.All(Game.Maskyr.Domains.Matchmaking.PracticeModes.Ids,id=>Assert.True(PracticeModeCatalog.Supports(id)));
     }
 
