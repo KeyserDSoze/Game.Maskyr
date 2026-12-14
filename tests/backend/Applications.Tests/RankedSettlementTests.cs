@@ -233,6 +233,7 @@ public sealed class RankedSettlementTests
         var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
         await AdmitRoster(db,match.Id,clock);
         Assert.True(await runs.StartAsync(match.Id,grant.Token,Ct));
+        Assert.Empty((await seasons.GetHistoryAsync(match.Players[0],12,Ct)).Items);
         var empty=await seasons.GetAsync(match.Players[0],null,Ct);
         Assert.Equal(key,empty.SeasonKey);Assert.Null(empty.Position);Assert.Equal(0L,empty.Participants);
         clock.Now=clock.Now.AddMinutes(8);
@@ -248,6 +249,29 @@ public sealed class RankedSettlementTests
         var current=await seasons.GetAsync(match.Players[0],null,Ct);
         Assert.Equal("test-2040-beta",current.SeasonKey);Assert.Equal(0L,current.Played);
         Assert.Equal("inactive",(await seasons.GetAsync(match.Players[0],"missing-season",Ct)).State);
+        Assert.Equal(winner,Assert.Single((await seasons.GetHistoryAsync(match.Players[0],12,Ct)).Items));
+        Assert.Equal(loser,Assert.Single((await seasons.GetHistoryAsync(match.Players[1],12,Ct)).Items));
+        Assert.Empty((await seasons.GetHistoryAsync(practice.Players[0],12,Ct)).Items);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>seasons.GetHistoryAsync(match.Players[0],0,Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>seasons.GetHistoryAsync(match.Players[0],13,Ct));
+
+        // Reuse the same players for a second scoped season, but change the winner.
+        var next=await Fixture(db,"ranked",match.Players);
+        await PrepareRun(db,next.Id,clock,Policy());
+        var nextGrant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(next.Id,Ct));
+        await AdmitRoster(db,next.Id,clock);
+        Assert.True(await runs.StartAsync(next.Id,nextGrant.Token,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        await new PostgresRankedSettlement(db,Policy(),clock).SettleRunAsync(next.Id,nextGrant.Token,14400,
+            [new(1,0),new(2,100),new(3,0),new(4,-100)],Ct);
+        Assert.Single((await seasons.GetHistoryAsync(match.Players[0],12,Ct)).Items);
+        clock.Now=end.AddDays(30);
+        var archive=(await seasons.GetHistoryAsync(match.Players[0],12,Ct)).Items;
+        Assert.Equal(new[]{"test-2040-beta",key},archive.Select(x=>x.SeasonKey));
+        Assert.Equal(new long[]{2,1},archive.Select(x=>x.Position!.Value));
+        Assert.Equal(new long[]{0,3},archive.Select(x=>x.Points));
+        Assert.Equal(archive[0],Assert.Single((await seasons.GetHistoryAsync(match.Players[0],1,Ct)).Items));
+        Assert.All(archive,x=>Assert.Equal("closed",x.State));
     }
 
     [Fact]
@@ -322,11 +346,11 @@ public sealed class RankedSettlementTests
         await cmd.ExecuteNonQueryAsync(Ct);
     }
 
-    private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind)
+    private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind,Guid[]? existingPlayers=null)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
-        var players=new Guid[4];
-        for(int i=0;i<4;i++)
+        var players=existingPlayers??new Guid[4];
+        for(int i=0;existingPlayers==null&&i<4;i++)
         {
             Assert.True(ExternalIdentity.TryCreate("https://ranked.test",Guid.NewGuid().ToString("N"),out var identity));
             players[i]=(await new PostgresPlayerStore(db).FindOrCreateAsync(identity!,Ct)).Id;

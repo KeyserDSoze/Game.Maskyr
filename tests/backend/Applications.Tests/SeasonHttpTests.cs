@@ -6,12 +6,15 @@ namespace Game.Maskyr.Applications.Tests;
 
 public sealed class SeasonHttpTests
 {
-    [Fact]
-    public async Task PrivateSeasonRequiresAuthentication()
+    [Theory]
+    [InlineData("/api/players/me/season")]
+    [InlineData("/api/players/me/seasons")]
+    [InlineData("/api/players/me/seasons?limit=1")]
+    public async Task PrivateSeasonRequiresAuthentication(string path)
     {
         using var factory=new WebApplicationFactory<Program>();
         using var client=factory.CreateClient();
-        using var response=await client.GetAsync("/api/players/me/season");
+        using var response=await client.GetAsync(path);
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
     }
 }

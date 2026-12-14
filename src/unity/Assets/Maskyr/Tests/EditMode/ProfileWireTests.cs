@@ -67,6 +67,38 @@ namespace Maskyr.Tests
             }
         }
 
+        [Test] public void SeasonArchiveRejectsDuplicateActiveAndUnsortedRows()
+        {
+            RankedSeasonMessage Row(string key,string start,string end)=>new RankedSeasonMessage
+            {state="closed",seasonKey=key,startsAt=start,endsAt=end,played=1,victories=1,points=3,position=1,participants=4,hasPosition=true};
+            var older=Row("alpha","2026-01-01T00:00:00Z","2026-02-01T00:00:00Z");
+            var newer=Row("beta","2026-02-01T00:00:00Z","2026-03-01T00:00:00Z");
+            var archive=new RankedSeasonHistoryMessage{items=new[]{newer,older}};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            archive.items=new[]{older,newer};
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            archive.items=new[]{newer,newer};
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            archive.items=new[]{newer};newer.state="active";
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            newer.state="closed";newer.played=0;newer.victories=0;newer.points=0;newer.hasPosition=false;newer.position=0;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+        }
+
+        [Test] public void SeasonArchiveWireAndLabelsAreBounded()
+        {
+            var archive=JsonUtility.FromJson<RankedSeasonHistoryMessage>("{\"items\":[]}");
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            archive.items=new RankedSeasonMessage[13];
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateSeasonHistory(archive));
+            Assert.IsNull(typeof(RankedSeasonMessage).GetField("playerId"));
+            foreach(string key in new[]{"season-history","season-history-empty","season-history-provisional"})
+            {
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"en"));
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"it"));
+            }
+        }
+
         [Test] public void QueueWireReportsOnlyOwnAdmission()
         {
             var view=JsonUtility.FromJson<QueueMessage>("{\"state\":\"assigned\",\"mode\":\"deathmatch\",\"admitted\":true}");
