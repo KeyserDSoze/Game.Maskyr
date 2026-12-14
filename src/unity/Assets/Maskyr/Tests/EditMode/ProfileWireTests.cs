@@ -35,6 +35,21 @@ namespace Maskyr.Tests
             Assert.IsFalse(stats.modes[1].hasBestScore);
         }
 
+        [Test] public void SeasonWireDistinguishesUnrankedAndRankedPosition()
+        {
+            var season=JsonUtility.FromJson<RankedSeasonMessage>("{\"state\":\"active\",\"seasonKey\":\"alpha\",\"points\":3,\"hasPosition\":true,\"position\":1,\"participants\":4}");
+            Assert.IsTrue(season.hasPosition);Assert.AreEqual(1,season.position);Assert.AreEqual(4,season.participants);
+            var unranked=JsonUtility.FromJson<RankedSeasonMessage>("{\"state\":\"active\",\"hasPosition\":false}");
+            Assert.IsFalse(unranked.hasPosition);
+        }
+
+        [Test] public void QueueWireReportsOnlyOwnAdmission()
+        {
+            var view=JsonUtility.FromJson<QueueMessage>("{\"state\":\"assigned\",\"mode\":\"deathmatch\",\"admitted\":true}");
+            Assert.IsTrue(view.admitted);
+            Assert.IsNull(typeof(QueueMessage).GetField("roster"));
+        }
+
         [Test] public void ProfileAndSavedSelectionMatchApiFields()
         {
             var profile=JsonUtility.FromJson<ProgressionMessage>("{\"level\":1,\"totalXp\":40,\"unlockedCharacters\":[\"noble\"],\"unlockedSkills\":[\"disguise\",\"smoke\"]}");

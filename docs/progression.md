@@ -27,3 +27,11 @@ The Unity profile cycles between loadout, recent history and lifetime statistics
 
 ## Competitive seasons (internal foundation)
 Trusted provisioning defines immutable non-overlapping UTC season windows. Scoped ranked run issuance pins a season, even if settlement crosses its end. Private GET `/api/players/me/season` returns active season, actual completed scoped ranked results, provisional 3/1/0 standings points, own tied rank and participant count. Optional `?season=stable-key` reads a historical window. This is points standings, not skill rating or a public leaderboard. No default live season, ranked queue or public result ingestion. See ADR 0033.
+
+Local operator example (with the multiplayer stack already running and migrated):
+
+```bash
+docker compose -p maskyr-local-multiplayer -f scripts/compose.yaml -f scripts/compose.identity.yaml run --rm --no-deps api --create-season alpha-2027 2027-01-01T00:00:00Z 2027-03-01T00:00:00Z
+```
+
+This explicit local Development CLI does not start the API or activate ranked. No HTTP season creation. The profile includes a bilingual current-season panel; no fabricated rank when no recorded result. Native Unity remains unverified.

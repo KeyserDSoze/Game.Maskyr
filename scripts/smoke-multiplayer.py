@@ -123,6 +123,10 @@ def main():
             row = next((r for r in statistics if r["mode"] == mode and r["kind"] == "practice"), None)
             login.require(row is not None and row["aborted"] >= 1 and row["awardedXp"] == 0,
                           "Private mode statistics missing or invalid.")
+    for token in tokens:
+        season = call(token, "/api/players/me/season")
+        login.require(season["state"] == "inactive" and not season["hasPosition"] and season["points"] == 0,
+                      "Practice must not create competitive standings.")
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
     print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four modes with four WebSockets each (private Manhunt lobby), private history and statistics, ownerless smoke, no XP.")

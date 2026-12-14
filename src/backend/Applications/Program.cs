@@ -17,7 +17,10 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 
 var migrate = args is ["--migrate"];
-var builder = WebApplication.CreateBuilder(migrate ? [] : args);
+var seasonCommand=args.Length>0&&args[0]=="--create-season";
+if(seasonCommand&&args.Length!=4)
+    throw new ArgumentException("Usage: --create-season <key> <UTC start> <UTC end>");
+var builder = WebApplication.CreateBuilder(migrate||seasonCommand ? [] : args);
 
 builder.Services.AddSingleton(services =>
 {
@@ -36,7 +39,7 @@ builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuratio
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
-var identity = migrate
+var identity = migrate||seasonCommand
     ? IdentityConfiguration.Resolve(null, null, false, false, null)
     : IdentityConfiguration.Resolve(builder.Configuration["Identity:Authority"], builder.Configuration["Identity:Audience"],
         builder.Configuration.GetValue<bool>("Identity:LocalOidc"), builder.Environment.IsDevelopment(),
@@ -99,6 +102,20 @@ await using var app = builder.Build();
 if (migrate)
 {
     await app.Services.GetRequiredService<SchemaMigrator>().MigrateAsync(CancellationToken.None);
+    return;
+}
+
+if(seasonCommand)
+{
+    if(!app.Environment.IsDevelopment())throw new InvalidOperationException("Season CLI is local development only.");
+    const string format="yyyy-MM-dd'T'HH:mm:ss'Z'";
+    var style=System.Globalization.DateTimeStyles.AssumeUniversal|System.Globalization.DateTimeStyles.AdjustToUniversal;
+    if(!DateTimeOffset.TryParseExact(args[2],format,System.Globalization.CultureInfo.InvariantCulture,style,out var starts)||
+        !DateTimeOffset.TryParseExact(args[3],format,System.Globalization.CultureInfo.InvariantCulture,style,out var ends))
+        throw new ArgumentException("Expected UTC timestamps with seconds and Z suffix.");
+    if(!await app.Services.GetRequiredService<IRankedSeasonStore>().CreateAsync(args[1],starts,ends,CancellationToken.None))
+        throw new InvalidOperationException("Season window rejected.");
+    Console.WriteLine("Ranked season provisioned.");
     return;
 }
 

@@ -61,3 +61,6 @@ Original geometry-aligned Hollow City network courtyard, procedural material map
 
 ### Practice mode expansion and history
 Deathmatch, Wanted, Assassinate and two-round Manhunt, mode-isolated practice queues and private invite-code lobbies, bilingual mode selection, private recent match history and lifetime mode statistics with durable final practice scores, ranked loadout pinning preparation and seeded civilian dwell/pace. Practice never grants XP. Ranked remains closed to public allocation and result submission. Rebuild gateway and Unity worker for private bridge v4; native Unity verification pending.
+
+### Competitive preparation and reconnection
+Scoped internal ranked run grants, explicit start/terminal-tick proof, worker-restricted loadouts, immutable optional competitive season windows and private standing points. Ranked queue and result ingress remain disabled. Optional practice reconnect via `MASKYR_RECONNECT_SECONDS=15` before the multiplayer start script; default abort behavior unchanged. Rebuild gateway and dedicated worker for private bridge v5. See ADR 0030–0033.

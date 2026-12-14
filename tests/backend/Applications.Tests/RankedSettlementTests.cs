@@ -215,6 +215,7 @@ public sealed class RankedSettlementTests
     public async Task SeasonsPinAtIssueAndRankOnlyCompletedScopedRankedResults()
     {
         using var db=Database();
+        await new SchemaMigrator(db).MigrateAsync(Ct);
         // Non-overlapping deterministic window isolated from ordinary system-time fixtures.
         var clock=new RunClock{Now=new DateTimeOffset(2040,1,1,12,0,0,TimeSpan.Zero)};
         var seasons=new PostgresRankedSeasonStore(db,clock);
