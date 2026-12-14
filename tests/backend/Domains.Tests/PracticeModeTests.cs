@@ -64,6 +64,13 @@ public sealed class PracticeModeTests
     }
 
     [Fact]
+    public void BackendAndSimulationModeCatalogsAgree()
+    {
+        Assert.Equal(new[]{"deathmatch","wanted","assassinate"},Game.Maskyr.Domains.Matchmaking.PracticeModes.Ids);
+        Assert.All(Game.Maskyr.Domains.Matchmaking.PracticeModes.Ids,id=>Assert.True(PracticeModeCatalog.Supports(id)));
+    }
+
+    [Fact]
     public void WorkerStartPinsModeAndRejectsUnknownMode()
     {
         var start=SceneBridgeCodec.DecodeStart(SceneBridgeCodec.EncodeStart(42,24,480,PracticeModeCatalog.Wanted));

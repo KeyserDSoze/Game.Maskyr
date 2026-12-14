@@ -112,6 +112,46 @@ public sealed class PostgresMatchmakingTests
         Assert.Equal("queued",(await store.JoinAsync(ids[0],Ct)).State);
     }
 
+    [Fact]
+    public async Task PracticeQueuesAreIsolatedByModeAndSwitchResetsQueue()
+    {
+        using var db=Database();
+        var ids=await Players(db,8);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        for(int i=0;i<3;i++)await store.JoinAsync(ids[i],Ct,"wanted");
+        for(int i=4;i<7;i++)await store.JoinAsync(ids[i],Ct,"assassinate");
+        Assert.All(await Task.WhenAll(new[]{ids[0],ids[4]}.Select(id=>store.GetAsync(id,Ct))),v=>Assert.Equal("queued",v.State));
+        await store.JoinAsync(ids[3],Ct,"wanted");
+        var wanted=await store.GetAsync(ids[0],Ct);
+        Assert.Equal("wanted",wanted.Mode);Assert.Equal("assigned",wanted.State);
+        Assert.Equal("queued",(await store.GetAsync(ids[4],Ct)).State);
+        await store.JoinAsync(ids[7],Ct,"assassinate");
+        var other=await store.GetAsync(ids[4],Ct);
+        Assert.Equal("assassinate",other.Mode);Assert.Equal("assigned",other.State);
+        Assert.NotEqual(wanted.MatchId,other.MatchId);
+        Assert.Equal(wanted,await store.JoinAsync(ids[0],Ct,"assassinate"));
+        var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        var admission=await store.ConsumeAsync(wanted.MatchId!.Value,ticket.Token,Ct);
+        Assert.Equal("wanted",admission!.Mode);
+        Assert.Equal("practice",admission.Kind);
+    }
+
+    [Fact]
+    public async Task ChangingUnassignedModeMovesPlayerWithoutDuplicateQueueEntry()
+    {
+        using var db=Database();
+        var ids=await Players(db,5);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        await store.JoinAsync(ids[0],Ct,"wanted");
+        Assert.Equal("assassinate",(await store.JoinAsync(ids[0],Ct,"assassinate")).Mode);
+        for(int i=1;i<4;i++)await store.JoinAsync(ids[i],Ct,"wanted");
+        Assert.Equal("queued",(await store.GetAsync(ids[1],Ct)).State);
+        await store.JoinAsync(ids[4],Ct,"wanted");
+        Assert.Equal("assigned",(await store.GetAsync(ids[1],Ct)).State);
+        Assert.Equal("queued",(await store.GetAsync(ids[0],Ct)).State);
+        await Assert.ThrowsAsync<ArgumentException>(()=>store.JoinAsync(ids[0],Ct,"ranked"));
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
