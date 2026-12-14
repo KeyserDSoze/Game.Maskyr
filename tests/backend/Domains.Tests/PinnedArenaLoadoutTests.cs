@@ -27,6 +27,16 @@ public sealed class PinnedArenaLoadoutTests
     }
 
     [Fact]
+    public void StableContentIdsMapToPrivateSlotCodes()
+    {
+        var pin=ArenaLoadout.FromIds(1,"phantom",new[]{"smoke","blink"});
+        Assert.Equal(3,pin.Appearance);Assert.Equal(130,pin.EquippedMask);
+        Assert.Throws<ArgumentException>(()=>ArenaLoadout.FromIds(1,"unknown",new[]{"smoke"}));
+        Assert.Throws<ArgumentException>(()=>ArenaLoadout.FromIds(1,"noble",new[]{"smoke","smoke"}));
+        Assert.Throws<ArgumentException>(()=>ArenaLoadout.FromIds(1,"noble",new[]{"unknown"}));
+    }
+
+    [Fact]
     public void PinsAreValidatedAndCopiedBeforeSimulation()
     {
         var pins=Pins();

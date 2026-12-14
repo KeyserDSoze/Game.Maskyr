@@ -31,14 +31,14 @@ namespace Maskyr.Rules
         public readonly bool Alive;
         public readonly long DisguiseCooldownMs,SmokeCooldownMs,ContractRemainingMs;
         public readonly ArenaSkillView Skills;
-        public readonly int Team,Round,TeamScore;
+        public readonly int Team,Round,TeamScore,EquippedMask;
         public readonly bool Hunter;
         public readonly long RoundRemainingMs;
         public ArenaPrivate(int entityId,int targetAppearance,int score,int ack,float x,float z,bool alive,
-            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default,long contractRemainingMs=0,int team=0,int round=0,bool hunter=false,int teamScore=0,long roundRemainingMs=0)
+            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default,long contractRemainingMs=0,int team=0,int round=0,bool hunter=false,int teamScore=0,long roundRemainingMs=0,int equippedMask=255)
         { EntityId=entityId; TargetAppearance=targetAppearance; Score=score; AcknowledgedSequence=ack; X=x; Z=z; Alive=alive;
           DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills;ContractRemainingMs=contractRemainingMs;
-          Team=team;Round=round;Hunter=hunter;TeamScore=teamScore;RoundRemainingMs=roundRemainingMs; }
+          Team=team;Round=round;Hunter=hunter;TeamScore=teamScore;RoundRemainingMs=roundRemainingMs;EquippedMask=equippedMask; }
     }
 
     // Flat bounded test arena, not the Unity physics scene.
@@ -71,6 +71,7 @@ namespace Maskyr.Rules
         private readonly Entity[] entities;
         private readonly Dictionary<int,Entity> players=new();
         private readonly Dictionary<int,InputState> inputs=new();
+        private readonly Dictionary<int,int> equipped=new();
         private readonly MatchSession match;
         private readonly IArenaWorld world;
         private readonly CrowdNavigationGrid navigation=new();
@@ -89,14 +90,17 @@ namespace Maskyr.Rules
 
         public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds)
             :this(slots,crowdCount,seed,durationSeconds,new FlatArenaWorld()){}
-        public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds,IArenaWorld world,string mode=PracticeModeCatalog.Deathmatch)
+#nullable enable
+        public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds,IArenaWorld world,string mode=PracticeModeCatalog.Deathmatch,IEnumerable<ArenaLoadout>? loadouts=null)
         {
+            var pins=ArenaLoadout.Validate(loadouts??Array.Empty<ArenaLoadout>(),mode);
             this.world=world??throw new ArgumentNullException(nameof(world));
             roster=slots.OrderBy(x=>x).ToArray();
             if(roster.Length<2||roster.Length>8||roster.Any(x=>x<=0)||roster.Distinct().Count()!=roster.Length)
                 throw new ArgumentException("Invalid roster.",nameof(slots));
             if(crowdCount<0||crowdCount>300||durationSeconds<1||durationSeconds>1800)
                 throw new ArgumentOutOfRangeException(nameof(crowdCount));
+            if(pins.Length>0&&!roster.SequenceEqual(new[]{1,2,3,4}))throw new ArgumentException("Restricted roster mismatch.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),roster,durationSeconds*1000L,seed);
             var random=new Random(seed);
             crowdRandom=new Random(unchecked(seed*397+71));
@@ -107,12 +111,15 @@ namespace Maskyr.Rules
             for(int i=0;i<roster.Length;i++)
             {
                 double angle=2*Math.PI*i/roster.Length;
-                var e=new Entity {Id=ids[i],Appearance=i%AvatarCatalog.Count,Slot=roster[i],
+                var e=new Entity {Id=ids[i],Appearance=pins.Length==0?i%AvatarCatalog.Count:pins[i].Appearance,Slot=roster[i],
                     X=(float)Math.Sin(angle)*5,Z=(float)Math.Cos(angle)*5};
                 e.SpawnX=e.X;e.SpawnZ=e.Z;
                 entities[i]=e;players.Add(e.Slot,e);inputs.Add(e.Slot,new InputState());
                 world.Register(e.Id,new ArenaPoint(e.X,e.Z));
-                ArenaSkillCatalog.EquipPractice(abilities,e.Slot);
+                int mask=pins.Length==0?255:pins[i].EquippedMask;
+                equipped.Add(e.Slot,mask);
+                var skillIds=Enumerable.Range(1,ArenaSkillCatalog.Count).Where(code=>ArenaLoadout.Allows(mask,code)).Select(ArenaSkillCatalog.Id).ToArray();
+                abilities.Equip(e.Slot,skillIds,skillIds,ArenaSkillCatalog.Count);
                 decoyIds.Add(e.Slot,ids[roster.Length+crowdCount+i]);
             }
             var spawnPoints=navigation.PlanSpawns(crowdCount,seed,players.Values.Select(e=>new ArenaPoint(e.X,e.Z)));
@@ -126,6 +133,7 @@ namespace Maskyr.Rules
             }
         }
 
+#nullable restore
         public bool Submit(int slot,ArenaInput input)
         {
             if(Finished||!inputs.TryGetValue(slot,out var state)||!match.IsAlive(slot)||!players[slot].Visible||
@@ -228,6 +236,7 @@ namespace Maskyr.Rules
         #nullable restore
         private void ActivateSkill(Entity actor,int code)
         {
+            if(!ArenaLoadout.Allows(equipped[actor.Slot],code))return;
             string id=ArenaSkillCatalog.Id(code);
             if(abilities.RemainingCooldown(actor.Slot,id,ElapsedMs)>0)return;
             switch(code)
@@ -393,7 +402,7 @@ namespace Maskyr.Rules
             return new ArenaPrivate(e.Id,match.TargetOf(slot)==0?-1:players[match.TargetOf(slot)].Appearance,match.ScoreOf(slot),
                 inputs[slot].Sequence,e.X,e.Z,match.IsAlive(slot)&&e.Visible,
                 abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot),match.ContractRemainingMs,
-                match.TeamOf(slot),match.Round,match.IsHunter(slot),match.TeamScoreOf(slot),match.RoundRemainingMs);
+                match.TeamOf(slot),match.Round,match.IsHunter(slot),match.TeamScoreOf(slot),match.RoundRemainingMs,equipped[slot]);
         }
 
         public int[] Winners()=>match.Winners();

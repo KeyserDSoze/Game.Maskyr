@@ -33,8 +33,8 @@ jobs:
           files = [p for name in ("Domains", "Applications") for p in (pathlib.Path("TestResults") / name).rglob("*.trx")]
           total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
           print(f"Executed tests: {total}")
-          if total < 182:
-              raise SystemExit("Expected at least 182 executed non-Postgres tests.")
+          if total < 186:
+              raise SystemExit("Expected at least 186 executed non-Postgres tests.")
           PY
       - name: Docker smoke test (real PostgreSQL)
         run: bash scripts/smoke.sh

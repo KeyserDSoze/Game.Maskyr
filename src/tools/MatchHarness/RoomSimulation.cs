@@ -17,9 +17,9 @@ internal interface IRoomSimulation:IDisposable
     void Step();
 }
 
-internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch):IRoomSimulation
+internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null):IRoomSimulation
 {
-    private readonly AuthoritativeArena arena=new(new[]{1,2,3,4},crowd,seed,480,new FlatArenaWorld(),mode);
+    private readonly AuthoritativeArena arena=new(new[]{1,2,3,4},crowd,seed,480,new FlatArenaWorld(),mode,loadouts);
     public string Map=>ArenaLayout.Flat;
     public bool Ready=>true;
     public bool Failed=>false;
@@ -45,8 +45,8 @@ internal sealed class RoomSimulationFactory
         if(crowd<0||crowd>SceneBridgeCodec.MaxCrowd)
             throw new InvalidOperationException("Invalid configured crowd.");
     }
-    public IRoomSimulation Create(int seed,string mode=PracticeModeCatalog.Deathmatch)=>string.IsNullOrEmpty(executable)?
-        new FlatRoomSimulation(seed,crowd,mode):new UnityRoomSimulation(executable,seed,crowd,mode);
+    public IRoomSimulation Create(int seed,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)=>string.IsNullOrEmpty(executable)?
+        new FlatRoomSimulation(seed,crowd,mode,loadouts):new UnityRoomSimulation(executable,seed,crowd,mode,loadouts);
 }
 
 // One process per room. Only one bounded exchange outstanding; never block the gateway tick.
@@ -66,7 +66,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
     public bool Failed=>failed;
     public SceneBridgeFrame? Frame=>frame;
 
-    public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch)
+    public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)
     {
         starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,stop.Token));
     }
@@ -133,7 +133,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         private WorkerConnection(Process process,TcpClient socket,SceneBridgeFrame initial)
         {this.process=process;this.socket=socket;stream=socket.GetStream();Initial=initial;}
 
-        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,string mode,CancellationToken ct)
+        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,string mode,ArenaLoadout[] loadouts,CancellationToken ct)
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(60));
@@ -159,10 +159,13 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 var hello=await SceneBridgeCodec.ReadPacketAsync(stream,token);
                 if(!CryptographicOperations.FixedTimeEquals(hello,Encoding.ASCII.GetBytes(secret)))
                     throw new InvalidDataException("Worker authentication failed.");
-                await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeStart(seed,crowd,480,mode),token);
+                await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeStart(seed,crowd,480,mode,loadouts),token);
                 var initial=SceneBridgeCodec.DecodeSnapshot(await SceneBridgeCodec.ReadPacketAsync(stream,token));
                 if(initial.Tick!=0||initial.RemainingMs!=480000||initial.Entities.Length!=crowd+4)
                     throw new InvalidDataException("Invalid worker initial state.");
+                for(int i=0;i<4;i++)
+                    if(initial.Private[i].EquippedMask!=(loadouts.Length==0?255:loadouts[i].EquippedMask))
+                        throw new InvalidDataException("Worker loadout mismatch.");
                 return new WorkerConnection(process,socket,initial);
             }
             catch

@@ -85,7 +85,7 @@ namespace Maskyr.Networking
         public float x,z;
         public bool alive;
         public long disguiseCooldownMs,smokeCooldownMs,contractRemainingMs;
-        public int team,round,teamScore;
+        public int team,round,teamScore,equippedMask;
         public bool hunter;
         public long roundRemainingMs;
         public SkillMessage skills;
