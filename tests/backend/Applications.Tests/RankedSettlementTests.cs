@@ -116,6 +116,37 @@ public sealed class RankedSettlementTests
         Assert.Equal(1L,await LedgerCount(db,match.Id));
     }
 
+    [Fact]
+    public async Task RankedLoadoutPinningIsImmutableAndCannotUsePracticeOrAdmittedRoster()
+    {
+        using var db=Database();
+        var ranked=await Fixture(db,"ranked");
+        var practice=await Fixture(db,"practice");
+        var admitted=await Fixture(db,"ranked");
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=NULL WHERE match_id=@match";
+            cmd.Parameters.AddWithValue("match",ranked.Id);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        var policy=new ProgressionPolicy("alpha-v1",100,40,[0L,250L],
+            [new("noble",UnlockKind.Character,1),new("smoke",UnlockKind.Skill,1),new("disguise",UnlockKind.Skill,1)]);
+        var selections=new PostgresLoadoutStore(db,policy);
+        Assert.True(await selections.SaveAsync(ranked.Players[0],new("noble",["smoke"]),Ct));
+        var pins=new PostgresRankedLoadoutPinning(db,policy,TimeProvider.System);
+        var first=await pins.PinAsync(ranked.Id,Ct);
+        Assert.Equal(4,first.Count);
+        Assert.Equal(new[]{"smoke"},first[0].Skills);
+        Assert.True(await selections.SaveAsync(ranked.Players[0],new("noble",["disguise"]),Ct));
+        var replay=await pins.PinAsync(ranked.Id,Ct);
+        Assert.Equal(new[]{"smoke"},replay[0].Skills);
+        Assert.Equal("alpha-v1",replay[0].PolicyVersion);
+        Assert.Equal(0L,await LedgerCount(db,ranked.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>pins.PinAsync(practice.Id,Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>pins.PinAsync(admitted.Id,Ct));
+    }
+
     private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
