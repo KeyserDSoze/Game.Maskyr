@@ -14,6 +14,7 @@ internal interface IRoomSimulation:IDisposable
     bool Failed{get;}
     SceneBridgeFrame? Frame{get;}
     void Submit(int slot,ArenaInput input);
+    void DiscardInput(int slot);
     void PollReady();
     void Step();
 }
@@ -26,6 +27,7 @@ internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=Practice
     public bool Failed=>false;
     public SceneBridgeFrame Frame=>SceneBridgeFrame.Capture(arena);
     public void Submit(int slot,ArenaInput input)=>arena.Submit(slot,input);
+    public void DiscardInput(int slot)=>arena.DiscardInput(slot);
     public void PollReady(){}
     public void Step()=>arena.Step();
     public void Dispose(){}
@@ -77,6 +79,13 @@ internal sealed class NativeInputMailbox
             input=new ArenaInput(input.Sequence,input.X,input.Z,input.Strike||old.Strike,old.Ability!=0?old.Ability:input.Ability);
         pending[index]=input;
         return true;
+    }
+
+    // Do not synthesize a neutral sequence or rewind the accepted watermark.
+    // The dispatched batch belongs to the worker and cannot be recalled here.
+    public void DiscardInput(int slot)
+    {
+        if(slot>=1&&slot<=4)pending[slot-1]=null;
     }
 
     public SceneInput[] TakeBatch()
@@ -132,6 +141,8 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         if(disposed||failed||frame is null)return;
         mailbox.Offer(frame,slot,input);
     }
+
+    public void DiscardInput(int slot)=>mailbox.DiscardInput(slot);
 
     public void PollReady()
     {

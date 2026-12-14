@@ -87,7 +87,10 @@ internal sealed class MatchRoom:ISocketRoom
             if(!peers.TryGetValue(peer.Slot,out var actual)||actual!=peer)return;
             peers.Remove(peer.Slot);peer.Frames.Writer.TryComplete();
             if(state=="running"&&reconnectSeconds>0)
+            {
+                arena!.DiscardInput(peer.Slot);
                 disconnected[peer.Slot]=DateTimeOffset.UtcNow.AddSeconds(reconnectSeconds);
+            }
             else if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
         }
     }

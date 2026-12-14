@@ -66,3 +66,6 @@ Version-one hello requires version/ticket; input requires version/sequence/x/z/s
 
 ## Hidden/dead input handling (#78)
 The Unity online client stops sending gameplay inputs and advancing its sequence while no own live snapshot exists, clears pending action intents on death/nonrunning state, and resumes with its monotonic same-process sequence after confirmed respawn. The native gateway coalesces only live inputs in the actual worker acknowledgement window and drops unsent commands when death is observed. No client-controlled respawn or acknowledgement. Existing reconnect grace and in-flight command expiry remain unchanged.
+
+## Retained-room input cleanup (#79)
+Practice and opted-in ranked reconnect now discard pending input for the exact detached peer under the room gate. Old peer messages or duplicate detach cannot clear a resumed peer's new input. Flat simulation drops axes, strike and cast before the next step; native simulation drops only its unsent mailbox intent (already dispatched work remains governed by worker input expiry). No score, life, cooldown, ticket or wire contract changes.

@@ -131,6 +131,7 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
             peers.Remove(peer.Slot);peer.Frames.Writer.TryComplete();
             if(state=="running"&&allowResume&&!resumed.Contains(peer.Slot)&&!disconnected.ContainsKey(peer.Slot))
             {
+                simulation!.DiscardInput(peer.Slot);
                 var player=allocation.Loadouts.Single(p=>p.Slot==peer.Slot).PlayerId;
                 long detachedAt=clock.GetTimestamp();
                 disconnected.Add(peer.Slot,(detachedAt,Call(()=>client.OpenResumeAsync(allocation.Grant,player,CancellationToken.None))));

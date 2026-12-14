@@ -30,3 +30,6 @@ Decode rejects duplicate smoke IDs, expired/out-of-range smoke geometry, private
 
 ## Live input mailbox (#78)
 The native gateway retains at most one unsent input per slot, with latest axes, first nonzero ability and accumulated strike. The sequence must be newer than the actual acknowledgement and accepted pending watermark, and at most 1024 beyond the acknowledged sequence. Each validated worker frame reconciles pending state; dead/terminal slots discard unsent inputs. Highest dispatched sequence remains a monotonic validation bound. Already dispatched commands cannot be revoked. Existing room detach and input expiry remain unchanged. No wire change or native execution claim.
+
+## Detached input cleanup (#79)
+Authenticated retained-room detach clears the slot's unsent native mailbox command. The worker may already have received an earlier batch; its movement expires under the existing eight-tick lifetime and resolved actions are not rolled back. No synthetic sequence, wire change or reset of acknowledged state. Flat simulation clears pending axes, strike and ability immediately, retaining its accepted sequence. Other slots and already established effects are unaffected.

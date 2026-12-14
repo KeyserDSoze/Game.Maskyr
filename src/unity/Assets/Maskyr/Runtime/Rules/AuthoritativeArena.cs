@@ -160,6 +160,14 @@ namespace Maskyr.Rules
             return true;
         }
 
+        // Trusted simulation host only: discard intent, not the last accepted sequence.
+        // Previously resolved effects, life and scoring are not rolled back.
+        public void DiscardInput(int slot)
+        {
+            if(Finished||!inputs.TryGetValue(slot,out var state))return;
+            state.X=state.Z=0;state.Strike=false;state.Ability=0;
+        }
+
         public void Step()
         {
             if(Finished)return;
