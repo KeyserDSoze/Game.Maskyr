@@ -80,7 +80,7 @@ public sealed class PostgresMatchmakingTests
         Assert.Null(await store.ConsumeAsync(match,old.Token,Ct));
         Assert.Null(await store.ConsumeAsync(Guid.NewGuid(),fresh.Token,Ct));
         var admissions=await Task.WhenAll(Enumerable.Range(0,8).Select(_=>store.ConsumeAsync(match,fresh.Token,Ct)));
-        var admission=Assert.Single(admissions.Where(x=>x!=null));
+        var admission=Assert.Single(admissions,x=>x!=null);
         Assert.Equal(ids[0],admission!.PlayerId);
         Assert.Equal(match,admission.MatchId);
         Assert.Null(await store.IssueAsync(ids[0],Ct));
