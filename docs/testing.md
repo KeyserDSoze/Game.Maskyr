@@ -162,3 +162,6 @@ Use a fresh unique tag per checkpoint. Do not move or reuse tags, push all tags 
 
 ### Build-only checkpoints (#50)
 Use `git tag build-001` and `git push origin refs/tags/build-001` on the selected main revision to restore and build the complete .NET solution in Release, including test assemblies. No test execution, Docker, OIDC, Unity or artifact-producing smoke jobs. Warnings-as-errors and dependency restore checks remain enabled. `build-*` never triggers either full suite. Accumulate many features before requesting full validation; build evidence is not acceptance evidence. The licensed Unity editor/compiler is not covered by this .NET build.
+
+## Deferred crowd journey checks
+Test-first portable navigation sources cover all 300 seeded spawn cells against every landmark, strict progress on clear adjacent edges, invalid index/unreachable rejection, independent route/dwell streams and blocked-edge replanning. Full suites remain deferred under the explicit tag policy (#51 #50); no red/green execution or native performance claim.

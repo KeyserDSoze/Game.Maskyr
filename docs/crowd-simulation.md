@@ -8,3 +8,6 @@ Open Unity 6000.0.62f1 and use Maskyr > Create development courtyard. For a prev
 
 ## Online routine variation
 Network civilians use the shared obstacle-clear grid and a deterministic per-agent pace (1.15–1.86m/s nominal), short 0.5–3s waypoint pauses with higher probability near market/fountain landmarks, and blocked-path recovery that excludes intentional idle. No routine/role fields added to snapshots. Coordinated social groups, reaction behaviors, human stealth playtest and Unity performance are still pending. See ADR 0027.
+
+## Independent landmark journeys
+Authoritative NPCs select independent seeded destinations among six clear market/fountain/side-route cells. Reverse breadth-first distance maps are precomputed on the existing orthogonal graph; each normal step selects a shortest-progress neighbour, never an obstacle crossing. Route and dwell RNG streams are separate per agent. A blocked path resets the destination and takes an alternative local edge when available; the next arrival replans. Personal pace and collision authority are unchanged. Public snapshots expose no goal or routine. This is a deterministic journey prototype, not proof of natural crowds or Unity performance (#51).

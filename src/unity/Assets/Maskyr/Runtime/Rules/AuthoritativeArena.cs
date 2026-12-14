@@ -75,7 +75,6 @@ namespace Maskyr.Rules
         private readonly MatchSession match;
         private readonly IArenaWorld world;
         private readonly CrowdNavigationGrid navigation=new();
-        private readonly Random crowdRandom;
         private readonly AbilityRuntime abilities=ArenaSkillCatalog.CreatePractice();
         private readonly Dictionary<int,Entity> decoys=new();
         private readonly Dictionary<int,(int VictimEntity,int AssignedAtCast,long Due)> poisons=new();
@@ -103,7 +102,6 @@ namespace Maskyr.Rules
             if(pins.Length>0&&!roster.SequenceEqual(new[]{1,2,3,4}))throw new ArgumentException("Restricted roster mismatch.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),roster,durationSeconds*1000L,seed);
             var random=new Random(seed);
-            crowdRandom=new Random(unchecked(seed*397+71));
             var ids=Enumerable.Range(1,roster.Length*2+crowdCount).ToArray();
             for(int i=ids.Length-1;i>0;i--)
             { int j=random.Next(i+1); (ids[i],ids[j])=(ids[j],ids[i]); }
@@ -126,8 +124,9 @@ namespace Maskyr.Rules
             for(int i=0;i<crowdCount;i++)
             {
                 var point=spawnPoints[i];
+                var routine=new CrowdRoutine(seed,i);
                 var e=new Entity {Id=ids[roster.Length+i],Appearance=AvatarCatalog.CrowdIndex(i),
-                    X=point.X,Z=point.Z,Previous=point,Waypoint=navigation.Next(point,point,crowdRandom),Routine=new CrowdRoutine(seed,i)};
+                    X=point.X,Z=point.Z,Previous=point,Waypoint=routine.NextWaypoint(navigation,point,point),Routine=routine};
                 entities[roster.Length+i]=e;
                 world.Register(e.Id,point);
             }
@@ -344,7 +343,7 @@ namespace Maskyr.Rules
             if(distance<.08f)
             {
                 var arrived=e.Waypoint;
-                e.Waypoint=navigation.Next(arrived,e.Previous,crowdRandom);
+                e.Waypoint=routine.NextWaypoint(navigation,arrived,e.Previous);
                 e.Previous=arrived;e.StuckTicks=0;
                 int pause=routine.ArrivalPauseTicks(arrived);
                 if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}
@@ -358,7 +357,7 @@ namespace Maskyr.Rules
             if(e.StuckTicks>=30)
             {
                 var nearest=navigation.Nearest(new ArenaPoint(e.X,e.Z));
-                e.Waypoint=navigation.Next(nearest,e.Waypoint,crowdRandom);
+                e.Waypoint=routine.RecoverWaypoint(navigation,nearest,e.Waypoint);
                 e.Previous=nearest;e.StuckTicks=0;
             }
         }

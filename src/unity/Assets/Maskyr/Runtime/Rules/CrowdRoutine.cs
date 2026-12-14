@@ -6,11 +6,32 @@ namespace Maskyr.Rules
     public sealed class CrowdRoutine
     {
         private readonly Random random;
+        private readonly Random routeRandom;
         public float Pace {get;}
+        public int DestinationIndex {get;private set;}=-1;
         public CrowdRoutine(int matchSeed,int ordinal)
         {
             random=new Random(unchecked(matchSeed*397^ordinal*7919));
+            routeRandom=new Random(unchecked(matchSeed*104729^ordinal*48611^0x35ac1));
             Pace=.36f+(float)random.NextDouble()*.22f;
+        }
+        public ArenaPoint NextWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint previous)
+        {
+            if(DestinationIndex<0||grid.DistanceToLandmark(point,DestinationIndex)<=0)
+            {
+                // Pick only reachable destinations different from the current cell.
+                var candidates=new int[grid.LandmarkCount];int count=0;
+                for(int i=0;i<grid.LandmarkCount;i++)
+                    if(grid.DistanceToLandmark(point,i)>0)candidates[count++]=i;
+                DestinationIndex=count==0?-1:candidates[routeRandom.Next(count)];
+            }
+            return DestinationIndex<0?grid.Next(point,previous,routeRandom):
+                grid.NextToward(point,DestinationIndex,routeRandom);
+        }
+        public ArenaPoint RecoverWaypoint(CrowdNavigationGrid grid,ArenaPoint point,ArenaPoint blocked)
+        {
+            DestinationIndex=-1;
+            return grid.Next(point,blocked,routeRandom);
         }
         public int ArrivalPauseTicks(ArenaPoint point)
         {

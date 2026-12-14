@@ -11,6 +11,9 @@ namespace Maskyr.Rules
         private readonly ArenaObstacle[] obstacles=ArenaLayout.Obstacles;
         private readonly Dictionary<ArenaPoint,ArenaPoint[]> graph=new();
         private readonly ArenaPoint[] spawnCells;
+        private readonly ArenaPoint[] landmarks={new(0,3),new(0,-3),new(-4,-5),new(4,5),new(-6,0),new(6,0)};
+        private readonly Dictionary<ArenaPoint,int>[] landmarkDistances;
+        public int LandmarkCount=>landmarks.Length;
 
         public CrowdNavigationGrid()
         {
@@ -31,6 +34,43 @@ namespace Maskyr.Rules
             // same grid and may need a lower population if more cells are reserved.
             spawnCells=graph.Keys.Where(p=>graph[p].Length>0&&
                 ArenaLayout.Spawns.All(s=>DistanceSquared(p,s)>=1.21f)).OrderBy(p=>p.X).ThenBy(p=>p.Z).ToArray();
+            landmarkDistances=landmarks.Select(BuildDistances).ToArray();
+        }
+        // Reverse breadth-first distance maps are built once; runtime decisions
+        // examine at most four adjacent cells, never search the entire map.
+        private Dictionary<ArenaPoint,int> BuildDistances(ArenaPoint goal)
+        {
+            if(!graph.ContainsKey(goal))throw new InvalidOperationException("Landmark is outside the navigation graph.");
+            var distances=new Dictionary<ArenaPoint,int>{{goal,0}};
+            var pending=new Queue<ArenaPoint>();pending.Enqueue(goal);
+            while(pending.Count>0)
+            {
+                var cell=pending.Dequeue();
+                foreach(var next in graph[cell])
+                {
+                    if(distances.ContainsKey(next))continue;
+                    distances.Add(next,distances[cell]+1);pending.Enqueue(next);
+                }
+            }
+            return distances;
+        }
+        public ArenaPoint Landmark(int index)
+        {
+            if(index<0||index>=LandmarkCount)throw new ArgumentOutOfRangeException(nameof(index));
+            return landmarks[index];
+        }
+        public int DistanceToLandmark(ArenaPoint point,int index)
+        {
+            _=Landmark(index);
+            return landmarkDistances[index].TryGetValue(point,out int distance)?distance:-1;
+        }
+        public ArenaPoint NextToward(ArenaPoint point,int index,Random random)
+        {
+            int distance=DistanceToLandmark(point,index);
+            if(distance<0)throw new ArgumentException("Point cannot reach landmark.",nameof(point));
+            if(distance==0)return point;
+            var options=graph[point].Where(p=>DistanceToLandmark(p,index)==distance-1).ToArray();
+            return options[random.Next(options.Length)];
         }
         private bool Clear(ArenaPoint p,float margin)=>!obstacles.Any(o=>o.Contains(p,margin));
         private static float DistanceSquared(ArenaPoint a,ArenaPoint b)
