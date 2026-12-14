@@ -11,6 +11,7 @@ namespace Game.Maskyr.Applications.Progression;
 internal static class RankedWorkerEndpoints
 {
     private sealed record AllocateRequest(Guid[]? Players);
+    private sealed record CandidateRequest(Guid[]? Candidates);
     private sealed record InvitationRequest(Guid MatchId,string? Ticket);
     private sealed record TicketRequest(Guid MatchId,Guid PlayerId,string? RunToken);
     private sealed record AdmitRequest(Guid MatchId,string? Ticket,string? RunToken);
@@ -53,6 +54,12 @@ internal static class RankedWorkerEndpoints
             if(request.Players is not {Length:4}||request.Players.Any(p=>p==Guid.Empty)||request.Players.Distinct().Count()!=4)
                 return Results.BadRequest();
             var allocation=await allocator.AllocateAsync(request.Players,ct);
+            return allocation is null?Results.Conflict():Results.Ok(allocation);
+        });
+        group.MapPost("/allocate-next",async(CandidateRequest request,IRankedCandidateAllocator allocator,CancellationToken ct)=>
+        {
+            if(request.Candidates is null||!RankedRosterRules.ValidPool(request.Candidates))return Results.BadRequest();
+            var allocation=await allocator.AllocateNextAsync(request.Candidates,ct);
             return allocation is null?Results.Conflict():Results.Ok(allocation);
         });
         group.MapPost("/ticket",async(TicketRequest request,IRankedAllocator allocator,CancellationToken ct)=>

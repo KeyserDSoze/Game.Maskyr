@@ -10,6 +10,12 @@ public interface IRankedAllocator
     Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct);
 }
 
+// Ordered trusted candidate pool; selection and grant issuance are one transaction.
+public interface IRankedCandidateAllocator
+{
+    Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct);
+}
+
 // Read-only ownership preflight; the actual one-use admission remains worker-scoped.
 public interface IRankedInvitationCheck
 {

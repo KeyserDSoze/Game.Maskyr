@@ -8,7 +8,7 @@ using static Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore;
 
 namespace Game.Maskyr.Infrastructures.Progression;
 
-public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock):IRankedAllocator,IRankedInvitationCheck
+public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock):IRankedAllocator,IRankedCandidateAllocator,IRankedInvitationCheck
 {
     private async Task<T> Transaction<T>(Func<NpgsqlConnection,NpgsqlTransaction,DateTimeOffset,Task<T>> action,CancellationToken ct)
     {
@@ -21,24 +21,37 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
         return result;
     }
 
-    public Task<RankedAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)
+    public Task<RankedAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>
+        AllocatePoolAsync(players,true,ct);
+
+    public Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
+        AllocatePoolAsync(candidates,false,ct);
+
+    private Task<RankedAllocation?> AllocatePoolAsync(IReadOnlyList<Guid> candidates,bool exact,CancellationToken ct)
     {
-        if(players is null||players.Count!=4)return Task.FromResult<RankedAllocation?>(null);
-        var roster=players.ToArray();
-        if(roster.Length!=4||roster.Any(p=>p==Guid.Empty)||roster.Distinct().Count()!=4)
+        if(!RankedRosterRules.ValidPool(candidates)||(exact&&candidates.Count!=4))
+            return Task.FromResult<RankedAllocation?>(null);
+        var pool=candidates.ToArray();
+        // Copy caller-owned collection before asynchronous work; preserve supplied priority.
+        if(!RankedRosterRules.ValidPool(pool)||(exact&&pool.Length!=4))
             return Task.FromResult<RankedAllocation?>(null);
         return Transaction<RankedAllocation?>(async(c,tx,now)=>
         {
-            foreach(var player in roster)
+            var idle=new List<Guid>(pool.Length);
+            foreach(var player in pool)
             {
-                if((await View(c,tx,player,now,ct)).State!="idle")return null;
+                if((await View(c,tx,player,now,ct)).State!="idle")continue;
                 await using var eligible=Cmd(c,tx,"""
                     SELECT EXISTS(SELECT 1 FROM maskyr_players WHERE id=@player)
                     AND NOT EXISTS(SELECT 1 FROM maskyr_practice_lobby_members p
                         JOIN maskyr_practice_lobbies l ON l.id=p.lobby_id WHERE p.player_id=@player AND l.expires_at>@now)
                     """,("player",player),("now",now));
-                if(await eligible.ExecuteScalarAsync(ct) is not true)return null;
+                if(await eligible.ExecuteScalarAsync(ct) is true)idle.Add(player);
             }
+            if(idle.Count<4)return null;
+            var exposure=await PostgresRankedExposure.ReadAsync(c,tx,idle.ToArray(),now,ct);
+            var roster=RankedRosterRules.Select(idle,exposure);
+            if(roster is null)return null;
             var match=Guid.NewGuid();
             await using(var create=Cmd(c,tx,"""
                 INSERT INTO maskyr_matches(id,mode,kind,policy_version,created_at,admission_until,expires_at)

@@ -60,6 +60,7 @@ builder.Services.AddSingleton<IRankedRunSettlement>(services=>services.GetRequir
 builder.Services.AddSingleton<IRankedRunStore,PostgresRankedRunStore>();
 builder.Services.AddSingleton<PostgresRankedAllocator>();
 builder.Services.AddSingleton<IRankedAllocator>(s=>s.GetRequiredService<PostgresRankedAllocator>());
+builder.Services.AddSingleton<IRankedCandidateAllocator>(s=>s.GetRequiredService<PostgresRankedAllocator>());
 builder.Services.AddSingleton<IRankedInvitationCheck>(s=>s.GetRequiredService<PostgresRankedAllocator>());
 builder.Services.AddSingleton<IRankedSeasonStore,PostgresRankedSeasonStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();

@@ -184,6 +184,9 @@ public sealed class SchemaMigrator(PostgresConnection database)
             );
             ALTER TABLE maskyr_ranked_runs ADD COLUMN season_key text REFERENCES maskyr_ranked_seasons(season_key);
             CREATE INDEX maskyr_ranked_runs_season_idx ON maskyr_ranked_runs(season_key) WHERE season_key IS NOT NULL;
+            """),
+        (14, """
+            CREATE INDEX maskyr_ranked_runs_issued_idx ON maskyr_ranked_runs(issued_at,match_id);
             """)
     ];
 

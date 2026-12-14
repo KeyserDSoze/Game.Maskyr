@@ -32,6 +32,15 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
     internal static async Task<RankedRunGrant?> IssueWithinAsync(NpgsqlConnection c,NpgsqlTransaction tx,
         DateTimeOffset now,Guid matchId,CancellationToken ct)
     {
+            // Enforce exposure at the grant boundary as well as candidate selection.
+            // Callers hold the same matchmaking advisory lock.
+            var roster=new List<Guid>(4);
+            await using(var members=Cmd(c,tx,"SELECT player_id FROM maskyr_match_members WHERE match_id=@match ORDER BY slot",("match",matchId)))
+            await using(var rows=await members.ExecuteReaderAsync(ct))
+                while(await rows.ReadAsync(ct))roster.Add(rows.GetGuid(0));
+            if(roster.Count!=4)return null;
+            var exposure=await PostgresRankedExposure.ReadAsync(c,tx,roster.ToArray(),now,ct);
+            if(RankedRosterRules.Select(roster,exposure) is null)return null;
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             await using var insert=Cmd(c,tx,"""
                 INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at,season_key)
