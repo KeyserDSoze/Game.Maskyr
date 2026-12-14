@@ -36,6 +36,19 @@ namespace Maskyr.Tests
             Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRatingStanding(standing));
         }
 
+        [Test] public void RankedResumeTicketIsShortLivedAndExactMatchOnly()
+        {
+            var now=new System.DateTimeOffset(2026,12,14,12,0,0,System.TimeSpan.Zero);
+            var match=System.Guid.NewGuid();
+            var ticket=new TicketMessage{matchId=match.ToString("D"),token=new string('A',64),expiresAt=now.AddSeconds(10).ToString("O")};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedResumeTicket(ticket,match,now));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedResumeTicket(ticket,System.Guid.NewGuid(),now));
+            ticket.expiresAt=now.AddSeconds(16).ToString("O");
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedResumeTicket(ticket,match,now));
+            ticket.expiresAt=now.ToString("O");
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedResumeTicket(ticket,match,now));
+        }
+
         [Test] public void PrivateRatingWireValidatesTierBoundsAndExactReceipt()
         {
             var rating=new RankedRatingMessage{policyVersion="elo-v1",rating=1000,played=0,tier="provisional"};

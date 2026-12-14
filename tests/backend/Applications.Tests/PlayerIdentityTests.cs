@@ -230,6 +230,27 @@ public sealed class PlayerIdentityTests
         Assert.Equal(1000,(await own.Content.ReadFromJsonAsync<RankedRatingStanding>())!.Rating);
     }
 
+    [Fact]
+    public async Task RankedResumeRequiresOwnAuthenticatedMembershipAndExactMatch()
+    {
+        var ranked=new RankedReads();
+        using var factory=CreateFactory(new MemoryStore(),ranked,true);
+        using var client=factory.CreateClient();
+        using var anonymous=await client.PostAsJsonAsync("/api/players/me/ranked-resume",new{matchId=ranked.Match});
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymous.StatusCode);
+        var owner=await SignIn(client,Token("owner"));ranked.Owner=owner.Id;
+        using var valid=await client.PostAsJsonAsync("/api/players/me/ranked-resume",new{matchId=ranked.Match,playerId=Guid.NewGuid()});
+        valid.EnsureSuccessStatusCode();Assert.True(valid.Headers.CacheControl?.NoStore);
+        Assert.Equal(ranked.Match,(await valid.Content.ReadFromJsonAsync<AdmissionTicket>())!.MatchId);
+        using var wrong=await client.PostAsJsonAsync("/api/players/me/ranked-resume",new{matchId=Guid.NewGuid()});
+        Assert.Equal(HttpStatusCode.Conflict,wrong.StatusCode);
+        await SignIn(client,Token("other"));
+        using var stolen=await client.PostAsJsonAsync("/api/players/me/ranked-resume",new{matchId=ranked.Match,playerId=owner.Id});
+        Assert.Equal(HttpStatusCode.Conflict,stolen.StatusCode);
+        using var machine=await client.PostAsJsonAsync("/internal/ranked/resume-open",new{matchId=ranked.Match,playerId=owner.Id,runToken=ranked.Ticket});
+        Assert.Equal(HttpStatusCode.Unauthorized,machine.StatusCode);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -256,13 +277,14 @@ public sealed class PlayerIdentityTests
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(MemoryStore store,RankedReads? ranked=null) =>
+    private static WebApplicationFactory<Program> CreateFactory(MemoryStore store,RankedReads? ranked=null,bool reconnect=false) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(ranked is null?"Testing":"Development");
             if(ranked is not null)
             {
                 builder.UseSetting("RankedWorker:Enabled","true");
+                builder.UseSetting("RankedWorker:ReconnectEnabled",reconnect?"true":"false");
                 builder.UseSetting("RankedWorker:Key",new string('A',64));
                 builder.UseSetting("MatchServer:Key",new string('B',64));
             }
@@ -275,6 +297,7 @@ public sealed class PlayerIdentityTests
                     services.RemoveAll<IRankedIntentQueue>();services.AddSingleton<IRankedIntentQueue>(ranked);
                     services.RemoveAll<IRankedTicketDelivery>();services.AddSingleton<IRankedTicketDelivery>(ranked);
                     services.RemoveAll<IRankedRatingReader>();services.AddSingleton<IRankedRatingReader>(ranked);
+                    services.RemoveAll<IRankedResumeStore>();services.AddSingleton<IRankedResumeStore>(ranked);
                 }
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
@@ -296,9 +319,12 @@ public sealed class PlayerIdentityTests
             });
         });
 
-    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery,IRankedRatingReader
+    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue,IRankedTicketDelivery,IRankedRatingReader,IRankedResumeStore
     {
         public Guid Owner;
+        public Task<bool> OpenAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<RankedLoadout?> ConsumeAsync(Guid matchId,string ticket,string runToken,CancellationToken ct)=>throw new NotSupportedException();
+        public Task<AdmissionTicket?> ClaimAsync(Guid playerId,Guid matchId,CancellationToken ct)=>Task.FromResult<AdmissionTicket?>(playerId==Owner&&matchId==Match?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(10)):null);
         public Task<RankedRatingHistory> GetHistoryAsync(Guid playerId,int limit,long? beforePlayed,CancellationToken ct)=>Task.FromResult(new RankedRatingHistory(playerId==Owner&&(!beforePlayed.HasValue||beforePlayed.Value>1)?[new(Match,"elo-v1",1000,1016,1,DateTimeOffset.UtcNow)]:[],null));
         public Task<RankedRatingStanding> GetStandingAsync(Guid playerId,CancellationToken ct)=>Task.FromResult(playerId==Owner?new RankedRatingStanding("elo-v1",1016,1,"provisional",1016,null,0):new RankedRatingStanding("elo-v1",1000,0,"provisional",1000,null,0));
         Task<RankedRatingView> IRankedRatingReader.GetAsync(Guid playerId,CancellationToken ct)=>Task.FromResult(playerId==Owner?new RankedRatingView("elo-v1",1016,1,"provisional"):new RankedRatingView("elo-v1",1000,0,"provisional"));

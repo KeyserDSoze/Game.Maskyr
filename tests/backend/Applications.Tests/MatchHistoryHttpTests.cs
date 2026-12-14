@@ -30,6 +30,26 @@ public sealed class MatchHistoryHttpTests
     }
 
     [Theory]
+    [InlineData("Development",true,false,HttpStatusCode.NotFound)]
+    [InlineData("Development",false,true,HttpStatusCode.NotFound)]
+    [InlineData("Production",true,true,HttpStatusCode.NotFound)]
+    [InlineData("Development",true,true,HttpStatusCode.Unauthorized)]
+    public async Task RankedReconnectRoutesRequireBothOptIns(string environment,bool ranked,bool reconnect,HttpStatusCode expected)
+    {
+        using var factory=new WebApplicationFactory<Program>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("RankedWorker:Enabled",ranked?"true":"false");
+            b.UseSetting("RankedWorker:ReconnectEnabled",reconnect?"true":"false");
+            b.UseSetting("RankedWorker:Key",new string('A',64));
+            b.UseSetting("MatchServer:Key",new string('B',64));
+        });
+        using var client=factory.CreateClient();
+        using var response=await client.PostAsJsonAsync("/api/players/me/ranked-resume",new{matchId=Guid.NewGuid()});
+        Assert.Equal(expected,response.StatusCode);
+    }
+
+    [Theory]
     [InlineData("/api/players/me/matches?limit=10")]
     [InlineData("/api/players/me/statistics")]
     [InlineData("/api/players/me/matches/00000000-0000-0000-0000-000000000001")]
