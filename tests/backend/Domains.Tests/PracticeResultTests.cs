@@ -33,7 +33,7 @@ public sealed class PracticeResultTests
     [Fact]
     public void TeamResultAgreesWithPortableSimulation()
     {
-        var session=new Maskyr.Rules.MatchSession(new Maskyr.Rules.ManhuntRules(),new[]{1,2,3,4},60000,7);
+        var session=new global::Maskyr.Rules.MatchSession(new global::Maskyr.Rules.ManhuntRules(),new[]{1,2,3,4},60000,7);
         session.AdvanceTo(30000);
         session.Strike(3,1,true,true);
         session.AdvanceTo(60000);
