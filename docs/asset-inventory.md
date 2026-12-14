@@ -5,7 +5,7 @@ Public repository: only original or redistributable assets. No third-party art o
 | Asset | Origin | License / provenance | Status |
 |---|---|---|---|
 | Arch geometry | Maskyr ArchProfile/ArchMesh procedural source | Original project-generated; subject to repository licensing | Prototype |
-| Paving/facades/stalls/fountain | Maskyr HollowCityScene editor generator; Unity primitives | Original layout and generated scene; Unity engine primitives | Prototype |
+| Paving/facades/stalls/fountain | Maskyr HollowCityScene editor generator; Unity primitives | Original layout and generated scene; Unity engine primitives; combined paving meshes | Prototype |
 | Masonry/plaster textures | Maskyr SurfaceTexture seeded generation | Original project-generated | Prototype albedo only |
 | Fountain ambience | Maskyr AmbientLoop generated samples | Original project-generated; no external samples | Prototype |
 | Avatar capsule | Unity primitive with Maskyr palette | Unity engine primitive | Placeholder |

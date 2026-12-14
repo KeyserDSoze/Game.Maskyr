@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Maskyr.Art;
 using Maskyr.Gameplay;
 using UnityEditor;
@@ -47,15 +48,7 @@ namespace Maskyr.Editor
             Box(city,"Foundation",new Vector3(0,-.35f,0),new Vector3(24,.5f,22),stone,true);
             // Separate walkable slab avoids a collider per paving stone.
             Box(city,"Walkable paving collision",new Vector3(0,-.1f,0),new Vector3(24,.2f,22),stone,true).GetComponent<Renderer>().enabled=false;
-            var random=new System.Random(33);
-            for(int z=0;z<22;z++)
-            for(int x=0;x<24;x++)
-            {
-                float offset=(z%2)*.22f;
-                var slab=Box(city,"Paving",new Vector3(-11.5f+x+offset,-.025f,-10.5f+z),new Vector3(.965f,.05f,.965f),stone,false);
-                var tint=.78f+.22f*(float)random.NextDouble();
-                Tint(slab.GetComponent<Renderer>(),new Color(.66f*tint,.57f*tint,.43f*tint));
-            }
+            BuildPaving(city,shader,stoneTexture);
 
             // Arcade facade with a walkable portico behind columns and real arch-shaped mesh.
             for(int i=0;i<5;i++)
@@ -185,10 +178,48 @@ namespace Maskyr.Editor
             if(!collision) Object.DestroyImmediate(item.GetComponent<Collider>());
             return item;
         }
-        private static void Tint(Renderer renderer,Color color)
+        private static void BuildPaving(Transform city,Shader shader,Texture2D texture)
         {
-            var block=new MaterialPropertyBlock();block.SetColor("_Color",color);
-            block.SetColor("_BaseColor",color);renderer.SetPropertyBlock(block);
+            // Persist shared meshes/materials, rather than 528 per-stone objects or
+            // editor-only material property blocks that disappear on scene reload.
+            var sample=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var cubeMesh=sample.GetComponent<MeshFilter>().sharedMesh;
+            var groups=new List<CombineInstance>[4];
+            for(int i=0;i<groups.Length;i++) groups[i]=new List<CombineInstance>();
+            var random=new System.Random(33);
+            for(int z=0;z<22;z++)
+            for(int x=0;x<24;x++)
+            {
+                float offset=(z%2)*.22f;
+                groups[random.Next(groups.Length)].Add(new CombineInstance
+                {
+                    mesh=cubeMesh,
+                    transform=Matrix4x4.TRS(new Vector3(-11.5f+x+offset,-.025f,-10.5f+z),
+                        Quaternion.identity,new Vector3(.965f,.05f,.965f))
+                });
+            }
+            try
+            {
+                for(int i=0;i<groups.Length;i++)
+                {
+                    string path=Folder+"/Paving "+i+".asset";
+                    var mesh=AssetDatabase.LoadAssetAtPath<Mesh>(path);
+                    if(!mesh)
+                    {
+                        mesh=new Mesh {name="Paving batch "+i};
+                        mesh.CombineMeshes(groups[i].ToArray(),true,true);
+                        AssetDatabase.CreateAsset(mesh,path);
+                    }
+                    float tint=.8f+i*.065f;
+                    var material=Material("Paving tone "+i,shader,new Color(.66f*tint,.57f*tint,.43f*tint),texture,.25f);
+                    var batch=new GameObject("Paving batch "+i);
+                    batch.transform.SetParent(city,false);
+                    batch.AddComponent<MeshFilter>().sharedMesh=mesh;
+                    batch.AddComponent<MeshRenderer>().sharedMaterial=material;
+                    batch.isStatic=true;
+                }
+            }
+            finally { Object.DestroyImmediate(sample); }
         }
     }
 }
