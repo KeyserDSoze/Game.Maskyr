@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Maskyr.Rules
 {
@@ -43,6 +44,37 @@ namespace Maskyr.Rules
             return x*x+z*z<=radius*radius;
         }
     }
+    // Placement ordering is advisory. Only the authoritative world's actual
+    // TryPlace result can approve a candidate, even when every cell is crowded.
+    public static class RespawnOrder
+    {
+        public static ArenaPoint[] Rank(ArenaPoint preferred,IReadOnlyList<ArenaPoint> alternatives,
+            IReadOnlyList<ArenaEntity> bodies,IReadOnlyList<ArenaSmoke> smoke,long nowMs)
+        {
+            if(alternatives.Count>8||bodies.Count>SceneBridgeCodec.MaxCrowd+16)
+                throw new ArgumentOutOfRangeException(nameof(alternatives));
+            var points=new List<ArenaPoint>(alternatives.Count+1){preferred};
+            foreach(var point in alternatives)if(!points.Contains(point))points.Add(point);
+            return points.Select((point,index)=>(Point:point,Index:index,
+                InSmoke:ArenaSmokeRules.Contains(point,smoke,nowMs),Clearance:Clearance(point,bodies)))
+                .OrderBy(p=>p.InSmoke).ThenByDescending(p=>p.Clearance).ThenBy(p=>p.Index)
+                .Select(p=>p.Point).ToArray();
+        }
+        private static float Clearance(ArenaPoint point,IReadOnlyList<ArenaEntity> bodies)
+        {
+            // Beyond two metres, keep authored order rather than chasing
+            // marginal distance advantages across the map.
+            float nearest=4;
+            foreach(var body in bodies)
+            {
+                if(!body.Visible)continue;
+                float dx=body.X-point.X,dz=body.Z-point.Z,distance=dx*dx+dz*dz;
+                if(distance>=0&&distance<nearest)nearest=distance;
+            }
+            return nearest;
+        }
+    }
+
     // Called only on the owning simulation thread. World owns collision and occlusion.
     public interface IArenaWorld
     {

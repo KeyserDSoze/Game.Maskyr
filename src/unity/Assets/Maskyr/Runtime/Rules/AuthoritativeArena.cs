@@ -53,7 +53,7 @@ namespace Maskyr.Rules
             public int Id,Appearance,Slot;
             public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ;
             public ArenaPoint Waypoint,Previous;
-            public int StuckTicks,PauseUntilTick;
+            public int StuckTicks,PauseUntilTick,NextRespawnTick;
             #nullable enable
             public CrowdRoutine? Routine;
             public CrowdSocialVisit? Visit;
@@ -78,6 +78,8 @@ namespace Maskyr.Rules
         private readonly IArenaWorld world;
         private readonly CrowdNavigationGrid navigation=new();
         private readonly CrowdCongestion congestion=new();
+        private readonly ArenaPoint[] respawnAlternatives=ArenaLayout.Spawns;
+        private const int RespawnRetryTicks=6;
         private readonly AbilityRuntime abilities=ArenaSkillCatalog.CreatePractice();
         private readonly Dictionary<int,Entity> decoys=new();
         private readonly Dictionary<int,(int VictimEntity,int AssignedAtCast,long Due)> poisons=new();
@@ -177,30 +179,21 @@ namespace Maskyr.Rules
             smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
             foreach(var decoy in decoys.Values)
                 if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs){decoy.Visible=false;world.SetVisible(decoy.Id,false);}
+            int first=ArenaInitiative.FirstIndex(matchSeed,Tick,roster.Length);
+            for(int i=0;i<roster.Length;i++)
+            {
+                int slot=roster[(first+i)%roster.Length];
+                var e=players[slot];
+                if(!match.IsAlive(slot)&&e.Visible)Hide(e);
+                if(!e.Visible&&match.CanRespawn(slot)&&Tick>=e.NextRespawnTick)TryRespawn(e);
+            }
             foreach(var slot in roster)
             {
                 var e=players[slot];var state=inputs[slot];
-                if(!match.IsAlive(slot))
+                if(!match.IsAlive(slot)||!e.Visible)
                 {
-                    if(e.Visible)Hide(e);
                     e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;
-                    if(!match.CanRespawn(slot))continue;
-                }
-                if(!e.Visible)
-                {
-                    if(!match.CanRespawn(slot))continue;
-                    var spawn=new ArenaPoint(e.SpawnX,e.SpawnZ);
-                    if(!world.TryPlace(e.Id,spawn))
-                    {
-                        bool found=false;
-                        foreach(var alternate in ArenaLayout.Spawns)
-                            if(world.TryPlace(e.Id,alternate)){spawn=alternate;found=true;break;}
-                        if(!found)continue;
-                    }
-                    if(!match.ConfirmRespawn(slot))throw new InvalidOperationException("Respawn confirmation lost.");
-                    world.SetVisible(e.Id,true);
-                    e.Visible=true;e.X=spawn.X;e.Z=spawn.Z;e.FacingX=0;e.FacingZ=1;
-                    state.X=state.Z=0;state.Strike=false;state.Ability=0;
+                    continue;
                 }
                 bool valid=Tick-state.ReceivedTick<=InputLifetimeTicks;
                 Move(e,valid?state.X:0,valid?state.Z:0);
@@ -220,7 +213,6 @@ namespace Maskyr.Rules
             // ordinary pedestrians, without adding any role to the public wire.
             foreach(var decoy in decoys.Values)
                 if(decoy.Visible)TickCrowd(decoy);
-            int first=ArenaInitiative.FirstIndex(matchSeed,Tick,roster.Length);
             // Defensive effects are established before targeted casts. Within
             // each phase rotate priority instead of always favoring slot one.
             for(int phase=0;phase<2;phase++)
@@ -243,6 +235,23 @@ namespace Maskyr.Rules
                 state.Strike=false;
                 if(strike&&match.IsAlive(slot)&&players[slot].Visible)Strike(players[slot]);
             }
+        }
+
+        private void TryRespawn(Entity actor)
+        {
+            var preferred=new ArenaPoint(actor.SpawnX,actor.SpawnZ);
+            foreach(var point in RespawnOrder.Rank(preferred,respawnAlternatives,PublicSnapshot(),smoke,ElapsedMs))
+            {
+                if(!world.TryPlace(actor.Id,point))continue;
+                if(!match.ConfirmRespawn(actor.Slot))throw new InvalidOperationException("Respawn confirmation lost.");
+                world.SetVisible(actor.Id,true);
+                actor.Visible=true;actor.X=point.X;actor.Z=point.Z;
+                actor.FacingX=0;actor.FacingZ=1;actor.Speed=0;actor.NextRespawnTick=0;
+                var state=inputs[actor.Slot];
+                state.X=state.Z=0;state.Strike=false;state.Ability=0;
+                return;
+            }
+            actor.NextRespawnTick=Tick+RespawnRetryTicks;
         }
 
         private static ArenaPoint Point(Entity e)=>new ArenaPoint(e.X,e.Z);
