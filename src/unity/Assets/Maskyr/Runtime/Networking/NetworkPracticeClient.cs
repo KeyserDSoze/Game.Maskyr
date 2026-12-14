@@ -45,7 +45,7 @@ namespace Maskyr.Networking
         private ProfilePanel profilePanel;
         private LobbyPanel lobbyPanel;
         private ClientSettingsPanel preferences;
-        private bool showSettings,rankedOptIn,rankedSession,inviteSubmitted;
+        private bool showSettings,rankedOptIn,rankedReconnectOptIn,rankedSession,inviteSubmitted;
         private bool rankedQueueBusy,rankedQueueTouched;
         private int rankedQueueAction;
         private string rankedQueueState="idle";
@@ -67,6 +67,7 @@ namespace Maskyr.Networking
             // Four local desktop windows must continue receiving snapshots while unfocused.
             Application.runInBackground=true;
             rankedOptIn=(Application.isEditor||Debug.isDebugBuild)&&Array.IndexOf(Environment.GetCommandLineArgs(),"-maskyr-ranked-local")>=0;
+            rankedReconnectOptIn=rankedOptIn&&Array.IndexOf(Environment.GetCommandLineArgs(),"-maskyr-ranked-reconnect")>=0;
             effects=gameObject.AddComponent<NetworkEffects>();
             footsteps=gameObject.AddComponent<SpatialFootsteps>();
             effects.Configure(courtyardArt,flatFloor,smokeMaterial);
@@ -290,14 +291,19 @@ namespace Maskyr.Networking
             }
             inviteMatch=invitePlayer=inviteError="";
             state="network-connecting";
+            bool recoverable=true;
             try{await RunConnection(match,ticket,ct,true);}
             catch(Exception error) when(!ct.IsCancellationRequested&&
                 (error is WebSocketException||error is IOException||error is HttpRequestException||error is OperationCanceledException))
             {
-                // A missing terminal frame does not prove that the backend failed to settle.
-                if(state!="network-aborted")state="network-unconfirmed";
+                // Protocol errors must not be retried. Missing terminal frames are
+                // not evidence of failed settlement.
+                recoverable=!(error is InvalidDataException);
             }
             finally{ticket=null;}
+            ct.ThrowIfCancellationRequested();
+            if(rankedReconnectOptIn&&recoverable&&state=="network-running"&&latest?.state=="running")
+                await TryRankedResume(control,token,match,ct);
             ct.ThrowIfCancellationRequested();
             bool aborted=state=="network-aborted";
             if(!aborted)state="network-ranked-receipt";
@@ -337,6 +343,37 @@ namespace Maskyr.Networking
             catch(Exception error) when(!ct.IsCancellationRequested&&
                 (error is HttpRequestException||error is OperationCanceledException||error is IOException||error is InvalidOperationException||error is ArgumentException))
             { /* Durable receipt still valid if profile refresh is unavailable. */ }
+        }
+
+        private async Task TryRankedResume(LocalControlPlane control,string token,Guid match,CancellationToken ct)
+        {
+            state="network-ranked-reconnecting";
+            pendingStrike=false;pendingAbility=0;
+            TicketMessage ticket=null;
+            // Keep the 15-second room deadline authoritative. Reserve time for
+            // the socket handshake rather than continually rotating tickets.
+            using(var claim=CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                claim.CancelAfter(TimeSpan.FromSeconds(9));
+                try
+                {
+                    while(ticket==null)
+                    {
+                        await Task.Delay(350,claim.Token);
+                        ticket=await control.ClaimRankedResumeAsync(token,match,claim.Token);
+                    }
+                }
+                catch(Exception error) when(!ct.IsCancellationRequested&&
+                    (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
+                {return;}
+            }
+            // One same-process attempt. Never reset lastTick, sequence, own
+            // entity, cooldowns or equipped mask. The socket validates the pin.
+            try{await RunConnection(match,ticket.token,ct,true);}
+            catch(Exception error) when(!ct.IsCancellationRequested&&
+                (error is WebSocketException||error is IOException||error is OperationCanceledException))
+            { /* Exact durable receipt remains the only outcome authority. */ }
+            finally{ticket=null;}
         }
 
         private async Task RunConnection(Guid match,string ticket,CancellationToken ct,bool ranked=false)

@@ -169,6 +169,7 @@ namespace Maskyr.Localization
             ["ranked-aborted"] = new[] { "Ranked match interrupted", "Partita ranked interrotta" },
             ["network-settling"] = new[] { "Awaiting authoritative result", "In attesa del risultato autorevole" },
             ["network-unconfirmed"] = new[] { "Result not confirmed; check private history", "Risultato non confermato: controlla lo storico privato" },
+            ["network-ranked-reconnecting"] = new[] { "Recovering the same ranked slot", "Riconnessione allo stesso slot ranked" },
             ["network-ranked-receipt"] = new[] { "Retrieving your recorded result", "Recupero del risultato registrato" },
             ["ranked-result-title"] = new[] { "Competitive result", "Risultato competitivo" },
             ["ranked-receipt-loading"] = new[] { "Retrieving durable receipt…", "Recupero ricevuta persistente…" },

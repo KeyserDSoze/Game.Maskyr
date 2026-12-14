@@ -151,6 +151,14 @@ namespace Maskyr.Networking
             return ticket;
         }
 
+        public async Task<TicketMessage> ClaimRankedResumeAsync(string token,Guid match,CancellationToken ct)
+        {
+            var ticket=await Request<TicketMessage>(HttpMethod.Post,"/api/players/me/ranked-resume",token,ct,
+                new ResumeRequest{matchId=match.ToString("D")},true);
+            if(ticket!=null)SnapshotValidation.ValidateRankedResumeTicket(ticket,match,DateTimeOffset.UtcNow);
+            return ticket;
+        }
+
         public async Task<RankedQueueMessage> RankedQueueAsync(string token,bool join,CancellationToken ct)
         {
             var status=await Request<RankedQueueMessage>(join?HttpMethod.Post:HttpMethod.Get,

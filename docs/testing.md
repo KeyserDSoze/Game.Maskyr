@@ -132,3 +132,6 @@ Rating transaction regression deliberately forces a played-counter overflow afte
 
 ## Rating history and private standing
 Previous final rating/rollback CI 49304321991 completed successfully. New PostgreSQL regression plays eleven logical completed scoped matches across exposure windows and checks placement, shared ranks, peak, newest-first pagination, cursor boundaries, abort and nonmember exclusion. HTTP JWT tests verify authentication, identity overrides and bounded query arguments; Unity EditMode validates history order/cursor, duplicate match rejection and standing invariants. Native UI review remains pending (#46 #47).
+
+## Ranked reconnect
+Rating archive/standing CI 49309466789 completed successfully. New PostgreSQL cases cover pre-start rejection, wrong scope/membership, concurrent ticket claim/consume, immutable original pin, exact expiry, no reopen and abort cleanup. Room tests cover continued ticking, stale peer rejection, same slot, second disconnect, deadline and terminal settlement. Signed JWT/opt-in HTTP tests and Unity ticket wire validation added. Native same-process disconnect and timed four-client ranked playtest remain pending (#48).

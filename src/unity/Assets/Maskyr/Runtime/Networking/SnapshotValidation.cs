@@ -138,6 +138,15 @@ namespace Maskyr.Networking
             }
         }
 
+        public static void ValidateRankedResumeTicket(TicketMessage ticket,System.Guid match,System.DateTimeOffset now)
+        {
+            ValidateRankedTicket(ticket,now);
+            if(match==System.Guid.Empty||!System.Guid.TryParse(ticket.matchId,out var id)||id!=match||
+                !System.DateTimeOffset.TryParse(ticket.expiresAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out var expires)||expires>now.AddSeconds(15))
+                throw new InvalidDataException("Invalid ranked resume ticket.");
+        }
+
         public static void ValidateRankedTicket(TicketMessage ticket,System.DateTimeOffset now)
         {
             if(ticket==null||!ValidRankedInvitation(ticket.matchId,ticket.token)||
