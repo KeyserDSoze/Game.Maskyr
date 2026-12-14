@@ -211,6 +211,44 @@ public sealed class RankedSettlementTests
         Assert.Equal(0L,await LedgerCount(db,match.Id));
     }
 
+    [Fact]
+    public async Task SeasonsPinAtIssueAndRankOnlyCompletedScopedRankedResults()
+    {
+        using var db=Database();
+        // Non-overlapping deterministic window isolated from ordinary system-time fixtures.
+        var clock=new RunClock{Now=new DateTimeOffset(2040,1,1,12,0,0,TimeSpan.Zero)};
+        var seasons=new PostgresRankedSeasonStore(db,clock);
+        string key="test-2040-alpha";
+        var start=clock.Now.AddDays(-1);var end=clock.Now.AddMinutes(4);
+        Assert.True(await seasons.CreateAsync(key,start,end,Ct));
+        Assert.True(await seasons.CreateAsync(key,start,end,Ct));
+        Assert.False(await seasons.CreateAsync(key,start,end.AddHours(1),Ct));
+        Assert.False(await seasons.CreateAsync("test-overlap",start.AddHours(1),end.AddDays(1),Ct));
+        Assert.True(await seasons.CreateAsync("test-2040-beta",end,end.AddDays(30),Ct));
+        var match=await Fixture(db,"ranked");
+        var practice=await Fixture(db,"practice");
+        await PrepareRun(db,match.Id,clock,Policy());
+        var runs=new PostgresRankedRunStore(db,clock);
+        var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
+        await AdmitRoster(db,match.Id,clock);
+        Assert.True(await runs.StartAsync(match.Id,grant.Token,Ct));
+        var empty=await seasons.GetAsync(match.Players[0],null,Ct);
+        Assert.Equal(key,empty.SeasonKey);Assert.Null(empty.Position);Assert.Equal(0L,empty.Participants);
+        clock.Now=clock.Now.AddMinutes(8);
+        await new PostgresRankedSettlement(db,Policy(),clock).SettleRunAsync(match.Id,grant.Token,14400,
+            [new(1,100),new(2,50),new(3,50),new(4,-100)],Ct);
+        var winner=await seasons.GetAsync(match.Players[0],key,Ct);
+        Assert.Equal(1L,winner.Position);Assert.Equal(3L,winner.Points);Assert.Equal(4L,winner.Participants);
+        Assert.Equal(1L,winner.Played);Assert.Equal(1L,winner.Victories);
+        var loser=await seasons.GetAsync(match.Players[1],key,Ct);
+        Assert.Equal(2L,loser.Position);Assert.Equal(0L,loser.Points);
+        Assert.Equal(loser.Position,(await seasons.GetAsync(match.Players[2],key,Ct)).Position);
+        Assert.Null((await seasons.GetAsync(practice.Players[0],key,Ct)).Position);
+        var current=await seasons.GetAsync(match.Players[0],null,Ct);
+        Assert.Equal("test-2040-beta",current.SeasonKey);Assert.Equal(0L,current.Played);
+        Assert.Equal("inactive",(await seasons.GetAsync(match.Players[0],"missing-season",Ct)).State);
+    }
+
     private sealed class RunClock:TimeProvider
     {
         public DateTimeOffset Now=DateTimeOffset.UtcNow;
