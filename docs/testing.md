@@ -144,6 +144,7 @@ Effective for new main revisions after the tag-only workflow change (#49, ADR 00
 
 | Tag pattern | Backend CI | Licensed Unity verification |
 | --- | --- | --- |
+| `build-*` | compilation only; no tests | no |
 | `test-backend-*` | yes | no |
 | `test-unity-*` | no | yes |
 | `test-all-*` | yes | yes |
@@ -158,3 +159,6 @@ git push origin refs/tags/test-backend-001
 ```
 
 Use a fresh unique tag per checkpoint. Do not move or reuse tags, push all tags indiscriminately, or create a test tag automatically while developing. The tag selects the exact commit and its workflow definition; old revisions may contain the old trigger policy. All existing test commands, execution-count gates, reports, Docker/OIDC smoke and Unity licensed runner requirements remain intact. Unity tags require an available trusted self-hosted `unity-maskyr` runner and configured licensed editor; request backend-only verification when Unity is unavailable. Continue writing tests before implementation, run local checks where possible, and keep acceptance pending until actual evidence is recorded. No CI run is expected for ordinary development commits. The last pre-change reconnect run 49311405100 completed successfully; native Unity remains unverified.
+
+### Build-only checkpoints (#50)
+Use `git tag build-001` and `git push origin refs/tags/build-001` on the selected main revision to restore and build the complete .NET solution in Release, including test assemblies. No test execution, Docker, OIDC, Unity or artifact-producing smoke jobs. Warnings-as-errors and dependency restore checks remain enabled. `build-*` never triggers either full suite. Accumulate many features before requesting full validation; build evidence is not acceptance evidence. The licensed Unity editor/compiler is not covered by this .NET build.

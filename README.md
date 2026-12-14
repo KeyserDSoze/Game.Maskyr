@@ -43,7 +43,7 @@ git tag test-backend-001
 git push origin refs/tags/test-backend-001
 ```
 
-Use `test-unity-001` instead for the licensed Unity suite, or `test-all-001` for both. Choose a unique suffix for each verification checkpoint and push only the intended tag. Other tags do not start these workflows. The Unity runner still requires a trusted licensed editor. No test tag is created automatically. See [testing](docs/testing.md#on-demand-github-actions).
+Use `build-001` for restore and compilation only (including .NET test assemblies, without running tests), `test-unity-001` for the licensed Unity suite, or `test-all-001` for both full suites. Choose a unique suffix for each verification checkpoint and push only the intended tag. Other tags do not start these workflows. The Unity runner still requires a trusted licensed editor. No test tag is created automatically. See [testing](docs/testing.md#on-demand-github-actions).
 
 Track [features and stories](https://github.com/KeyserDSoze/Game.Maskyr/issues). Work directly on main, test first, record evidence, update issue tracking.
 
