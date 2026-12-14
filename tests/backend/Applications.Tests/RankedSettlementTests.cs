@@ -126,7 +126,7 @@ public sealed class RankedSettlementTests
         await using(var c=await db.OpenAsync(Ct))
         await using(var cmd=c.CreateCommand())
         {
-            cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=NULL WHERE match_id=@match";
+            cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=NULL WHERE match_id=@match; UPDATE maskyr_matches SET created_at=now(),admission_until=now()+interval '2 minutes',expires_at=now()+interval '15 minutes' WHERE id=@match";
             cmd.Parameters.AddWithValue("match",ranked.Id);
             await cmd.ExecuteNonQueryAsync(Ct);
         }

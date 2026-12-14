@@ -11,6 +11,15 @@ public sealed class PostgresLoadoutStore(PostgresConnection db,ProgressionPolicy
     {
         await using var connection=await db.OpenAsync(ct);
         await using var tx=await connection.BeginTransactionAsync(ct);
+        var snapshot=await ReadSnapshotWithinAsync(connection,tx,policy,playerId,ct);
+        var result=await action(connection,tx,snapshot);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal static async Task<ProgressionSnapshot> ReadSnapshotWithinAsync(NpgsqlConnection connection,NpgsqlTransaction tx,
+        ProgressionPolicy policy,Guid playerId,CancellationToken ct)
+    {
         long totalXp;
         // Serialize with XP settlement, then read the unlocked rows under the same lock.
         await using(var query=new NpgsqlCommand("SELECT total_xp FROM maskyr_players WHERE id=@player FOR UPDATE",connection,tx))
@@ -31,13 +40,14 @@ public sealed class PostgresLoadoutStore(PostgresConnection db,ProgressionPolicy
                 else if(reader.GetString(0)=="Skill")skills.Add(reader.GetString(1));
             }
         }
-        snapshot=snapshot with {UnlockedCharacters=characters.ToArray(),UnlockedSkills=skills.ToArray()};
-        var result=await action(connection,tx,snapshot);
-        await tx.CommitAsync(ct);
-        return result;
+        return snapshot with {UnlockedCharacters=characters.ToArray(),UnlockedSkills=skills.ToArray()};
     }
 
-    public Task<LoadoutSelection> GetAsync(Guid playerId,CancellationToken ct)=>WithPlayer(playerId,async(c,tx,snapshot)=>
+    public Task<LoadoutSelection> GetAsync(Guid playerId,CancellationToken ct)=>WithPlayer(playerId,
+        (c,tx,snapshot)=>ReadSelectionWithinAsync(c,tx,policy,playerId,snapshot,ct),ct);
+
+    internal static async Task<LoadoutSelection> ReadSelectionWithinAsync(NpgsqlConnection c,NpgsqlTransaction tx,
+        ProgressionPolicy policy,Guid playerId,ProgressionSnapshot snapshot,CancellationToken ct)
     {
         await using var query=new NpgsqlCommand("SELECT character_id,skill_ids FROM maskyr_player_loadouts WHERE player_id=@player",c,tx);
         query.Parameters.AddWithValue("player",playerId);
@@ -49,7 +59,7 @@ public sealed class PostgresLoadoutStore(PostgresConnection db,ProgressionPolicy
         }
         // Catalog retirement invalidates a stored choice; return a safe current starter without a hidden write.
         return LoadoutRules.Default(policy,snapshot);
-    },ct);
+    }
 
     public Task<bool> SaveAsync(Guid playerId,LoadoutSelection selection,CancellationToken ct)=>WithPlayer(playerId,async(c,tx,snapshot)=>
     {

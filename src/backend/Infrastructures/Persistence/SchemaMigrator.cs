@@ -127,6 +127,21 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 UNIQUE(match_id,slot),
                 FOREIGN KEY(match_id,player_id,slot) REFERENCES maskyr_match_members(match_id,player_id,slot)
             );
+            """),
+        (9, """
+            CREATE TABLE maskyr_ranked_loadouts (
+                match_id uuid NOT NULL,
+                player_id uuid NOT NULL,
+                slot integer NOT NULL CHECK(slot BETWEEN 1 AND 4),
+                policy_version text NOT NULL CHECK(length(policy_version)>0),
+                character_id text COLLATE "C" NOT NULL CHECK(length(character_id) BETWEEN 1 AND 128),
+                skill_ids text[] NOT NULL CHECK(cardinality(skill_ids) BETWEEN 1 AND 2),
+                PRIMARY KEY(match_id,player_id),
+                UNIQUE(match_id,slot),
+                FOREIGN KEY(match_id,player_id,slot) REFERENCES maskyr_match_members(match_id,player_id,slot),
+                CHECK(array_position(skill_ids,NULL) IS NULL),
+                CHECK(cardinality(skill_ids)=1 OR skill_ids[1]<>skill_ids[2])
+            );
             """)
     ];
 

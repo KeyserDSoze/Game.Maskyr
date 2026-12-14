@@ -47,6 +47,7 @@ builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequir
 // Whole-roster settlement is internal only; no HTTP ranked ingress exists.
 builder.Services.AddSingleton<IRankedMatchSettlement,PostgresRankedSettlement>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
+builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
