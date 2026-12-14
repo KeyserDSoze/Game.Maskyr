@@ -91,6 +91,27 @@ public sealed class PostgresMatchmakingTests
         Assert.Equal("idle",(await store.GetAsync(ids[0],Ct)).State);
     }
 
+    [Fact]
+    public async Task PracticeClosureReleasesPlayersAndRevokesOutstandingTickets()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        foreach(var id in ids) await store.JoinAsync(id,Ct);
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        var pending=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[1],Ct));
+        Assert.False(await store.ClosePracticeAsync(match,"aborted",Ct));
+        Assert.NotNull(await store.ConsumeAsync(match,ticket.Token,Ct));
+        Assert.False(await store.ClosePracticeAsync(match,"completed",Ct));
+        Assert.True(await store.ClosePracticeAsync(match,"aborted",Ct));
+        Assert.True(await store.ClosePracticeAsync(match,"aborted",Ct));
+        Assert.False(await store.ClosePracticeAsync(match,"completed",Ct));
+        Assert.Null(await store.ConsumeAsync(match,pending.Token,Ct));
+        Assert.All(await Task.WhenAll(ids.Select(id=>store.GetAsync(id,Ct))),v=>Assert.Equal("idle",v.State));
+        Assert.Equal("queued",(await store.JoinAsync(ids[0],Ct)).State);
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;

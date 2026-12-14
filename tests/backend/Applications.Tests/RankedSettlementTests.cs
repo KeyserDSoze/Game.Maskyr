@@ -1,0 +1,129 @@
+using Game.Maskyr.Domains.Players;
+using Game.Maskyr.Domains.Progression;
+using Game.Maskyr.Infrastructures.Persistence;
+using Game.Maskyr.Infrastructures.Players;
+using Game.Maskyr.Infrastructures.Progression;
+using Xunit;
+
+namespace Game.Maskyr.Applications.Tests;
+
+[Trait("Category","Postgres")]
+public sealed class RankedSettlementTests
+{
+    private static readonly CancellationToken Ct=CancellationToken.None;
+    private static ProgressionPolicy Policy(string version="alpha-v1")=>new(version,100,40,[0L,250L],
+        [new("noble",UnlockKind.Character,1),new("smoke",UnlockKind.Skill,1)]);
+    private static PostgresConnection Database()=>new(Environment.GetEnvironmentVariable("MASKYR_TEST_POSTGRES")
+        ?? throw new InvalidOperationException("Run the isolated PostgreSQL smoke script."),null);
+
+    [Fact]
+    public async Task ExactRosterSettlesAtomicallyAndReplayReturnsOriginalAwards()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        var store=new PostgresRankedSettlement(db,Policy(),TimeProvider.System);
+        RankedScore[] scores=[new(1,150),new(2,100),new(3,50),new(4,-100)];
+        var results=await Task.WhenAll(Enumerable.Range(0,5).Select(_=>store.SettleAsync(match.Id,scores,Ct)));
+        foreach(var result in results) Assert.Equal(results[0].ToArray(),result.ToArray());
+        Assert.Equal(new[]{100,40,40,40},results[0].Select(r=>r.AwardedXp));
+        Assert.Equal(new[]{"Victory","Defeat","Defeat","Defeat"},results[0].Select(r=>r.Outcome));
+        Assert.Equal(4L,await LedgerCount(db,match.Id));
+        var replay=await new PostgresRankedSettlement(db,Policy("next"),TimeProvider.System).SettleAsync(match.Id,scores,Ct);
+        Assert.Equal(results[0].ToArray(),replay.ToArray());
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>store.SettleAsync(match.Id,
+            [new(1,0),new(2,100),new(3,50),new(4,-100)],Ct));
+    }
+
+    [Fact]
+    public async Task PracticeIncompleteAndWrongVersionCannotAwardXp()
+    {
+        using var db=Database();
+        var practice=await Fixture(db,"practice");
+        var ranked=await Fixture(db,"ranked");
+        var store=new PostgresRankedSettlement(db,Policy(),TimeProvider.System);
+        RankedScore[] scores=[new(1,100),new(2,0),new(3,0),new(4,0)];
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>store.SettleAsync(practice.Id,scores,Ct));
+        await Assert.ThrowsAsync<ArgumentException>(()=>store.SettleAsync(ranked.Id,[new(1,100)],Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>
+            new PostgresRankedSettlement(db,Policy("next"),TimeProvider.System).SettleAsync(ranked.Id,scores,Ct));
+        Assert.Equal(0L,await LedgerCount(db,practice.Id));
+        Assert.Equal(0L,await LedgerCount(db,ranked.Id));
+    }
+
+    [Fact]
+    public async Task TiedLeadersReceiveNoXpWhileOtherCompletedPlayersReceiveDefeatXp()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        var result=await new PostgresRankedSettlement(db,Policy(),TimeProvider.System).SettleAsync(match.Id,
+            [new(1,100),new(2,100),new(3,0),new(4,-50)],Ct);
+        Assert.Equal(new[]{"Draw","Draw","Defeat","Defeat"},result.Select(x=>x.Outcome));
+        Assert.Equal(new[]{0,0,40,40},result.Select(x=>x.AwardedXp));
+        Assert.Equal(2L,await LedgerCount(db,match.Id));
+    }
+
+    [Fact]
+    public async Task OverflowRollsBackEveryAwardAndMatchClosure()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="UPDATE maskyr_players SET total_xp=@xp WHERE id=@id";
+            cmd.Parameters.AddWithValue("xp",long.MaxValue);
+            cmd.Parameters.AddWithValue("id",match.Players[3]);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        await Assert.ThrowsAsync<OverflowException>(()=>new PostgresRankedSettlement(db,Policy(),TimeProvider.System)
+            .SettleAsync(match.Id,[new(1,100),new(2,0),new(3,0),new(4,0)],Ct));
+        Assert.Equal(0L,await LedgerCount(db,match.Id));
+        await using var connection=await db.OpenAsync(Ct);
+        await using var check=connection.CreateCommand();
+        check.CommandText="SELECT state FROM maskyr_matches WHERE id=@match";
+        check.Parameters.AddWithValue("match",match.Id);
+        Assert.Equal("allocated",await check.ExecuteScalarAsync(Ct));
+    }
+
+    private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind)
+    {
+        await new SchemaMigrator(db).MigrateAsync(Ct);
+        var players=new Guid[4];
+        for(int i=0;i<4;i++)
+        {
+            Assert.True(ExternalIdentity.TryCreate("https://ranked.test",Guid.NewGuid().ToString("N"),out var identity));
+            players[i]=(await new PostgresPlayerStore(db).FindOrCreateAsync(identity!,Ct)).Id;
+        }
+        var match=Guid.NewGuid();
+        await using var c=await db.OpenAsync(Ct);
+        await using var tx=await c.BeginTransactionAsync(Ct);
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.Transaction=tx;
+            cmd.CommandText="""
+                INSERT INTO maskyr_matches(id,mode,policy_version,created_at,admission_until,expires_at,kind)
+                VALUES(@match,'deathmatch','alpha-v1',now()-interval '10 minutes',now()-interval '8 minutes',now()+interval '5 minutes',@kind)
+                """;
+            cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("kind",kind);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        for(int i=0;i<4;i++)
+        {
+            await using var cmd=c.CreateCommand();cmd.Transaction=tx;
+            cmd.CommandText="INSERT INTO maskyr_match_members(match_id,player_id,slot,admitted_at) VALUES(@match,@player,@slot,now()-interval '9 minutes')";
+            cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("player",players[i]);cmd.Parameters.AddWithValue("slot",i+1);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        await tx.CommitAsync(Ct);
+        return (match,players);
+    }
+
+    private static async Task<long> LedgerCount(PostgresConnection db,Guid match)
+    {
+        await using var c=await db.OpenAsync(Ct);
+        await using var cmd=c.CreateCommand();
+        cmd.CommandText="SELECT count(*) FROM maskyr_xp_ledger WHERE match_id=@match";
+        cmd.Parameters.AddWithValue("match",match);
+        return Assert.IsType<long>(await cmd.ExecuteScalarAsync(Ct));
+    }
+}
