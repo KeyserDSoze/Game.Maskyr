@@ -173,3 +173,5 @@ Deferred social feedback cases cover public-only distance/pace/appearance bounda
 Deferred routine style source tests exercise seeded reproducibility, all three styles, style-specific pace/dwell bounds and landmark probabilities, alongside existing independent route and congestion checks. No execution (#54).
 
 Deferred smoke route cases exercise live crossing avoidance, adjacent-only geometry, lower exposure from inside the cloud, deterministic selection, invalid edge rejection and exact expiry. No full test or native run (#55).
+
+Deferred moving-decoy cases cover deterministic displacement in flat geometry, unchanged owner position/score, stable identity/appearance, expiry and cooldown, and a blocking world that refuses movement. Existing schema/privacy and ability cases remain. Full tests and Unity execution deferred (#56).

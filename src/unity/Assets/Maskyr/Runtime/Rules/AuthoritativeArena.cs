@@ -83,6 +83,7 @@ namespace Maskyr.Rules
         private readonly List<ArenaSmoke> smoke=new();
         private int effectId;
         private readonly int[] roster;
+        private readonly int matchSeed;
         public int Tick {get;private set;}
         public long ElapsedMs=>(long)Tick*1000/TickRate;
         public long RemainingMs=>match.RemainingMs;
@@ -95,6 +96,7 @@ namespace Maskyr.Rules
         {
             var pins=ArenaLoadout.Validate(loadouts??Array.Empty<ArenaLoadout>(),mode);
             this.world=world??throw new ArgumentNullException(nameof(world));
+            matchSeed=seed;
             roster=slots.OrderBy(x=>x).ToArray();
             if(roster.Length<2||roster.Length>8||roster.Any(x=>x<=0)||roster.Distinct().Count()!=roster.Length)
                 throw new ArgumentException("Invalid roster.",nameof(slots));
@@ -194,6 +196,10 @@ namespace Maskyr.Rules
                 if(e.Slot!=0)continue;
                 TickCrowd(e);
             }
+            // Decoys use the same motion and public environmental inputs as
+            // ordinary pedestrians, without adding any role to the public wire.
+            foreach(var decoy in decoys.Values)
+                if(decoy.Visible)TickCrowd(decoy);
             foreach(var slot in roster)
             {
                 var state=inputs[slot];
@@ -301,7 +307,12 @@ namespace Maskyr.Rules
             if(!world.TryPlace(decoy.Id,point))return;
             if(abilities.Activate(actor.Slot,skill,ElapsedMs)!=ActivationResult.Applied)return;
             decoy.Appearance=Appearance(actor);decoy.X=point.X;decoy.Z=point.Z;
-            decoy.FacingX=actor.FacingX;decoy.FacingZ=actor.FacingZ;
+            decoy.FacingX=actor.FacingX;decoy.FacingZ=actor.FacingZ;decoy.Speed=0;
+            decoy.StuckTicks=0;decoy.PauseUntilTick=0;
+            decoy.Routine=new CrowdRoutine(unchecked(matchSeed^Tick*7919),decoy.Id);
+            // Placement is world-validated above; approach the closest graph
+            // cell by normal world movement, never snap to a navigation node.
+            decoy.Previous=navigation.Nearest(point);decoy.Waypoint=decoy.Previous;
             decoy.Visible=true;decoy.DecoyUntil=ElapsedMs+6000;
             world.SetVisible(decoy.Id,true);
         }

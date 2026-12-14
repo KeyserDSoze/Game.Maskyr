@@ -13,3 +13,6 @@ Deathmatch retains existing seeded ring; Wanted rotates contracts on 30s simulat
 
 ## Manhunt
 Two fixed teams of two, 240-second rounds, roles swap halfway. Hunters score existing hit/penalty values; runners receive +50 each 15 seconds alive and cannot strike or cast poison. Team totals determine victory and both winners receive win; tied totals mean all draw. Private HUD shows team, role and round clock; no public team IDs. See ADR 0028. Provisional tuning, native Unity and full match review pending.
+
+### Decoy locomotion preview
+Decoy keeps the existing six-second lifetime, twenty-second cooldown, legal placement and civilian-hit semantics. While visible it follows ordinary seeded crowd navigation and world collision rather than remaining a stationary figure. This changes movement only; ability eligibility, score, XP and public schema are unchanged. Balance/native review pending (#56).
