@@ -225,6 +225,18 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 CHECK(abs(rating_after-rating_before)<=32),
                 CHECK(played_after<>1 OR rating_before=1000)
             );
+            """),
+        (18, """
+            ALTER TABLE maskyr_match_members
+                ADD COLUMN ranked_resume_until timestamptz,
+                ADD COLUMN ranked_resume_used boolean NOT NULL DEFAULT false,
+                ADD COLUMN ranked_resume_hash bytea UNIQUE,
+                ADD COLUMN ranked_resume_ticket_until timestamptz,
+                ADD CHECK((ranked_resume_hash IS NULL)=(ranked_resume_ticket_until IS NULL)),
+                ADD CHECK(ranked_resume_hash IS NULL OR octet_length(ranked_resume_hash)=32),
+                ADD CHECK(ranked_resume_ticket_until IS NULL OR
+                    (ranked_resume_until IS NOT NULL AND ranked_resume_ticket_until<=ranked_resume_until)),
+                ADD CHECK(NOT ranked_resume_used OR (ranked_resume_until IS NULL AND ranked_resume_hash IS NULL));
             """)
     ];
 

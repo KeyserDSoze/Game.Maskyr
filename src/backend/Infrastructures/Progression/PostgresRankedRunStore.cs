@@ -107,7 +107,7 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                 while(await reader.ReadAsync(ct))closed.Add(reader.GetGuid(0));
             if(closed.Count>0)
             {
-                await using var clear=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL WHERE match_id=ANY(@matches)",
+                await using var clear=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL,ranked_resume_until=NULL,ranked_resume_hash=NULL,ranked_resume_ticket_until=NULL WHERE match_id=ANY(@matches)",
                     ("matches",closed.ToArray()));
                 await clear.ExecuteNonQueryAsync(ct);
             }
@@ -131,7 +131,7 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                 if(await revoke.ExecuteNonQueryAsync(ct)!=1)return false;
             await using(var close=Cmd(c,tx,"UPDATE maskyr_matches SET state='aborted',closed_at=@now WHERE id=@match AND state='allocated'",
                 ("match",matchId),("now",now)))await close.ExecuteNonQueryAsync(ct);
-            await using(var tickets=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL WHERE match_id=@match",
+            await using(var tickets=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL,ranked_resume_until=NULL,ranked_resume_hash=NULL,ranked_resume_ticket_until=NULL WHERE match_id=@match",
                 ("match",matchId)))await tickets.ExecuteNonQueryAsync(ct);
             return true;
         },ct);

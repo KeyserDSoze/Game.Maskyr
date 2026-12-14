@@ -155,6 +155,14 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
             await PostgresRankedRatingStore.ApplyWithinAsync(connection,tx,matchId,awards,ct);
         }
 
+        await using(var clear=new NpgsqlCommand("""
+            UPDATE maskyr_match_members SET ranked_resume_until=NULL,ranked_resume_hash=NULL,ranked_resume_ticket_until=NULL
+            WHERE match_id=@match
+            """,connection,tx))
+        {
+            clear.Parameters.AddWithValue("match",matchId);
+            await clear.ExecuteNonQueryAsync(ct);
+        }
         await using(var finish=new NpgsqlCommand("""
             UPDATE maskyr_matches SET state='completed',closed_at=@now WHERE id=@match
             """,connection,tx))

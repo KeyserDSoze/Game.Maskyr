@@ -13,6 +13,7 @@ internal static class RankedWorkerEndpoints
     private sealed record AllocateRequest(Guid[]? Players);
     private sealed record CandidateRequest(Guid[]? Candidates);
     private sealed record InvitationRequest(Guid MatchId,string? Ticket);
+    private sealed record ResumeRequest(Guid MatchId);
     private sealed record TicketRequest(Guid MatchId,Guid PlayerId,string? RunToken);
     private sealed record AdmitRequest(Guid MatchId,string? Ticket,string? RunToken);
     private sealed record RunRequest(Guid MatchId,string? RunToken);
@@ -83,6 +84,30 @@ internal static class RankedWorkerEndpoints
             return await next(context);
         });
 
+        if(app.Configuration.GetValue<bool>("RankedWorker:ReconnectEnabled"))
+        {
+            app.MapPost("/api/players/me/ranked-resume",async(HttpContext context,ClaimsPrincipal principal,
+                ResumeRequest request,IPlayerStore players,IRankedResumeStore resume,CancellationToken ct)=>
+            {
+                context.Response.Headers.CacheControl="no-store";
+                if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+                if(request.MatchId==Guid.Empty)return Results.BadRequest();
+                var player=await players.FindOrCreateAsync(identity,ct);
+                var ticket=await resume.ClaimAsync(player.Id,request.MatchId,ct);
+                return ticket is null?Results.Conflict():Results.Ok(ticket);
+            }).RequireAuthorization();
+            group.MapPost("/resume-open",async(TicketRequest request,IRankedResumeStore resume,CancellationToken ct)=>
+            {
+                if(!ValidRun(request.MatchId,request.RunToken)||request.PlayerId==Guid.Empty)return Results.BadRequest();
+                return await resume.OpenAsync(request.MatchId,request.PlayerId,request.RunToken!,ct)?Results.NoContent():Results.Conflict();
+            });
+            group.MapPost("/resume",async(AdmitRequest request,IRankedResumeStore resume,CancellationToken ct)=>
+            {
+                if(!ValidRun(request.MatchId,request.RunToken)||!ValidToken(request.Ticket))return Results.BadRequest();
+                var pin=await resume.ConsumeAsync(request.MatchId,request.Ticket!,request.RunToken!,ct);
+                return pin is null?Results.Conflict():Results.Ok(pin);
+            });
+        }
         group.MapPost("/allocate",async(AllocateRequest request,IRankedAllocator allocator,CancellationToken ct)=>
         {
             if(request.Players is not {Length:4}||request.Players.Any(p=>p==Guid.Empty)||request.Players.Distinct().Count()!=4)
