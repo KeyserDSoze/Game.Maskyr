@@ -47,7 +47,7 @@ public sealed class ManhuntTests
         match.AdvanceTo(60000);
         Assert.Equal(new[]{3,4},match.Winners());
         Assert.Equal(300,match.TeamScoreOf(3));
-        Assert.Equal(200,match.TeamScoreOf(1));
+        Assert.Equal(150,match.TeamScoreOf(1));
     }
 
     [Fact]
@@ -81,4 +81,43 @@ public sealed class ManhuntTests
         Assert.Equal(-1,frame.Private[0].TargetAppearance);
         Assert.DoesNotContain(typeof(ArenaEntity).GetFields(),f=>f.Name.Contains("team",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("hunter",StringComparison.OrdinalIgnoreCase));
     }
+
+    [Theory]
+    [InlineData(1000,50)]
+    [InlineData(12000,50)]
+    [InlineData(12001,0)]
+    [InlineData(14000,0)]
+    public void SurvivalRequiresUninterruptedLogicalLifeSinceIntervalStart(long eliminatedAt,int expectedAtHalftime)
+    {
+        var match=Session();
+        match.AdvanceTo(eliminatedAt);
+        Assert.Equal(StrikeResult.Hit,match.Strike(1,3,true,false));
+        match.AdvanceTo(15000);
+        Assert.Equal(0,match.ScoreOf(3));
+        match.AdvanceTo(30000);
+        Assert.Equal(expectedAtHalftime,match.ScoreOf(3));
+        Assert.Equal(100,match.ScoreOf(4));
+        match.AdvanceTo(30000);
+        Assert.Equal(expectedAtHalftime,match.ScoreOf(3));
+    }
+
+    [Fact]
+    public void CatchupAcrossHalftimePreservesOldRoundOwnershipAndIntervalEligibility()
+    {
+        var stepped=Session();var catchup=Session();
+        foreach(var match in new[]{stepped,catchup})
+        {
+            match.AdvanceTo(1000);
+            Assert.Equal(StrikeResult.Hit,match.Strike(1,3,true,false));
+        }
+        foreach(long checkpoint in new long[]{15000,30000,45000,60000})stepped.AdvanceTo(checkpoint);
+        catchup.AdvanceTo(60000);
+        Assert.Equal(50,catchup.ScoreOf(3));
+        Assert.Equal(100,catchup.ScoreOf(4));
+        Assert.Equal(200,catchup.ScoreOf(1));
+        Assert.Equal(100,catchup.ScoreOf(2));
+        for(int slot=1;slot<=4;slot++)Assert.Equal(stepped.ScoreOf(slot),catchup.ScoreOf(slot));
+        Assert.Equal(stepped.Winners(),catchup.Winners());
+    }
+
 }

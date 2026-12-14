@@ -197,4 +197,48 @@ public sealed class AuthoritativeArenaTests
         public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>true;
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void StrikeSelectionOnlyQueriesOcclusionForContendersAndFallsBackIfBlocked(bool blockBest)
+    {
+        var world=new StrikeOcclusionFixture(blockBest);
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30,world);
+        arena.Step();arena.Step();
+        int best=arena.PrivateFor(2).EntityId;
+        int fallback=arena.PrivateFor(3).EntityId;
+        Assert.True(arena.Submit(1,new ArenaInput(1,0,0,true)));
+        arena.Step();
+        Assert.Equal(blockBest?new[]{best,fallback}:new[]{best},world.Checked);
+        Assert.NotEqual(0,arena.PrivateFor(1).Score);
+    }
+
+    private sealed class StrikeOcclusionFixture:IArenaWorld
+    {
+        private readonly Dictionary<int,ArenaPoint> points=new();
+        private readonly bool blockBest;
+        private int slot,bestId;
+        public List<int> Checked {get;}=new();
+        public StrikeOcclusionFixture(bool blockBest){this.blockBest=blockBest;}
+        public void Register(int id,ArenaPoint point)
+        {
+            slot++;
+            if(slot==2)bestId=id;
+            points[id]=slot switch
+            {
+                1=>new ArenaPoint(0,0),2=>new ArenaPoint(0,-1.5f),
+                3=>new ArenaPoint(.8f,-1.2f),_=>new ArenaPoint(0,1.5f)
+            };
+        }
+        public ArenaPoint Move(int id,ArenaPoint from,ArenaPoint desired)=>points[id];
+        public bool TryPlace(int id,ArenaPoint point)=>true;
+        public void SetVisible(int id,bool visible){}
+        public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)
+        {
+            Checked.Add(victim);
+            return !blockBest||victim!=bestId;
+        }
+    }
+
 }
