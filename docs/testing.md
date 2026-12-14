@@ -223,3 +223,5 @@ Deferred mailbox sources cover coalescing, acknowledgement-relative gap bounds (
 Deferred detach regressions cover native unsent slot isolation, no invented acknowledgement, flat movement/action cancellation with retained sequence, fresh input after reconnect, practice room detach before a step, and ranked stale peer/duplicate detach. Native in-flight input and existing eight-tick expiry are unchanged. No build/test execution (#79).
 
 Deferred practice grace regressions independently move UTC forward/backward by two minutes and advance monotonic time: resume at 14.999s, reject at exactly 15s and abort on the next step. No build/test execution (#80).
+
+Deferred Unity EditMode observation cases cover practice/ranked projection mismatch, nonfinite geometry, duplicate entities, dropped and repeated ticks, clock/identity/map/ack regressions, explicit resume baseline and empty/terminal state shapes. No test/build execution (#81).

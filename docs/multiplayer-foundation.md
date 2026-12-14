@@ -72,3 +72,6 @@ Practice and opted-in ranked reconnect now discard pending input for the exact d
 
 ## Monotonic practice reconnect grace (#80)
 The retained practice room measures disconnect grace with TimeProvider timestamps, just as ranked measures elapsed grace. Wall-clock correction no longer changes the configured relative reconnect interval. UTC admission and match lease deadlines remain authoritative; either can still reject a reconnect. The configured 0–30s window, ticket and roster semantics are unchanged.
+
+## Shared client observation continuity (#81)
+Before creating or moving actors, both practice and ranked clients validate the fixed 480-second logical clock, outcome, public geometry, exact own public/private position and visibility/life, and immutable own identity/map/mask. Dropped and repeated ticks are legal; regressions and acknowledgement above the sent watermark are not. Only the first private observation of an explicitly resumed connection may seed a prior-process acknowledgement. Empty waiting and redacted abort observations remain supported. No new fields, no client authority or prediction.

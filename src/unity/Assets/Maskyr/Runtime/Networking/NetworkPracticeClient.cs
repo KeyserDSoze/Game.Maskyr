@@ -39,7 +39,7 @@ namespace Maskyr.Networking
         private CancellationTokenSource active;
         private ClientWebSocket socket;
         private bool disposed,pendingStrike;
-        private int lastTick=-1,sequence,pendingAbility;
+        private int sequence,pendingAbility;
         private SocialBlendHint socialBlend=SocialBlendHint.Unavailable;
         private NetworkEffects effects;
         private SpatialFootsteps footsteps;
@@ -86,7 +86,7 @@ namespace Maskyr.Networking
             rankedQueueState="idle";rankedQueueAction=0;rankedQueueBusy=rankedQueueTouched=false;
             showSettings=false;
             ClearActors();
-            latest=null;socialBlend=SocialBlendHint.Unavailable;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
+            latest=null;socialBlend=SocialBlendHint.Unavailable;sequence=0;pendingStrike=false;pendingAbility=0;
             effects.Clear();footsteps.Clear();
             active=new CancellationTokenSource();
             _=Run(active);
@@ -368,7 +368,7 @@ namespace Maskyr.Networking
                     (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
                 {return;}
             }
-            // One same-process attempt. Never reset lastTick, sequence, own
+            // One same-process attempt. Never reset sequence, own
             // entity, cooldowns or equipped mask. The socket validates the pin.
             try{await RunConnection(match,ticket.token,ct,true);}
             catch(Exception error) when(!ct.IsCancellationRequested&&
@@ -390,7 +390,7 @@ namespace Maskyr.Networking
                     await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+(ranked?"/ranked/match/":"/match/")+match),connect.Token);
                     await Send(connection,new HelloMessage{ticket=ticket},connect.Token);
                 }
-                var read=Read(connection,session.Token);
+                var read=Read(connection,session.Token,state=="network-reconnecting");
                 var write=Write(connection,session.Token);
                 var completed=await Task.WhenAny(read,write);
                 session.Cancel();
@@ -462,7 +462,7 @@ namespace Maskyr.Networking
             }
         }
 
-        private async Task Read(ClientWebSocket connection,CancellationToken ct)
+        private async Task Read(ClientWebSocket connection,CancellationToken ct,bool allowInitialAcknowledgement)
         {
             var buffer=new byte[65536];
             while(!ct.IsCancellationRequested)
@@ -483,18 +483,9 @@ namespace Maskyr.Networking
                     throw new InvalidDataException("Invalid protocol.");
                 SnapshotValidation.ValidateEffects(frame);
                 SnapshotValidation.ValidateMode(frame,assignedMode);
-                SnapshotValidation.ValidateMatchState(frame,rankedSession);
-                // Ranked aborts deliberately carry no private frame and tick zero.
-                if(frame.tick<lastTick&&!(rankedSession&&frame.state=="aborted"))
-                {
-                    if(rankedSession)throw new InvalidDataException("Ranked tick regressed.");
-                    continue;
-                }
-                if(rankedSession)SnapshotValidation.ValidateRankedTransition(latest,frame);
-                lastTick=Math.Max(lastTick,frame.tick);
+                var seen=SnapshotValidation.ValidateObservation(latest,frame,rankedSession,sequence,allowInitialAcknowledgement);
                 if(frame.state=="waiting"){state="network-waiting";continue;}
-                if(frame.entities!=null&&frame.entities.Length>0)Apply(frame);
-                else if(rankedSession&&frame.state!="aborted")throw new InvalidDataException("Missing ranked private frame.");
+                if(seen.Count>0)Apply(frame,seen);
                 state=rankedSession&&(frame.state=="finished"||frame.state=="unconfirmed")?
                     "network-ranked-receipt":"network-"+frame.state;
                 if(frame.state!="running"&&frame.state!="settling")return;
@@ -537,22 +528,9 @@ namespace Maskyr.Networking
             return connection.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,ct);
         }
 
-        private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
-        private void Apply(SnapshotMessage frame)
+        private void Apply(SnapshotMessage frame,HashSet<int> seen)
         {
             if(disposed)return;
-            if(frame.self==null||frame.self.entityId<=0||frame.self.targetAppearance< -1||
-                frame.self.targetAppearance>=AvatarCatalog.Count||frame.entities.Length>SceneBridgeCodec.MaxCrowd+8)
-                throw new InvalidDataException("Invalid private snapshot.");
-            var seen=new HashSet<int>();
-            foreach(var e in frame.entities)
-            {
-                if(e==null||e.entityId<=0||!seen.Add(e.entityId)||e.appearance<0||e.appearance>=AvatarCatalog.Count||
-                    !Finite(e.x)||!Finite(e.z)||Mathf.Abs(e.x)>12.01f||Mathf.Abs(e.z)>10.01f||
-                    !Finite(e.facingX)||!Finite(e.facingZ)||!Finite(e.speed)||e.speed<0||e.speed>10)
-                    throw new InvalidDataException("Invalid entity.");
-            }
-            if(!seen.Contains(frame.self.entityId)||frame.self.acknowledgedSequence<0)throw new InvalidDataException("Invalid own entity or acknowledgement.");
             sequence=Math.Max(sequence,frame.self.acknowledgedSequence);
             if(!frame.self.alive){pendingStrike=false;pendingAbility=0;}
             foreach(var e in frame.entities)

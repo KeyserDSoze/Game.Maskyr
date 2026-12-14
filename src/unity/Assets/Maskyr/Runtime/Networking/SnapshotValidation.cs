@@ -197,6 +197,57 @@ namespace Maskyr.Networking
                 throw new InvalidDataException("Invalid ranked match state.");
         }
 
+        // Validate the complete observation before creating actors or advancing the local input watermark.
+        public static HashSet<int> ValidateObservation(SnapshotMessage previous,SnapshotMessage frame,bool ranked,
+            int highestSent,bool allowInitialAcknowledgement)
+        {
+            ValidateMatchState(frame,ranked);
+            if(frame.version!=1||frame.tick>14400||frame.remainingMs!=480000-(long)frame.tick*1000/AuthoritativeArena.TickRate||
+                (frame.state=="running"&&frame.tick>=14400)||
+                (frame.state=="finished"&&frame.tick!=14400)||
+                (frame.state=="finished"?frame.outcome!="win"&&frame.outcome!="loss"&&frame.outcome!="draw":
+                    !string.IsNullOrEmpty(frame.outcome)))
+                throw new InvalidDataException("Invalid observation clock or outcome.");
+            string map=Map(frame.map);
+            var seen=new HashSet<int>();
+            bool empty=frame.entities==null||frame.entities.Length==0;
+            if(frame.state=="waiting"||frame.state=="aborted"&&empty)
+            {
+                if(!empty||frame.self!=null||frame.tick!=0||
+                    (frame.smoke!=null&&frame.smoke.Length!=0)||(frame.state=="waiting"&&previous!=null))
+                    throw new InvalidDataException("Invalid empty observation.");
+                return seen;
+            }
+            if(empty||frame.entities.Length>SceneBridgeCodec.MaxCrowd+8||frame.self==null||
+                (ranked&&frame.state=="aborted"))
+                throw new InvalidDataException("Missing private observation.");
+            var self=frame.self;
+            if(self.entityId<=0||self.acknowledgedSequence<0||
+                (!ranked&&self.equippedMask!=255)||
+                (ranked&&!ArenaLoadout.ValidPrivateMask(self.equippedMask))||
+                (self.acknowledgedSequence>highestSent&&!(previous==null&&allowInitialAcknowledgement)))
+                throw new InvalidDataException("Invalid own acknowledgement or mask.");
+            EntityMessage own=null;
+            foreach(var e in frame.entities)
+            {
+                if(e==null||e.entityId<=0||!seen.Add(e.entityId)||e.appearance<0||e.appearance>=AvatarCatalog.Count||
+                    !(e.x>=-12.01f&&e.x<=12.01f)||!(e.z>=-10.01f&&e.z<=10.01f)||
+                    !Finite(e.facingX)||!Finite(e.facingZ)||!(e.speed>=0&&e.speed<=10))
+                    throw new InvalidDataException("Invalid public entity.");
+                if(e.entityId==self.entityId)own=e;
+            }
+            if(own==null||self.x!=own.x||self.z!=own.z||self.alive!=own.visible)
+                throw new InvalidDataException("Inconsistent own public/private observation.");
+            if(previous!=null&&(previous.self==null||frame.tick<previous.tick||
+                self.entityId!=previous.self.entityId||self.equippedMask!=previous.self.equippedMask||
+                self.acknowledgedSequence<previous.self.acknowledgedSequence||map!=Map(previous.map)))
+                throw new InvalidDataException("Inconsistent retained observation.");
+            if(ranked)ValidateRankedTransition(previous,frame);
+            return seen;
+        }
+
+        private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+
         public static void ValidateRankedTransition(SnapshotMessage previous,SnapshotMessage next)
         {
             if(next==null)throw new InvalidDataException("Missing ranked snapshot.");
