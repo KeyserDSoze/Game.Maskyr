@@ -34,7 +34,7 @@ Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL pr
 
 ### On-demand GitHub Actions
 
-Ordinary feature pushes to `main` do not start GitHub Actions. End each development session with an explicit build-only checkpoint: push a unique `build-*` tag or change `.github/build-checkpoint.txt` on main. Full test suites remain opt-in; when requested, create and push a new test tag on the selected main commit:
+Ordinary feature pushes to `main` do not start GitHub Actions. End each development session with an explicit build-only checkpoint: push a unique `build-*` tag or change `.github/build-checkpoint.txt` on main. Full test suites remain opt-in; when requested, change `.github/test-backend-checkpoint.txt` and/or `.github/test-unity-checkpoint.txt` on main (unique marker per run), or create and push a new test tag on the selected main commit:
 
 ```bash
 git switch main

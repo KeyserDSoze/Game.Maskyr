@@ -2,6 +2,10 @@ name: Unity licensed verification
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - '.github/test-unity-checkpoint.txt'
     tags:
       - 'test-unity-*'
       - 'test-all-*'

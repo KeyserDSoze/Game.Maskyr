@@ -2,6 +2,10 @@ name: Backend CI
 
 on:
   push:
+    branches:
+      - main
+    paths:
+      - '.github/test-backend-checkpoint.txt'
     tags:
       - 'test-backend-*'
       - 'test-all-*'

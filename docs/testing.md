@@ -140,7 +140,7 @@ The local WebSocket transport regression now also exercises opt-in reconnect aga
 
 ## On-demand GitHub Actions
 
-Ordinary feature pushes to main, pull requests, schedules and ordinary manual dispatch do not start workflows. Since #84, each development session ends with an explicit build-only checkpoint (unique `build-*` tag or a dedicated `.github/build-checkpoint.txt` change on main). Full suites remain tag-only (#49, ADR 0047). The following explicit tag pushes are configured:
+Ordinary feature pushes to main, pull requests, schedules and ordinary manual dispatch do not start workflows. Since #84, each development session ends with an explicit build-only checkpoint (unique `build-*` tag or a dedicated `.github/build-checkpoint.txt` change on main). Full suites remain explicit opt-in (#49, ADR 0047); #85 adds separate main-only test checkpoint marker paths for tools without tag creation. The following explicit tag pushes are configured:
 
 | Tag pattern | Backend CI | Licensed Unity verification |
 | --- | --- | --- |
@@ -234,3 +234,6 @@ Deferred portable pose interval regression sources check one-to-six-tick duratio
 The Build only workflow retains its build-* tags and additionally supports a main-only push that changes .github/build-checkpoint.txt. The marker is an explicit verification request, not a feature push; backend and Unity test triggers are unchanged. Record the workflow result for the final session revision. No dotnet test is invoked by this workflow. The first checkpoint includes the accumulated deferred changes through #83.
 
 Build-only run [49403793826](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49403793826) restored successfully but failed compilation on xUnit2017 in ArenaSkillTests.cs (collection membership assertion). Replace Assert.True(Contains(...)) with Assert.Contains without changing the asserted behavior or analyzer settings; request another build-only checkpoint. No tests executed.
+
+## Explicit cumulative verification (#85)
+An explicit user request may update .github/test-backend-checkpoint.txt for the existing backend suite, .github/test-unity-checkpoint.txt for the existing licensed Unity suite, or both for a cumulative run. Ordinary feature and build-only marker changes do not trigger either suite; tag triggers remain supported. No suite steps or minimum execution gates changed. The first cumulative request follows successful build-only run 49403976445 on 783b9a4; report actual results separately and do not infer native acceptance from backend tests.
