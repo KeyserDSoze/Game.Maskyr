@@ -34,4 +34,17 @@ public sealed class MatchmakingHttpTests
             System.Text.Encoding.UTF8,"application/json"));
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
     }
+
+    [Theory]
+    [InlineData("/internal/matches/admit")]
+    [InlineData("/internal/matches/practice-close")]
+    public async Task MalformedAnonymousMachineBodyIsRejectedBeforeJsonBinding(string path)
+    {
+        using var factory=new WebApplicationFactory<Program>();
+        using var client=factory.CreateClient();
+        using var response=await client.PostAsync(path,new StringContent("{",System.Text.Encoding.UTF8,"application/json"));
+        Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+    }
+
 }

@@ -207,4 +207,61 @@ public sealed class RankedWorkerTests
             return Task.FromResult<IReadOnlyList<RankedAward>>([]);
         }
     }
+
+    [Theory]
+    [InlineData(false,false,HttpStatusCode.Unauthorized)]
+    [InlineData(false,true,HttpStatusCode.Unauthorized)]
+    [InlineData(true,false,HttpStatusCode.BadRequest)]
+    [InlineData(true,true,HttpStatusCode.RequestEntityTooLarge)]
+    public async Task MachineAuthenticationPrecedesBodyBindingAndSizeChecks(bool authorized,bool oversized,HttpStatusCode expected)
+    {
+        var ports=new Ports();
+        using var factory=Factory(ports);
+        using var client=factory.CreateClient();
+        if(authorized)client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",Key);
+        using var content=new StringContent(oversized?new string('x',4097):"{",System.Text.Encoding.UTF8,"application/json");
+        using var response=await client.PostAsync(Prefix+"start",content);
+        Assert.Equal(expected,response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(0,ports.Calls);
+    }
+
+    [Fact]
+    public async Task AuthorizedUnknownLengthOversizedBodyIsRejectedBeforePortInvocation()
+    {
+        var ports=new Ports();
+        using var factory=Factory(ports);
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",Key);
+        using var request=new HttpRequestMessage(HttpMethod.Post,Prefix+"allocate-queued");
+        request.Content=new StreamingBody(4097);
+        using var response=await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge,response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(0,ports.Calls);
+    }
+
+    [Fact]
+    public async Task BrowserOriginIsRejectedEvenWithMachineKey()
+    {
+        var ports=new Ports();
+        using var factory=Factory(ports);
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",Key);
+        client.DefaultRequestHeaders.Add("Origin","https://example.invalid");
+        using var response=await client.PostAsync(Prefix+"allocate-queued",null);
+        Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(0,ports.Calls);
+    }
+
+    private sealed class StreamingBody:HttpContent
+    {
+        private readonly int size;
+        public StreamingBody(int size){this.size=size;Headers.ContentType=new("application/json");}
+        protected override bool TryComputeLength(out long length){length=0;return false;}
+        protected override Task SerializeToStreamAsync(Stream stream,TransportContext? context)=>
+            stream.WriteAsync(new byte[size],0,size);
+    }
+
 }

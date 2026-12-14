@@ -505,4 +505,31 @@ public sealed class RankedRoomTests
         {Interlocked.Increment(ref Admissions);return Task.FromResult<HarnessAdmission?>(null);}
         public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null)=>Task.FromResult(false);
     }
+
+    [Theory]
+    [InlineData(false,false,HttpStatusCode.Unauthorized)]
+    [InlineData(true,true,HttpStatusCode.Unauthorized)]
+    [InlineData(true,false,HttpStatusCode.BadRequest)]
+    public async Task OperatorGuardRejectsBeforeMalformedJsonBinding(bool authorized,bool origin,HttpStatusCode expected)
+    {
+        var worker=new Worker(new Clock());
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:Key",new string('A',64));b.UseSetting("MatchServer:Key",new string('B',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IRankedWorkerClient>();s.AddSingleton<IRankedWorkerClient>(worker);
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(new Practice());
+            });
+        });
+        using var client=factory.CreateClient();
+        if(authorized)client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        if(origin)client.DefaultRequestHeaders.Add("Origin","https://example.invalid");
+        using var response=await client.PostAsync("/internal/ranked/rooms",new StringContent("{",System.Text.Encoding.UTF8,"application/json"));
+        Assert.Equal(expected,response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal(0,worker.Starts);
+    }
+
 }

@@ -196,4 +196,54 @@ public sealed class MatchTransportTests
             return Task.FromResult<HarnessAdmission?>(null);
         }
     }
+
+    [Theory]
+    [InlineData("{\"version\":1,\"version\":1,\"ticket\":\"TOKEN\"}")]
+    [InlineData("{\"version\":1,\"ticket\":\"TOKEN\",\"ticket\":\"TOKEN\"}")]
+    [InlineData("{\"ticket\":\"TOKEN\"}")]
+    [InlineData("{\"version\":1,\"ticket\":\"TOKEN\",\"role\":\"player\"}")]
+    public async Task AmbiguousHelloCannotConsumeAdmissionTicket(string json)
+    {
+        var match=Guid.NewGuid();var admission=new FixtureAdmission(match);
+        using var factory=Factory(admission);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct=timeout.Token;var uri=new Uri($"ws://localhost/match/{match}");
+        using(var invalid=await factory.Server.CreateWebSocketClient().ConnectAsync(uri,ct))
+        {
+            await invalid.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json.Replace("TOKEN",FixtureAdmission.Token(1)))),WebSocketMessageType.Text,true,ct);
+            Assert.Equal(WebSocketMessageType.Close,(await invalid.ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct)).MessageType);
+        }
+        using var valid=await factory.Server.CreateWebSocketClient().ConnectAsync(uri,ct);
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new{version=1,ticket=FixtureAdmission.Token(1)});
+        await valid.SendAsync(new ArraySegment<byte>(bytes,0,10),WebSocketMessageType.Text,false,ct);
+        await valid.SendAsync(new ArraySegment<byte>(bytes,10,bytes.Length-10),WebSocketMessageType.Text,true,ct);
+        await Until(valid,e=>e.GetProperty("state").GetString()=="waiting",ct);
+        valid.Abort();
+    }
+
+    [Theory]
+    [InlineData("{\"version\":1,\"sequence\":1,\"z\":0,\"strike\":false}")]
+    [InlineData("{\"version\":1,\"sequence\":1,\"sequence\":2,\"x\":0,\"z\":0,\"strike\":false}")]
+    [InlineData("{\"version\":1,\"sequence\":1,\"x\":0,\"z\":0}")]
+    public async Task AmbiguousInputClosesConnectionWithoutExecutingCommand(string json)
+    {
+        var match=Guid.NewGuid();var admission=new FixtureAdmission(match);
+        using var factory=Factory(admission);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct=timeout.Token;var sockets=new List<WebSocket>();
+        try
+        {
+            for(int i=1;i<=4;i++)
+            {
+                var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/match/{match}"),ct);
+                sockets.Add(socket);await Send(socket,new{version=1,ticket=FixtureAdmission.Token(i)},ct);
+            }
+            await Until(sockets[0],e=>e.GetProperty("state").GetString()=="running",ct);
+            await sockets[0].SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json)),WebSocketMessageType.Text,true,ct);
+            await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct);
+            Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
+        }
+        finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
+    }
+
 }

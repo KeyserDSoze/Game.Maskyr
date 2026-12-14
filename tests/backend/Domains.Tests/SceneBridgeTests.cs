@@ -55,4 +55,43 @@ public sealed class SceneBridgeTests
         using var truncated=new MemoryStream(new byte[]{5,0,0,0,1});
         await Assert.ThrowsAsync<EndOfStreamException>(()=>SceneBridgeCodec.ReadPacketAsync(truncated,CancellationToken.None));
     }
+
+    [Fact]
+    public void WorkerContinuityAcceptsRealTickAndRejectsChangedPrivateIdentityOrAcknowledgement()
+    {
+        var pins=Enumerable.Range(1,4).Select(i=>new ArenaLoadout(i,0,2)).ToArray();
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,480,new FlatArenaWorld(),PracticeModeCatalog.Deathmatch,pins);
+        var before=SceneBridgeFrame.Capture(a);
+        a.Submit(1,new ArenaInput(1,0,0,false,2));a.Step();
+        var after=SceneBridgeFrame.Capture(a);
+        int[] sent=[1,0,0,0];
+        SceneFrameContinuity.Validate(before,after,sent,480000);
+        Assert.Throws<InvalidDataException>(()=>SceneFrameContinuity.Validate(before,after,new int[4],480000));
+        var swapped=after.Private.ToArray();
+        (swapped[0],swapped[1])=(swapped[1],swapped[0]);
+        Assert.Throws<InvalidDataException>(()=>SceneFrameContinuity.Validate(before,
+            new SceneBridgeFrame(after.Tick,after.RemainingMs,after.Entities,swapped,after.Smoke,after.Winners),sent,480000));
+        Assert.Throws<InvalidDataException>(()=>SceneFrameContinuity.Validate(before,
+            new SceneBridgeFrame(after.Tick,after.RemainingMs-1,after.Entities,after.Private,after.Smoke,after.Winners),sent,480000));
+        a.Step();var next=SceneBridgeFrame.Capture(a);
+        SceneFrameContinuity.Validate(after,next,sent,480000);
+        Assert.Throws<InvalidDataException>(()=>SceneFrameContinuity.Validate(after,next,new int[4],480000));
+    }
+
+    [Fact]
+    public void BridgeRejectsPrivatePublicDisagreementAndDuplicateSmokeIdentity()
+    {
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        a.Submit(1,new ArenaInput(1,0,0,false,2));a.Step();
+        var frame=SceneBridgeFrame.Capture(a);
+        var bodies=frame.Entities.ToArray();
+        int index=Array.FindIndex(bodies,e=>e.EntityId==frame.Private[0].EntityId);
+        var original=bodies[index];
+        bodies[index]=new ArenaEntity(original.EntityId,original.Appearance,original.X+.1f,original.Z,original.FacingX,original.FacingZ,original.Speed,original.Visible);
+        Assert.Throws<InvalidDataException>(()=>SceneBridgeCodec.DecodeSnapshot(SceneBridgeCodec.EncodeSnapshot(
+            new SceneBridgeFrame(frame.Tick,frame.RemainingMs,bodies,frame.Private,frame.Smoke,frame.Winners))));
+        Assert.Throws<InvalidDataException>(()=>SceneBridgeCodec.DecodeSnapshot(SceneBridgeCodec.EncodeSnapshot(
+            new SceneBridgeFrame(frame.Tick,frame.RemainingMs,frame.Entities,frame.Private,new[]{frame.Smoke[0],frame.Smoke[0]},frame.Winners))));
+    }
+
 }
