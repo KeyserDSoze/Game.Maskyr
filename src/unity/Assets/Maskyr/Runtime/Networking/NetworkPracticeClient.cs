@@ -22,6 +22,7 @@ namespace Maskyr.Networking
         [SerializeField] private FollowCamera follow;
         [SerializeField] private GameObject courtyardArt,flatFloor;
         [SerializeField] private Material smokeMaterial,avatarMaterial;
+        [SerializeField] private AvatarMaterialPalette avatarPalette;
         private sealed class Remote
         {
             public GameObject Actor;
@@ -42,6 +43,7 @@ namespace Maskyr.Networking
         public void Configure(FollowCamera camera)=>follow=camera;
         public void Configure(FollowCamera camera,GameObject art,GameObject floor,Material smoke,Material avatar)
         {follow=camera;courtyardArt=art;flatFloor=floor;smokeMaterial=smoke;avatarMaterial=avatar;}
+        public void ConfigurePalette(AvatarMaterialPalette palette)=>avatarPalette=palette;
         private void Awake()
         {
             // Four local desktop windows must continue receiving snapshots while unfocused.
@@ -230,6 +232,7 @@ namespace Maskyr.Networking
                     actor.GetComponent<CharacterController>().enabled=false;
                     var avatar=actor.AddComponent<AvatarPresentation>();
                     avatar.ConfigureMaterial(avatarMaterial);
+                    avatar.ConfigurePalette(avatarPalette);
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }

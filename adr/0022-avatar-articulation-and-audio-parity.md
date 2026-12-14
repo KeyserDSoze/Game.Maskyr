@@ -1,0 +1,5 @@
+# ADR 0022 — Shared avatar presentation and audio parity
+
+Keep the four existing archetype IDs, common 2m x 0.4m controller and one visual builder. Add secondary knee/elbow joints, distance-driven gait and bounded idle breathing. Shared persistent material palette separates cloth, leather, linen, skin and metal. Distance-based renderer LODs only remove small details, not archetype-identifying accessories, and use the same thresholds for all actors. This is still rigid articulated procedural geometry, not a humanoid skinned rig or mocap. Visual, performance and cue review remain required.
+
+Audio is based only on observed movement and visible state, not actor classification. A bounded local spatial voice pool and deterministic synthetic samples avoid a source/clip per NPC. Teleports, hidden entities and appearance rebuilds must not create special step cues. Silence continues to protect against Reveal; do not expose a public per-player silence flag or special sound event without a role-side-channel review. No real voice recordings or music are included. See #24 #25 #28 #30.

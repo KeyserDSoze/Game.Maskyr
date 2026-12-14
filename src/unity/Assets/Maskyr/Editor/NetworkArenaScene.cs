@@ -18,7 +18,7 @@ namespace Maskyr.Editor
             {
                 var pipeline=GraphicsSettings.currentRenderPipeline;
                 bool hdrp=pipeline&&pipeline.GetType().Name.Contains("HDRenderPipeline");
-                return "Assets/Maskyr/Scenes/NetworkArenaArtV2"+(hdrp?"HDRP":"BuiltIn")+".unity";
+                return "Assets/Maskyr/Scenes/NetworkArenaArtV3"+(hdrp?"HDRP":"BuiltIn")+".unity";
             }
         }
         [MenuItem("Maskyr/Create local network arena")]
@@ -47,7 +47,9 @@ namespace Maskyr.Editor
             var follow=cameraObject.AddComponent<FollowCamera>();follow.EnableCollision(true);
             var smoke=surfaces.Solid("Smoke placeholder",new Color(.44f,.44f,.44f),.05f);
             var avatar=surfaces.Surface("Avatar textile template",SurfaceKind.Linen,Color.white,2);
-            new GameObject("Local network client").AddComponent<NetworkPracticeClient>().Configure(follow,art,floor,smoke,avatar);
+            var client=new GameObject("Local network client").AddComponent<NetworkPracticeClient>();
+            client.Configure(follow,art,floor,smoke,avatar);
+            client.ConfigurePalette(surfaces.AvatarPalette());
             var sun=new GameObject("Warm afternoon sun");sun.transform.rotation=Quaternion.Euler(38,-35,0);
             var light=sun.AddComponent<Light>();light.type=LightType.Directional;light.shadows=LightShadows.Soft;
             NetworkLighting.Setup(surfaces,camera,light);

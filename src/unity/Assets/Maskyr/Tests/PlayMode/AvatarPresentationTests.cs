@@ -33,6 +33,10 @@ namespace Maskyr.Tests
                     player.GetComponentsInChildren<Renderer>().Select(x=>x.name).ToArray(),
                     civilian.GetComponentsInChildren<Renderer>().Select(x=>x.name).ToArray());
                 Assert.Greater(player.GetComponentsInChildren<Renderer>().Length,8);
+                Assert.AreEqual(2,player.GetComponentInChildren<LODGroup>().GetLODs().Length);
+                Assert.AreEqual(2,civilian.GetComponentInChildren<LODGroup>().GetLODs().Length);
+                Assert.AreEqual(2,player.GetComponentsInChildren<Transform>().Count(t=>t.name=="Knee"));
+                Assert.AreEqual(2,civilian.GetComponentsInChildren<Transform>().Count(t=>t.name=="Elbow"));
                 Assert.AreEqual(1,player.GetComponentsInChildren<Collider>().Length);
                 Assert.AreEqual(1,civilian.GetComponentsInChildren<Collider>().Length);
                 Assert.AreEqual(2f,player.GetComponent<CharacterController>().height);

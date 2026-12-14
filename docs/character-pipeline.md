@@ -8,3 +8,6 @@ GaitRules uses distance traveled per cycle, actual planar speed and bounded limb
 
 ## Next visual gate
 Create original/licensed high-quality four skinned meshes with common humanoid skeleton, UVs, PBR materials, hair/cloth, animation retargeting and LODs. Validate same-archetype NPC/player silhouettes at gameplay distances, locomotion clips with consistent speed, no role cues, accessible target portraits and renderer compatibility. Capture screenshots and profiler evidence with the pinned editor. No final art claim. See #7 #24 #25 #27 #30.
+
+## Network character study 02
+All four share a two-joint limb hierarchy (hips/knees, shoulders/elbows), bounded secondary body yaw/idle breathing and existing distance gait. Persistent cloth, fine linen, leather study, skin study and metal palette, with per-part tint. LODGroup drops small cuff/buckle/vial detail at a distance while preserving role-independent primary silhouettes. This does not constitute a skinned humanoid rig, realistic faces, IK or mocap; no actual Unity rendering/LOD/performance reviewed. See ADR 0022.

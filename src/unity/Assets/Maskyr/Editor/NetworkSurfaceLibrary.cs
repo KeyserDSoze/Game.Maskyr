@@ -101,6 +101,21 @@ namespace Maskyr.Editor
             }
             AssetDatabase.CreateAsset(material,path);return material;
         }
+        public Maskyr.Art.AvatarMaterialPalette AvatarPalette()
+        {
+            string path=Folder+"/AvatarPalette.asset";
+            var palette=AssetDatabase.LoadAssetAtPath<Maskyr.Art.AvatarMaterialPalette>(path);
+            if(palette)return palette;
+            palette=ScriptableObject.CreateInstance<Maskyr.Art.AvatarMaterialPalette>();
+            palette.cloth=Surface("Avatar cloth",SurfaceKind.Linen,Color.white,2);
+            palette.linen=Surface("Avatar fine linen",SurfaceKind.Linen,Color.white,3);
+            palette.leather=Surface("Avatar leather",SurfaceKind.Plaster,Color.white,2);
+            palette.skin=Solid("Avatar skin study",Color.white,.31f);
+            palette.metal=Solid("Avatar metal study",Color.white,.65f);
+            palette.metal.SetFloat("_Metallic",.65f);
+            EditorUtility.SetDirty(palette.metal);
+            AssetDatabase.CreateAsset(palette,path);AssetDatabase.SaveAssets();return palette;
+        }
         public Material Solid(string name,Color color,float smoothness)
         {
             string path=Folder+"/"+name+".mat";

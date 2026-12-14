@@ -10,10 +10,14 @@ namespace Maskyr.Art
     public sealed class AvatarPresentation : MonoBehaviour
     {
         [SerializeField,Range(0,3)] private int archetype;
-        private Transform visual,leftLeg,rightLeg,leftArm,rightArm;
+        private Transform visual,leftLeg,rightLeg,leftArm,rightArm,leftKnee,rightKnee,leftElbow,rightElbow;
+        private Renderer[] cachedRenderers=System.Array.Empty<Renderer>();
+        private AvatarMaterialPalette palette;
+        private double animationTime;
         private Material ownedMaterial;
         private Material sharedTemplate;
         public void ConfigureMaterial(Material template)=>sharedTemplate=template;
+        public void ConfigurePalette(AvatarMaterialPalette value)=>palette=value;
         private PlayerMotor motor;
         private double phase;
         private bool replicated,replicatedVisible=true;
@@ -44,7 +48,7 @@ namespace Maskyr.Art
             bool changed=!replicated||replicatedVisible!=visible;
             replicated=true;replicatedSpeed=speed;replicatedVisible=visible;
             if(changed&&visual)
-                foreach(var renderer in visual.GetComponentsInChildren<Renderer>()) renderer.enabled=visible;
+                foreach(var renderer in cachedRenderers) renderer.enabled=visible;
         }
 
         private void Start()
@@ -78,10 +82,10 @@ namespace Maskyr.Art
             Part(visual,"Buckle",PrimitiveType.Cube,new Vector3(0,-.055f,.17f),new Vector3(.09f,.07f,.035f),Metal);
             Part(visual,"Neck",PrimitiveType.Cylinder,new Vector3(0,.48f,0),new Vector3(.13f,.08f,.13f),Skin);
             Part(visual,"Head",PrimitiveType.Sphere,new Vector3(0,.68f,0),new Vector3(.26f,.34f,.27f),Skin);
-            leftLeg=Limb(visual,"Left hip",-.12f,-.21f,false,coat);
-            rightLeg=Limb(visual,"Right hip",.12f,-.21f,false,coat);
-            leftArm=Limb(visual,"Left shoulder",-.265f,.39f,true,coat);
-            rightArm=Limb(visual,"Right shoulder",.265f,.39f,true,coat);
+            leftLeg=Limb(visual,"Left hip",-.12f,-.21f,false,coat,out leftKnee);
+            rightLeg=Limb(visual,"Right hip",.12f,-.21f,false,coat,out rightKnee);
+            leftArm=Limb(visual,"Left shoulder",-.265f,.39f,true,coat,out leftElbow);
+            rightArm=Limb(visual,"Right shoulder",.265f,.39f,true,coat,out rightElbow);
 
             // Accessories vary by archetype, never by actor role.
             switch(archetype)
@@ -107,24 +111,33 @@ namespace Maskyr.Art
                     Part(visual,"Short mantle",PrimitiveType.Cube,new Vector3(0,.08f,-.18f),new Vector3(.47f,.66f,.09f),coat);
                     break;
             }
+            cachedRenderers=visual.GetComponentsInChildren<Renderer>();
+            var lod=visual.gameObject.AddComponent<LODGroup>();
+            var reduced=System.Array.FindAll(cachedRenderers,r=>r.name!="Buckle"&&!r.name.StartsWith("Vial ",System.StringComparison.Ordinal)&&r.name!="Cuff");
+            lod.SetLODs(new[]{new LOD(.075f,cachedRenderers),new LOD(.002f,reduced)});
+            lod.RecalculateBounds();
             var life=GetComponent<PracticeActor>();
             if((life && !life.Visible)||(replicated&&!replicatedVisible))
-                foreach(var renderer in visual.GetComponentsInChildren<Renderer>()) renderer.enabled=false;
+                foreach(var renderer in cachedRenderers) renderer.enabled=false;
         }
 
-        private Transform Limb(Transform parent,string name,float x,float y,bool arm,Color coat)
+        private Transform Limb(Transform parent,string name,float x,float y,bool arm,Color coat,out Transform joint)
         {
             var pivot=Pivot(parent,name,new Vector3(x,y,0));
             if(arm)
             {
-                Part(pivot,"Sleeve",PrimitiveType.Capsule,new Vector3(0,-.19f,0),new Vector3(.145f,.22f,.15f),coat);
-                Part(pivot,"Cuff",PrimitiveType.Cylinder,new Vector3(0,-.39f,0),new Vector3(.15f,.035f,.15f),Linen);
-                Part(pivot,"Hand",PrimitiveType.Sphere,new Vector3(0,-.47f,0),new Vector3(.11f,.15f,.11f),Skin);
+                Part(pivot,"Upper sleeve",PrimitiveType.Capsule,new Vector3(0,-.10f,0),new Vector3(.15f,.13f,.15f),coat);
+                joint=Pivot(pivot,"Elbow",new Vector3(0,-.23f,0));
+                Part(joint,"Lower sleeve",PrimitiveType.Capsule,new Vector3(0,-.09f,0),new Vector3(.13f,.12f,.135f),coat);
+                Part(joint,"Cuff",PrimitiveType.Cylinder,new Vector3(0,-.16f,0),new Vector3(.14f,.03f,.14f),Linen);
+                Part(joint,"Hand",PrimitiveType.Sphere,new Vector3(0,-.24f,0),new Vector3(.105f,.15f,.105f),Skin);
             }
             else
             {
-                Part(pivot,"Trousers",PrimitiveType.Capsule,new Vector3(0,-.25f,0),new Vector3(.18f,.28f,.18f),Leather);
-                Part(pivot,"Boot",PrimitiveType.Cube,new Vector3(0,-.61f,.045f),new Vector3(.17f,.20f,.29f),Leather);
+                Part(pivot,"Thigh",PrimitiveType.Capsule,new Vector3(0,-.16f,0),new Vector3(.19f,.20f,.19f),Leather);
+                joint=Pivot(pivot,"Knee",new Vector3(0,-.33f,0));
+                Part(joint,"Shin",PrimitiveType.Capsule,new Vector3(0,-.13f,0),new Vector3(.155f,.18f,.16f),Leather);
+                Part(joint,"Boot",PrimitiveType.Cube,new Vector3(0,-.30f,.045f),new Vector3(.17f,.19f,.28f),Leather);
             }
             return pivot;
         }
@@ -143,7 +156,12 @@ namespace Maskyr.Art
             var collider=item.GetComponent<Collider>();
             collider.enabled=false;Destroy(collider);
             var renderer=item.GetComponent<Renderer>();
-            if(sharedTemplate)renderer.sharedMaterial=sharedTemplate;
+            Material partMaterial=null;
+            if(palette)
+                partMaterial=color==Leather?palette.leather:color==Linen?palette.linen:
+                    color==Skin?palette.skin:color==Metal?palette.metal:palette.cloth;
+            if(partMaterial)renderer.sharedMaterial=partMaterial;
+            else if(sharedTemplate)renderer.sharedMaterial=sharedTemplate;
             else if(ownedMaterial)renderer.sharedMaterial=ownedMaterial;
             var block=new MaterialPropertyBlock();
             block.SetColor("_Color",color);block.SetColor("_BaseColor",color);
@@ -156,7 +174,14 @@ namespace Maskyr.Art
             float speed=replicated?replicatedSpeed:motor.PlanarSpeed;
             phase=GaitRules.Advance(phase,speed,Time.deltaTime);
             var pose=GaitRules.Sample(speed,phase);
-            visual.localPosition=Vector3.up*pose.Bob;
+            animationTime+=Time.deltaTime;
+            var secondary=ArticulatedGait.Sample(speed,phase,animationTime);
+            visual.localPosition=Vector3.up*(pose.Bob+secondary.Breath);
+            visual.localRotation=Quaternion.Euler(0,secondary.BodyYaw,0);
+            leftKnee.localRotation=Quaternion.Euler(-secondary.LeftKnee,0,0);
+            rightKnee.localRotation=Quaternion.Euler(-secondary.RightKnee,0,0);
+            leftElbow.localRotation=Quaternion.Euler(-secondary.LeftElbow,0,0);
+            rightElbow.localRotation=Quaternion.Euler(-secondary.RightElbow,0,0);
             leftLeg.localRotation=Quaternion.Euler(pose.LegDegrees,0,0);
             rightLeg.localRotation=Quaternion.Euler(-pose.LegDegrees,0,0);
             leftArm.localRotation=Quaternion.Euler(pose.ArmDegrees,0,0);
