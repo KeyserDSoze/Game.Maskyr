@@ -25,6 +25,8 @@ public sealed class MatchHistoryHttpTests
         using var response=await client.PostAsJsonAsync("/api/players/me/ranked-invitation",
             new{matchId=Guid.NewGuid(),ticket=new string('C',64)});
         Assert.Equal(expected,response.StatusCode);
+        using var ticket=await client.PostAsync("/api/players/me/ranked-ticket",null);
+        Assert.Equal(expected,ticket.StatusCode);
     }
 
     [Theory]

@@ -295,6 +295,40 @@ public sealed class RankedRoomTests
         Assert.Contains("aborted",await status.Content.ReadAsStringAsync());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DispatcherIsExplicitAndRetainsRoomBeforeReadiness(bool enabled)
+    {
+        var clock=new Clock();var worker=new Worker(clock);
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:AutoDispatch",enabled?"true":"false");
+            b.UseSetting("RankedWorker:Key",new string('A',64));b.UseSetting("MatchServer:Key",new string('B',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IRankedWorkerClient>();s.AddSingleton<IRankedWorkerClient>(worker);
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(new Practice());
+            });
+        });
+        using var client=factory.CreateClient();
+        var directory=factory.Services.GetRequiredService<RankedMatchDirectory>();
+        worker.ReadyObserver=()=>directory.GetStatus(worker.Allocation.Grant.MatchId)?.State=="waiting";
+        Assert.Equal(enabled,factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().Any(s=>s is RankedQueueDispatcher));
+        if(!enabled)
+        {
+            Assert.Equal(0,worker.ReadyCalls);
+            return;
+        }
+        Assert.True(await worker.ReadyObserved.Task.WaitAsync(TimeSpan.FromSeconds(8)));
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        using var status=await client.GetAsync($"/internal/ranked/rooms/{worker.Allocation.Grant.MatchId}");
+        status.EnsureSuccessStatusCode();
+        Assert.Equal(1,worker.ReadyCalls);
+        Assert.Equal(0,worker.Aborts);
+    }
+
     private static List<SnapshotFrame> Drain(MatchPeer peer)
     {
         var frames=new List<SnapshotFrame>();
@@ -337,8 +371,14 @@ public sealed class RankedRoomTests
         public readonly TaskCompletionSource<bool> Settle=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Starts,Settles,Aborts,ReadyCalls;
         public bool AcceptReady=true;
+        public Func<bool>? ReadyObserver;
+        public readonly TaskCompletionSource<bool> ReadyObserved=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<bool> MarkReadyAsync(WorkerRunGrant grant,CancellationToken ct)
-        {Interlocked.Increment(ref ReadyCalls);return Task.FromResult(AcceptReady);}
+        {
+            Interlocked.Increment(ref ReadyCalls);
+            ReadyObserved.TrySetResult(ReadyObserver?.Invoke()??true);
+            return Task.FromResult(AcceptReady);
+        }
         public readonly System.Collections.Concurrent.ConcurrentQueue<Task<bool>> SettlementReplies=new();
         public readonly System.Collections.Concurrent.ConcurrentQueue<SceneBridgeFrame> SubmittedFrames=new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string,WorkerLoadout> tickets=new();
