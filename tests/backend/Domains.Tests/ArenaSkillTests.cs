@@ -244,4 +244,67 @@ public sealed class ArenaSkillTests
         public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>true;
     }
 
+
+    [Fact]
+    public void CancellingActiveWindowsNeverRefundsCooldownOrAffectsOtherActors()
+    {
+        var runtime=ArenaSkillCatalog.CreatePractice();
+        ArenaSkillCatalog.EquipPractice(runtime,1);ArenaSkillCatalog.EquipPractice(runtime,2);
+        Assert.Equal(ActivationResult.Applied,runtime.Activate(1,"silence",100));
+        Assert.Equal(ActivationResult.Applied,runtime.Activate(2,"silence",100));
+        runtime.CancelActive(1,200);
+        Assert.False(runtime.IsActive(1,"silence",199));
+        Assert.False(runtime.IsActive(1,"silence",200));
+        Assert.True(runtime.IsActive(2,"silence",200));
+        Assert.Equal(17900,runtime.RemainingCooldown(1,"silence",200));
+        Assert.Equal(ActivationResult.Cooldown,runtime.Activate(1,"silence",201));
+        Assert.Equal(ActivationResult.Applied,runtime.Activate(1,"silence",18100));
+        Assert.True(runtime.IsActive(1,"silence",18100));
+    }
+
+    [Fact]
+    public void EliminatedPlayerLosesSilenceButRetainsCooldownAndPublicSmoke()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int target=Enumerable.Range(2,3).Single(slot=>
+            arena.PublicSnapshot().Single(e=>e.EntityId==arena.PrivateFor(slot).EntityId).Appearance==arena.PrivateFor(1).TargetAppearance);
+        int sequence=Approach(arena,target);
+        // Poison is cast before smoke; it resolves through the ordinary delayed rules.
+        arena.Submit(1,new ArenaInput(++sequence,0,0,false,6));arena.Step();
+        Assert.True(arena.PrivateFor(target).Skills.Poisoned);
+        arena.Submit(target,new ArenaInput(1,0,0,false,7));arena.Step();
+        Assert.True(arena.PrivateFor(target).Skills.Silenced);
+        arena.Submit(target,new ArenaInput(2,0,0,false,2));arena.Step();
+        for(int i=0;i<61;i++)arena.Step();
+        Assert.False(arena.PrivateFor(target).Alive);
+        Assert.False(arena.PrivateFor(target).Skills.Poisoned);
+        Assert.False(arena.PrivateFor(target).Skills.Silenced);
+        Assert.True(arena.PrivateFor(target).Skills.SilenceCooldownMs>0);
+        Assert.Single(arena.PublicSmoke());
+        for(int i=0;i<91;i++)arena.Step();
+        Assert.True(arena.PrivateFor(target).Alive);
+        Assert.False(arena.PrivateFor(target).Skills.Silenced);
+        Assert.True(arena.PrivateFor(target).Skills.SilenceCooldownMs>0);
+    }
+
+    [Fact]
+    public void ManhuntRoleSwapClearsPersonalEffectsButNotCooldownOrPublicSmoke()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30,new FlatArenaWorld(),PracticeModeCatalog.Manhunt);
+        for(int i=0;i<420;i++)arena.Step();
+        arena.Submit(1,new ArenaInput(1,0,0,false,7));arena.Step();
+        arena.Submit(1,new ArenaInput(2,0,0,false,1));arena.Step();
+        arena.Submit(1,new ArenaInput(3,0,0,false,2));arena.Step();
+        Assert.True(arena.PrivateFor(1).Skills.Silenced);
+        int ownId=arena.PrivateFor(1).EntityId;
+        Assert.NotEqual(0,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+        while(arena.Tick<450)arena.Step();
+        Assert.Equal(2,arena.PrivateFor(1).Round);
+        Assert.False(arena.PrivateFor(1).Skills.Silenced);
+        Assert.True(arena.PrivateFor(1).Skills.SilenceCooldownMs>0);
+        Assert.True(arena.PrivateFor(1).DisguiseCooldownMs>0);
+        Assert.Equal(0,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+        Assert.Single(arena.PublicSmoke());
+    }
+
 }

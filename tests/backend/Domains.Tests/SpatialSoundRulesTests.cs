@@ -55,4 +55,35 @@ public sealed class SpatialSoundRulesTests
         var cadence=new StepCadence();
         Assert.False(cadence.Advance(float.NaN,true));
     }
+
+    [Fact]
+    public void NearestVoiceBudgetIsIndependentOfRequestOrderAndBounded()
+    {
+        var a=new FootstepBudget(12);var b=new FootstepBudget(12);
+        var requests=Enumerable.Range(1,300).Select(id=>new FootstepRequest(id,new ArenaPoint(id%13,0),id%13,1.5f)).ToArray();
+        foreach(var request in requests)a.Add(request);
+        foreach(var request in requests.Reverse())b.Add(request);
+        Assert.Equal(12,a.Count);Assert.Equal(12,b.Count);
+        var expected=requests.OrderBy(r=>r.DistanceSquared).ThenBy(r=>r.EntityId).Take(12).ToArray();
+        Assert.Equal(expected,Enumerable.Range(0,a.Count).Select(i=>a.At(i)));
+        Assert.Equal(expected,Enumerable.Range(0,b.Count).Select(i=>b.At(i)));
+        a.Clear();Assert.Equal(0,a.Count);
+        Assert.Throws<ArgumentOutOfRangeException>(()=>a.At(0));
+    }
+
+    [Fact]
+    public void FootstepBudgetRejectsInvalidAndOutOfRangeRequests()
+    {
+        var budget=new FootstepBudget(2);
+        Assert.False(budget.Add(new FootstepRequest(1,new ArenaPoint(float.NaN,0),1,1)));
+        Assert.False(budget.Add(new FootstepRequest(1,new ArenaPoint(0,0),197,1)));
+        Assert.False(budget.Add(new FootstepRequest(1,new ArenaPoint(0,0),float.NaN,1)));
+        Assert.False(budget.Add(new FootstepRequest(1,new ArenaPoint(0,0),1,0)));
+        Assert.True(budget.Add(new FootstepRequest(3,new ArenaPoint(0,0),4,1)));
+        Assert.True(budget.Add(new FootstepRequest(2,new ArenaPoint(0,0),4,1)));
+        Assert.True(budget.Add(new FootstepRequest(1,new ArenaPoint(0,0),4,1)));
+        Assert.Equal(1,budget.At(0).EntityId);Assert.Equal(2,budget.At(1).EntityId);
+        Assert.False(budget.Add(new FootstepRequest(4,new ArenaPoint(0,0),5,1)));
+    }
+
 }

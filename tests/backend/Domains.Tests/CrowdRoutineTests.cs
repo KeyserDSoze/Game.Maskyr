@@ -275,4 +275,33 @@ public sealed class CrowdRoutineTests
             f.Name.Contains("group",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("visit",StringComparison.OrdinalIgnoreCase));
     }
 
+
+    [Fact]
+    public void LiveSmokeGeometryIsInclusiveFiniteAndExpiresExactly()
+    {
+        ArenaSmoke[] clouds=[new(1,0,0,3,1000),new(2,8,0,float.NaN,2000)];
+        Assert.True(ArenaSmokeRules.Contains(new ArenaPoint(3,0),clouds,999));
+        Assert.False(ArenaSmokeRules.Contains(new ArenaPoint(3.01f,0),clouds,999));
+        Assert.False(ArenaSmokeRules.Contains(new ArenaPoint(0,0),clouds,1000));
+        Assert.True(ArenaSmokeRules.Blocks(new ArenaPoint(-4,0),new ArenaPoint(4,0),clouds,999));
+        Assert.False(ArenaSmokeRules.Blocks(new ArenaPoint(-4,0),new ArenaPoint(4,0),clouds,1000));
+        Assert.False(ArenaSmokeRules.Contains(new ArenaPoint(float.NaN,0),clouds,1));
+    }
+
+    [Fact]
+    public void SmokeInterruptsDwellAndDoesNotAdvanceFutureRandomChoices()
+    {
+        Assert.False(CrowdRoutine.KeepDwell(5,90,true));
+        Assert.True(CrowdRoutine.KeepDwell(5,90,false));
+        Assert.False(CrowdRoutine.KeepDwell(90,90,false));
+        var a=new CrowdRoutine(19,5);var b=new CrowdRoutine(19,5);
+        var point=new ArenaPoint(0,3);
+        for(int i=0;i<100;i++)
+        {
+            Assert.Equal(0,a.ArrivalPauseTicks(point,true));
+            b.ArrivalPauseTicks(point,false);
+            Assert.Equal(a.ArrivalPauseTicks(point,false),b.ArrivalPauseTicks(point,false));
+        }
+    }
+
 }

@@ -20,5 +20,22 @@ namespace Maskyr.Tests
             pool.Clear();
             Object.Destroy(root);yield return null;
         }
+
+        [UnityTest] public IEnumerator PendingSpatialRequestsAreBoundedAndClearable()
+        {
+            var root=new GameObject("Step budget");
+            try
+            {
+                var pool=root.AddComponent<SpatialFootsteps>();
+                for(int i=300;i>=1;i--)pool.Request(new Vector3(i%12,0,0),Vector3.zero,1.5f,i);
+                Assert.AreEqual(pool.VoiceCapacity,pool.PendingCount);
+                pool.Flush();Assert.AreEqual(0,pool.PendingCount);
+                pool.Request(Vector3.zero,Vector3.zero,1.5f,1);
+                pool.Clear();Assert.AreEqual(0,pool.PendingCount);
+            }
+            finally{Object.Destroy(root);}
+            yield return null;
+        }
+
     }
 }
