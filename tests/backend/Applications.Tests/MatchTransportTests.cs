@@ -59,6 +59,9 @@ public sealed class MatchTransportTests
             var aborted=await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct);
             Assert.Equal("aborted",aborted.GetProperty("state").GetString());
             Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
+            var terminalClose=await sockets[1].ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct);
+            Assert.Equal(WebSocketMessageType.Close,terminalClose.MessageType);
+            await sockets[1].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"ack",ct);
         }
         finally { foreach(var socket in sockets){socket.Abort();socket.Dispose();} }
     }

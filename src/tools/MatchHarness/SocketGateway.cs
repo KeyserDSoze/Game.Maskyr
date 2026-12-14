@@ -24,6 +24,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
             using var socket=await context.WebSockets.AcceptWebSocketAsync();
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             (MatchRoom Room,MatchPeer Peer)? attached=null;
+            Task? read=null,write=null;
             try
             {
                 using(var handshake=CancellationTokenSource.CreateLinkedTokenSource(linked.Token))
@@ -43,30 +44,54 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
                     await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"admission rejected",linked.Token);
                     return;
                 }
-                var read=ReadInputs(socket,pair.Room,pair.Peer,linked.Token);
-                var write=WriteFrames(socket,pair.Peer,linked.Token);
-                await Task.WhenAny(read,write);
-                pair.Room.Detach(pair.Peer);
-                linked.Cancel();
-                await Task.WhenAll(read,write);
+                read=ReadInputs(socket,pair.Room,pair.Peer,linked.Token);
+                write=WriteFrames(socket,pair.Peer,linked.Token);
+                var first=await Task.WhenAny(read,write);
+                if(first==read)
+                {
+                    // A client close releases the room and completes its outbound channel.
+                    await read;
+                    pair.Room.Detach(pair.Peer);
+                    await write.WaitAsync(TimeSpan.FromSeconds(3),linked.Token);
+                    await CloseOutput(socket);
+                }
+                else
+                {
+                    // Writer completion means the terminal snapshot has been sent.
+                    // Do not cancel ReceiveAsync yet: cancellation aborts ManagedWebSocket
+                    // and can reset TCP before the terminal frame/close arrives.
+                    await write;
+                    pair.Room.Detach(pair.Peer);
+                    await CloseOutput(socket);
+                    try {await read.WaitAsync(TimeSpan.FromSeconds(3),linked.Token);}
+                    catch(TimeoutException){socket.Abort();}
+                }
             }
             catch(Exception error) when(error is OperationCanceledException or WebSocketException or JsonException or
-                InvalidDataException or HttpRequestException)
+                InvalidDataException or HttpRequestException or TimeoutException or IOException)
             {
                 // No token, request payload or exception detail is logged.
             }
             finally
             {
                 if(attached is { } pair)pair.Room.Detach(pair.Peer);
-                if(socket.State==WebSocketState.Open||socket.State==WebSocketState.CloseReceived)
-                {
-                    using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                    try{await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"closed",closing.Token);}
-                    catch(Exception error) when(error is OperationCanceledException or WebSocketException){socket.Abort();}
-                }
+                if(write is null||write.IsCompleted)await CloseOutput(socket);
+                linked.Cancel();
+                if((read is not null&&!read.IsCompleted)||(write is not null&&!write.IsCompleted))socket.Abort();
+                try {await Task.WhenAll(read??Task.CompletedTask,write??Task.CompletedTask);}
+                catch(Exception error) when(error is OperationCanceledException or WebSocketException or JsonException or
+                    InvalidDataException or HttpRequestException or IOException){ }
             }
         }
         finally{capacity.Release();}
+    }
+
+    private static async Task CloseOutput(WebSocket socket)
+    {
+        if(socket.State!=WebSocketState.Open&&socket.State!=WebSocketState.CloseReceived)return;
+        using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(1));
+        try{await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"closed",closing.Token);}
+        catch(Exception error) when(error is OperationCanceledException or WebSocketException or IOException){socket.Abort();}
     }
 
     private static async Task ReadInputs(WebSocket socket,MatchRoom room,MatchPeer peer,CancellationToken ct)
@@ -89,6 +114,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
     {
         await foreach(var frame in peer.Frames.Reader.ReadAllAsync(ct))
         {
+            if(socket.State!=WebSocketState.Open)return;
             var bytes=JsonSerializer.SerializeToUtf8Bytes(frame,Wire);
             using var send=CancellationTokenSource.CreateLinkedTokenSource(ct);
             send.CancelAfter(TimeSpan.FromSeconds(3));

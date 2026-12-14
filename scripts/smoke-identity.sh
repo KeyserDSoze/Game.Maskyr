@@ -29,6 +29,8 @@ trap cleanup EXIT
 python3 local-login.py --smoke
 
 # Exercise the real control plane plus a separate native WebSocket process.
+# Build explicitly so standalone script use cannot test stale harness binaries.
+dotnet build ../src/tools/MatchHarness/MatchHarness.csproj -c Release
 export ASPNETCORE_ENVIRONMENT=Development
 export MatchServer__Key="$MASKYR_MATCH_SERVER_KEY"
 export Harness__Api="http://127.0.0.1:${MASKYR_API_PORT}"

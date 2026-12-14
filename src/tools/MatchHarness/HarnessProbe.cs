@@ -56,6 +56,9 @@ internal static class HarnessProbe
                 f.GetProperty("self").GetProperty("x").GetSingle()>before,ct);
             await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"probe",ct);
             await Until(sockets[1],f=>State(f)=="aborted",ct);
+            var terminalClose=await sockets[1].ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct);
+            Require(terminalClose.MessageType==WebSocketMessageType.Close,"Expected close after terminal snapshot.");
+            await sockets[1].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"ack",ct);
             Console.WriteLine("Four real sockets: admission, consumed-ticket replay rejection, private state, movement and disconnect passed.");
         }
         finally
