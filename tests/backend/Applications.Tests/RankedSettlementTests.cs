@@ -119,7 +119,7 @@ public sealed class RankedSettlementTests
     {
         using var db=Database();
         var match=await Fixture(db,"ranked");
-        await new PostgresProgressionStore(db,Policy()).SettleAsync(match.Id,match.Players[0],MatchOutcome.Victory,Ct);
+        await InjectPartialLedger(db,match.Id,match.Players[0]);
         await Assert.ThrowsAsync<InvalidOperationException>(()=>new PostgresRankedSettlement(db,Policy(),TimeProvider.System)
             .SettleAsync(match.Id,[new(1,100),new(2,0),new(3,0),new(4,0)],Ct));
         Assert.Equal(1L,await LedgerCount(db,match.Id));
@@ -383,7 +383,7 @@ public sealed class RankedSettlementTests
         await PrepareRun(db,anomaly.Id,clock,policy);
         Assert.NotNull(await runs.IssueAsync(anomaly.Id,Ct));
         await AdmitRoster(db,anomaly.Id,clock);
-        await new PostgresProgressionStore(db,policy).SettleAsync(anomaly.Id,anomaly.Players[0],MatchOutcome.Victory,Ct);
+        await InjectPartialLedger(db,anomaly.Id,anomaly.Players[0]);
         var practice=await Fixture(db,"practice");
         var legacy=await Fixture(db,"ranked");
         clock.Now=clock.Now.AddMinutes(8);
@@ -697,6 +697,90 @@ public sealed class RankedSettlementTests
         Assert.True(await runs.AbortAsync(match,grant,Ct));
         Assert.Null(await allocator.ClaimOwnTicketAsync(p[3],Ct));
         Assert.Equal(0L,await LedgerCount(db,match));
+    }
+
+    [Fact]
+    public async Task LegacyPlayerWriterCannotAwardManagedPracticeOrRankedMatches()
+    {
+        using var db=Database();
+        var legacy=new PostgresProgressionStore(db,Policy());
+        var practice=await Fixture(db,"practice");
+        var ranked=await Fixture(db,"ranked");
+        foreach(var managed in new[]{practice,ranked})
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(()=>legacy.SettleAsync(managed.Id,managed.Players[0],MatchOutcome.Victory,Ct));
+            Assert.Equal(0L,await LedgerCount(db,managed.Id));
+        }
+        var clock=new RunClock{Now=new DateTimeOffset(2049,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var players=await NewPlayers(db,4);
+        var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(players,Ct));
+        var match=allocation.Grant.MatchId;var grant=allocation.Grant.Token;
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>legacy.SettleAsync(match,players[0],MatchOutcome.Victory,Ct));
+        for(int i=0;i<4;i++)
+        {
+            var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(await allocator.IssueTicketAsync(match,players[i],grant,Ct));
+            Assert.NotNull(await allocator.AdmitAsync(match,ticket.Token,grant,Ct));
+        }
+        Assert.True(await runs.StartAsync(match,grant,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        RankedScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        var awards=await settlement.SettleRunAsync(match,grant,14400,scores,Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>legacy.SettleAsync(match,players[0],MatchOutcome.Victory,Ct));
+        Assert.Equal(awards.ToArray(),(await settlement.SettleRunAsync(match,grant,14400,scores,Ct)).ToArray());
+        Assert.Equal(4L,await LedgerCount(db,match));
+        var standalone=Guid.NewGuid();
+        var receipt=await legacy.SettleAsync(standalone,players[0],MatchOutcome.Victory,Ct);
+        Assert.Equal(receipt,await legacy.SettleAsync(standalone,players[0],MatchOutcome.Victory,Ct));
+        Assert.Equal(1L,await LedgerCount(db,standalone));
+    }
+
+    [Fact]
+    public async Task AnomalousManagedResultPreventsGrantStartAbortAndAutomaticReconciliation()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2050,1,1,12,0,0,TimeSpan.Zero)};
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,Policy(),clock);
+        var unscoped=await Fixture(db,"ranked");
+        await PrepareRun(db,unscoped.Id,clock,Policy());
+        await InjectPartialLedger(db,unscoped.Id,unscoped.Players[0]);
+        Assert.Null(await runs.IssueAsync(unscoped.Id,Ct));
+        var scoped=await Fixture(db,"ranked");
+        await PrepareRun(db,scoped.Id,clock,Policy());
+        var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(scoped.Id,Ct));
+        await AdmitRoster(db,scoped.Id,clock);
+        // A partial draw has no XP ledger entry but is still an anomalous managed result.
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="INSERT INTO maskyr_ranked_results(match_id,player_id,slot,score,outcome,awarded_xp,total_xp_after) SELECT match_id,player_id,slot,0,'Draw',0,NULL FROM maskyr_match_members WHERE match_id=@match AND slot=1";
+            cmd.Parameters.AddWithValue("match",scoped.Id);await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        Assert.False(await runs.StartAsync(scoped.Id,grant.Token,Ct));
+        Assert.False(await runs.AbortAsync(scoped.Id,grant.Token,Ct));
+        clock.Now=clock.Now.AddMinutes(16);
+        await runs.ReconcileExpiredAsync(100,Ct);
+        Assert.Equal("allocated",await MatchState(db,scoped.Id));
+        Assert.Equal("allocated",await MatchState(db,unscoped.Id));
+        Assert.Equal(0L,await LedgerCount(db,scoped.Id));
+        Assert.Equal(1L,await LedgerCount(db,unscoped.Id));
+    }
+
+    // Explicit corruption fixture, never through an authorized application writer.
+    private static async Task InjectPartialLedger(PostgresConnection db,Guid match,Guid player)
+    {
+        await using var c=await db.OpenAsync(Ct);
+        await using var cmd=c.CreateCommand();
+        cmd.CommandText="""
+            UPDATE maskyr_players SET total_xp=total_xp+100 WHERE id=@player;
+            INSERT INTO maskyr_xp_ledger(match_id,player_id,outcome,policy_version,awarded_xp,total_xp_after)
+                SELECT @match,id,'Victory','alpha-v1',100,total_xp FROM maskyr_players WHERE id=@player;
+            """;
+        cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("player",player);
+        await cmd.ExecuteNonQueryAsync(Ct);
     }
 
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
