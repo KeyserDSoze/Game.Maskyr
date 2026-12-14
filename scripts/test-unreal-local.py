@@ -1,0 +1,46 @@
+#!/usr/bin/env python3
+"""Portable launcher contract tests; no editor, tokens or local services needed."""
+import importlib.util
+import os
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location("unreal_local", Path(__file__).with_name("unreal-local.py"))
+local = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(local)
+MATCH = "e49d01b8-8ee8-48d0-bda9-61be3226300a"
+
+class LauncherTests(unittest.TestCase):
+    def views(self):
+        return [{"state":"assigned","matchId":MATCH,"mode":"deathmatch","slot":slot} for slot in range(1,5)]
+
+    def test_requires_four_distinct_slots_of_same_match(self):
+        self.assertEqual(MATCH, local.assignment(self.views(), "deathmatch"))
+        for changes in ({"slot":1}, {"matchId":"00000000-0000-0000-0000-000000000001"}, {"mode":"wanted"}, {"state":"idle"}):
+            views=self.views()
+            views[1].update(changes)
+            with self.assertRaises(RuntimeError):
+                local.assignment(views,"deathmatch")
+        with self.assertRaises(RuntimeError):
+            local.assignment(self.views()[:3],"deathmatch")
+
+    def test_private_child_environment_and_ticket_scope(self):
+        source={"PATH":"test","MASKYR_MATCH_SERVER_KEY":"secret","MatchServer__Key":"secret",
+                "Harness__UnrealLibrary":"native","MASKYR_CLIENT_TICKET":"old","RankedWorker__Key":"secret"}
+        ticket={"matchId":MATCH,"token":"a"*64}
+        env=local.client_environment(source,ticket,MATCH,"deathmatch",8090)
+        self.assertEqual("a"*64,env["MASKYR_CLIENT_TICKET"])
+        self.assertEqual(MATCH,env["MASKYR_CLIENT_MATCH"])
+        self.assertEqual("8090",env["MASKYR_CLIENT_PORT"])
+        self.assertEqual("test",env["PATH"])
+        self.assertNotIn("MatchServer__Key",env)
+        self.assertNotIn("MASKYR_MATCH_SERVER_KEY",env)
+        self.assertNotIn("Harness__UnrealLibrary",env)
+        self.assertNotIn("RankedWorker__Key",env)
+        self.assertEqual("old",source["MASKYR_CLIENT_TICKET"])
+        for bad in ({"matchId":"other","token":"a"*64},{"matchId":MATCH,"token":"x"*64},{"matchId":MATCH,"token":"a"*63}):
+            with self.assertRaises(RuntimeError):
+                local.client_environment(source,bad,MATCH,"deathmatch",8090)
+
+if __name__=="__main__":
+    unittest.main()
