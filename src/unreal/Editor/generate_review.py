@@ -59,5 +59,6 @@ make_map("/Game/Generated/MaskyrReviewV2", False, [
 ])
 make_map("/Game/Generated/MaskyrCrowdReviewV2", True, [
     ("MaskyrReview_Crowd",(-1300,-1100,1150),(0,0,70)),
+    ("MaskyrReview_Smoke",(850,50,280),(420,300,100)),
 ])
 unreal.log("MASKYR_REVIEW_GENERATED")

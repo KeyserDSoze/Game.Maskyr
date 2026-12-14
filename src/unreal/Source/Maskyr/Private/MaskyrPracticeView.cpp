@@ -7,7 +7,7 @@
 #include "Engine/Engine.h"
 #include "Engine/SkyLight.h"
 #include "Components/SkyLightComponent.h"
-#include "Engine/SkyAtmosphere.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
 

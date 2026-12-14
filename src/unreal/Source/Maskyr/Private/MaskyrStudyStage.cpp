@@ -112,13 +112,16 @@ void AMaskyrStudyStage::BeginPlay()
     if(bReviewCrowd)
     {
         // Deterministic crowd arrangement for screenshots only; no gameplay authority.
-        for(int32 I=0;I<100;++I)
+        int32 Count=0;
+        for(int32 I=0;I<132&&Count<100;++I)
         {
-            const double X=-750+(I%10)*150,Y=-550+(I/10)*115;
+            const double X=-750+(I%12)*130,Y=-620+(I/12)*124;
             if(FMath::Abs(X)<180&&FMath::Abs(Y)<180)continue;
-            Gait.Phase=(I%8)/8.0;
-            AddBody(I%4,Gait.Sample(I+1,1.3f,1),true,FTransform(FRotator(0,I*37%360,0),FVector(X,Y,100)));
+            Gait.Phase=(Count%8)/8.0;
+            AddBody(Count%4,Gait.Sample(Count+1,1.3f,1),true,FTransform(FRotator(0,Count*37%360,0),FVector(X,Y,100)));
+            ++Count;
         }
+        AddSmoke(1,FVector(420,300,0),2.0);
     }
     else for(int32 I=0;I<4;++I)
     {

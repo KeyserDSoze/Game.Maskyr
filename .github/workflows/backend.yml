@@ -54,6 +54,8 @@ jobs:
           if total < 36:
               raise SystemExit("Expected at least thirty-six executed PostgreSQL integration tests.")
           PY
+      - name: Unreal report gate contract tests
+        run: python3 scripts/test-unreal-report.py
       - name: Unreal procedural audio contract tests
         run: python3 scripts/test-unreal-audio.py
       - name: Unreal local launcher contract tests

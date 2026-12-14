@@ -25,3 +25,6 @@ jobs:
         run: dotnet restore Game.Maskyr.slnx
       - name: Compile solution and test assemblies
         run: dotnet build Game.Maskyr.slnx -c Release --no-restore
+
+      - name: Compile Python development and editor sources (syntax only)
+        run: python3 -m compileall -q scripts src/unreal/Editor
