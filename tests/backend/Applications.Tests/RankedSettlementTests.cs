@@ -250,6 +250,50 @@ public sealed class RankedSettlementTests
         Assert.Equal("inactive",(await seasons.GetAsync(match.Players[0],"missing-season",Ct)).State);
     }
 
+    [Fact]
+    public async Task InternalRankedAllocationPinsRosterAndAdmitsOnlyScopedTicketsBeforeSettlement()
+    {
+        using var db=Database();
+        await new SchemaMigrator(db).MigrateAsync(Ct);
+        var fixture=await Fixture(db,"practice");
+        // Close fixture to release its four players. Allocation itself creates all ranked rows.
+        await new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,TimeProvider.System)
+            .ClosePracticeAsync(fixture.Id,"aborted",Ct);
+        var clock=new RunClock();
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        Assert.Null(await allocator.AllocateAsync(fixture.Players.Take(3).ToArray(),Ct));
+        Assert.Null(await allocator.AllocateAsync(new[]{fixture.Players[0],fixture.Players[0],fixture.Players[2],fixture.Players[3]},Ct));
+        var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(fixture.Players,Ct));
+        Assert.Equal(4,allocation.Loadouts.Count);
+        Assert.Equal(fixture.Players,allocation.Loadouts.Select(p=>p.PlayerId));
+        Assert.Null(await allocator.AllocateAsync(fixture.Players,Ct));
+        var grant=allocation.Grant;
+        var runs=new PostgresRankedRunStore(db,clock);
+        var practice=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,clock);
+        Assert.False(await runs.StartAsync(grant.MatchId,grant.Token,Ct));
+        Assert.Null(await allocator.IssueTicketAsync(grant.MatchId,fixture.Players[0],new string('F',64),Ct));
+        Assert.Null(await allocator.IssueTicketAsync(grant.MatchId,Guid.NewGuid(),grant.Token,Ct));
+        Assert.Null(await practice.IssueAsync(fixture.Players[0],Ct));
+        for(int i=0;i<4;i++)
+        {
+            var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(
+                await allocator.IssueTicketAsync(grant.MatchId,fixture.Players[i],grant.Token,Ct));
+            Assert.Null(await practice.ConsumeAsync(grant.MatchId,ticket.Token,Ct));
+            Assert.Null(await allocator.AdmitAsync(grant.MatchId,ticket.Token,new string('0',64),Ct));
+            var pin=Assert.IsType<RankedLoadout>(await allocator.AdmitAsync(grant.MatchId,ticket.Token,grant.Token,Ct));
+            Assert.Equal(i+1,pin.Slot);
+            Assert.Equal(fixture.Players[i],pin.PlayerId);
+            Assert.Equal(allocation.Loadouts[i].Skills,pin.Skills);
+            Assert.Null(await allocator.AdmitAsync(grant.MatchId,ticket.Token,grant.Token,Ct));
+        }
+        Assert.True(await runs.StartAsync(grant.MatchId,grant.Token,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        var awards=await new PostgresRankedSettlement(db,Policy(),clock).SettleRunAsync(grant.MatchId,grant.Token,14400,
+            [new(1,150),new(2,50),new(3,0),new(4,-100)],Ct);
+        Assert.Equal(new[]{100,40,40,40},awards.Select(a=>a.AwardedXp));
+        Assert.Equal(4L,await LedgerCount(db,grant.MatchId));
+    }
+
     private sealed class RunClock:TimeProvider
     {
         public DateTimeOffset Now=DateTimeOffset.UtcNow;
