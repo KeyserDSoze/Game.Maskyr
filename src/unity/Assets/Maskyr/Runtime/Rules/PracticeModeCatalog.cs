@@ -33,14 +33,15 @@ namespace Maskyr.Rules
     }
     public static class PracticeModeCatalog
     {
-        public const string Deathmatch="deathmatch",Wanted="wanted",Assassinate="assassinate";
-        public static bool Supports(string id)=>id==Deathmatch||id==Wanted||id==Assassinate;
+        public const string Deathmatch="deathmatch",Wanted="wanted",Assassinate="assassinate",Manhunt="manhunt";
+        public static bool Supports(string id)=>id==Deathmatch||id==Wanted||id==Assassinate||id==Manhunt;
         public static IModeRules Create(string id)
         {
             var registry=new ModeRegistry();
             registry.Register(new DeathmatchRules());
             registry.Register(new WantedRules());
             registry.Register(new AssassinateRules());
+            registry.Register(new ManhuntRules());
             if(!Supports(id))throw new ArgumentException("Unsupported practice mode.",nameof(id));
             return registry.Get(id);
         }

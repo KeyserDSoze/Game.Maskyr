@@ -31,10 +31,14 @@ namespace Maskyr.Rules
         public readonly bool Alive;
         public readonly long DisguiseCooldownMs,SmokeCooldownMs,ContractRemainingMs;
         public readonly ArenaSkillView Skills;
+        public readonly int Team,Round,TeamScore;
+        public readonly bool Hunter;
+        public readonly long RoundRemainingMs;
         public ArenaPrivate(int entityId,int targetAppearance,int score,int ack,float x,float z,bool alive,
-            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default,long contractRemainingMs=0)
+            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default,long contractRemainingMs=0,int team=0,int round=0,bool hunter=false,int teamScore=0,long roundRemainingMs=0)
         { EntityId=entityId; TargetAppearance=targetAppearance; Score=score; AcknowledgedSequence=ack; X=x; Z=z; Alive=alive;
-          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills;ContractRemainingMs=contractRemainingMs; }
+          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills;ContractRemainingMs=contractRemainingMs;
+          Team=team;Round=round;Hunter=hunter;TeamScore=teamScore;RoundRemainingMs=roundRemainingMs; }
     }
 
     // Flat bounded test arena, not the Unity physics scene.
@@ -138,7 +142,13 @@ namespace Maskyr.Rules
         {
             if(Finished)return;
             Tick++;
+            int previousRound=match.Round;
             match.AdvanceTo(ElapsedMs);
+            if(match.Round!=previousRound)
+            {
+                poisons.Clear();
+                foreach(var input in inputs.Values){input.Strike=false;input.Ability=0;}
+            }
             if(Finished)return;
             smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
             foreach(var decoy in decoys.Values)
@@ -244,6 +254,7 @@ namespace Maskyr.Rules
                     abilities.Activate(actor.Slot,id,ElapsedMs);
                     break;
                 case 6:
+                    if(!match.CanStrike(actor.Slot))return;
                     var victim=SelectStrikeCandidate(actor);
                     if(victim!=null&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
                         poisons[actor.Slot]=(victim.Id,match.TargetOf(actor.Slot),ElapsedMs+2000);
@@ -303,8 +314,7 @@ namespace Maskyr.Rules
             int reveal=0;
             if(actor.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs))
             {
-                int contract=match.TargetOf(slot);
-                var target=players.Values.Where(e=>e.Slot!=slot&&(contract==0||e.Slot==contract)&&e.Visible&&
+                var target=players.Values.Where(e=>match.IsOpponent(slot,e.Slot)&&e.Visible&&
                     !abilities.IsActive(e.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,e)<=144&&Clear(actor,e))
                     .OrderBy(e=>DistanceSquared(actor,e)).ThenBy(e=>e.Id).FirstOrDefault();
                 if(target!=null)reveal=target.Id;
@@ -364,6 +374,7 @@ namespace Maskyr.Rules
 
         private void Strike(Entity actor)
         {
+            if(!match.CanStrike(actor.Slot))return;
             var target=SelectStrikeCandidate(actor);
             if(target==null)return;
             int nearby=entities.Count(e=>e.Slot==0&&e.Visible&&DistanceSquared(actor,e)<=2.8f*2.8f);
@@ -381,7 +392,8 @@ namespace Maskyr.Rules
             var e=players[slot];
             return new ArenaPrivate(e.Id,match.TargetOf(slot)==0?-1:players[match.TargetOf(slot)].Appearance,match.ScoreOf(slot),
                 inputs[slot].Sequence,e.X,e.Z,match.IsAlive(slot)&&e.Visible,
-                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot),match.ContractRemainingMs);
+                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot),match.ContractRemainingMs,
+                match.TeamOf(slot),match.Round,match.IsHunter(slot),match.TeamScoreOf(slot),match.RoundRemainingMs);
         }
 
         public int[] Winners()=>match.Winners();

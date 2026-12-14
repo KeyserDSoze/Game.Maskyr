@@ -31,7 +31,7 @@ namespace Maskyr.Rules
     // Little-endian, length-prefixed binary; bounded before allocation.
     public static class SceneBridgeCodec
     {
-        public const int Version=3,MaxPacket=262144,MaxCrowd=300;
+        public const int Version=4,MaxPacket=262144,MaxCrowd=300;
         private static byte[] Encode(Action<BinaryWriter> write)
         {
             using var memory=new MemoryStream();
@@ -98,14 +98,14 @@ namespace Maskyr.Rules
 
         public static byte[] EncodeStart(int seed,int crowd,int seconds,string mode=PracticeModeCatalog.Deathmatch)=>Encode(w=>
         {if(crowd<0||crowd>MaxCrowd||seconds<1||seconds>1800||!PracticeModeCatalog.Supports(mode))throw new InvalidDataException("Invalid worker start.");
-         w.Write(Version);w.Write(seed);w.Write(crowd);w.Write(seconds);w.Write(mode==PracticeModeCatalog.Wanted?1:mode==PracticeModeCatalog.Assassinate?2:0);});
+         w.Write(Version);w.Write(seed);w.Write(crowd);w.Write(seconds);w.Write(mode==PracticeModeCatalog.Wanted?1:mode==PracticeModeCatalog.Assassinate?2:mode==PracticeModeCatalog.Manhunt?3:0);});
         public static (int Seed,int Crowd,int Seconds,string Mode) DecodeStart(byte[] data)=>Decode(data,r=>
         {
             if(r.ReadInt32()!=Version)throw new InvalidDataException("Worker version mismatch.");
             int seed=r.ReadInt32(),crowd=r.ReadInt32(),seconds=r.ReadInt32();
             if(crowd<0||crowd>MaxCrowd||seconds<1||seconds>1800)throw new InvalidDataException("Invalid worker start.");
             int code=r.ReadInt32();
-            string mode=code==0?PracticeModeCatalog.Deathmatch:code==1?PracticeModeCatalog.Wanted:code==2?PracticeModeCatalog.Assassinate:throw new InvalidDataException("Unknown practice mode.");
+            string mode=code==0?PracticeModeCatalog.Deathmatch:code==1?PracticeModeCatalog.Wanted:code==2?PracticeModeCatalog.Assassinate:code==3?PracticeModeCatalog.Manhunt:throw new InvalidDataException("Unknown practice mode.");
             return (seed,crowd,seconds,mode);
         });
 
@@ -125,7 +125,7 @@ namespace Maskyr.Rules
                 var s=p.Skills;
                 w.Write(s.DecoyCooldownMs);w.Write(s.MorphCooldownMs);w.Write(s.RevealCooldownMs);
                 w.Write(s.PoisonCooldownMs);w.Write(s.SilenceCooldownMs);w.Write(s.BlinkCooldownMs);
-                w.Write(s.RevealedEntityId);w.Write(s.Silenced);w.Write(s.Poisoned);w.Write(p.ContractRemainingMs);
+                w.Write(s.RevealedEntityId);w.Write(s.Silenced);w.Write(s.Poisoned);w.Write(p.ContractRemainingMs);w.Write(p.Team);w.Write(p.Round);w.Write(p.Hunter);w.Write(p.TeamScore);w.Write(p.RoundRemainingMs);
             }
             w.Write(f.Smoke.Length);
             foreach(var s in f.Smoke){w.Write(s.EffectId);w.Write(s.X);w.Write(s.Z);w.Write(s.Radius);w.Write(s.EndsAtMs);}
@@ -154,12 +154,16 @@ namespace Maskyr.Rules
             {
                 var p=new ArenaPrivate(r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadSingle(),r.ReadSingle(),
                     r.ReadBoolean(),r.ReadInt64(),r.ReadInt64(),new ArenaSkillView(r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),
-                        r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),r.ReadInt32(),r.ReadBoolean(),r.ReadBoolean()),r.ReadInt64());
+                        r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),r.ReadInt32(),r.ReadBoolean(),r.ReadBoolean()),r.ReadInt64(),r.ReadInt32(),r.ReadInt32(),r.ReadBoolean(),r.ReadInt32(),r.ReadInt64());
                 if(!ids.Contains(p.EntityId)||!ownIds.Add(p.EntityId)||p.TargetAppearance< -1||p.ContractRemainingMs<0||p.ContractRemainingMs>30000||
                     p.TargetAppearance>=AvatarCatalog.Count||p.AcknowledgedSequence<0||!Finite(p.X)||!Finite(p.Z)||
                     p.DisguiseCooldownMs<0||p.SmokeCooldownMs<0||p.Skills.DecoyCooldownMs<0||p.Skills.MorphCooldownMs<0||
                     p.Skills.RevealCooldownMs<0||p.Skills.PoisonCooldownMs<0||p.Skills.SilenceCooldownMs<0||p.Skills.BlinkCooldownMs<0||
                     (p.Skills.RevealedEntityId!=0&&!ids.Contains(p.Skills.RevealedEntityId)))throw new InvalidDataException("Invalid private state.");
+                if(p.Team<0||p.Team>2||p.Round<0||p.Round>2||p.RoundRemainingMs<0||p.RoundRemainingMs>900000||
+                    (p.Team==0&&(p.Round!=0||p.Hunter||p.TeamScore!=0||p.RoundRemainingMs!=0))||
+                    (p.Team!=0&&(p.Round==0||p.Hunter!=(p.Team==p.Round)||p.TargetAppearance!=-1)))
+                    throw new InvalidDataException("Invalid team state.");
                 own[i]=p;
             }
             var smoke=new ArenaSmoke[Count(r,4)];
