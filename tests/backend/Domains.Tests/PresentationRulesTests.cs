@@ -56,4 +56,36 @@ public sealed class PresentationRulesTests
         Assert.Equal("en",new PresentationSettings("fr",1,1,1,1,false).Locale);
         Assert.Equal(.8f,new PresentationSettings("en",1,1,1,.1f,false).UiScale);
     }
+
+    private static ArenaEntity Body(int id,int appearance,float x,float z,float speed,bool visible=true)=>
+        new(id,appearance,x,z,0,1,speed,visible);
+
+    [Fact]
+    public void SocialFeedbackUsesOnlyPublicAppearanceProximityAndPace()
+    {
+        var own=Body(1,2,0,0,1);
+        var a=Body(2,2,2.8f,0,1.5f);
+        var b=Body(3,2,0,2,1.2f);
+        Assert.Equal(SocialBlendHint.Similar,SocialBlendRules.Observe(1,new[]{own,a,b}));
+        Assert.Equal(SocialBlendHint.Similar,SocialBlendRules.Observe(1,new[]{b,own,a}));
+        Assert.Equal(SocialBlendHint.Mixed,SocialBlendRules.Observe(1,new[]{own,a,Body(3,1,0,2,1.2f)}));
+        Assert.Equal(SocialBlendHint.Mixed,SocialBlendRules.Observe(1,new[]{own,a,Body(3,2,0,2,2.1f)}));
+        Assert.Equal(SocialBlendHint.Sparse,SocialBlendRules.Observe(1,new[]{own,a,Body(3,2,0,2.81f,1)}));
+        Assert.Equal(SocialBlendHint.Sparse,SocialBlendRules.Observe(1,new[]{own,a,Body(3,2,0,2,1,false)}));
+        Assert.Equal(SocialBlendHint.Fast,SocialBlendRules.Observe(1,new[]{Body(1,2,0,0,2.01f),a,b}));
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{Body(1,2,0,0,1,false),a,b}));
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{a,b}));
+    }
+
+    [Fact]
+    public void SocialFeedbackRejectsDuplicateOrInvalidPublicMeasurements()
+    {
+        var own=Body(1,0,0,0,0);
+        var near=Body(2,0,1,0,0);
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{own,near,near}));
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{Body(1,0,float.NaN,0,0),near}));
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{own,Body(2,4,1,0,0)}));
+        Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{Body(1,0,0,0,float.PositiveInfinity),near}));
+    }
+
 }
