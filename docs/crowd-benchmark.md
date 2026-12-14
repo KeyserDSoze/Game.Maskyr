@@ -13,3 +13,5 @@ Each case starts four actors plus 100/200/300 NPCs, fixed seed 42, 30 warmup ste
 The crowd hot-path update (#57) removes per-junction candidate arrays, uses a fixed 525-cell occupancy buffer and adds a nearest-cell fast path. Re-run both existing benchmarks at the next explicit verification checkpoint; compare startup, median/p95/max and tick-budget overruns on the same machine and revision. No numerical improvement claimed without measurements.
 
 The authoritative strike/Poison target scan (#68) now retains a single best clear candidate, compares with the portable ordering (alignment, distance, public ID), and skips world occlusion checks for ineligible or already dominated contenders. No temporary observation list or second lookup. Compare the existing 100/200/300-agent scenarios and native worker before claiming reduced frame time or allocation rate.
+
+Native occlusion update (#74): one 32-hit buffer per Unity world replaces RaycastAll allocation. Overflow rejects rather than relying on incomplete hit order. Profile native queries and frame/tick cost at the next explicit verification checkpoint; no numerical improvement claimed.

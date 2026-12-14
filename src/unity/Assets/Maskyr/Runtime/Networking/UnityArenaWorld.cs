@@ -10,6 +10,7 @@ namespace Maskyr.Networking
     {
         private readonly GameObject root;
         private readonly Dictionary<int,CharacterController> actors=new();
+        private readonly RaycastHit[] lineHits=new RaycastHit[32];
         public UnityArenaWorld(Transform parent)
         {root=CourtyardBlockout.Build(parent,false);}
         private static Vector3 Position(ArenaPoint p)=>new Vector3(p.X,1,p.Z);
@@ -50,13 +51,27 @@ namespace Maskyr.Networking
         }
         public void SetVisible(int id,bool visible)
         {actors[id].enabled=visible;Physics.SyncTransforms();}
+        private static bool ValidLinePoint(ArenaPoint p)=>p.X>=-12.01f&&p.X<=12.01f&&p.Z>=-10.01f&&p.Z<=10.01f;
+
         public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)
         {
-            Physics.SyncTransforms();
+            if(!ValidLinePoint(from)||!ValidLinePoint(to)||
+                !actors.TryGetValue(actor,out var source)||!source||!source.enabled||
+                !actors.TryGetValue(victim,out var target)||!target||!target.enabled)return false;
             Vector3 a=Position(from),delta=Position(to)-a;
             if(delta.sqrMagnitude<.000001f)return false;
-            foreach(var hit in Physics.RaycastAll(a,delta.normalized,delta.magnitude,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
-                if(hit.collider!=actors[actor]&&hit.collider!=actors[victim])return false;
+            Physics.SyncTransforms();
+            float distance=delta.magnitude;
+            int count=Physics.RaycastNonAlloc(a,delta/distance,lineHits,distance,
+                Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore);
+            // NonAlloc does not guarantee which hits are returned on overflow.
+            // Never approve a partial result when the buffer is saturated.
+            if(count>=lineHits.Length)return false;
+            for(int i=0;i<count;i++)
+            {
+                var collider=lineHits[i].collider;
+                if(!collider||(collider!=source&&collider!=target))return false;
+            }
             return true;
         }
         public void Dispose()

@@ -54,7 +54,10 @@ namespace Maskyr.Rules
             if(alternatives.Count>8||bodies.Count>SceneBridgeCodec.MaxCrowd+16)
                 throw new ArgumentOutOfRangeException(nameof(alternatives));
             var points=new List<ArenaPoint>(alternatives.Count+1){preferred};
-            foreach(var point in alternatives)if(!points.Contains(point))points.Add(point);
+            // Cardinal spawns computed with sin/cos can differ by a few
+            // floating-point bits from authored coordinates.
+            foreach(var point in alternatives)
+                if(!points.Any(p=>Math.Abs(p.X-point.X)<=.0001f&&Math.Abs(p.Z-point.Z)<=.0001f))points.Add(point);
             return points.Select((point,index)=>(Point:point,Index:index,
                 InSmoke:ArenaSmokeRules.Contains(point,smoke,nowMs),Clearance:Clearance(point,bodies)))
                 .OrderBy(p=>p.InSmoke).ThenByDescending(p=>p.Clearance).ThenBy(p=>p.Index)

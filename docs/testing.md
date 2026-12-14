@@ -209,3 +209,5 @@ Deferred placement sources cover deduplication, smoke and crowd ranking, stable 
 Deferred contract-effect regressions cover Wanted rotation with active Reveal and Poison, preserved cooldowns and Disguise, no later stale damage, and a Deathmatch hit that changes target while Reveal is active. No suite execution (#72).
 
 Deferred terminal regressions cover active pending Poison, Reveal, smoke, queued terminal movement/cast rejection, zero public speed, retained score/cooldowns and exact smoke/decoy expiry at the final tick, plus stable later frames. No test/build execution (#73).
+
+Deferred native line regression sources cover clear paths, self-to-point checks, unknown/hidden endpoints, nonfinite and degenerate geometry, triggers versus solid blockers, dense blockers and reopening after removal. Additional portable respawn test covers nearly equal cardinal coordinates. No Unity execution or profiler evidence (#74 #71).
