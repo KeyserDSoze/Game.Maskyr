@@ -6,7 +6,7 @@ namespace
 {
     FString Frame(int32 Tick=3,int32 Ack=0,const FString& State=TEXT("running"))
     {
-        return FString::Printf(TEXT("{\"version\":1,\"state\":\"%s\",\"tick\":%d,\"remainingMs\":%d,\"map\":\"flat\",\"mode\":\"deathmatch\",\"outcome\":null,\"smoke\":[],\"entities\":[{\"entityId\":7,\"appearance\":0,\"x\":0,\"z\":5,\"facingX\":0,\"facingZ\":1,\"speed\":0,\"visible\":true}],\"self\":{\"entityId\":7,\"x\":0,\"z\":5,\"alive\":true,\"acknowledgedSequence\":%d,\"equippedMask\":255,\"score\":0}}"),*State,Tick,480000-Tick*1000/30,Ack);
+        return FString::Printf(TEXT("{\"version\":1,\"state\":\"%s\",\"tick\":%d,\"remainingMs\":%d,\"map\":\"flat\",\"mode\":\"deathmatch\",\"outcome\":null,\"smoke\":[],\"entities\":[{\"entityId\":7,\"appearance\":0,\"x\":0,\"z\":5,\"facingX\":0,\"facingZ\":1,\"speed\":0,\"visible\":true}],\"self\":{\"entityId\":7,\"x\":0,\"z\":5,\"alive\":true,\"acknowledgedSequence\":%d,\"equippedMask\":255,\"score\":0,\"targetAppearance\":2,\"contractRemainingMs\":0,\"team\":0,\"round\":0,\"hunter\":false,\"teamScore\":0,\"roundRemainingMs\":0}}"),*State,Tick,480000-Tick*1000/30,Ack);
     }
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrPracticeWireTest,"Maskyr.Native.PracticeWire",
@@ -16,6 +16,21 @@ bool FMaskyrPracticeWireTest::RunTest(const FString& Parameters)
     FMaskyrPracticeObservation First,Next;
     TestTrue(TEXT("Valid practice frame"),FMaskyrPracticeWire::Decode(Frame(),TEXT("deathmatch"),nullptr,0,First));
     TestEqual(TEXT("Own ID"),First.OwnId,7);
+    TestEqual(TEXT("Private target appearance"),First.TargetAppearance,2);
+    const FString Manhunt=Frame().Replace(TEXT("deathmatch"),TEXT("manhunt"))
+        .Replace(TEXT("\"targetAppearance\":2"),TEXT("\"targetAppearance\":-1"))
+        .Replace(TEXT("\"team\":0"),TEXT("\"team\":1"))
+        .Replace(TEXT("\"round\":0"),TEXT("\"round\":1"))
+        .Replace(TEXT("\"hunter\":false"),TEXT("\"hunter\":true"))
+        .Replace(TEXT("\"roundRemainingMs\":0"),TEXT("\"roundRemainingMs\":239900"));
+    TestTrue(TEXT("Own Manhunt hints"),FMaskyrPracticeWire::Decode(Manhunt,TEXT("manhunt"),nullptr,0,Next));
+    TestTrue(TEXT("Private hunter"),Next.bHunter);
+    TestFalse(TEXT("Impossible role"),FMaskyrPracticeWire::Decode(Manhunt.Replace(TEXT("\"hunter\":true"),TEXT("\"hunter\":false")),TEXT("manhunt"),nullptr,0,Next));
+    TestFalse(TEXT("Team metadata outside Manhunt"),FMaskyrPracticeWire::Decode(Frame().Replace(TEXT("\"team\":0"),TEXT("\"team\":1")),TEXT("deathmatch"),nullptr,0,Next));
+    const FString Smoke=Frame().Replace(TEXT("\"smoke\":[]"),TEXT("\"smoke\":[{\"effectId\":1,\"x\":0,\"z\":1,\"radius\":3,\"endsAtMs\":5000}]"));
+    TestTrue(TEXT("Ownerless smoke"),FMaskyrPracticeWire::Decode(Smoke,TEXT("deathmatch"),nullptr,0,Next));
+    TestEqual(TEXT("Smoke count"),Next.Smoke.Num(),1);
+    TestFalse(TEXT("Owner metadata"),FMaskyrPracticeWire::Decode(Smoke.Replace(TEXT("\"effectId\":1"),TEXT("\"effectId\":1,\"owner\":7")),TEXT("deathmatch"),nullptr,0,Next));
     TestTrue(TEXT("Skipped ticks legal"),FMaskyrPracticeWire::Decode(Frame(9,1),TEXT("deathmatch"),&First,1,Next));
     TestTrue(TEXT("Repeated tick legal"),FMaskyrPracticeWire::Decode(Frame(9,1),TEXT("deathmatch"),&Next,1,First));
     TestFalse(TEXT("Clock regression"),FMaskyrPracticeWire::Decode(Frame(6,1),TEXT("deathmatch"),&Next,1,First));
