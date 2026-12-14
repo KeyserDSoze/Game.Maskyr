@@ -7,3 +7,11 @@ public sealed record MatchHistoryEntry(Guid MatchId,string Mode,string Kind,stri
 }
 
 public sealed record MatchHistoryPage(IReadOnlyList<MatchHistoryEntry> Items);
+
+public sealed record ModeStatistics(string Mode,string Kind,long Completed,long Aborted,long Scored,
+    long Victories,long Defeats,long Draws,long TotalScore,int? BestScore,long AwardedXp)
+{
+    public bool HasBestScore=>BestScore.HasValue;
+}
+
+public sealed record PlayerStatistics(IReadOnlyList<ModeStatistics> Modes);

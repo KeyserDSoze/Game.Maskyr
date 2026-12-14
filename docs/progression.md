@@ -19,3 +19,6 @@ Authenticated GET/PUT `/api/players/me/loadout` stores one active-catalog unlock
 
 ## Recent match history
 GET `/api/players/me/matches?limit=20` (1–50) reads the authenticated player's admitted, explicitly closed matches, newest first. Practice completed scores are persisted atomically with closure from authoritative final frame; legacy/aborted matches show unknown score rather than a fabricated zero. Ranked receipts are read-only and use actual stored awards. No other identity/roster data returned. Bilingual Unity profile includes a recent-history panel. No public ranked allocation/result ingress. See ADR 0025.
+
+## Private lifetime statistics
+`GET /api/players/me/statistics` groups only the authenticated player's admitted explicitly closed matches by mode and kind (practice/ranked). Completed and aborted counts are separate; scored counts, victory/defeat/draw, total/best score and actual awarded XP derive from persisted rows. Unknown historical scores are not fabricated; bestScore is null until a scored result exists. No public leaderboard, cross-player identity or season claims.

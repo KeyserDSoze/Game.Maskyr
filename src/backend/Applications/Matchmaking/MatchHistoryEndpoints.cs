@@ -9,6 +9,14 @@ internal static class MatchHistoryEndpoints
 {
     public static void MapMatchHistory(this WebApplication app)
     {
+        app.MapGet("/api/players/me/statistics",async(HttpContext context,ClaimsPrincipal principal,
+            IPlayerStore players,IMatchHistory history,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            return Results.Ok(await history.GetStatisticsAsync(player.Id,ct));
+        }).RequireAuthorization();
         app.MapGet("/api/players/me/matches",async(HttpContext context,ClaimsPrincipal principal,int? limit,
             IPlayerStore players,IMatchHistory history,CancellationToken ct)=>
         {

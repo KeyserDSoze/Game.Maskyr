@@ -32,4 +32,33 @@ public sealed class PostgresMatchHistory(PostgresConnection db):IMatchHistory
                 reader.IsDBNull(6)?null:reader.GetString(6),reader.GetInt32(7),reader.IsDBNull(8)?null:reader.GetInt64(8)));
         return new MatchHistoryPage(items.AsReadOnly());
     }
+
+    public async Task<PlayerStatistics> GetStatisticsAsync(Guid playerId,CancellationToken ct)
+    {
+        if(playerId==Guid.Empty)throw new ArgumentException("Expected player.",nameof(playerId));
+        await using var connection=await db.OpenAsync(ct);
+        await using var query=new NpgsqlCommand("""
+            WITH own AS (
+                SELECT m.mode,m.kind,m.state,COALESCE(p.score,r.score) AS score,
+                    COALESCE(p.outcome,r.outcome) AS outcome,COALESCE(r.awarded_xp,0) AS xp
+                FROM maskyr_match_members member
+                JOIN maskyr_matches m ON m.id=member.match_id
+                LEFT JOIN maskyr_practice_results p ON m.kind='practice' AND p.match_id=m.id AND p.player_id=member.player_id
+                LEFT JOIN maskyr_ranked_results r ON m.kind='ranked' AND r.match_id=m.id AND r.player_id=member.player_id
+                WHERE member.player_id=@player AND member.admitted_at IS NOT NULL AND m.state IN ('completed','aborted')
+            )
+            SELECT mode,kind,count(*) FILTER (WHERE state='completed'),count(*) FILTER (WHERE state='aborted'),
+                count(score),count(*) FILTER (WHERE outcome='Victory'),count(*) FILTER (WHERE outcome='Defeat'),
+                count(*) FILTER (WHERE outcome='Draw'),COALESCE(sum(score),0),max(score),COALESCE(sum(xp),0)
+            FROM own GROUP BY mode,kind ORDER BY mode,kind
+            """,connection);
+        query.Parameters.AddWithValue("player",playerId);
+        var rows=new List<ModeStatistics>();
+        await using var reader=await query.ExecuteReaderAsync(ct);
+        while(await reader.ReadAsync(ct))
+            rows.Add(new ModeStatistics(reader.GetString(0),reader.GetString(1),reader.GetInt64(2),
+                reader.GetInt64(3),reader.GetInt64(4),reader.GetInt64(5),reader.GetInt64(6),reader.GetInt64(7),
+                reader.GetInt64(8),reader.IsDBNull(9)?null:reader.GetInt32(9),reader.GetInt64(10)));
+        return new PlayerStatistics(rows.AsReadOnly());
+    }
 }
