@@ -58,3 +58,6 @@ Dedicated Windows/Linux build scripts, shared collision world and crowd navigati
 
 ### Network visual presentation
 Original geometry-aligned Hollow City network courtyard, procedural material maps, optional configured HDRP lighting, shared articulated avatars, spatial sound and smoke particles, local presentation settings and a separate art review scene. See [visual review](docs/visual-review.md). Native Unity import/build and visual/audio/performance approval pending.
+
+### Practice mode expansion and history
+Deathmatch, Wanted and Assassinate, mode-isolated practice queues, bilingual mode selection, private recent match history with durable final practice scores, ranked loadout pinning preparation and seeded civilian dwell/pace. Practice never grants XP. Ranked remains closed to public allocation and result submission. Rebuild gateway and Unity worker for private bridge v3; native Unity verification pending.

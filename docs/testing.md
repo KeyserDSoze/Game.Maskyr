@@ -73,3 +73,5 @@ Run 49264639285 passed 152 fast + 22 PostgreSQL (174 actual .NET tests), includi
 
 ## Practice mode and history increment
 Run 49270425760 passed 160 fast + 24 PostgreSQL cases including three parameterized four-socket TestServer modes. Earlier 49269820759 failed after a fixture generated different expiration per admitted slot; corrected with a fixed match lease and restored mode cases. Run 49270783480 failed compile due to incomplete closure-client signature update; corrected closure interfaces/callback and mode-preserving heartbeat. Latest authored gates 164 fast + 26 PostgreSQL, 34 EditMode + 11 PlayMode. Native process smoke now exercises all three modes, private recent history and no XP; verification pending for latest commits.
+
+Run 49271160516 completed successfully: 164 fast + 26 PostgreSQL = 190 tests and real OIDC, loadout, queue, three modes with four native sockets each, private history, smoke and unchanged XP. Added ranked pre-admission loadout pinning case and three civilian routine cases. Final authored gates 167 fast + 27 PostgreSQL = 194; Unity 34 EditMode + 11 PlayMode = 45 not executed. See ADRs 0023–0027.

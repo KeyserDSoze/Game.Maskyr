@@ -49,7 +49,10 @@ namespace Maskyr.Rules
             public int Id,Appearance,Slot;
             public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ;
             public ArenaPoint Waypoint,Previous;
-            public int StuckTicks;
+            public int StuckTicks,PauseUntilTick;
+            #nullable enable
+            public CrowdRoutine? Routine;
+            #nullable restore
             public int AppearanceOverride=-1;
             public long AppearanceUntil,DecoyUntil;
             public bool Visible=true;
@@ -113,7 +116,7 @@ namespace Maskyr.Rules
             {
                 var point=spawnPoints[i];
                 var e=new Entity {Id=ids[roster.Length+i],Appearance=AvatarCatalog.CrowdIndex(i),
-                    X=point.X,Z=point.Z,Previous=point,Waypoint=navigation.Next(point,point,crowdRandom)};
+                    X=point.X,Z=point.Z,Previous=point,Waypoint=navigation.Next(point,point,crowdRandom),Routine=new CrowdRoutine(seed,i)};
                 entities[roster.Length+i]=e;
                 world.Register(e.Id,point);
             }
@@ -315,6 +318,8 @@ namespace Maskyr.Rules
 
         private void TickCrowd(Entity e)
         {
+            if(Tick<e.PauseUntilTick){SetMotion(e,0,0);return;}
+            var routine=e.Routine??throw new InvalidOperationException("Missing civilian routine.");
             float dx=e.Waypoint.X-e.X,dz=e.Waypoint.Z-e.Z;
             float distance=(float)Math.Sqrt(dx*dx+dz*dz);
             if(distance<.08f)
@@ -322,11 +327,13 @@ namespace Maskyr.Rules
                 var arrived=e.Waypoint;
                 e.Waypoint=navigation.Next(arrived,e.Previous,crowdRandom);
                 e.Previous=arrived;e.StuckTicks=0;
+                int pause=routine.ArrivalPauseTicks(arrived);
+                if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}
                 dx=e.Waypoint.X-e.X;dz=e.Waypoint.Z-e.Z;
                 distance=(float)Math.Sqrt(dx*dx+dz*dz);
             }
             if(distance<.00001f){SetMotion(e,0,0);return;}
-            float strength=Math.Min(.48f,distance/(SpeedLimit*Dt));
+            float strength=Math.Min(routine.Pace,distance/(SpeedLimit*Dt));
             Move(e,dx/distance*strength,dz/distance*strength);
             e.StuckTicks=e.Speed<.08f?e.StuckTicks+1:0;
             if(e.StuckTicks>=30)
