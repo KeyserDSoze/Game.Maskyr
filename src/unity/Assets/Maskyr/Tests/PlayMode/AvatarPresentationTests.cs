@@ -62,5 +62,32 @@ namespace Maskyr.Tests
             actor.AddComponent<PlayerMotor>();
             return actor;
         }
+
+        [UnityTest]
+        public IEnumerator IdlePresentationUsesSharedHeadPivotAndResetsVisualMotion()
+        {
+            var a=MakeActor("Actor A");var b=MakeActor("Actor B");
+            try
+            {
+                PlaceholderAvatar.AddTo(a);PlaceholderAvatar.AddTo(b);
+                var first=a.GetComponent<AvatarPresentation>();
+                var second=b.GetComponent<AvatarPresentation>();
+                first.SetAnimationIdentity(17);second.SetAnimationIdentity(17);
+                first.SetReplicatedState(2,true);second.SetReplicatedState(2,true);
+                yield return null;yield return null;
+                Assert.AreEqual(1,a.GetComponentsInChildren<Transform>().Count(t=>t.name=="Head pivot"));
+                Assert.AreEqual(1,b.GetComponentsInChildren<Transform>().Count(t=>t.name=="Head pivot"));
+                first.ResetVisualMotion();second.ResetVisualMotion();
+                Assert.AreEqual(2f,first.VisualSpeed);
+                Assert.AreEqual(first.VisualSpeed,second.VisualSpeed);
+                first.SetReplicatedState(0,false);
+                Assert.AreEqual(0f,first.VisualSpeed);
+                first.SetReplicatedState(1.5f,true);
+                Assert.AreEqual(1.5f,first.VisualSpeed);
+                Assert.AreEqual(.4f,a.GetComponent<CharacterController>().radius);
+            }
+            finally{Object.Destroy(a);Object.Destroy(b);}
+        }
+
     }
 }

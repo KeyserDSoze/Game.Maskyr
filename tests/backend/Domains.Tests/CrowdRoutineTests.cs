@@ -202,4 +202,77 @@ public sealed class CrowdRoutineTests
             Assert.Equal(0,grid.Count(new ArenaPoint(x,z)));
     }
 
+
+    [Fact]
+    public void SocialPairsHaveDistinctReachableAnchorsAndBoundedMembership()
+    {
+        var grid=new CrowdNavigationGrid();
+        var points=grid.PlanSpawns(300,42);
+        var plans=CrowdSocialPlanner.Plan(grid,points,42);
+        Assert.NotEmpty(plans);
+        Assert.InRange(plans.Length,1,6);
+        Assert.Equal(plans,CrowdSocialPlanner.Plan(grid,points,42));
+        Assert.Equal(plans.Length*2,plans.SelectMany(p=>new[]{p.First,p.Second}).Distinct().Count());
+        Assert.Equal(plans.Length,plans.Select(p=>p.Landmark).Distinct().Count());
+        foreach(var pair in plans)
+        {
+            Assert.NotEqual(pair.First,pair.Second);
+            Assert.InRange(pair.First,0,points.Length-1);Assert.InRange(pair.Second,0,points.Length-1);
+            var first=grid.SocialAnchor(pair.Landmark,0);
+            var second=grid.SocialAnchor(pair.Landmark,1);
+            Assert.Contains(second,grid.Neighbours(first));
+            Assert.InRange(grid.DistanceToSocialAnchor(points[pair.First],pair.Landmark,0),0,12);
+            Assert.InRange(grid.DistanceToSocialAnchor(points[pair.Second],pair.Landmark,1),0,12);
+            for(int member=0;member<2;member++)
+            {
+                var point=points[member==0?pair.First:pair.Second];
+                int remaining=grid.DistanceToSocialAnchor(point,pair.Landmark,member);
+                var rng=new Random(31);
+                while(remaining>0)
+                {
+                    var next=grid.NextTowardSocialAnchor(point,pair.Landmark,member,rng);
+                    Assert.Contains(next,grid.Neighbours(point));
+                    Assert.Equal(--remaining,grid.DistanceToSocialAnchor(next,pair.Landmark,member));
+                    point=next;
+                }
+                Assert.Equal(grid.SocialAnchor(pair.Landmark,member),point);
+            }
+        }
+        Assert.Empty(CrowdSocialPlanner.Plan(grid,Array.Empty<ArenaPoint>(),42));
+        Assert.Empty(CrowdSocialPlanner.Plan(grid,points.Take(3).ToArray(),42));
+    }
+
+    [Fact]
+    public void RendezvousWaitsForPartnerAndReleasesBothAtBoundedDeadline()
+    {
+        var visit=new CrowdSocialVisit(2);
+        Assert.True(visit.Active(99));
+        Assert.True(visit.Arrive(0,100));
+        Assert.True(visit.HasArrived(0));Assert.False(visit.HasArrived(1));
+        Assert.True(visit.Active(159));
+        Assert.True(visit.Arrive(1,159));
+        Assert.True(visit.Active(218));Assert.False(visit.Active(219));
+        Assert.False(visit.Arrive(1,219));
+        var absent=new CrowdSocialVisit(0);
+        Assert.True(absent.Arrive(1,10));
+        Assert.False(absent.Active(70));
+        var late=new CrowdSocialVisit(1);
+        Assert.True(late.Arrive(0,899));
+        Assert.False(late.Active(900));
+        var cancelled=new CrowdSocialVisit(1);
+        cancelled.Cancel();Assert.False(cancelled.Active(1));Assert.False(cancelled.Arrive(0,1));
+    }
+
+    [Fact]
+    public void SocialVisitsLeavePublicSchemaAndDeterminismIntact()
+    {
+        var a=new AuthoritativeArena(new[]{1,2,3,4},100,42,40);
+        var b=new AuthoritativeArena(new[]{1,2,3,4},100,42,40);
+        for(int i=0;i<1000;i++){a.Step();b.Step();}
+        Assert.Equal(a.PublicSnapshot(),b.PublicSnapshot());
+        Assert.Equal(104,a.PublicSnapshot().Length);
+        Assert.DoesNotContain(typeof(ArenaEntity).GetFields(),f=>f.Name.Contains("social",StringComparison.OrdinalIgnoreCase)||
+            f.Name.Contains("group",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("visit",StringComparison.OrdinalIgnoreCase));
+    }
+
 }
