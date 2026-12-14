@@ -80,6 +80,7 @@ namespace Maskyr.Networking
                 using(var session=CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     socket=connection;
+                    connection.Options.Proxy=null;
                     using(var connect=CancellationTokenSource.CreateLinkedTokenSource(ct))
                     {
                         connect.CancelAfter(TimeSpan.FromSeconds(10));
@@ -91,9 +92,12 @@ namespace Maskyr.Networking
                     var completed=await Task.WhenAny(read,write);
                     session.Cancel();
                     // Propagate the first real fault, but cancellation of the other half is expected.
-                    await completed;
-                    try {await Task.WhenAll(read,write);}
-                    catch(OperationCanceledException) when(session.IsCancellationRequested) { }
+                    try {await completed;}
+                    finally
+                    {
+                        try {await Task.WhenAll(read,write);}
+                        catch(OperationCanceledException) when(session.IsCancellationRequested) { }
+                    }
                     if(state!="network-finished"&&state!="network-aborted")
                         state=ct.IsCancellationRequested?"network-cancelled":"network-aborted";
                 }

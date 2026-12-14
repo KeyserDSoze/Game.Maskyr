@@ -49,3 +49,6 @@ Offline Deathmatch practice scene adapter: one local player, three simple bots, 
 First original environment art-study generator: [The Hollow City](docs/hollow-city-art-study.md). Separate scene, procedural architecture and spatial fountain audio; generated assets, HDRP activation and visual verification pending licensed Unity execution.
 
 Four original role-independent articulated avatar prototypes with distance-driven locomotion: [character pipeline](docs/character-pipeline.md). No final skinned models or verified Unity output yet.
+
+### Local multiplayer foundation
+Persistent four-player queue, one-use match tickets, 30 Hz portable simulation, separate development-only WebSocket harness and Unity native-client preview. Run `bash scripts/multiplayer.sh start` or `./scripts/multiplayer.ps1 start`; see [multiplayer foundation](docs/multiplayer-foundation.md). Not the production Unity dedicated server; no real XP from practice.

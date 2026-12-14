@@ -47,3 +47,6 @@ Run 49182105090 succeeded (80 .NET cases). Added 11 xUnit arch profile/audio gen
 
 ## Avatar increment
 Run 49182765284 succeeded (91 .NET cases). Added eight xUnit catalog/gait cases and one Unity PlayMode case for shared appearance, collider parity and death/respawn. Gates: 89 fast + 10 PostgreSQL; 24 EditMode + 6 PlayMode. Tests authored before implementation, red execution not verified. Unity import, animation review, rendering and performance remain pending.
+
+## Extended multiplayer increment
+Run 49238663493 succeeded (99 .NET cases). Added 18 fast cases (5 HTTP, 6 arena, 2 WebSocket TestServer, 5 interpolation), 3 PostgreSQL matchmaking cases and 2 Unity EditMode cases. Gates: 107 fast + 13 Postgres, 26 EditMode + 6 PlayMode. Initial builds 49249970505, 49250294194 and 49250832485 failed xUnit2031; corrected assertion without suppressing analyzer in 2bf3357, run 49251089649 succeeded (102 fast + 13 Postgres, including four TestServer sockets). The process-level smoke now covers actual OIDC users -> queue -> tickets -> four native WebSockets, replay rejection, movement and abort without XP; new CI verification pending. Unity native client/import, scene and physics server not executed. No complete TDD red/green claim for Unity.

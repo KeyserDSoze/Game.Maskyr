@@ -6,7 +6,6 @@ namespace Maskyr.Networking
     [Serializable] public sealed class QueueMessage
     {
         public string state,matchId,mode,expiresAt;
-        public int slot;
     }
     [Serializable] public sealed class TicketMessage
     {
