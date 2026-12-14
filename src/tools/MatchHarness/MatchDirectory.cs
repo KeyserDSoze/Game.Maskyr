@@ -103,7 +103,7 @@ internal sealed class MatchRoom
         lastBroadcast=frame?.Tick??0;
         foreach(var peer in peers.Values)
         {
-            string? outcome=state!="finished"?null:winners.Contains(peer.Slot)?(winners.Length==1?"win":"draw"):"loss";
+            string? outcome=state!="finished"?null:winners.Contains(peer.Slot)?((Mode==PracticeModeCatalog.Manhunt?winners.Length==2:winners.Length==1)?"win":"draw"):"loss";
             peer.Frames.Writer.TryWrite(new SnapshotFrame(1,state=="starting"?"waiting":state,frame?.Tick??0,frame?.RemainingMs??480000,
                 entities,frame is null?null:frame.Private[peer.Slot-1],outcome,frame?.Smoke,arena?.Map??ArenaLayout.Flat,Mode));
         }

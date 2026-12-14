@@ -142,6 +142,11 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 CHECK(array_position(skill_ids,NULL) IS NULL),
                 CHECK(cardinality(skill_ids)=1 OR skill_ids[1]<>skill_ids[2])
             );
+            """),
+        (10, """
+            ALTER TABLE maskyr_match_queue DROP CONSTRAINT maskyr_match_queue_mode_check;
+            ALTER TABLE maskyr_match_queue ADD CONSTRAINT maskyr_match_queue_mode_check
+                CHECK(mode IN ('deathmatch','wanted','assassinate','manhunt'));
             """)
     ];
 

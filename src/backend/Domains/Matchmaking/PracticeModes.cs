@@ -5,6 +5,6 @@ namespace Game.Maskyr.Domains.Matchmaking;
 public static class PracticeModes
 {
     public const string Default="deathmatch";
-    public static IReadOnlyList<string> Ids {get;}=Array.AsReadOnly(new[]{Default,"wanted","assassinate"});
+    public static IReadOnlyList<string> Ids {get;}=Array.AsReadOnly(new[]{Default,"wanted","assassinate","manhunt"});
     public static bool Supports(string? id)=>id is not null&&Ids.Contains(id,StringComparer.Ordinal);
 }

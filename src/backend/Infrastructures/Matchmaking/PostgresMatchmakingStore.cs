@@ -130,14 +130,16 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
     {
         if(matchId==Guid.Empty||(state!="completed"&&state!="aborted")||(state=="aborted"&&scores is not null))
             return Task.FromResult(false);
-        PracticeResult[]? results=null;
-        if(scores is not null)
-        {
-            try{results=PracticeResultRules.Resolve(scores);}
-            catch(ArgumentException){return Task.FromResult(false);}
-        }
         return Transaction(async(c,tx,now)=>
         {
+            PracticeResult[]? results=null;
+            if(scores is not null)
+            {
+                await using var modeQuery=Cmd(c,tx,"SELECT mode FROM maskyr_matches WHERE id=@match AND kind='practice' FOR UPDATE",("match",matchId));
+                if(await modeQuery.ExecuteScalarAsync(ct) is not string mode)return false;
+                try{results=PracticeResultRules.Resolve(scores,mode);}
+                catch(ArgumentException){return false;}
+            }
             await using(var update=Cmd(c,tx,"""
                 UPDATE maskyr_matches m SET state=@state,closed_at=@now
                 WHERE m.id=@match AND m.kind='practice' AND m.state='allocated'
