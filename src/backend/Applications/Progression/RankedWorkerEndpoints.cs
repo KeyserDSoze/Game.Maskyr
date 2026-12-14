@@ -64,6 +64,15 @@ internal static class RankedWorkerEndpoints
             await queue.LeaveAsync(player.Id,ct);
             return Results.NoContent();
         }).RequireAuthorization();
+        app.MapPost("/api/players/me/ranked-ticket",async(HttpContext context,ClaimsPrincipal principal,
+            IPlayerStore players,IRankedTicketDelivery delivery,CancellationToken ct)=>
+        {
+            context.Response.Headers.CacheControl="no-store";
+            if(!PlayerEndpoints.TryIdentity(principal,out var identity))return Results.Unauthorized();
+            var player=await players.FindOrCreateAsync(identity,ct);
+            var ticket=await delivery.ClaimOwnTicketAsync(player.Id,ct);
+            return ticket is null?Results.Conflict():Results.Ok(ticket);
+        }).RequireAuthorization();
         var group=app.MapGroup("/internal/ranked");
         group.AddEndpointFilter(async(context,next)=>
         {
@@ -91,6 +100,11 @@ internal static class RankedWorkerEndpoints
         {
             var allocation=await allocator.AllocateQueuedAsync(ct);
             return allocation is null?Results.Conflict():Results.Ok(allocation);
+        });
+        group.MapPost("/ready",async(RunRequest request,IRankedTicketDelivery delivery,CancellationToken ct)=>
+        {
+            if(!ValidRun(request.MatchId,request.RunToken))return Results.BadRequest();
+            return await delivery.MarkReadyAsync(request.MatchId,request.RunToken!,ct)?Results.NoContent():Results.Conflict();
         });
         group.MapPost("/ticket",async(TicketRequest request,IRankedAllocator allocator,CancellationToken ct)=>
         {

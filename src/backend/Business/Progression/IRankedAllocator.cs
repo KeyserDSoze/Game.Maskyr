@@ -22,3 +22,10 @@ public interface IRankedInvitationCheck
 {
     Task<bool> CheckInvitationAsync(Guid matchId,Guid playerId,string ticket,CancellationToken ct);
 }
+
+// Readiness is worker-scoped; delivery is authenticated own-player only.
+public interface IRankedTicketDelivery
+{
+    Task<bool> MarkReadyAsync(Guid matchId,string token,CancellationToken ct);
+    Task<AdmissionTicket?> ClaimOwnTicketAsync(Guid playerId,CancellationToken ct);
+}

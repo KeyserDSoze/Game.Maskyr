@@ -196,6 +196,12 @@ public sealed class SchemaMigrator(PostgresConnection database)
             );
             CREATE INDEX maskyr_ranked_queue_order_idx ON maskyr_ranked_queue(joined_at,player_id);
             CREATE INDEX maskyr_ranked_queue_expiry_idx ON maskyr_ranked_queue(expires_at);
+            """),
+        (16, """
+            ALTER TABLE maskyr_ranked_runs ADD COLUMN queue_origin boolean NOT NULL DEFAULT false,
+                ADD COLUMN ready_at timestamptz;
+            ALTER TABLE maskyr_ranked_runs ADD CONSTRAINT maskyr_ranked_runs_ready_scope
+                CHECK(ready_at IS NULL OR (queue_origin AND ready_at>=issued_at AND ready_at<expires_at));
             """)
     ];
 
