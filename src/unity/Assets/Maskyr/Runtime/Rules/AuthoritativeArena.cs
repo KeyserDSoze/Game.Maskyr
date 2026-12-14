@@ -46,7 +46,9 @@ namespace Maskyr.Rules
         private sealed class Entity
         {
             public int Id,Appearance,Slot;
-            public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ,Phase;
+            public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ;
+            public ArenaPoint Waypoint,Previous;
+            public int StuckTicks;
             public bool Visible=true;
         }
         private sealed class InputState
@@ -61,6 +63,8 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,InputState> inputs=new();
         private readonly MatchSession match;
         private readonly IArenaWorld world;
+        private readonly CrowdNavigationGrid navigation=new();
+        private readonly Random crowdRandom;
         private readonly AbilityRuntime abilities=AbilityRuntime.CreateAlpha();
         private readonly List<ArenaSmoke> smoke=new();
         private int effectId;
@@ -78,10 +82,11 @@ namespace Maskyr.Rules
             roster=slots.OrderBy(x=>x).ToArray();
             if(roster.Length<2||roster.Length>8||roster.Any(x=>x<=0)||roster.Distinct().Count()!=roster.Length)
                 throw new ArgumentException("Invalid roster.",nameof(slots));
-            if(crowdCount<0||crowdCount>1000||durationSeconds<1||durationSeconds>1800)
+            if(crowdCount<0||crowdCount>300||durationSeconds<1||durationSeconds>1800)
                 throw new ArgumentOutOfRangeException(nameof(crowdCount));
             match=new MatchSession(new DeathmatchRules(),roster,durationSeconds*1000L,seed);
             var random=new Random(seed);
+            crowdRandom=new Random(unchecked(seed*397+71));
             var ids=Enumerable.Range(1,roster.Length+crowdCount).ToArray();
             for(int i=ids.Length-1;i>0;i--)
             { int j=random.Next(i+1); (ids[i],ids[j])=(ids[j],ids[i]); }
@@ -96,13 +101,14 @@ namespace Maskyr.Rules
                 world.Register(e.Id,new ArenaPoint(e.X,e.Z));
                 abilities.Equip(e.Slot,new[]{"disguise","smoke"},new[]{"disguise","smoke"},2);
             }
+            var spawnPoints=navigation.PlanSpawns(crowdCount,seed,players.Values.Select(e=>new ArenaPoint(e.X,e.Z)));
             for(int i=0;i<crowdCount;i++)
             {
-                float phase=(float)(random.NextDouble()*2*Math.PI);
-                var e=new Entity {Id=ids[roster.Length+i],Appearance=AvatarCatalog.CrowdIndex(i),Phase=phase,
-                    X=8*(float)Math.Cos(phase),Z=7*(float)Math.Sin(phase)};
+                var point=spawnPoints[i];
+                var e=new Entity {Id=ids[roster.Length+i],Appearance=AvatarCatalog.CrowdIndex(i),
+                    X=point.X,Z=point.Z,Previous=point,Waypoint=navigation.Next(point,point,crowdRandom)};
                 entities[roster.Length+i]=e;
-                world.Register(e.Id,new ArenaPoint(e.X,e.Z));
+                world.Register(e.Id,point);
             }
         }
 
@@ -150,12 +156,7 @@ namespace Maskyr.Rules
             foreach(var e in entities)
             {
                 if(e.Slot!=0)continue;
-                e.Phase+=Dt*.19f;
-                float x=8*(float)Math.Cos(e.Phase),z=7*(float)Math.Sin(e.Phase);
-                float dx=x-e.X,dz=z-e.Z;
-                float d=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(d>0.00001f)Move(e,dx/d*.48f,dz/d*.48f);
-                else SetMotion(e,0,0);
+                TickCrowd(e);
             }
             foreach(var slot in roster)
             {
@@ -177,6 +178,30 @@ namespace Maskyr.Rules
                 bool strike=state.Strike&&Tick-state.ReceivedTick<=InputLifetimeTicks;
                 state.Strike=false;
                 if(strike&&match.IsAlive(slot)&&players[slot].Visible)Strike(players[slot]);
+            }
+        }
+
+        private void TickCrowd(Entity e)
+        {
+            float dx=e.Waypoint.X-e.X,dz=e.Waypoint.Z-e.Z;
+            float distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(distance<.08f)
+            {
+                var arrived=e.Waypoint;
+                e.Waypoint=navigation.Next(arrived,e.Previous,crowdRandom);
+                e.Previous=arrived;e.StuckTicks=0;
+                dx=e.Waypoint.X-e.X;dz=e.Waypoint.Z-e.Z;
+                distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            }
+            if(distance<.00001f){SetMotion(e,0,0);return;}
+            float strength=Math.Min(.48f,distance/(SpeedLimit*Dt));
+            Move(e,dx/distance*strength,dz/distance*strength);
+            e.StuckTicks=e.Speed<.08f?e.StuckTicks+1:0;
+            if(e.StuckTicks>=30)
+            {
+                var nearest=navigation.Nearest(new ArenaPoint(e.X,e.Z));
+                e.Waypoint=navigation.Next(nearest,e.Waypoint,crowdRandom);
+                e.Previous=nearest;e.StuckTicks=0;
             }
         }
 
