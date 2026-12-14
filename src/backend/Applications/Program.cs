@@ -50,6 +50,7 @@ builder.Services.AddSingleton<PostgresRankedSettlement>();
 builder.Services.AddSingleton<IRankedMatchSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
 builder.Services.AddSingleton<IRankedRunSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
 builder.Services.AddSingleton<IRankedRunStore,PostgresRankedRunStore>();
+builder.Services.AddSingleton<IRankedSeasonStore,PostgresRankedSeasonStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();
 
@@ -109,6 +110,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapPlayers();
 app.MapProgression();
+app.MapSeason();
 app.MapLoadout();
 app.MapMatchmaking();
 app.MapMatchHistory();

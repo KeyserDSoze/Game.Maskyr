@@ -30,8 +30,9 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
         {
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             await using var insert=Cmd(c,tx,"""
-                INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at)
-                SELECT m.id,@hash,@now,m.expires_at FROM maskyr_matches m
+                INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at,season_key)
+                SELECT m.id,@hash,@now,m.expires_at,(SELECT season_key FROM maskyr_ranked_seasons WHERE starts_at<=@now AND ends_at>@now)
+                FROM maskyr_matches m
                 WHERE m.id=@match AND m.kind='ranked' AND m.mode='deathmatch' AND m.state='allocated'
                   AND m.admission_until>@now AND m.expires_at>@finish
                   AND (SELECT count(*) FROM maskyr_match_members p WHERE p.match_id=m.id AND p.admitted_at IS NULL)=4

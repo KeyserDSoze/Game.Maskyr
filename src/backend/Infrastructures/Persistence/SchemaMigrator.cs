@@ -174,6 +174,57 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 started_at timestamptz CHECK(started_at>=issued_at AND started_at<expires_at),
                 revoked_at timestamptz CHECK(revoked_at>=issued_at)
             );
+            """),
+        (13, """
+            CREATE TABLE maskyr_ranked_seasons (
+                season_key text COLLATE "C" PRIMARY KEY CHECK(season_key ~ '^[a-z][a-z0-9-]{0,63}
+
+    public async Task MigrateAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = await database.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        // Separate two-int advisory lock namespace from player identity locks.
+        await ExecuteAsync(connection, transaction, "SELECT pg_advisory_xact_lock(128019, 1)", cancellationToken);
+        await ExecuteAsync(connection, transaction, """
+            CREATE TABLE IF NOT EXISTS maskyr_schema_migrations (
+                version integer PRIMARY KEY,
+                applied_at timestamptz NOT NULL DEFAULT now()
+            )
+            """, cancellationToken);
+
+        foreach (var migration in Migrations)
+        {
+            await using var check = new NpgsqlCommand(
+                "SELECT EXISTS(SELECT 1 FROM maskyr_schema_migrations WHERE version = @version)", connection, transaction);
+            check.Parameters.AddWithValue("version", migration.Version);
+            if (await check.ExecuteScalarAsync(cancellationToken) is true)
+                continue;
+
+            await ExecuteAsync(connection, transaction, migration.Sql, cancellationToken);
+            await using var record = new NpgsqlCommand(
+                "INSERT INTO maskyr_schema_migrations(version) VALUES (@version)", connection, transaction);
+            record.Parameters.AddWithValue("version", migration.Version);
+            await record.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ExecuteAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, string sql,
+        CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(sql, connection, transaction);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+}
+),
+                starts_at timestamptz NOT NULL,
+                ends_at timestamptz NOT NULL CHECK(ends_at>starts_at AND ends_at-starts_at<=interval '180 days'),
+                EXCLUDE USING gist(tstzrange(starts_at,ends_at,'[)') WITH &&)
+            );
+            ALTER TABLE maskyr_ranked_runs ADD COLUMN season_key text REFERENCES maskyr_ranked_seasons(season_key);
+            CREATE INDEX maskyr_ranked_runs_season_idx ON maskyr_ranked_runs(season_key) WHERE season_key IS NOT NULL;
             """)
     ];
 

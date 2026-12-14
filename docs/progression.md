@@ -24,3 +24,6 @@ GET `/api/players/me/matches?limit=20` (1–50) reads the authenticated player's
 `GET /api/players/me/statistics` groups only the authenticated player's admitted explicitly closed matches by mode and kind (practice/ranked). Completed and aborted counts are separate; scored counts, victory/defeat/draw, total/best score and actual awarded XP derive from persisted rows. Unknown historical scores are not fabricated; bestScore is null until a scored result exists. No public leaderboard, cross-player identity or season claims.
 
 The Unity profile cycles between loadout, recent history and lifetime statistics with EN/IT labels and score/unknown distinction. Native Unity validation pending.
+
+## Competitive seasons (internal foundation)
+Trusted provisioning defines immutable non-overlapping UTC season windows. Scoped ranked run issuance pins a season, even if settlement crosses its end. Private GET `/api/players/me/season` returns active season, actual completed scoped ranked results, provisional 3/1/0 standings points, own tied rank and participant count. Optional `?season=stable-key` reads a historical window. This is points standings, not skill rating or a public leaderboard. No default live season, ranked queue or public result ingestion. See ADR 0033.
