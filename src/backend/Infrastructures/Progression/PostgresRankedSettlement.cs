@@ -73,6 +73,20 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
             var historical=await ReadAwards(connection,tx,matchId,ct);
             if(historical.Count!=4||!historical.Select(a=>new RankedScore(a.Slot,a.Score)).SequenceEqual(ordered))
                 throw new InvalidOperationException("Conflicting ranked result replay.");
+            // A completed versioned run must have exactly the four matching durable
+            // rating receipts. Never recreate missing history during a retry.
+            await using(var check=new NpgsqlCommand("""
+                SELECT count(*),count(*) FILTER(WHERE policy_version=@rating)
+                FROM maskyr_ranked_rating_changes WHERE match_id=@match
+                """,connection,tx))
+            {
+                check.Parameters.AddWithValue("match",matchId);
+                check.Parameters.AddWithValue("rating",ratingVersion??"");
+                await using var reader=await check.ExecuteReaderAsync(ct);
+                if(!await reader.ReadAsync(ct)||reader.GetInt64(0)!=(ratingVersion is null?0:4)||
+                    reader.GetInt64(1)!=(ratingVersion is null?0:4))
+                    throw new InvalidOperationException("Incomplete historical rating receipts.");
+            }
             await tx.CommitAsync(ct);
             return historical;
         }

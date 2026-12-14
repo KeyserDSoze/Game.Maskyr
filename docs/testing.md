@@ -127,3 +127,5 @@ Previous managed XP boundary CI 49301633522 completed successfully. New domain c
 
 ## Rating-balanced queue
 Test-first domain cases cover exact wait boundaries, maximum spread, all-selected wait, exposure-cap precedence and deterministic skip/order. PostgreSQL cases seed controlled current ratings and exercise incompatible candidate skipping, renewal and expansion at 60 seconds, and manual allocation compatibility. No production calibration or native timed playtest yet (#45).
+
+Rating transaction regression deliberately forces a played-counter overflow after XP/result writes and verifies rollback of all changes. A deleted historical rating receipt on a completed rated match causes settlement replay to fail closed without modifying XP or current rating. These are isolated corruption fixtures, not a repair mechanism.
