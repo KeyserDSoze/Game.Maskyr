@@ -99,6 +99,17 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 FOREIGN KEY(match_id,player_id,slot) REFERENCES maskyr_match_members(match_id,player_id,slot);
             ALTER TABLE maskyr_ranked_results ADD CONSTRAINT maskyr_ranked_results_total_required
                 CHECK((outcome='Draw')=(total_xp_after IS NULL));
+            """),
+        (6, """
+            CREATE TABLE maskyr_player_loadouts (
+                player_id uuid PRIMARY KEY REFERENCES maskyr_players(id) ON DELETE CASCADE,
+                character_id text COLLATE "C" NOT NULL CHECK(length(character_id) BETWEEN 1 AND 128),
+                skill_ids text[] NOT NULL CHECK(cardinality(skill_ids) BETWEEN 1 AND 2),
+                policy_version text NOT NULL CHECK(length(policy_version)>0),
+                updated_at timestamptz NOT NULL DEFAULT now(),
+                CHECK(array_position(skill_ids,NULL) IS NULL),
+                CHECK(cardinality(skill_ids)=1 OR skill_ids[1]<>skill_ids[2])
+            );
             """)
     ];
 

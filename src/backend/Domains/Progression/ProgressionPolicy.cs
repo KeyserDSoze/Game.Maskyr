@@ -46,6 +46,8 @@ public sealed class ProgressionPolicy
 
     public string Version { get; }
 
+    public bool Contains(UnlockKind kind,string id)=>_unlocks.Any(u=>u.Kind==kind&&string.Equals(u.Id,id,StringComparison.Ordinal));
+
     public int GetReward(MatchOutcome outcome) => outcome switch
     {
         MatchOutcome.Victory => _victoryXp,

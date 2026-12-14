@@ -13,3 +13,6 @@ Domain tests cover boundaries, overflow, cross-level rewards, invalid policy and
 
 ## Whole-match ranked foundation
 Internal IRankedMatchSettlement now atomically persists exact four-slot ranked results, XP awards and unlocks with match closure. Identical replay returns original receipts; conflict, practice match, incomplete roster, wrong policy or invalid timing are rejected. Tied leaders currently receive zero XP, lower completed scores receive defeat XP (provisional). No ranked allocation or authenticated result endpoint exists; local harness practice cannot award XP. See ADR 0015.
+
+## Persistent loadout
+Authenticated GET/PUT `/api/players/me/loadout` stores one active-catalog unlocked character and one or two distinct unlocked skills. Starter default and fallback for retired content are derived from current policy. Player row lock coordinates selection with XP/earned unlocks. No XP is awarded and no other account can be selected. Practice continues to expose all eight skills for balancing; future ranked admission must pin a validated selection. See ADR 0020.

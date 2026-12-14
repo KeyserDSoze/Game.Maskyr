@@ -45,6 +45,7 @@ builder.Services.AddSingleton<PostgresProgressionStore>();
 builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequiredService<PostgresProgressionStore>());
 // Whole-roster settlement is internal only; no HTTP ranked ingress exists.
 builder.Services.AddSingleton<IRankedMatchSettlement,PostgresRankedSettlement>();
+builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
@@ -102,6 +103,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapPlayers();
 app.MapProgression();
+app.MapLoadout();
 app.MapMatchmaking();
 
 await app.RunAsync();
