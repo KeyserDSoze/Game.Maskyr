@@ -112,12 +112,28 @@ public sealed class RankedWorkerTests
         Assert.Throws<ArgumentException>(()=>RankedWorkerFrames.Loadouts(pins.Take(3).ToArray()));
         Assert.Throws<ArgumentException>(()=>RankedWorkerFrames.Loadouts(pins.Select(p=>p with {PlayerId=players[0]}).ToArray()));
         var own=Enumerable.Range(1,4).Select(i=>new ArenaPrivate(i,0,i*10,0,0,0,true,equippedMask:2)).ToArray();
-        var frame=new SceneBridgeFrame(14400,0,[],own,[],[4]);
+        var entities=own.Select(p=>new ArenaEntity(p.EntityId,0,0,0,0,1,0,true)).ToArray();
+        var frame=new SceneBridgeFrame(14400,0,entities,own,[],[4]);
         Assert.Equal(new[]{10,20,30,40},RankedWorkerFrames.TerminalScores(frame,loadouts).Select(x=>x.Score));
-        Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(new SceneBridgeFrame(14399,0,[],own,[],[4]),loadouts));
-        Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(new SceneBridgeFrame(14400,0,[],own,[],[1]),loadouts));
+        Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(new SceneBridgeFrame(14399,0,entities,own,[],[4]),loadouts));
+        Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(new SceneBridgeFrame(14400,0,entities,own,[],[1]),loadouts));
+        Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(new SceneBridgeFrame(14400,0,[],own,[],[4]),loadouts));
         own[0]=new ArenaPrivate(1,0,10,0,0,0,true);
         Assert.Throws<InvalidDataException>(()=>RankedWorkerFrames.TerminalScores(frame,loadouts));
+    }
+
+    [Fact]
+    public void ActualPortableArenaTerminalFrameCanBeProjectedWithoutFabricatingScores()
+    {
+        var pins=Enumerable.Range(1,4).Select(i=>ArenaLoadout.FromIds(i,"noble",new[]{"smoke"})).ToArray();
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,123,480,new FlatArenaWorld(),PracticeModeCatalog.Deathmatch,pins);
+        while(!arena.Finished&&arena.Tick<RankedWorkerFrames.TerminalTick)arena.Step();
+        Assert.True(arena.Finished);
+        var frame=SceneBridgeFrame.Capture(arena);
+        var scores=RankedWorkerFrames.TerminalScores(frame,pins);
+        Assert.Equal(new[]{1,2,3,4},scores.Select(x=>x.Slot));
+        Assert.Equal(frame.Private.Select(x=>x.Score),scores.Select(x=>x.Score));
+        Assert.All(scores,x=>Assert.Equal(0,x.Score));
     }
 
     private static RankedScore[] Scores()=>[new(1,100),new(2,50),new(3,0),new(4,-100)];

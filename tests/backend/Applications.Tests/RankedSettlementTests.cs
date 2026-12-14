@@ -1,3 +1,10 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Game.Maskyr.Domains.Players;
 using Game.Maskyr.Domains.Progression;
 using Game.Maskyr.Infrastructures.Persistence;
@@ -397,6 +404,74 @@ public sealed class RankedSettlementTests
         Assert.Equal("allocated",await MatchState(db,legacy.Id));
         Assert.Equal("allocated",await MatchState(db,anomaly.Id));
         Assert.Equal(1L,await LedgerCount(db,anomaly.Id));
+    }
+
+    [Fact]
+    public async Task RankedWorkerHttpRoundTripPersistsOnlyScopedTerminalAwards()
+    {
+        using var db=Database();
+        var fixture=await Fixture(db,"practice");
+        var clock=new RunClock();
+        await new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,clock)
+            .ClosePracticeAsync(fixture.Id,"aborted",Ct);
+        string key=new('E',64);
+        using var factory=new WebApplicationFactory<Program>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:Key",key);
+            b.UseSetting("MatchServer:Key",new string('F',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<PostgresConnection>();s.AddSingleton(db);
+                s.RemoveAll<TimeProvider>();s.AddSingleton<TimeProvider>(clock);
+                s.RemoveAll<ProgressionPolicy>();s.AddSingleton(Policy());
+            });
+        });
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",key);
+        Task<HttpResponseMessage> Post(string route,object body)=>client.PostAsJsonAsync("/internal/ranked/"+route,body,Ct);
+        using var allocation=await Post("allocate",new{players=fixture.Players});
+        allocation.EnsureSuccessStatusCode();
+        var run=Assert.IsType<RankedAllocation>(await allocation.Content.ReadFromJsonAsync<RankedAllocation>(cancellationToken:Ct));
+        var matchId=run.Grant.MatchId;var runToken=run.Grant.Token;
+        using var premature=await Post("start",new{matchId,runToken});
+        Assert.Equal(HttpStatusCode.Conflict,premature.StatusCode);
+        for(int i=0;i<4;i++)
+        {
+            using var issue=await Post("ticket",new{matchId,playerId=fixture.Players[i],runToken});
+            issue.EnsureSuccessStatusCode();
+            var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(
+                await issue.Content.ReadFromJsonAsync<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(cancellationToken:Ct));
+            using var admit=await Post("admit",new{matchId,ticket=ticket.Token,runToken});
+            admit.EnsureSuccessStatusCode();
+            var pin=Assert.IsType<RankedLoadout>(await admit.Content.ReadFromJsonAsync<RankedLoadout>(cancellationToken:Ct));
+            Assert.Equal(i+1,pin.Slot);
+            Assert.Equal(fixture.Players[i],pin.PlayerId);
+            using var replayTicket=await Post("admit",new{matchId,ticket=ticket.Token,runToken});
+            Assert.Equal(HttpStatusCode.Conflict,replayTicket.StatusCode);
+        }
+        using var started=await Post("start",new{matchId,runToken});
+        Assert.Equal(HttpStatusCode.NoContent,started.StatusCode);
+        RankedScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        using var early=await Post("settle",new{matchId,runToken,terminalTick=14400,scores});
+        Assert.Equal(HttpStatusCode.Conflict,early.StatusCode);
+        Assert.Equal(0L,await LedgerCount(db,matchId));
+        clock.Now=clock.Now.AddMinutes(8);
+        using var wrong=await Post("settle",new{matchId,runToken=new string('0',64),terminalTick=14400,scores});
+        Assert.Equal(HttpStatusCode.Conflict,wrong.StatusCode);
+        using var finish=await Post("settle",new{matchId,runToken,terminalTick=14400,scores});
+        Assert.Equal(HttpStatusCode.NoContent,finish.StatusCode);
+        using var replay=await Post("settle",new{matchId,runToken,terminalTick=14400,scores=scores.Reverse().ToArray()});
+        Assert.Equal(HttpStatusCode.NoContent,replay.StatusCode);
+        using var abort=await Post("abort",new{matchId,runToken});
+        Assert.Equal(HttpStatusCode.Conflict,abort.StatusCode);
+        Assert.Equal(4L,await LedgerCount(db,matchId));
+        var history=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchHistory(db);
+        var winner=Assert.Single((await history.GetAsync(fixture.Players[0],20,Ct)).Items.Where(x=>x.Kind=="ranked"));
+        Assert.Equal("Victory",winner.Outcome);Assert.Equal(100,winner.AwardedXp);
+        var loser=Assert.Single((await history.GetAsync(fixture.Players[1],20,Ct)).Items.Where(x=>x.Kind=="ranked"));
+        Assert.Equal("Defeat",loser.Outcome);Assert.Equal(40,loser.AwardedXp);
     }
 
     private static async Task<string> MatchState(PostgresConnection db,Guid match)
