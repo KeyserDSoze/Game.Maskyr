@@ -136,4 +136,57 @@ public sealed class ArenaSkillTests
         arena.Submit(1,new ArenaInput(1,0,0,false,4));arena.Step();
         Assert.Equal(0,arena.PrivateFor(1).Skills.MorphCooldownMs);
     }
+
+    [Fact]
+    public void MovingDecoyKeepsAppearanceIdentityAndExpiryWithoutMovingOwner()
+    {
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        var b=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        var original=a.PublicSnapshot();var own=a.PrivateFor(1);
+        Assert.True(a.Submit(1,new ArenaInput(1,0,0,false,3)));
+        Assert.True(b.Submit(1,new ArenaInput(1,0,0,false,3)));
+        a.Step();b.Step();
+        var created=Assert.Single(a.PublicSnapshot(),x=>!original.Any(p=>p.EntityId==x.EntityId));
+        bool moved=false;
+        for(int i=0;i<60;i++)
+        {
+            a.Step();b.Step();
+            var decoy=Assert.Single(a.PublicSnapshot(),x=>x.EntityId==created.EntityId);
+            Assert.Equal(created.Appearance,decoy.Appearance);
+            Assert.InRange(decoy.Speed,0,3.21f);
+            moved|=Math.Abs(decoy.X-created.X)+Math.Abs(decoy.Z-created.Z)>.1f;
+        }
+        Assert.True(moved);
+        Assert.Equal(a.PublicSnapshot(),b.PublicSnapshot());
+        Assert.Equal(own.X,a.PrivateFor(1).X);Assert.Equal(own.Z,a.PrivateFor(1).Z);
+        Assert.Equal(own.Score,a.PrivateFor(1).Score);
+        for(int i=0;i<121;i++)a.Step();
+        Assert.DoesNotContain(a.PublicSnapshot(),x=>x.EntityId==created.EntityId);
+        Assert.True(a.PrivateFor(1).Skills.DecoyCooldownMs>0);
+    }
+
+    [Fact]
+    public void DecoyMovementCannotBypassWorldCollision()
+    {
+        var world=new FixedBodyWorld();
+        var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,30,world);
+        var original=a.PublicSnapshot();
+        a.Submit(1,new ArenaInput(1,0,0,false,3));a.Step();
+        var created=Assert.Single(a.PublicSnapshot(),x=>!original.Any(p=>p.EntityId==x.EntityId));
+        for(int i=0;i<60;i++)a.Step();
+        var after=Assert.Single(a.PublicSnapshot(),x=>x.EntityId==created.EntityId);
+        Assert.Equal(created.X,after.X);Assert.Equal(created.Z,after.Z);Assert.Equal(0f,after.Speed);
+        Assert.True(world.Moved.Contains(created.EntityId));
+    }
+
+    private sealed class FixedBodyWorld:IArenaWorld
+    {
+        public readonly HashSet<int> Moved=new();
+        public void Register(int id,ArenaPoint point){}
+        public ArenaPoint Move(int id,ArenaPoint from,ArenaPoint desired){Moved.Add(id);return from;}
+        public bool TryPlace(int id,ArenaPoint point)=>true;
+        public void SetVisible(int id,bool visible){}
+        public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>true;
+    }
+
 }

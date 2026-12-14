@@ -109,4 +109,32 @@ public sealed class CrowdNavigationTests
     }
 
     private static double Distance(ArenaPoint a,ArenaPoint b)=>Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Z-b.Z,2));
+
+    [Fact]
+    public void LivePublicSmokePrefersSafeAdjacentEdgeAndExpiredSmokeDoesNotDetour()
+    {
+        var grid=new CrowdNavigationGrid();
+        var point=new ArenaPoint(0,-5);var preferred=new ArenaPoint(0,-4);
+        var previous=new ArenaPoint(0,-6);
+        ArenaSmoke[] clouds=[new(1,0,-3.5f,1,1000)];
+        var alternative=grid.NextAvoidingSmoke(point,preferred,previous,clouds,999);
+        Assert.Contains(alternative,grid.Neighbours(point));
+        Assert.NotEqual(preferred,alternative);
+        Assert.False(ArenaLayout.SegmentTouchesCircle(point,alternative,new ArenaPoint(0,-3.5f),1));
+        Assert.Equal(preferred,grid.NextAvoidingSmoke(point,preferred,previous,clouds,1000));
+        Assert.Equal(preferred,grid.NextAvoidingSmoke(point,preferred,previous,[],999));
+    }
+
+    [Fact]
+    public void WithinSmokeDetourReducesExposureAndIsDeterministic()
+    {
+        var grid=new CrowdNavigationGrid();
+        var point=new ArenaPoint(0,-5);var preferred=new ArenaPoint(0,-4);
+        ArenaSmoke[] clouds=[new(1,0,-4.75f,2,1000)];
+        var result=grid.NextAvoidingSmoke(point,preferred,point,clouds,10);
+        Assert.Equal(new ArenaPoint(0,-6),result);
+        Assert.Equal(result,grid.NextAvoidingSmoke(point,preferred,point,clouds,10));
+        Assert.Throws<ArgumentException>(()=>grid.NextAvoidingSmoke(point,new ArenaPoint(8,8),point,clouds,10));
+    }
+
 }

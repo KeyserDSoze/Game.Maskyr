@@ -146,4 +146,34 @@ public sealed class CrowdRoutineTests
             f.Name.Contains("goal",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("congestion",StringComparison.OrdinalIgnoreCase));
     }
 
+
+    [Fact]
+    public void SeededRoutineStylesVaryPaceAndDwellWithoutChangingRouteStream()
+    {
+        var seen=new HashSet<CrowdRoutineStyle>();
+        for(int ordinal=0;ordinal<90;ordinal++)
+        {
+            var a=new CrowdRoutine(129,ordinal);var b=new CrowdRoutine(129,ordinal);
+            Assert.Equal(a.Style,b.Style);Assert.Equal(a.Pace,b.Pace);
+            seen.Add(a.Style);
+            var expected=a.Style switch
+            {
+                CrowdRoutineStyle.Commuter=>(.46f,.58f,45),
+                CrowdRoutineStyle.Visitor=>(.40f,.54f,75),
+                _=>(.36f,.48f,90)
+            };
+            Assert.InRange(a.Pace,expected.Item1,expected.Item2);
+            for(int j=0;j<20;j++)
+            {
+                int pause=a.ArrivalPauseTicks(new ArenaPoint(0,3));
+                Assert.Equal(pause,b.ArrivalPauseTicks(new ArenaPoint(0,3)));
+                Assert.InRange(pause,0,expected.Item3);
+            }
+        }
+        Assert.Equal(3,seen.Count);
+        Assert.Equal(.18,CrowdRoutine.LandmarkPauseChance(CrowdRoutineStyle.Commuter));
+        Assert.Equal(.32,CrowdRoutine.LandmarkPauseChance(CrowdRoutineStyle.Visitor));
+        Assert.Equal(.50,CrowdRoutine.LandmarkPauseChance(CrowdRoutineStyle.Browser));
+    }
+
 }
