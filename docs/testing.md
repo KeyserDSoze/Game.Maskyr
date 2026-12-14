@@ -90,3 +90,6 @@ Added two HTTP authorization cases, extended the existing real PostgreSQL season
 
 ## Ranked recovery and practice isolation
 Two real PostgreSQL regression cases cover admission and lease cutoffs, bounded/idempotent reconciliation, ticket clearing, private aborted history, busy isolation, completed replay and preservation of practice/legacy/partial ledger rows. One Unity EditMode source checks generic busy wire and EN/IT label. Tests precede implementation in Git history; execution pending (#36).
+
+## Local ranked worker bridge
+Run 49282721660 completed successfully for the previous recovery increment. New test-first HTTP cases cover disabled/production absence, practice-key rejection on all six routes, and scoped endpoint contract; a frame case covers restricted pins, terminal tick, winner and mask validation. These are HTTP tests with fake ports, not a native timed ranked match or PostgreSQL HTTP end-to-end. Execution pending (#37).

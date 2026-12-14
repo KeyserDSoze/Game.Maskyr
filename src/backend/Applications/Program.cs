@@ -51,7 +51,7 @@ var identity = migrate||seasonCommand||reconcileCommand
 builder.Services.AddSingleton(ProgressionConfiguration.Load(builder.Configuration));
 builder.Services.AddSingleton<PostgresProgressionStore>();
 builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequiredService<PostgresProgressionStore>());
-// Whole-roster settlement is internal only; no HTTP ranked ingress exists.
+// Whole-roster settlement is internal; the optional local ranked worker bridge is separately gated.
 builder.Services.AddSingleton<PostgresRankedSettlement>();
 builder.Services.AddSingleton<IRankedMatchSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
 builder.Services.AddSingleton<IRankedRunSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
@@ -143,6 +143,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check 
 app.MapPlayers();
 app.MapProgression();
 app.MapSeason();
+app.MapRankedWorker();
 app.MapLoadout();
 app.MapMatchmaking();
 app.MapMatchHistory();

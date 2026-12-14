@@ -45,6 +45,9 @@ internal sealed class RoomSimulationFactory
         if(crowd<0||crowd>SceneBridgeCodec.MaxCrowd)
             throw new InvalidOperationException("Invalid configured crowd.");
     }
+    // Only the trusted ranked orchestrator can choose the restricted path.
+    public IRoomSimulation CreateRanked(int seed,WorkerAllocation allocation)=>
+        Create(seed,PracticeModeCatalog.Deathmatch,RankedWorkerFrames.Loadouts(allocation.Loadouts));
     public IRoomSimulation Create(int seed,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)=>string.IsNullOrEmpty(executable)?
         new FlatRoomSimulation(seed,crowd,mode,loadouts):new UnityRoomSimulation(executable,seed,crowd,mode,loadouts);
 }
@@ -153,6 +156,8 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 info.Environment["MASKYR_SCENE_PORT"]=port.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 info.Environment["MASKYR_SCENE_KEY"]=secret;
                 info.Environment.Remove("MatchServer__Key");info.Environment.Remove("MASKYR_MATCH_SERVER_KEY");
+                info.Environment.Remove("RankedWorker__Key");info.Environment.Remove("RankedWorker:Key");
+                info.Environment.Remove("MASKYR_RANKED_WORKER_KEY");
                 process=Process.Start(info)??throw new InvalidOperationException("Unity worker launch failed.");
                 socket=await listener.AcceptTcpClientAsync(token);
                 socket.NoDelay=true;

@@ -9,3 +9,6 @@ WebSocket ws://127.0.0.1:8090/match/{matchId}. First text JSON { "version":1,"ti
 Convenience scripts: scripts/multiplayer.sh or multiplayer.ps1 start. The `--probe` path reads a local match UUID and four opaque tickets through stdin and validates four native sockets; it is only a smoke client. scripts/smoke-identity.sh prepares a disposable real OIDC/database stack and runs it. The harness never submits XP.
 
 The terminal practice closure worker asynchronously releases the assigned roster, with lease expiry as fallback. It cannot call ranked settlement. See ADR 0015.
+
+## Ranked control-plane adapter (not activated)
+The ranked machine client is separate from the practice client. For local-only experiments, explicitly set `RankedWorker__Enabled=true` on the Development API and configure a distinct random 32-byte hex `RankedWorker__Key` on API and trusted harness process. The adapter uses `Harness__Api` (loopback only), never redirects, and does not send the key to Unity. Do not expose this port or store tokens in source/logs. Public sockets remain practice-only; no ranked CLI or production deployment is enabled.
