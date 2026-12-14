@@ -23,7 +23,8 @@ internal sealed class MatchRoom:ISocketRoom
     private readonly object gate=new();
     private readonly Dictionary<int,MatchPeer> peers=new();
     private readonly Dictionary<int,Guid> roster=new();
-    private readonly Dictionary<int,DateTimeOffset> disconnected=new();
+    private readonly Dictionary<int,long> disconnected=new();
+    private readonly TimeProvider clock;
     private readonly int reconnectSeconds;
     private readonly DateTimeOffset waitUntil;
     private readonly Action<string,HarnessScore[]?> onClosed;
@@ -33,23 +34,25 @@ internal sealed class MatchRoom:ISocketRoom
     private readonly RoomSimulationFactory factory;
     private int lastBroadcast=-1;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires,Action<string,HarnessScore[]?> onClosed,RoomSimulationFactory factory,string mode,int reconnectSeconds)
+    public MatchRoom(DateTimeOffset expires,Action<string,HarnessScore[]?> onClosed,RoomSimulationFactory factory,string mode,int reconnectSeconds,TimeProvider? clock=null)
     {
         this.onClosed=onClosed;this.factory=factory;Mode=mode;this.reconnectSeconds=reconnectSeconds;
+        this.clock=clock??TimeProvider.System;
         ExpiresAt=expires;
-        waitUntil=DateTimeOffset.UtcNow.AddMinutes(2)<expires?DateTimeOffset.UtcNow.AddMinutes(2):expires;
+        var cap=this.clock.GetUtcNow().AddMinutes(2);
+        waitUntil=cap<expires?cap:expires;
     }
 
     public MatchPeer? Attach(int slot,Guid player,bool resumed)
     {
         lock(gate)
         {
-            var now=DateTimeOffset.UtcNow;
+            var now=clock.GetUtcNow();
             if(player==Guid.Empty||slot<1||slot>4||peers.ContainsKey(slot)||now>=ExpiresAt)return null;
             if(resumed)
             {
                 if(state!="running"||!roster.TryGetValue(slot,out var original)||original!=player||
-                    !disconnected.TryGetValue(slot,out var until)||now>=until)return null;
+                    !disconnected.TryGetValue(slot,out var detachedAt)||ResumeExpired(detachedAt))return null;
                 disconnected.Remove(slot);
                 var recovered=new MatchPeer(slot);peers.Add(slot,recovered);Broadcast();return recovered;
             }
@@ -89,11 +92,13 @@ internal sealed class MatchRoom:ISocketRoom
             if(state=="running"&&reconnectSeconds>0)
             {
                 arena!.DiscardInput(peer.Slot);
-                disconnected[peer.Slot]=DateTimeOffset.UtcNow.AddSeconds(reconnectSeconds);
+                disconnected[peer.Slot]=clock.GetTimestamp();
             }
             else if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
         }
     }
+
+    private bool ResumeExpired(long detachedAt)=>clock.GetElapsedTime(detachedAt)>=TimeSpan.FromSeconds(reconnectSeconds);
 
     public void Step(DateTimeOffset now)
     {
@@ -101,7 +106,7 @@ internal sealed class MatchRoom:ISocketRoom
         {
             if(state=="waiting"&&now>=waitUntil){Finish("aborted");return;}
             if((state!="running"&&state!="starting")||arena is null)return;
-            if(now>=ExpiresAt||disconnected.Values.Any(deadline=>now>=deadline)){Finish("aborted");return;}
+            if(now>=ExpiresAt||disconnected.Values.Any(ResumeExpired)){Finish("aborted");return;}
             arena.Step();
             if(arena.Failed){Finish("aborted");return;}
             if(!arena.Ready)return;

@@ -69,3 +69,6 @@ The Unity online client stops sending gameplay inputs and advancing its sequence
 
 ## Retained-room input cleanup (#79)
 Practice and opted-in ranked reconnect now discard pending input for the exact detached peer under the room gate. Old peer messages or duplicate detach cannot clear a resumed peer's new input. Flat simulation drops axes, strike and cast before the next step; native simulation drops only its unsent mailbox intent (already dispatched work remains governed by worker input expiry). No score, life, cooldown, ticket or wire contract changes.
+
+## Monotonic practice reconnect grace (#80)
+The retained practice room measures disconnect grace with TimeProvider timestamps, just as ranked measures elapsed grace. Wall-clock correction no longer changes the configured relative reconnect interval. UTC admission and match lease deadlines remain authoritative; either can still reject a reconnect. The configured 0–30s window, ticket and roster semantics are unchanged.
