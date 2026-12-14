@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Maskyr.Rules
 {
@@ -58,6 +59,25 @@ namespace Maskyr.Rules
         public bool TryPlace(int id,ArenaPoint point)=>true;
         public void SetVisible(int id,bool visible){}
         public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>true;
+    }
+    // Common public effect geometry; inactive or malformed clouds never block.
+    public static class ArenaSmokeRules
+    {
+        private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+        public static bool Live(ArenaSmoke cloud,long nowMs)=>nowMs>=0&&cloud.EndsAtMs>nowMs&&
+            Finite(cloud.X)&&Finite(cloud.Z)&&cloud.Radius>0&&Finite(cloud.Radius);
+        public static bool Blocks(ArenaPoint from,ArenaPoint to,IReadOnlyList<ArenaSmoke> smoke,long nowMs)
+        {
+            if(!Finite(from.X)||!Finite(from.Z)||!Finite(to.X)||!Finite(to.Z))return false;
+            for(int i=0;i<smoke.Count;i++)
+            {
+                var cloud=smoke[i];
+                if(Live(cloud,nowMs)&&ArenaLayout.SegmentTouchesCircle(from,to,new ArenaPoint(cloud.X,cloud.Z),cloud.Radius))
+                    return true;
+            }
+            return false;
+        }
+        public static bool Contains(ArenaPoint point,IReadOnlyList<ArenaSmoke> smoke,long nowMs)=>Blocks(point,point,smoke,nowMs);
     }
     public readonly struct ArenaSmoke
     {

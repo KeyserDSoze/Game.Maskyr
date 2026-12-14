@@ -177,7 +177,8 @@ namespace Maskyr.Rules
             DestinationIndex=-1;
             return grid.Next(point,blocked,routeRandom);
         }
-        public int ArrivalPauseTicks(ArenaPoint point)
+        public static bool KeepDwell(int tick,int until,bool insideSmoke)=>tick<until&&!insideSmoke;
+        public int ArrivalPauseTicks(ArenaPoint point,bool insideSmoke=false)
         {
             // Public world landmarks, not a reaction to hidden role classification.
             bool landmark=Near(point,0,0,4)||Near(point,-4.5f,-7,3)||Near(point,4.5f,7,3);
@@ -189,7 +190,7 @@ namespace Maskyr.Rules
                 CrowdRoutineStyle.Visitor=>random.Next(20,76),
                 _=>random.Next(30,91)
             };
-            return choice<(landmark?LandmarkPauseChance(Style):OrdinaryPauseChance(Style))?duration:0;
+            return !insideSmoke&&choice<(landmark?LandmarkPauseChance(Style):OrdinaryPauseChance(Style))?duration:0;
         }
         private static bool Near(ArenaPoint p,float x,float z,float radius)
         {

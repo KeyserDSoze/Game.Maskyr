@@ -236,8 +236,7 @@ namespace Maskyr.Rules
         private bool Clear(Entity actor,Entity target)
         {
             var from=Point(actor);var to=Point(target);
-            return world.ClearLine(actor.Id,target.Id,from,to)&&!smoke.Any(s=>
-                ArenaLayout.SegmentTouchesCircle(from,to,new ArenaPoint(s.X,s.Z),s.Radius));
+            return world.ClearLine(actor.Id,target.Id,from,to)&&!ArenaSmokeRules.Blocks(from,to,smoke,ElapsedMs);
         }
         #nullable enable
         private Entity? SelectStrikeCandidate(Entity actor)
@@ -367,17 +366,16 @@ namespace Maskyr.Rules
         private void TickCrowd(Entity e)
         {
             var routine=e.Routine??throw new InvalidOperationException("Missing civilian routine.");
+            bool insideSmoke=InSmoke(Point(e));
             var visit=e.Visit;
             if(visit!=null)
             {
-                if(!visit.Active(Tick))e.Visit=visit=null;
-                else if(visit.HasArrived(e.VisitMember))
-                {
-                    if(InSmoke(Point(e))){visit.Cancel();e.Visit=visit=null;}
-                    else{FaceVisit(e,visit);return;}
-                }
+                if(insideSmoke){visit.Cancel();e.Visit=visit=null;}
+                else if(!visit.Active(Tick))e.Visit=visit=null;
+                else if(visit.HasArrived(e.VisitMember)){FaceVisit(e,visit);return;}
             }
-            if(Tick<e.PauseUntilTick){SetMotion(e,0,0);return;}
+            if(CrowdRoutine.KeepDwell(Tick,e.PauseUntilTick,insideSmoke)){SetMotion(e,0,0);return;}
+            if(insideSmoke)e.PauseUntilTick=0;
             float dx=e.Waypoint.X-e.X,dz=e.Waypoint.Z-e.Z;
             float distance=(float)Math.Sqrt(dx*dx+dz*dz);
             if(distance<.08f)
@@ -385,7 +383,7 @@ namespace Maskyr.Rules
                 var arrived=e.Waypoint;
                 if(visit!=null&&navigation.DistanceToSocialAnchor(arrived,visit.Landmark,e.VisitMember)<=0)
                 {
-                    if(!InSmoke(Point(e))&&navigation.DistanceToSocialAnchor(arrived,visit.Landmark,e.VisitMember)==0&&visit.Arrive(e.VisitMember,Tick))
+                    if(!insideSmoke&&navigation.DistanceToSocialAnchor(arrived,visit.Landmark,e.VisitMember)==0&&visit.Arrive(e.VisitMember,Tick))
                     {FaceVisit(e,visit);return;}
                     visit.Cancel();e.Visit=visit=null;
                 }
@@ -394,7 +392,7 @@ namespace Maskyr.Rules
                 e.Waypoint=routine.DetourSmoke(navigation,arrived,preferred,e.Previous,smoke,ElapsedMs);
                 if(visit!=null&&!e.Waypoint.Equals(preferred)){visit.Cancel();e.Visit=null;}
                 e.Previous=arrived;e.StuckTicks=0;
-                int pause=visit!=null?0:routine.ArrivalPauseTicks(arrived);
+                int pause=visit!=null?0:routine.ArrivalPauseTicks(arrived,insideSmoke);
                 if(pause>0){e.PauseUntilTick=Tick+pause;SetMotion(e,0,0);return;}
                 dx=e.Waypoint.X-e.X;dz=e.Waypoint.Z-e.Z;
                 distance=(float)Math.Sqrt(dx*dx+dz*dz);
@@ -412,8 +410,7 @@ namespace Maskyr.Rules
             }
         }
 
-        private bool InSmoke(ArenaPoint point)=>smoke.Any(s=>s.EndsAtMs>ElapsedMs&&
-            ArenaLayout.SegmentTouchesCircle(point,point,new ArenaPoint(s.X,s.Z),s.Radius));
+        private bool InSmoke(ArenaPoint point)=>ArenaSmokeRules.Contains(point,smoke,ElapsedMs);
 
         private void FaceVisit(Entity e,CrowdSocialVisit visit)
         {

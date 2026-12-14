@@ -142,8 +142,7 @@ namespace Maskyr.Rules
             double cost=0;
             foreach(var cloud in smoke)
             {
-                if(cloud.EndsAtMs<=nowMs||!(cloud.Radius>0)||float.IsInfinity(cloud.Radius)||
-                    float.IsNaN(cloud.X)||float.IsNaN(cloud.Z)||float.IsInfinity(cloud.X)||float.IsInfinity(cloud.Z))continue;
+                if(!ArenaSmokeRules.Live(cloud,nowMs))continue;
                 var center=new ArenaPoint(cloud.X,cloud.Z);
                 if(!ArenaLayout.SegmentTouchesCircle(from,to,center,cloud.Radius))continue;
                 double dx=(double)to.X-cloud.X,dz=(double)to.Z-cloud.Z;

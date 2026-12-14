@@ -185,3 +185,5 @@ Deferred idle animation regressions check deterministic identity-seeded samples,
 Deferred locomotion filter sources cover equivalent 30/120Hz one-second response, no overshoot, exact zero-time behavior, idle snap and invalid values. Unity PlayMode source covers shared head pivot, equal seeded setup, hide/show speed reset and unchanged collider radius. No build or test run (#59 #60).
 
 Deferred Morph privacy regressions cover a player-only scene, copying current disguise, decoy appearance, no nearby body, blocked world line, cooldown and expiry. No test/build execution (#61).
+
+Deferred smoke/dwell regressions cover inclusive boundary, exact expiry, invalid geometry, live segment occlusion, interruption and deterministic dwell random draws. No execution (#62).
