@@ -6,6 +6,8 @@
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "DrawDebugHelpers.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
@@ -23,6 +25,26 @@ namespace
     FString Local(const TCHAR* English,const TCHAR* Italian)
     {
         return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?Italian:English;
+    }
+    const FColor Palette[]={FColor(180,65,58),FColor(55,145,120),FColor(190,155,60),FColor(76,99,180)};
+    FString Archetype(int32 Id)
+    {
+        switch(Id)
+        {
+            case 0:return Local(TEXT("Noble / red"),TEXT("Nobile / rosso"));
+            case 1:return Local(TEXT("Alchemist / green"),TEXT("Alchimista / verde"));
+            case 2:return Local(TEXT("Mercenary / gold"),TEXT("Mercenario / oro"));
+            case 3:return Local(TEXT("Phantom / blue"),TEXT("Fantasma / blu"));
+            default:return TEXT("");
+        }
+    }
+    void ApplyAppearance(AActor* Actor,int32 Id)
+    {
+        if(auto* C=Cast<UStaticMeshComponent>(Actor->GetRootComponent()))
+        {
+            if(auto* M=C->CreateAndSetMaterialInstanceDynamic(0))
+                M->SetVectorParameterValue(TEXT("Color"),FLinearColor(Palette[Id]));
+        }
     }
     FVector BodyPosition(const FMaskyrPublicBody& Body)
     {return FVector(Body.Position.X*100,Body.Position.Y*100,100);}
@@ -114,6 +136,16 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
         else if(F.Outcome==TEXT("loss"))Status=Local(TEXT("Defeat"),TEXT("Sconfitta"));
         else Status=Local(TEXT("Draw"),TEXT("Pareggio"));
     }
+    if(F.State==TEXT("running"))
+    {
+        if(F.TargetAppearance>=0)Status+=TEXT(" | ")+Local(TEXT("Target: "),TEXT("Bersaglio: "))+Archetype(F.TargetAppearance);
+        if(F.Mode==TEXT("wanted"))Status+=FString::Printf(TEXT(" (%ds)"),(F.ContractRemainingMs+999)/1000);
+        if(F.Mode==TEXT("manhunt"))
+            Status+=FString::Printf(TEXT(" | %s %d | %s %d | %s %d:%02d"),
+                *Local(TEXT("Team"),TEXT("Squadra")),F.Team,
+                *(F.bHunter?Local(TEXT("Hunter"),TEXT("Cacciatore")):Local(TEXT("Runner"),TEXT("Fuggitivo"))),F.TeamScore,
+                *Local(TEXT("Round"),TEXT("Turno")),F.RoundRemainingMs/60000,(F.RoundRemainingMs/1000)%60);
+    }
 }
 
 AActor* AMaskyrPracticeView::Box(const FVector& Position,const FVector& Size)
@@ -168,6 +200,7 @@ bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
             if(!V.Actor.IsValid())return false;
         }
         auto* A=V.Actor.Get();
+        if(V.Appearance!=B.Appearance){ApplyAppearance(A,B.Appearance);V.Appearance=B.Appearance;}
         const bool Snap=bNew||B.bVisible!=V.bVisible||Gap>6||
             FVector::DistSquared(V.Target,P)>22500||F.State!=TEXT("running");
         if(Snap)
@@ -225,6 +258,12 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
             SetActorLocationAndRotation(C,(P-C).Rotation());
         }
     }
+    // Public, ownerless smoke boundary study, not final particles or occlusion.
+    if(Latest.IsSet()&&!bFailed&&Latest->State==TEXT("running"))
+        for(const auto& Smoke:Latest->Smoke)
+            if(Smoke.EndsAtMs>Latest->Tick*1000/30)
+                DrawDebugCircle(GetWorld(),FVector(Smoke.Position.X*100,Smoke.Position.Y*100,12),
+                    300,32,FColor::Silver,false,-1,0,3,FVector::ForwardVector,FVector::RightVector,false);
     if(GEngine)GEngine->AddOnScreenDebugMessage(41201,.1f,FColor::White,Status);
     auto* PC=GetWorld()->GetFirstPlayerController();
     if(bFailed||bTerminal||!bConnected||!Socket.IsValid()||!Latest.IsSet()||

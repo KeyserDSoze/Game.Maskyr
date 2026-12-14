@@ -9,12 +9,19 @@ struct FMaskyrPublicBody
     bool bVisible=false;
 };
 
+struct FMaskyrPublicSmoke
+{
+    int32 Id=0,EndsAtMs=0;
+    FVector2D Position=FVector2D::ZeroVector;
+};
 struct FMaskyrPracticeObservation
 {
     FString State,Map,Mode,Outcome;
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0;
-    bool bAlive=false;
+    int32 TargetAppearance=-1,ContractRemainingMs=0,Team=0,Round=0,TeamScore=0,RoundRemainingMs=0;
+    bool bAlive=false,bHunter=false;
     TArray<FMaskyrPublicBody> Bodies;
+    TArray<FMaskyrPublicSmoke> Smoke;
 };
 
 class FMaskyrPracticeWire

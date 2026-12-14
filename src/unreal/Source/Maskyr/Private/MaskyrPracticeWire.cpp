@@ -44,7 +44,7 @@ namespace
            !Type(O,TEXT("visible"),EJson::Boolean)||!O->TryGetBoolField(TEXT("visible"),B.bVisible))return false;
         B.Facing=FVector2D(X,Z);B.Speed=static_cast<float>(Speed);return true;
     }
-    bool Smoke(const FObject& O,bool bEmpty)
+    bool Smoke(const FObject& O,bool bEmpty,TArray<FMaskyrPublicSmoke>& Out)
     {
         if(Empty(O,TEXT("smoke")))return true;
         const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
@@ -54,9 +54,9 @@ namespace
         {
             if(!V.IsValid()||V->Type!=EJson::Object)return false;
             const auto S=V->AsObject();int32 Id=0,End=0;double Radius=0;FVector2D P;
-            if(!Integer(S,TEXT("effectId"),1,MAX_int32,Id)||Ids.Contains(Id)||!Position(S,P)||
+            if(!S.IsValid()||S->Values.Num()!=5||!Integer(S,TEXT("effectId"),1,MAX_int32,Id)||Ids.Contains(Id)||!Position(S,P)||
                !Number(S,TEXT("radius"),3,3,Radius)||!Integer(S,TEXT("endsAtMs"),0,MAX_int32,End))return false;
-            Ids.Add(Id);
+            Ids.Add(Id);Out.Add(FMaskyrPublicSmoke{Id,End,P});
         }
         return true;
     }
@@ -93,7 +93,7 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
     else if(!Empty(O,TEXT("outcome")))return false;
     const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
     if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()>308)return false;
-    if(!Smoke(O,Items->Num()==0))return false;
+    if(!Smoke(O,Items->Num()==0,F.Smoke))return false;
     if(Prev&&(Prev->State==TEXT("finished")||Prev->State==TEXT("aborted")))return false;
     if(Waiting||(Aborted&&Items->Num()==0))
     {
@@ -108,6 +108,16 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
        !Integer(*Self,TEXT("equippedMask"),255,255,Mask)||
        !Integer(*Self,TEXT("score"),-48000,72000,F.Score)||!Position(*Self,OwnPosition)||
        !Type(*Self,TEXT("alive"),EJson::Boolean)||!(*Self)->TryGetBoolField(TEXT("alive"),F.bAlive))return false;
+    const bool bManhunt=F.Mode==TEXT("manhunt");
+    const bool bNoTarget=bManhunt||F.Mode==TEXT("assassinate");
+    if(!Integer(*Self,TEXT("targetAppearance"),bNoTarget?-1:0,bNoTarget?-1:3,F.TargetAppearance)||
+       !Integer(*Self,TEXT("contractRemainingMs"),0,F.Mode==TEXT("wanted")?30000:0,F.ContractRemainingMs)||
+       !Integer(*Self,TEXT("team"),bManhunt?1:0,bManhunt?2:0,F.Team)||
+       !Integer(*Self,TEXT("round"),bManhunt?1:0,bManhunt?2:0,F.Round)||
+       !Integer(*Self,TEXT("teamScore"),bManhunt?-96000:0,bManhunt?144000:0,F.TeamScore)||
+       !Integer(*Self,TEXT("roundRemainingMs"),0,bManhunt?240000:0,F.RoundRemainingMs)||
+       !Type(*Self,TEXT("hunter"),EJson::Boolean)||!(*Self)->TryGetBoolField(TEXT("hunter"),F.bHunter)||
+       F.bHunter!=(bManhunt&&F.Team==F.Round))return false;
     TSet<int32> Ids;bool bOwn=false;
     for(const auto& V:*Items)
     {

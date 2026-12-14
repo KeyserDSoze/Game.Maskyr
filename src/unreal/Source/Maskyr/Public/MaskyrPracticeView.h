@@ -27,6 +27,7 @@ private:
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
         bool bVisible=false;
+        int32 Appearance=-1;
     };
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
     UPROPERTY() TObjectPtr<UStaticMesh> Mesh;
