@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "MaskyrPracticeWire.h"
 #include "MaskyrArtStudy.h"
+#include "MaskyrAudioStudy.h"
 #include "MaskyrPracticeView.generated.h"
 
 class IWebSocket;
@@ -28,6 +29,7 @@ private:
         FVector Position=FVector::ZeroVector;
         FQuat Rotation=FQuat::Identity;
         FMaskyrGait Gait;
+        FMaskyrStepCadence Cadence;
         float Speed=0;
         bool bDetailed=false;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
@@ -38,6 +40,7 @@ private:
     };
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
     UPROPERTY() TObjectPtr<AMaskyrStudyStage> Stage;
+    UPROPERTY() TObjectPtr<AMaskyrAudioScene> Audio;
     TSharedPtr<IWebSocket> Socket;
     TMap<int32,FVisual> Visuals;
     TArray<TWeakObjectPtr<AActor>> Lights;

@@ -1,8 +1,9 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
-    [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch'
+    [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
+    [switch]$Sound
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -58,12 +59,20 @@ switch($Action){
     'build' {Build-Target 'MaskyrEditor'; Build-Target 'Maskyr'; Build-Target 'MaskyrServer'; Build-Target 'MaskyrLibrary'}
     'play-local' {
         Build-Target 'MaskyrEditor'
-        & python (Join-Path $root 'scripts/unreal-local.py') --editor $editor --mode $Mode
+        $arguments=@('--editor',$editor,'--mode',$Mode)
+        if($Sound){$arguments+='--sound'}
+        & python (Join-Path $root 'scripts/unreal-local.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local Unreal match launcher failed'}
     }
     'server' {Build-Target 'MaskyrServer'}
     'library' {Build-Target 'MaskyrLibrary'}
     'editor' {Build-Target 'MaskyrEditor'; Start-Process $editor -ArgumentList ('"'+$project+'"')}
+    'generate-audio' {
+        Build-Target 'MaskyrEditor'
+        $script=Join-Path $root 'src/unreal/Editor/generate_audio.py'
+        Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Audio/Step0.uasset'))){throw 'Audio not generated'}
+    }
     'generate-materials' {
         Build-Target 'MaskyrEditor'
         $script=Join-Path $root 'src/unreal/Editor/generate_materials.py'

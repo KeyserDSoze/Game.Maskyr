@@ -147,6 +147,11 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     if(BuiltMap==Map)return true;
     if(!IsValid(Stage)||!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1")))return false;
     BuiltMap=Map;
+    if(!IsValid(Audio))
+    {
+        Audio=GetWorld()->SpawnActor<AMaskyrAudioScene>();
+        if(IsValid(Audio))Audio->Configure(Map==TEXT("hollow-courtyard-v1"));
+    }
     if(Lights.IsEmpty())
     {
         auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),FRotator(-55,-35,0));
@@ -191,7 +196,7 @@ bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
         if(Snap)
         {
             V.Position=V.Start=V.Target=P;V.Rotation=V.StartRotation=V.TargetRotation=R;
-            V.Elapsed=V.Duration=0;V.Gait.Reset(B.Id);
+            V.Elapsed=V.Duration=0;V.Gait.Reset(B.Id);V.Cadence.Reset();
         }
         else if(Gap>0)
         {
@@ -210,19 +215,23 @@ void AMaskyrPracticeView::Freeze()
     {
         auto& V=Pair.Value;
         V.Start=V.Target=V.Position;V.StartRotation=V.TargetRotation=V.Rotation;
-        V.Elapsed=V.Duration=0;V.Speed=0;V.Gait.Reset(Pair.Key);
+        V.Elapsed=V.Duration=0;V.Speed=0;V.Gait.Reset(Pair.Key);V.Cadence.Reset();
     }
 }
 bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
 {
     if(!IsValid(Stage))return Visuals.IsEmpty();
     const bool bAnimate=!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running");
+    TArray<FMaskyrStepRequest> Steps;
     for(auto& Pair:Visuals)
     {
         auto& V=Pair.Value;
         V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
+        const FVector Before=V.Position;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
+        if(bAnimate&&V.bVisible&&V.Cadence.Advance(FVector::Dist(Before,V.Position)))
+            Steps.Add({Pair.Key,V.Position-FVector(0,0,95)});
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
     }
     FVector DetailOrigin=GetActorLocation();
@@ -233,6 +242,11 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
             DetailOrigin=P;
             SetActorLocationAndRotation(C,(P-C).Rotation());
         }
+    if(IsValid(Audio))
+    {
+        if(bAnimate)Audio->PlaySteps(DetailOrigin,Steps);
+        else if(bFailed||bTerminal)Audio->Stop();
+    }
     Stage->BeginBodies();
     for(auto& Pair:Visuals)
     {
@@ -297,6 +311,8 @@ void AMaskyrPracticeView::Clear()
 {
     if(IsValid(Stage))Stage->Destroy();
     Stage=nullptr;
+    if(IsValid(Audio))Audio->Destroy();
+    Audio=nullptr;
     for(auto& A:Lights)if(A.IsValid())A->Destroy();
     Visuals.Empty();Lights.Empty();
 }

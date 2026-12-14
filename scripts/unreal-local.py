@@ -69,6 +69,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--editor",required=True,type=Path)
     parser.add_argument("--mode",choices=MODES,default="deathmatch")
+    parser.add_argument("--sound",action="store_true",help="Enable sound in the primary window only")
     args=parser.parse_args()
     editor=args.editor.resolve()
     project=ROOT / "src/unreal/Maskyr.uproject"
@@ -108,7 +109,9 @@ def main():
             env=client_environment(os.environ,ticket,match,args.mode,port)
             cmd=[str(editor),str(project),"/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
                  "-game","-MaskyrLocalPractice","-windowed","-ResX=640","-ResY=360",
-                 f"-WinX={(i%2)*650}",f"-WinY={(i//2)*410}","-NoSplash","-nosound","-NoVSync"]
+                 f"-WinX={(i%2)*650}",f"-WinY={(i//2)*410}","-NoSplash","-NoVSync"]
+            if i!=0 or not args.sound:
+                cmd.append("-nosound")
             children.append(subprocess.Popen(cmd,env=env,cwd=project.parent))
         print("Four local Unreal clients launched. WASD / E / 1-8; close a window or Ctrl+C to stop the group.",flush=True)
         deadline=time.monotonic()+660

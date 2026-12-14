@@ -1,0 +1,69 @@
+#include "MaskyrAudioStudy.h"
+#include "Components/AudioComponent.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
+#include "Kismet/GameplayStatics.h"
+
+bool FMaskyrStepCadence::Advance(double Cm)
+{
+    if(!FMath::IsFinite(Cm)||Cm<0||Cm>150){Reset();return false;}
+    Distance+=Cm;
+    if(Distance<80)return false;
+    Distance=FMath::Fmod(Distance,80.0);return true;
+}
+void FMaskyrAudioStudy::Select(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests,int32 Limit)
+{
+    Requests.RemoveAll([&](const FMaskyrStepRequest& R)
+        {return R.Id<=0||R.Position.ContainsNaN()||FVector::DistSquared(Listener,R.Position)>1600.0*1600.0;});
+    Requests.Sort([&](const FMaskyrStepRequest& A,const FMaskyrStepRequest& B)
+    {
+        const double DA=FVector::DistSquared(Listener,A.Position),DB=FVector::DistSquared(Listener,B.Position);
+        return DA==DB?A.Id<B.Id:DA<DB;
+    });
+    Requests.SetNum(FMath::Min(Requests.Num(),FMath::Clamp(Limit,0,12)));
+}
+void AMaskyrAudioScene::Configure(bool bCourtyard)
+{
+    if(bConfigured)return;
+    bConfigured=true;
+    Attenuation=NewObject<USoundAttenuation>(this);
+    auto& Settings=Attenuation->Attenuation;
+    Settings.bAttenuate=true;Settings.bSpatialize=true;
+    Settings.AttenuationShapeExtents=FVector(200,0,0);
+    Settings.FalloffDistance=1600;
+    for(int32 I=0;I<3;++I)
+        if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Step%d.Step%d"),I,I)))Steps.Add(S);
+    auto Bed=[&](const TCHAR* Name,const FVector& P,float Gain)
+    {
+        auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name));
+        if(S)if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,S,P,FRotator::ZeroRotator,Gain,1,0,Attenuation))
+            Beds.Add(A);
+    };
+    Bed(TEXT("Wind"),FVector(0,0,900),.35f);
+    if(bCourtyard)
+    {
+        Bed(TEXT("Water"),FVector(0,0,120),.45f);
+        Bed(TEXT("Market"),FVector(-450,-700,110),.25f);
+        Bed(TEXT("Market"),FVector(450,700,110),.25f);
+    }
+}
+void AMaskyrAudioScene::PlaySteps(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests)
+{
+    Voices.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& A){return !A.IsValid()||!A->IsPlaying();});
+    FMaskyrAudioStudy::Select(Listener,Requests,12-Voices.Num());
+    if(Steps.IsEmpty()||!Attenuation)return;
+    for(const auto& R:Requests)
+    {
+        auto* S=Steps[Sequence++%Steps.Num()].Get();
+        if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,S,R.Position,FRotator::ZeroRotator,.45f,1,0,Attenuation))
+            Voices.Add(A);
+    }
+}
+void AMaskyrAudioScene::Stop()
+{
+    for(auto& A:Voices)if(A.IsValid())A->Stop();
+    for(auto& A:Beds)if(A.IsValid())A->Stop();
+    Voices.Empty();Beds.Empty();
+}
+void AMaskyrAudioScene::EndPlay(const EEndPlayReason::Type Reason)
+{Stop();Super::EndPlay(Reason);}
