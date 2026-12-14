@@ -110,6 +110,11 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 CHECK(array_position(skill_ids,NULL) IS NULL),
                 CHECK(cardinality(skill_ids)=1 OR skill_ids[1]<>skill_ids[2])
             );
+            """),
+        (7, """
+            ALTER TABLE maskyr_match_queue ADD COLUMN mode text NOT NULL DEFAULT 'deathmatch'
+                CHECK(mode IN ('deathmatch','wanted','assassinate'));
+            CREATE INDEX maskyr_match_queue_mode_order_idx ON maskyr_match_queue(mode,joined_at,player_id);
             """)
     ];
 

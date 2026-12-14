@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Game.Maskyr.Applications.Players;
 using Game.Maskyr.Business.Matchmaking;
 using Game.Maskyr.Business.Players;
+using Game.Maskyr.Domains.Matchmaking;
 
 namespace Game.Maskyr.Applications.Matchmaking;
 
@@ -13,11 +14,13 @@ internal static class MatchmakingEndpoints
     public static void MapMatchmaking(this WebApplication app)
     {
         var group=app.MapGroup("/api/matchmaking").RequireAuthorization();
-        group.MapPost("/join",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
+        group.MapPost("/join",async(string? mode,ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
         {
             if(!PlayerEndpoints.TryIdentity(principal,out var identity)) return Results.Unauthorized();
+            mode??=PracticeModes.Default;
+            if(!PracticeModes.Supports(mode))return Results.BadRequest(new {code="invalid-practice-mode"});
             var player=await players.FindOrCreateAsync(identity,ct);
-            return Results.Ok(await store.JoinAsync(player.Id,ct));
+            return Results.Ok(await store.JoinAsync(player.Id,ct,mode));
         });
         group.MapGet("/me",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
         {

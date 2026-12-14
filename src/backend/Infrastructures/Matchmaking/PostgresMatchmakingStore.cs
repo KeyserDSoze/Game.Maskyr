@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace Game.Maskyr.Infrastructures.Matchmaking;
 
-// Single queue and single configured game-server trust domain for the first alpha.
+// Mode-isolated practice queues and a single configured game-server trust domain.
 // Serialize control-plane changes only; never use this store on a simulation tick.
 public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider clock) : IMatchmakingStore
 {
@@ -44,36 +44,37 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
             if(await reader.ReadAsync(ct))
                 return new QueueView("assigned",reader.GetGuid(0),reader.GetInt32(1),
                     reader.GetFieldValue<DateTimeOffset>(2),reader.GetString(3));
-        await using(var cmd=Cmd(c,tx,"SELECT expires_at FROM maskyr_match_queue WHERE player_id=@player AND expires_at>@now",
+        await using(var cmd=Cmd(c,tx,"SELECT expires_at,mode FROM maskyr_match_queue WHERE player_id=@player AND expires_at>@now",
             ("player",player),("now",now)))
-        {
-            var expiry=await cmd.ExecuteScalarAsync(ct);
-            if(expiry is DateTime time) return new QueueView("queued",ExpiresAt:new DateTimeOffset(time,TimeSpan.Zero),Mode:"deathmatch");
-            if(expiry is DateTimeOffset offset) return new QueueView("queued",ExpiresAt:offset,Mode:"deathmatch");
-        }
+        await using(var reader=await cmd.ExecuteReaderAsync(ct))
+            if(await reader.ReadAsync(ct))
+                return new QueueView("queued",ExpiresAt:reader.GetFieldValue<DateTimeOffset>(0),Mode:reader.GetString(1));
         return new QueueView("idle");
     }
 
     public Task<QueueView> GetAsync(Guid playerId,CancellationToken ct) =>
         Transaction((c,tx,now)=>View(c,tx,playerId,now,ct),ct);
 
-    public Task<QueueView> JoinAsync(Guid playerId,CancellationToken ct) =>
-        Transaction(async(c,tx,now)=>
+    public Task<QueueView> JoinAsync(Guid playerId,CancellationToken ct,string mode=PracticeModes.Default)
+    {
+        if(!PracticeModes.Supports(mode))return Task.FromException<QueueView>(new ArgumentException("Unsupported practice mode.",nameof(mode)));
+        return Transaction(async(c,tx,now)=>
         {
             var current=await View(c,tx,playerId,now,ct);
             if(current.State=="assigned") return current;
             await using(var prune=Cmd(c,tx,"DELETE FROM maskyr_match_queue WHERE expires_at<=@now",("now",now)))
                 await prune.ExecuteNonQueryAsync(ct);
             await using(var join=Cmd(c,tx,"""
-                INSERT INTO maskyr_match_queue(player_id,joined_at,expires_at) VALUES(@player,@now,@expiry)
-                ON CONFLICT(player_id) DO UPDATE SET expires_at=EXCLUDED.expires_at
-                """,("player",playerId),("now",now),("expiry",now.AddSeconds(90))))
+                INSERT INTO maskyr_match_queue(player_id,joined_at,expires_at,mode) VALUES(@player,@now,@expiry,@mode)
+                ON CONFLICT(player_id) DO UPDATE SET expires_at=EXCLUDED.expires_at,mode=EXCLUDED.mode,
+                    joined_at=CASE WHEN maskyr_match_queue.mode=EXCLUDED.mode THEN maskyr_match_queue.joined_at ELSE EXCLUDED.joined_at END
+                """,("player",playerId),("now",now),("expiry",now.AddSeconds(90)),("mode",mode)))
                 await join.ExecuteNonQueryAsync(ct);
 
             var roster=new List<Guid>();
             await using(var candidates=Cmd(c,tx,"""
-                SELECT player_id FROM maskyr_match_queue ORDER BY joined_at,player_id LIMIT 4
-                """))
+                SELECT player_id FROM maskyr_match_queue WHERE mode=@mode ORDER BY joined_at,player_id LIMIT 4
+                """,("mode",mode)))
             await using(var reader=await candidates.ExecuteReaderAsync(ct))
                 while(await reader.ReadAsync(ct)) roster.Add(reader.GetGuid(0));
 
@@ -82,8 +83,8 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
                 var match=Guid.NewGuid();
                 await using(var create=Cmd(c,tx,"""
                     INSERT INTO maskyr_matches(id,mode,policy_version,created_at,admission_until,expires_at)
-                    VALUES(@match,'deathmatch','alpha-v1',@now,@admit,@expiry)
-                    """,("match",match),("now",now),("admit",now.AddMinutes(2)),("expiry",now.AddMinutes(15))))
+                    VALUES(@match,@mode,'alpha-v1',@now,@admit,@expiry)
+                    """,("match",match),("mode",mode),("now",now),("admit",now.AddMinutes(2)),("expiry",now.AddMinutes(15))))
                     await create.ExecuteNonQueryAsync(ct);
                 for(int i=0;i<roster.Count;i++)
                 {
@@ -96,6 +97,7 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
             }
             return await View(c,tx,playerId,now,ct);
         },ct);
+    }
 
     public Task<bool> LeaveAsync(Guid playerId,CancellationToken ct) =>
         Transaction(async(c,tx,now)=>

@@ -4,7 +4,7 @@ using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
-internal sealed record SnapshotFrame(int Version,string State,int Tick,long RemainingMs,ArenaEntity[] Entities,ArenaPrivate? Self,string? Outcome=null,ArenaSmoke[]? Smoke=null,string Map=ArenaLayout.Flat);
+internal sealed record SnapshotFrame(int Version,string State,int Tick,long RemainingMs,ArenaEntity[] Entities,ArenaPrivate? Self,string? Outcome=null,ArenaSmoke[]? Smoke=null,string Map=ArenaLayout.Flat,string Mode=PracticeModeCatalog.Deathmatch);
 internal sealed class MatchPeer(int slot)
 {
     public int Slot{get;}=slot;
@@ -19,13 +19,14 @@ internal sealed class MatchRoom
     private readonly DateTimeOffset waitUntil;
     private readonly Action<string> onClosed;
     public DateTimeOffset ExpiresAt{get;}
+    public string Mode{get;}
     private IRoomSimulation? arena;
     private readonly RoomSimulationFactory factory;
     private int lastBroadcast=-1;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires,Action<string> onClosed,RoomSimulationFactory factory)
+    public MatchRoom(DateTimeOffset expires,Action<string> onClosed,RoomSimulationFactory factory,string mode)
     {
-        this.onClosed=onClosed;this.factory=factory;
+        this.onClosed=onClosed;this.factory=factory;Mode=mode;
         ExpiresAt=expires;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2)<expires?DateTimeOffset.UtcNow.AddMinutes(2):expires;
     }
@@ -40,13 +41,13 @@ internal sealed class MatchRoom
             {
                 try
                 {
-                    arena=factory.Create(RandomNumberGenerator.GetInt32(int.MaxValue));
+                    arena=factory.Create(RandomNumberGenerator.GetInt32(int.MaxValue),Mode);
                     state=arena.Ready?"running":"starting";
                     Broadcast();
                 }
                 catch(Exception){Finish("aborted");}
             }
-            else peer.Frames.Writer.TryWrite(new SnapshotFrame(1,"waiting",0,480000,[],null));
+            else peer.Frames.Writer.TryWrite(new SnapshotFrame(1,"waiting",0,480000,[],null,Mode:Mode));
             return peer;
         }
     }
@@ -104,7 +105,7 @@ internal sealed class MatchRoom
         {
             string? outcome=state!="finished"?null:winners.Contains(peer.Slot)?(winners.Length==1?"win":"draw"):"loss";
             peer.Frames.Writer.TryWrite(new SnapshotFrame(1,state=="starting"?"waiting":state,frame?.Tick??0,frame?.RemainingMs??480000,
-                entities,frame is null?null:frame.Private[peer.Slot-1],outcome,frame?.Smoke,arena?.Map??ArenaLayout.Flat));
+                entities,frame is null?null:frame.Private[peer.Slot-1],outcome,frame?.Smoke,arena?.Map??ArenaLayout.Flat,Mode));
         }
     }
     private void Finish(string terminal)
@@ -122,16 +123,17 @@ internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulatio
     private readonly Dictionary<Guid,MatchRoom> rooms=new();
     public (MatchRoom Room,MatchPeer Peer)? Attach(HarnessAdmission admission)
     {
-        if(admission.Kind!="practice"||admission.Population!=4||admission.Mode!="deathmatch"||admission.PolicyVersion!="alpha-v1"||
+        if(admission.Kind!="practice"||admission.Population!=4||!PracticeModeCatalog.Supports(admission.Mode)||admission.PolicyVersion!="alpha-v1"||
             admission.MatchExpiresAt<=DateTimeOffset.UtcNow||admission.Slot<1||admission.Slot>4)return null;
         lock(gate)
         {
             if(!rooms.TryGetValue(admission.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)),factory);
+                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)),factory,admission.Mode);
                 rooms.Add(admission.MatchId,room);
             }
+            if(room.Mode!=admission.Mode||room.ExpiresAt!=admission.MatchExpiresAt)return null;
             var peer=room.Attach(admission.Slot);
             return peer is null?null:(room,peer);
         }

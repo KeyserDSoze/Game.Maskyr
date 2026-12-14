@@ -17,9 +17,9 @@ internal interface IRoomSimulation:IDisposable
     void Step();
 }
 
-internal sealed class FlatRoomSimulation(int seed,int crowd):IRoomSimulation
+internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch):IRoomSimulation
 {
-    private readonly AuthoritativeArena arena=new(new[]{1,2,3,4},crowd,seed,480);
+    private readonly AuthoritativeArena arena=new(new[]{1,2,3,4},crowd,seed,480,new FlatArenaWorld(),mode);
     public string Map=>ArenaLayout.Flat;
     public bool Ready=>true;
     public bool Failed=>false;
@@ -45,8 +45,8 @@ internal sealed class RoomSimulationFactory
         if(crowd<0||crowd>SceneBridgeCodec.MaxCrowd)
             throw new InvalidOperationException("Invalid configured crowd.");
     }
-    public IRoomSimulation Create(int seed)=>string.IsNullOrEmpty(executable)?
-        new FlatRoomSimulation(seed,crowd):new UnityRoomSimulation(executable,seed,crowd);
+    public IRoomSimulation Create(int seed,string mode=PracticeModeCatalog.Deathmatch)=>string.IsNullOrEmpty(executable)?
+        new FlatRoomSimulation(seed,crowd,mode):new UnityRoomSimulation(executable,seed,crowd,mode);
 }
 
 // One process per room. Only one bounded exchange outstanding; never block the gateway tick.
@@ -66,9 +66,9 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
     public bool Failed=>failed;
     public SceneBridgeFrame? Frame=>frame;
 
-    public UnityRoomSimulation(string executable,int seed,int crowd)
+    public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch)
     {
-        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,stop.Token));
+        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,stop.Token));
     }
 
     public void Submit(int slot,ArenaInput input)
@@ -133,7 +133,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         private WorkerConnection(Process process,TcpClient socket,SceneBridgeFrame initial)
         {this.process=process;this.socket=socket;stream=socket.GetStream();Initial=initial;}
 
-        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,CancellationToken ct)
+        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,string mode,CancellationToken ct)
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(60));
@@ -159,7 +159,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 var hello=await SceneBridgeCodec.ReadPacketAsync(stream,token);
                 if(!CryptographicOperations.FixedTimeEquals(hello,Encoding.ASCII.GetBytes(secret)))
                     throw new InvalidDataException("Worker authentication failed.");
-                await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeStart(seed,crowd,480),token);
+                await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeStart(seed,crowd,480,mode),token);
                 var initial=SceneBridgeCodec.DecodeSnapshot(await SceneBridgeCodec.ReadPacketAsync(stream,token));
                 if(initial.Tick!=0||initial.RemainingMs!=480000||initial.Entities.Length!=crowd+4)
                     throw new InvalidDataException("Invalid worker initial state.");
