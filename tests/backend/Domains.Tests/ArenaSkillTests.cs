@@ -231,7 +231,7 @@ public sealed class ArenaSkillTests
         for(int i=0;i<60;i++)a.Step();
         var after=Assert.Single(a.PublicSnapshot(),x=>x.EntityId==created.EntityId);
         Assert.Equal(created.X,after.X);Assert.Equal(created.Z,after.Z);Assert.Equal(0f,after.Speed);
-        Assert.True(world.Moved.Contains(created.EntityId));
+        Assert.Contains(created.EntityId,world.Moved);
     }
 
     private sealed class FixedBodyWorld:IArenaWorld

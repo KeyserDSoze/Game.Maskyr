@@ -232,3 +232,5 @@ Deferred portable pose interval regression sources check one-to-six-tick duratio
 
 ## Mandatory build-only session checkpoint (#84)
 The Build only workflow retains its build-* tags and additionally supports a main-only push that changes .github/build-checkpoint.txt. The marker is an explicit verification request, not a feature push; backend and Unity test triggers are unchanged. Record the workflow result for the final session revision. No dotnet test is invoked by this workflow. The first checkpoint includes the accumulated deferred changes through #83.
+
+Build-only run [49403793826](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49403793826) restored successfully but failed compilation on xUnit2017 in ArenaSkillTests.cs (collection membership assertion). Replace Assert.True(Contains(...)) with Assert.Contains without changing the asserted behavior or analyzer settings; request another build-only checkpoint. No tests executed.
