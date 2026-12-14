@@ -89,6 +89,77 @@ public sealed class RankedRoomTests
     }
 
     [Fact]
+    public void TransientSettlementFailureRetriesSameFrameAndLateAcknowledgementWins()
+    {
+        var clock=new Clock();
+        var client=new Worker(clock);
+        client.Start.SetResult(true);
+        client.SettlementReplies.Enqueue(Task.FromException<bool>(new HttpRequestException("test transport interruption")));
+        var simulation=new Simulation(client.Allocation);
+        using var room=new RankedMatchRoom(client.Allocation,client,()=>simulation,clock);
+        foreach(var pin in client.Allocation.Loadouts)Assert.NotNull(room.Attach(pin));
+        room.Step();room.Step();room.Step();
+        clock.Advance(TimeSpan.FromSeconds(480));
+        room.Step();room.Step();
+        Assert.Equal(1,client.Settles);
+        clock.Advance(TimeSpan.FromMilliseconds(499));room.Step();
+        Assert.Equal(1,client.Settles);
+        clock.Advance(TimeSpan.FromMilliseconds(1));room.Step();
+        Assert.Equal(2,client.Settles);
+        var submitted=client.SubmittedFrames.ToArray();
+        Assert.Same(submitted[0],submitted[1]);
+        clock.Advance(room.ExpiresAt-clock.GetUtcNow());
+        client.Settle.SetResult(true);
+        room.Step();
+        Assert.Equal("finished",room.State);
+        Assert.Equal(0,client.Aborts);
+    }
+
+    [Fact]
+    public void InvalidInitialAppearanceAndAdmissionExpiryNeverStartSimulation()
+    {
+        var clock=new Clock();
+        var client=new Worker(clock);
+        var simulation=new Simulation(client.Allocation){InitialAppearance=1};
+        using(var room=new RankedMatchRoom(client.Allocation,client,()=>simulation,clock))
+        {
+            foreach(var pin in client.Allocation.Loadouts)Assert.NotNull(room.Attach(pin));
+            room.Step();
+            Assert.Equal("aborted",room.State);
+            Assert.Equal(0,client.Starts);
+            Assert.Equal(0,simulation.Steps);
+        }
+        var second=new Worker(clock);
+        using var expired=new RankedMatchRoom(second.Allocation,second,()=>new Simulation(second.Allocation),clock);
+        Assert.NotNull(expired.Attach(second.Allocation.Loadouts[0]));
+        clock.Advance(TimeSpan.FromMinutes(2));expired.Step();
+        Assert.Equal("aborted",expired.State);
+        Assert.Equal(1,second.Aborts);
+        Assert.Equal(0,second.Starts);
+    }
+
+    [Theory]
+    [InlineData("Development",false)]
+    [InlineData("Testing",true)]
+    public async Task RankedOperatorRoutesAreAbsentWithoutDevelopmentOptIn(string environment,bool enabled)
+    {
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment(environment);
+            b.UseSetting("RankedWorker:Enabled",enabled?"true":"false");
+            b.UseSetting("RankedWorker:Key",new string('A',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(new Practice());
+            });
+        });
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        using var response=await client.PostAsJsonAsync("/internal/ranked/rooms",new{players=Array.Empty<Guid>()});
+        Assert.Equal(HttpStatusCode.NotFound,response.StatusCode);
+    }
+
+    [Fact]
     public async Task OptInSocketUsesTicketOnlyAndNeverPracticeAdmission()
     {
         var clock=new Clock();
@@ -183,6 +254,8 @@ public sealed class RankedRoomTests
         public readonly TaskCompletionSource<bool> Start=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public readonly TaskCompletionSource<bool> Settle=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Starts,Settles,Aborts;
+        public readonly System.Collections.Concurrent.ConcurrentQueue<Task<bool>> SettlementReplies=new();
+        public readonly System.Collections.Concurrent.ConcurrentQueue<SceneBridgeFrame> SubmittedFrames=new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string,WorkerLoadout> tickets=new();
         public Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>Task.FromResult<WorkerAllocation?>(Allocation);
         public Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct)
@@ -196,21 +269,21 @@ public sealed class RankedRoomTests
         public Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct){Interlocked.Increment(ref Starts);return Start.Task;}
         public Task<bool> AbortAsync(WorkerRunGrant grant,CancellationToken ct){Interlocked.Increment(ref Aborts);return Task.FromResult(true);}
         public Task<bool> SettleFrameAsync(WorkerAllocation allocation,SceneBridgeFrame frame,CancellationToken ct)
-        {Interlocked.Increment(ref Settles);return Settle.Task;}
+        {Interlocked.Increment(ref Settles);SubmittedFrames.Enqueue(frame);return SettlementReplies.TryDequeue(out var reply)?reply:Settle.Task;}
     }
     private sealed class Simulation(WorkerAllocation allocation):IRoomSimulation
     {
         public string Map=>ArenaLayout.Flat;
         public bool Ready=>true;
         public bool Failed=>false;
-        public int Steps;
+        public int Steps,InitialAppearance;
         public bool Disposed;
         public SceneBridgeFrame Frame
         {
             get
             {
                 var own=allocation.Loadouts.Select(p=>new ArenaPrivate(p.Slot,0,0,0,0,0,true,equippedMask:2)).ToArray();
-                var entities=own.Select(p=>new ArenaEntity(p.EntityId,0,0,0,0,1,0,true)).ToArray();
+                var entities=own.Select(p=>new ArenaEntity(p.EntityId,InitialAppearance,0,0,0,1,0,true)).ToArray();
                 return new(Steps==0?0:14400,Steps==0?480000:0,entities,own,[],Steps==0?[]:[1,2,3,4]);
             }
         }
