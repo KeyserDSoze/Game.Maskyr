@@ -111,11 +111,21 @@ namespace Maskyr.Networking
                 var season=await control.SeasonAsync(token,ct);
                 var seasons=await control.SeasonHistoryAsync(token,ct);
                 RankedRatingMessage rating=null;
-                try{rating=await control.RatingAsync(token,ct);}
+                RankedRatingStandingMessage standing=null;
+                RankedRatingHistoryMessage ratingHistory=null;
+                try
+                {
+                    standing=await control.RatingStandingAsync(token,ct);
+                    if(standing==null)rating=await control.RatingAsync(token,ct);
+                }
                 catch(Exception error) when(!ct.IsCancellationRequested&&
                     (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
                 { /* Rating is an optional profile projection, not admission authority. */ }
-                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons,rankedSession,rating);
+                try{ratingHistory=await control.RatingHistoryAsync(token,20,null,ct);}
+                catch(Exception error) when(!ct.IsCancellationRequested&&
+                    (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
+                { /* Archive is optional; do not block play. */ }
+                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons,rankedSession,rating,standing,ratingHistory);
                 state="network-profile";
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);

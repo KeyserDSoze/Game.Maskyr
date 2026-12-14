@@ -17,6 +17,9 @@ namespace Maskyr.Networking
         private int page;
         private readonly bool ranked;
         private readonly RankedRatingMessage rating;
+        private readonly RankedRatingStandingMessage standing;
+        private readonly RankedRatingHistoryMessage ratingHistory;
+        private Vector2 ratingHistoryScroll;
         private readonly RankedSeasonMessage season;
         private readonly RankedSeasonMessage[] seasonHistory;
         private Vector2 seasonHistoryScroll;
@@ -25,11 +28,17 @@ namespace Maskyr.Networking
         private Vector2 historyScroll;
         public bool Confirmed {get;private set;}
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
-        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null,bool ranked=false,RankedRatingMessage competitiveRating=null)
+        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null,bool ranked=false,RankedRatingMessage competitiveRating=null,
+            RankedRatingStandingMessage ratingStanding=null,RankedRatingHistoryMessage recentRatingHistory=null)
         {
             this.ranked=ranked;
             if(competitiveRating!=null)SnapshotValidation.ValidateRating(competitiveRating);
-            rating=competitiveRating;
+            if(ratingStanding!=null)SnapshotValidation.ValidateRatingStanding(ratingStanding);
+            if(recentRatingHistory!=null)SnapshotValidation.ValidateRatingHistory(recentRatingHistory,20);
+            standing=ratingStanding;
+            rating=standing==null?competitiveRating:new RankedRatingMessage{policyVersion=standing.policyVersion,
+                rating=standing.rating,played=standing.played,tier=standing.tier};
+            ratingHistory=recentRatingHistory;
             if(rankedSeason!=null)SnapshotValidation.ValidateSeason(rankedSeason);
             season=rankedSeason;
             if(archivedSeasons!=null)SnapshotValidation.ValidateSeasonHistory(archivedSeasons);
@@ -49,13 +58,14 @@ namespace Maskyr.Networking
             GUI.Box(new Rect(20,120,640,340),LocalText.Get("profile-title",locale));
             GUI.Label(new Rect(35,148,390,24),LocalText.Get("profile-level",locale)+": "+profile.level+
                 "   |   XP: "+profile.totalXp);
-            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":page==3?"season-history":page==4?"rating-title":"history-back",locale)))
-                page=(page+1)%6;
+            if(GUI.Button(new Rect(440,148,205,28),LocalText.Get(page==0?"history-title":page==1?"stats-title":page==2?"season-title":page==3?"season-history":page==4?"rating-title":page==5?"rating-history-title":"history-back",locale)))
+                page=(page+1)%7;
             if(page==1){DrawHistory(locale);return;}
             if(page==2){DrawStatistics(locale);return;}
             if(page==3){DrawSeason(locale);return;}
             if(page==4){DrawSeasonHistory(locale);return;}
             if(page==5){DrawRating(locale);return;}
+            if(page==6){DrawRatingHistory(locale);return;}
             GUI.Label(new Rect(35,178,390,24),LocalText.Get("profile-character",locale));
             for(int i=0;i<AvatarCatalog.Count;i++)
             {
@@ -97,7 +107,41 @@ namespace Maskyr.Networking
             GUI.Label(new Rect(35,250,610,28),LocalText.Get("rating-played",locale)+": "+rating.played);
             if(rating.played<10)
                 GUI.Label(new Rect(35,284,610,28),LocalText.Get("rating-placement",locale)+": "+rating.played+"/10");
-            GUI.Label(new Rect(35,318,610,28),LocalText.Get("rating-note",locale));
+            if(standing!=null)
+            {
+                GUI.Label(new Rect(35,318,610,28),LocalText.Get("rating-peak",locale)+": "+standing.peakRating);
+                GUI.Label(new Rect(35,352,610,28),LocalText.Get("rating-position",locale)+": "+
+                    (standing.hasPosition?standing.position+"/"+standing.participants:LocalText.Get("rating-provisional",locale)));
+                GUI.Label(new Rect(35,384,610,28),LocalText.Get("rating-population",locale)+": "+standing.participants);
+            }
+            GUI.Label(new Rect(35,420,610,28),LocalText.Get("rating-note",locale));
+        }
+
+        private void DrawRatingHistory(string locale)
+        {
+            GUI.Label(new Rect(35,180,610,28),LocalText.Get("rating-history-title",locale));
+            if(ratingHistory==null)
+            {
+                GUI.Label(new Rect(35,216,610,28),LocalText.Get("rating-unavailable",locale));return;
+            }
+            var items=ratingHistory.items;
+            if(items.Length==0)
+            {
+                GUI.Label(new Rect(35,216,610,28),LocalText.Get("rating-history-empty",locale));return;
+            }
+            var culture=System.Globalization.CultureInfo.GetCultureInfo(locale=="it"?"it-IT":"en-US");
+            ratingHistoryScroll=GUI.BeginScrollView(new Rect(35,208,610,208),ratingHistoryScroll,new Rect(0,0,585,items.Length*56));
+            for(int i=0;i<items.Length;i++)
+            {
+                var item=items[i];float y=i*56;
+                GUI.Box(new Rect(0,y,580,52),"");
+                string date=DateTimeOffset.Parse(item.closedAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind).ToLocalTime().ToString("g",culture);
+                GUI.Label(new Rect(8,y+2,565,24),"#"+item.playedAfter+" | "+date);
+                GUI.Label(new Rect(8,y+25,565,24),"MMR: "+item.before+" → "+item.after+" ("+(item.delta>0?"+":"")+item.delta+")");
+            }
+            GUI.EndScrollView();
+            if(ratingHistory.hasMore)GUI.Label(new Rect(35,422,610,28),LocalText.Get("rating-history-recent",locale));
         }
 
         private void DrawSeason(string locale)

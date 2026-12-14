@@ -197,6 +197,23 @@ namespace Maskyr.Networking
             if(rating!=null)SnapshotValidation.ValidateRating(rating);
             return rating;
         }
+        public async Task<RankedRatingStandingMessage> RatingStandingAsync(string token,CancellationToken ct)
+        {
+            var standing=await Request<RankedRatingStandingMessage>(HttpMethod.Get,"/api/players/me/rating/standing",token,ct,null,false,true);
+            if(standing!=null)SnapshotValidation.ValidateRatingStanding(standing);
+            return standing;
+        }
+
+        public async Task<RankedRatingHistoryMessage> RatingHistoryAsync(string token,int limit,long? beforePlayed,CancellationToken ct)
+        {
+            if(limit<1||limit>50||(beforePlayed.HasValue&&beforePlayed.Value<1))throw new ArgumentOutOfRangeException(nameof(limit));
+            var path="/api/players/me/rating/history?limit="+limit.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if(beforePlayed.HasValue)path+="&beforePlayed="+beforePlayed.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var history=await Request<RankedRatingHistoryMessage>(HttpMethod.Get,path,token,ct,null,false,true);
+            if(history!=null)SnapshotValidation.ValidateRatingHistory(history,limit,beforePlayed);
+            return history;
+        }
+
         public async Task<RankedRatingChangeMessage> RatingChangeAsync(string token,Guid match,CancellationToken ct)
         {
             var change=await Request<RankedRatingChangeMessage>(HttpMethod.Get,

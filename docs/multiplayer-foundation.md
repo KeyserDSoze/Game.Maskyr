@@ -42,3 +42,6 @@ Lifetime rating is separate from seasonal points and XP; only new versioned scop
 
 ## Skill-balanced local dispatch
 The automatic dispatcher and protected server-ordered queue claim use bounded rating spread with a youngest-wait expansion (150/300/600 at 0/30/60 seconds). Older incompatible candidates may be skipped within the first 16; the selector preserves order among feasible combinations. Queue status stays private and unchanged. Small populations or incompatible windows can starve; no claim of production fairness. Operator manual allocation remains separate. See ADR 0044.
+
+## Private rating review
+The profile shows lifetime MMR, division, personal peak, aggregate placed population and own shared standing (only after ten rated matches). Recent rating history displays before/after/delta from durable receipts, not derived from score or current MMR. No public leaderboard or opponent disclosure. API supports bounded keyset pagination. See ADR 0045.

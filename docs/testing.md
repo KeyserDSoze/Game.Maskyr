@@ -129,3 +129,6 @@ Previous managed XP boundary CI 49301633522 completed successfully. New domain c
 Test-first domain cases cover exact wait boundaries, maximum spread, all-selected wait, exposure-cap precedence and deterministic skip/order. PostgreSQL cases seed controlled current ratings and exercise incompatible candidate skipping, renewal and expansion at 60 seconds, and manual allocation compatibility. No production calibration or native timed playtest yet (#45).
 
 Rating transaction regression deliberately forces a played-counter overflow after XP/result writes and verifies rollback of all changes. A deleted historical rating receipt on a completed rated match causes settlement replay to fail closed without modifying XP or current rating. These are isolated corruption fixtures, not a repair mechanism.
+
+## Rating history and private standing
+Previous final rating/rollback CI 49304321991 completed successfully. New PostgreSQL regression plays eleven logical completed scoped matches across exposure windows and checks placement, shared ranks, peak, newest-first pagination, cursor boundaries, abort and nonmember exclusion. HTTP JWT tests verify authentication, identity overrides and bounded query arguments; Unity EditMode validates history order/cursor, duplicate match rejection and standing invariants. Native UI review remains pending (#46 #47).

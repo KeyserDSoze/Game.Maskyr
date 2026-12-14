@@ -9,6 +9,25 @@ namespace Maskyr.Networking
         public int rating;
         public long played;
     }
+    [Serializable] public sealed class RankedRatingStandingMessage
+    {
+        public string policyVersion,tier;
+        public int rating,peakRating;
+        public long played,position,participants;
+        public bool hasPosition;
+    }
+    [Serializable] public sealed class RankedRatingHistoryItemMessage
+    {
+        public string matchId,policyVersion,closedAt;
+        public int before,after,delta;
+        public long playedAfter;
+    }
+    [Serializable] public sealed class RankedRatingHistoryMessage
+    {
+        public RankedRatingHistoryItemMessage[] items;
+        public bool hasMore;
+        public long nextBeforePlayed;
+    }
     [Serializable] public sealed class RankedRatingChangeMessage
     {
         public string matchId,policyVersion;

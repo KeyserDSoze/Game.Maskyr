@@ -50,6 +50,41 @@ namespace Maskyr.Networking
             if(rating.tier!=tier)throw new InvalidDataException("Invalid competitive tier.");
         }
 
+        public static void ValidateRatingStanding(RankedRatingStandingMessage standing)
+        {
+            if(standing==null)throw new InvalidDataException("Missing rating standing.");
+            ValidateRating(new RankedRatingMessage{policyVersion=standing.policyVersion,rating=standing.rating,
+                played=standing.played,tier=standing.tier});
+            if(!RatingValue(standing.peakRating)||standing.peakRating<1000||standing.peakRating<standing.rating||
+                (standing.played==0&&standing.peakRating!=1000)||standing.participants<0||
+                standing.hasPosition!=(standing.played>=10)||
+                (standing.hasPosition?(standing.position<1||standing.position>standing.participants):standing.position!=0))
+                throw new InvalidDataException("Invalid private rating standing.");
+        }
+
+        public static void ValidateRatingHistory(RankedRatingHistoryMessage page,int limit,long? beforePlayed=null)
+        {
+            if(page==null||page.items==null||limit<1||limit>50||page.items.Length>limit||
+                (beforePlayed.HasValue&&beforePlayed.Value<1)||
+                (page.hasMore?(page.items.Length!=limit||page.nextBeforePlayed<=1):page.nextBeforePlayed!=0))
+                throw new InvalidDataException("Invalid rating history page.");
+            var matches=new HashSet<System.Guid>();
+            long? previous=beforePlayed;
+            foreach(var item in page.items)
+            {
+                if(item==null||!System.Guid.TryParse(item.matchId,out var match)||!matches.Add(match)||
+                    (previous.HasValue&&item.playedAfter>=previous.Value)||
+                    !System.DateTimeOffset.TryParse(item.closedAt,System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind,out _))
+                    throw new InvalidDataException("Invalid rating history entry.");
+                ValidateRatingChange(new RankedRatingChangeMessage{matchId=item.matchId,policyVersion=item.policyVersion,
+                    before=item.before,after=item.after,playedAfter=item.playedAfter,delta=item.delta},match);
+                previous=item.playedAfter;
+            }
+            if(page.hasMore&&page.nextBeforePlayed!=previous)
+                throw new InvalidDataException("Invalid rating history cursor.");
+        }
+
         public static void ValidateRatingChange(RankedRatingChangeMessage change,System.Guid match)
         {
             if(change==null||match==System.Guid.Empty||!System.Guid.TryParse(change.matchId,out var id)||id!=match||
