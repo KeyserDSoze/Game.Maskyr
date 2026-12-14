@@ -67,6 +67,13 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
         if(roster.Count!=4||!roster.Select(p=>p.Slot).OrderBy(s=>s).SequenceEqual(ordered.Select(s=>s.Slot)))
             throw new InvalidOperationException("Ranked roster mismatch.");
 
+        // A preexisting partial legacy ledger needs explicit reconciliation, not silent completion.
+        await using(var check=new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM maskyr_xp_ledger WHERE match_id=@match)",connection,tx))
+        {
+            check.Parameters.AddWithValue("match",matchId);
+            if(await check.ExecuteScalarAsync(ct) is true)
+                throw new InvalidOperationException("Allocated ranked match already has ledger entries.");
+        }
         var max=ordered.Max(s=>s.Score);
         var leaders=ordered.Count(s=>s.Score==max);
         var awards=new List<RankedAward>(4);
@@ -77,6 +84,8 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
             bool draw=score==max&&leaders>1;
             var outcome=score==max?MatchOutcome.Victory:MatchOutcome.Defeat;
             XpReceipt? receipt=draw?null:await progression.SettleWithinAsync(connection,tx,matchId,member.Player,outcome,ct);
+            if(receipt is not null&&receipt.PolicyVersion!=version)
+                throw new InvalidOperationException("Award policy does not match pinned ranked policy.");
             var award=new RankedAward(member.Slot,member.Player,score,draw?"Draw":outcome.ToString(),
                 receipt?.AwardedXp??0,receipt?.TotalXpAfter);
             await using(var insert=new NpgsqlCommand("""

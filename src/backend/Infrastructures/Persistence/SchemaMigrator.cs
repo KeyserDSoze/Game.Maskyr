@@ -91,6 +91,14 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 CHECK((outcome='Draw' AND awarded_xp=0 AND total_xp_after IS NULL) OR
                     (outcome<>'Draw' AND awarded_xp>0 AND total_xp_after>=awarded_xp))
             );
+            """),
+        (5, """
+            ALTER TABLE maskyr_match_members ADD CONSTRAINT maskyr_match_members_slot_identity_unique
+                UNIQUE(match_id,player_id,slot);
+            ALTER TABLE maskyr_ranked_results ADD CONSTRAINT maskyr_ranked_results_exact_roster_fk
+                FOREIGN KEY(match_id,player_id,slot) REFERENCES maskyr_match_members(match_id,player_id,slot);
+            ALTER TABLE maskyr_ranked_results ADD CONSTRAINT maskyr_ranked_results_total_required
+                CHECK((outcome='Draw')=(total_xp_after IS NULL));
             """)
     ];
 

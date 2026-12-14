@@ -1,0 +1,30 @@
+name: Unity licensed verification (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unity:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, unity-maskyr]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require configured licensed editor
+        run: |
+          test -n "${UNITY_EDITOR:-}"
+          test -x "$UNITY_EDITOR"
+      - name: EditMode and PlayMode
+        run: bash scripts/unity-test.sh
+      - name: Build native Linux preview
+        run: bash scripts/unity-network-client.sh StandaloneLinux64
+      - name: Upload Unity verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-verification
+          path: TestResults/Unity/
+          if-no-files-found: warn

@@ -70,9 +70,9 @@ public sealed class RankedSettlementTests
         await using(var c=await db.OpenAsync(Ct))
         await using(var cmd=c.CreateCommand())
         {
-            cmd.CommandText="UPDATE maskyr_players SET total_xp=@xp WHERE id=@id";
+            cmd.CommandText="UPDATE maskyr_players SET total_xp=@xp WHERE id=(SELECT player_id FROM maskyr_match_members WHERE match_id=@match ORDER BY player_id DESC LIMIT 1)";
             cmd.Parameters.AddWithValue("xp",long.MaxValue);
-            cmd.Parameters.AddWithValue("id",match.Players[3]);
+            cmd.Parameters.AddWithValue("match",match.Id);
             await cmd.ExecuteNonQueryAsync(Ct);
         }
         await Assert.ThrowsAsync<OverflowException>(()=>new PostgresRankedSettlement(db,Policy(),TimeProvider.System)
@@ -83,6 +83,34 @@ public sealed class RankedSettlementTests
         check.CommandText="SELECT state FROM maskyr_matches WHERE id=@match";
         check.Parameters.AddWithValue("match",match.Id);
         Assert.Equal("allocated",await check.ExecuteScalarAsync(Ct));
+    }
+
+    [Fact]
+    public async Task MissingAdmissionRejectsWholeMatch()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=NULL WHERE match_id=@match AND slot=4";
+            cmd.Parameters.AddWithValue("match",match.Id);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>new PostgresRankedSettlement(db,Policy(),TimeProvider.System)
+            .SettleAsync(match.Id,[new(1,100),new(2,0),new(3,0),new(4,0)],Ct));
+        Assert.Equal(0L,await LedgerCount(db,match.Id));
+    }
+
+    [Fact]
+    public async Task PreexistingPartialLedgerCannotBeSilentlyFinalized()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        await new PostgresProgressionStore(db,Policy()).SettleAsync(match.Id,match.Players[0],MatchOutcome.Victory,Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>new PostgresRankedSettlement(db,Policy(),TimeProvider.System)
+            .SettleAsync(match.Id,[new(1,100),new(2,0),new(3,0),new(4,0)],Ct));
+        Assert.Equal(1L,await LedgerCount(db,match.Id));
     }
 
     private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind)

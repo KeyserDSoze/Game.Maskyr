@@ -53,3 +53,5 @@ Run 49238663493 succeeded (99 .NET cases). Added 18 fast cases (5 HTTP, 6 arena,
 
 ## Practice lifecycle and ranked settlement
 Added five real PostgreSQL cases for practice closure, exact-roster atomic ranked settlement, replay, version/practice rejection, ties and rollback; one additional HTTP auth case. Gates 108 fast + 18 PostgreSQL. Process smoke checks aborted practice releases roster and preserves XP. Ranked fixtures are synthetic direct DB allocation, no public ranked ingress. Actual new execution pending CI.
+
+Two more PostgreSQL cases cover incomplete admitted roster and preexisting partial ledger rejection; overflow fixture now forces the failing player to be last in lock order. Migration 5 strengthens exact roster FK and non-draw total constraints without altering prior migrations. Gates 108 fast + 20 PostgreSQL (128 .NET), Unity 26 EditMode + 6 PlayMode (32). Added manual licensed Unity verification workflow and desktop build script; no runner configured/verification claimed. Earlier full process run 49251988826 completed green, including four real OIDC users and native sockets. Latest changes pending CI.

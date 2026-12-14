@@ -28,7 +28,9 @@ public sealed class MatchmakingHttpTests
         using var factory=new WebApplicationFactory<Program>();
         using var client=factory.CreateClient();
         using var response=await client.PostAsync(path,
-            new StringContent("{\"matchId\":\"00000000-0000-0000-0000-000000000001\",\"ticket\":\"fake\"}",
+            new StringContent(path.EndsWith("practice-close",StringComparison.Ordinal) ?
+                "{\"matchId\":\"00000000-0000-0000-0000-000000000001\",\"state\":\"aborted\"}" :
+                "{\"matchId\":\"00000000-0000-0000-0000-000000000001\",\"ticket\":\"fake\"}",
             System.Text.Encoding.UTF8,"application/json"));
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
     }

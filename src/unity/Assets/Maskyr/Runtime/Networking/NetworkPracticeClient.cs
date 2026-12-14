@@ -36,7 +36,12 @@ namespace Maskyr.Networking
         private SnapshotMessage latest;
         private string locale,state="network-idle";
         public void Configure(FollowCamera camera)=>follow=camera;
-        private void Awake()=>locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
+        private void Awake()
+        {
+            // Four local desktop windows must continue receiving snapshots while unfocused.
+            Application.runInBackground=true;
+            locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
+        }
 
         private void Begin()
         {
