@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Maskyr.Rules
 {
@@ -14,6 +15,42 @@ namespace Maskyr.Rules
             edge=edge*edge*(3-2*edge);
             double noise=.86+.08*Math.Sin(21*x+13*y+seed*.2)*Math.Cos(17*x-19*y);
             return Math.Max(0,Math.Min(1,edge*noise));
+        }
+    }
+
+    // Practice feedback only: never predicts authoritative blending bonuses or
+    // distinguishes civilians, rivals or decoys. Visibility here is the public
+    // body flag, not a raycast or a claim that the actor is in line of sight.
+    public enum SocialBlendHint { Unavailable, Fast, Sparse, Mixed, Similar }
+
+    public static class SocialBlendRules
+    {
+        public const float Radius=2.8f,MaximumPace=2f,PaceTolerance=.65f;
+        public static SocialBlendHint Observe(int ownId,IReadOnlyList<ArenaEntity> bodies)
+        {
+            if(ownId<=0||bodies==null||bodies.Count>SceneBridgeCodec.MaxCrowd+16)return SocialBlendHint.Unavailable;
+            var ids=new HashSet<int>();
+            ArenaEntity own=default;bool found=false;
+            foreach(var body in bodies)
+            {
+                if(body.EntityId<=0||!ids.Add(body.EntityId)||body.Appearance<0||body.Appearance>=AvatarCatalog.Count||
+                    !(body.X>=-12.01f&&body.X<=12.01f&&body.Z>=-10.01f&&body.Z<=10.01f&&body.Speed>=0&&body.Speed<=10))
+                    return SocialBlendHint.Unavailable;
+                if(body.EntityId==ownId){own=body;found=true;}
+            }
+            if(!found||!own.Visible)return SocialBlendHint.Unavailable;
+            if(own.Speed>MaximumPace)return SocialBlendHint.Fast;
+            int nearby=0,similar=0;
+            foreach(var body in bodies)
+            {
+                if(!body.Visible||body.EntityId==ownId)continue;
+                float dx=body.X-own.X,dz=body.Z-own.Z;
+                if(dx*dx+dz*dz>Radius*Radius)continue;
+                nearby++;
+                if(body.Appearance==own.Appearance&&body.Speed<=MaximumPace&&Math.Abs(body.Speed-own.Speed)<=PaceTolerance)similar++;
+            }
+            if(nearby<2)return SocialBlendHint.Sparse;
+            return similar>=2?SocialBlendHint.Similar:SocialBlendHint.Mixed;
         }
     }
 

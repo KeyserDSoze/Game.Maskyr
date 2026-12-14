@@ -48,3 +48,6 @@ The profile shows lifetime MMR, division, personal peak, aggregate placed popula
 
 ## Ranked reconnect preview
 The opt-in local room allows one successful reconnect per slot during running state, with a 15-second monotonic grace measured from detach. The retained simulation continues, including ordinary input expiry, cooldowns, vulnerability and scoring. No pause, invulnerability or actor recreation. A failed opening, elapsed grace or second disconnect aborts before terminal; if the authoritative terminal frame is reached while a grace remains live, settlement continues unchanged. Gateway refuses old peers and nonmatching pins. Unity with `-maskyr-ranked-local -maskyr-ranked-reconnect` requests its own resume ticket after a running snapshot, preserves input sequence and own identity, makes one bounded socket attempt and falls back to the durable result. No restart recovery or production activation. See ADR 0046.
+
+## Social stealth practice feedback
+A private local cue describes pace and similar nearby appearances using only validated public snapshots. Practice only; no ranked scoring change, additional network fields, NPC identification or line-of-sight claim. See docs/crowd-simulation.md (#53).

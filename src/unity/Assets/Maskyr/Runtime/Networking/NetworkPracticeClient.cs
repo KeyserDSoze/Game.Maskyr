@@ -40,6 +40,7 @@ namespace Maskyr.Networking
         private ClientWebSocket socket;
         private bool disposed,pendingStrike;
         private int lastTick=-1,sequence,pendingAbility;
+        private SocialBlendHint socialBlend=SocialBlendHint.Unavailable;
         private NetworkEffects effects;
         private SpatialFootsteps footsteps;
         private ProfilePanel profilePanel;
@@ -85,7 +86,7 @@ namespace Maskyr.Networking
             rankedQueueState="idle";rankedQueueAction=0;rankedQueueBusy=rankedQueueTouched=false;
             showSettings=false;
             ClearActors();
-            latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
+            latest=null;socialBlend=SocialBlendHint.Unavailable;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
             effects.Clear();footsteps.Clear();
             active=new CancellationTokenSource();
             _=Run(active);
@@ -579,6 +580,9 @@ namespace Maskyr.Networking
             foreach(int id in removed)remotes.Remove(id);
             effects.SetMap(SnapshotValidation.Map(frame.map));
             effects.Apply(frame.smoke);
+            socialBlend=!rankedSession&&frame.state=="running"&&frame.self.alive?
+                SocialBlendRules.Observe(frame.self.entityId,frame.entities.Select(e=>new ArenaEntity(e.entityId,e.appearance,
+                    e.x,e.z,e.facingX,e.facingZ,e.speed,e.visible)).ToArray()):SocialBlendHint.Unavailable;
             latest=frame;
         }
 
@@ -687,6 +691,8 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(20,148,650,25),LocalText.Get("mode-"+assignedMode,locale)+" | "+target+renewal);
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
                 DrawAbilities(latest.self);
+                if(!rankedSession&&state=="network-running"&&socialBlend!=SocialBlendHint.Unavailable)
+                    GUI.Label(new Rect(20,352,650,25),LocalText.Get("social-"+socialBlend.ToString().ToLowerInvariant(),locale));
                 if(!rankedSession&&!string.IsNullOrEmpty(latest.outcome))
                     GUI.Label(new Rect(20,352,650,25),LocalText.Get("match-"+latest.outcome,locale));
                 if(active==null&&GUI.Button(new Rect(20,385,260,32),LocalText.Get("mode-return",locale)))
