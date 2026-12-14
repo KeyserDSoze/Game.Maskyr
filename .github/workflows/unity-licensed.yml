@@ -1,14 +1,16 @@
-name: Unity licensed verification (manual)
+name: Unity licensed verification
 
 on:
-  workflow_dispatch:
+  push:
+    tags:
+      - 'test-unity-*'
+      - 'test-all-*'
 
 permissions:
   contents: read
 
 jobs:
   unity:
-    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, unity-maskyr]
     timeout-minutes: 90
     steps:

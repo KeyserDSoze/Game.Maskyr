@@ -137,3 +137,24 @@ Previous final rating/rollback CI 49304321991 completed successfully. New Postgr
 Rating archive/standing CI 49309466789 completed successfully. New PostgreSQL cases cover pre-start rejection, wrong scope/membership, concurrent ticket claim/consume, immutable original pin, exact expiry, no reopen and abort cleanup. Room tests cover continued ticking, stale peer rejection, same slot, second disconnect, deadline and terminal settlement. Signed JWT/opt-in HTTP tests and Unity ticket wire validation added. Native same-process disconnect and timed four-client ranked playtest remain pending (#48).
 
 The local WebSocket transport regression now also exercises opt-in reconnect against a fake scoped control plane: four connected sockets, original ticket rejection after detach, resumed private entity and equipped mask unchanged, second disconnect aborts. This is a transport test, not a Unity or real PostgreSQL-to-socket reconnect playtest.
+
+## On-demand GitHub Actions
+
+Effective for new main revisions after the tag-only workflow change (#49, ADR 0047): neither a normal push to main nor a pull request, schedule or ordinary manual dispatch starts a workflow. Only the following explicit tag pushes are configured:
+
+| Tag pattern | Backend CI | Licensed Unity verification |
+| --- | --- | --- |
+| `test-backend-*` | yes | no |
+| `test-unity-*` | no | yes |
+| `test-all-*` | yes | yes |
+
+Select a tested or test-ready commit on main. For example, from an up-to-date main checkout:
+
+```bash
+git switch main
+git pull --ff-only
+git tag test-backend-001
+git push origin refs/tags/test-backend-001
+```
+
+Use a fresh unique tag per checkpoint. Do not move or reuse tags, push all tags indiscriminately, or create a test tag automatically while developing. The tag selects the exact commit and its workflow definition; old revisions may contain the old trigger policy. All existing test commands, execution-count gates, reports, Docker/OIDC smoke and Unity licensed runner requirements remain intact. Unity tags require an available trusted self-hosted `unity-maskyr` runner and configured licensed editor; request backend-only verification when Unity is unavailable. Continue writing tests before implementation, run local checks where possible, and keep acceptance pending until actual evidence is recorded. No CI run is expected for ordinary development commits. The last pre-change reconnect run 49311405100 completed successfully; native Unity remains unverified.

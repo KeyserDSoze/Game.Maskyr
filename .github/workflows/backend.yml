@@ -2,8 +2,9 @@ name: Backend CI
 
 on:
   push:
-    branches: [main]
-  workflow_dispatch:
+    tags:
+      - 'test-backend-*'
+      - 'test-all-*'
 
 permissions:
   contents: read

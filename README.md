@@ -32,6 +32,19 @@ Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL pr
 - Isolated real PostgreSQL outage/recovery test: `bash scripts/smoke.sh`.
 - [Backend CI](https://github.com/KeyserDSoze/Game.Maskyr/actions/workflows/backend.yml) records actual build, test and Docker results.
 
+### On-demand GitHub Actions
+
+Ordinary pushes to `main` do not start GitHub Actions. When verification is explicitly requested, create and push a new tag on the selected main commit:
+
+```bash
+git switch main
+git pull --ff-only
+git tag test-backend-001
+git push origin refs/tags/test-backend-001
+```
+
+Use `test-unity-001` instead for the licensed Unity suite, or `test-all-001` for both. Choose a unique suffix for each verification checkpoint and push only the intended tag. Other tags do not start these workflows. The Unity runner still requires a trusted licensed editor. No test tag is created automatically. See [testing](docs/testing.md#on-demand-github-actions).
+
 Track [features and stories](https://github.com/KeyserDSoze/Game.Maskyr/issues). Work directly on main, test first, record evidence, update issue tracking.
 
 ### Optional local login
