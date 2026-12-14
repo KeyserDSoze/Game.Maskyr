@@ -42,11 +42,16 @@ public sealed class RankedRoomTests
         room.Step();
         Assert.Equal(1,client.Settles);
         room.Detach(peers[0]);
+        Assert.False(room.TryAbort());
+        Assert.Equal("settling",room.Status.State);
+        Assert.Equal(4,room.Status.Admitted);
+        Assert.Equal(3,room.Status.Connected);
         Assert.Equal(0,client.Aborts);
         Assert.False(peers[1].Frames.Reader.Completion.IsCompleted);
         client.Settle.SetResult(true);
         room.Step();
         Assert.Equal("finished",room.State);
+        Assert.False(room.TryAbort());
         Assert.Equal(1,client.Settles);
         Assert.Equal(0,client.Aborts);
         Assert.True(simulation.Disposed);
@@ -63,7 +68,11 @@ public sealed class RankedRoomTests
         var first=Assert.IsType<MatchPeer>(room.Attach(client.Allocation.Loadouts[0]));
         Assert.Null(room.Attach(client.Allocation.Loadouts[0]));
         Assert.Null(room.Attach(client.Allocation.Loadouts[1] with {CharacterId="phantom"}));
+        Assert.Equal(1,room.Status.Admitted);
+        Assert.Equal(1,room.Status.Connected);
+        Assert.True(room.TryAbort());
         room.Detach(first);
+        Assert.True(room.TryAbort());
         Assert.Equal("aborted",room.State);
         Assert.Equal(1,client.Aborts);
         Assert.Null(room.Attach(client.Allocation.Loadouts[1]));
@@ -186,6 +195,16 @@ public sealed class RankedRoomTests
         var payload=await created.Content.ReadAsStringAsync();
         Assert.DoesNotContain(worker.Allocation.Grant.Token,payload);
         Assert.DoesNotContain("loadouts",payload);
+        using var status=await client.GetAsync($"/internal/ranked/rooms/{worker.Allocation.Grant.MatchId}");
+        status.EnsureSuccessStatusCode();
+        var statusJson=await status.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(worker.Allocation.Grant.Token,statusJson);
+        Assert.DoesNotContain("loadouts",statusJson);
+        using(var json=JsonDocument.Parse(statusJson))
+        {
+            Assert.Equal("waiting",json.RootElement.GetProperty("state").GetString());
+            Assert.Equal(0,json.RootElement.GetProperty("admitted").GetInt32());
+        }
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var ct=timeout.Token;
         var sockets=new List<WebSocket>();
@@ -209,6 +228,9 @@ public sealed class RankedRoomTests
             await Until(sockets[1],"aborted",ct);
             Assert.Equal(1,worker.Aborts);
             Assert.Equal(0,worker.Settles);
+            using var cancel=await client.PostAsJsonAsync("/internal/ranked/rooms/abort",new{matchId=worker.Allocation.Grant.MatchId},ct);
+            Assert.Equal(HttpStatusCode.NoContent,cancel.StatusCode);
+            Assert.Equal(1,worker.Aborts);
         }
         finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
     }
