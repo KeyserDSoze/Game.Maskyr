@@ -19,7 +19,9 @@ struct FMaskyrPracticeObservation
     FString State,Map,Mode,Outcome;
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0;
     int32 TargetAppearance=-1,ContractRemainingMs=0,Team=0,Round=0,TeamScore=0,RoundRemainingMs=0;
-    bool bAlive=false,bHunter=false;
+    bool bAlive=false,bHunter=false,bSilenced=false,bPoisoned=false;
+    int32 RevealedId=0;
+    TArray<int32> Cooldowns;
     TArray<FMaskyrPublicBody> Bodies;
     TArray<FMaskyrPublicSmoke> Smoke;
 };

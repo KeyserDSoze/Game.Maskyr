@@ -1,6 +1,7 @@
 #include "MaskyrPracticeView.h"
 #include "Camera/CameraComponent.h"
 #include "MaskyrStudyStage.h"
+#include "MaskyrPracticeHUD.h"
 #include "Components/LightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
@@ -224,10 +225,12 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
         V.Position=FMath::Lerp(V.Start,V.Target,T);
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
     }
+    FVector DetailOrigin=GetActorLocation();
     if(Latest.IsSet())
         if(const auto* Own=Visuals.Find(Latest->OwnId))
         {
             const FVector P=Own->Position,C=P+FVector(-650,-650,850);
+            DetailOrigin=P;
             SetActorLocationAndRotation(C,(P-C).Rotation());
         }
     Stage->BeginBodies();
@@ -235,7 +238,7 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
     {
         auto& V=Pair.Value;
         if(!V.bVisible)continue;
-        V.bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(GetActorLocation(),V.Position),V.bDetailed);
+        V.bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(DetailOrigin,V.Position),V.bDetailed);
         if(bAnimate)V.Gait.Advance(V.Speed,Dt);
         else V.Gait.Reset(Pair.Key);
         const auto Pose=V.Gait.Sample(Pair.Key,bAnimate?V.Gait.Speed:0,bAnimate?Now-ConnectedAt:0);
@@ -262,7 +265,10 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
             if(Smoke.EndsAtMs>Latest->Tick*1000/30)
                 DrawDebugCircle(GetWorld(),FVector(Smoke.Position.X*100,Smoke.Position.Y*100,12),
                     300,32,FColor::Silver,false,-1,0,3,FVector::ForwardVector,FVector::RightVector,false);
-    if(GEngine)GEngine->AddOnScreenDebugMessage(41201,.1f,FColor::White,Status);
+    // Only the owning client ever receives this temporary reveal ID.
+    if(!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running")&&Latest->RevealedId>0)
+        if(const auto* V=Visuals.Find(Latest->RevealedId);V&&V->bVisible)
+            DrawDebugSphere(GetWorld(),V->Position+FVector(0,0,110),20,12,FColor::Yellow,false,-1,0,2);
     auto* PC=GetWorld()->GetFirstPlayerController();
     if(bFailed||bTerminal||!bConnected||!Socket.IsValid()||!Latest.IsSet()||
        Latest->State!=TEXT("running")||!Latest->bAlive||!PC)
@@ -301,7 +307,7 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
     Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
-{DefaultPawnClass=nullptr;}
+{DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}
 void AMaskyrPracticeGameMode::StartPlay()
 {
     Super::StartPlay();

@@ -20,6 +20,8 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    const FString& DisplayStatus() const{return Status;}
+    const FMaskyrPracticeObservation* DisplayFrame() const{return !bFailed&&Latest.IsSet()?&Latest.GetValue():nullptr;}
 private:
     struct FVisual
     {

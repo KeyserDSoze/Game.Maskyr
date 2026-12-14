@@ -108,6 +108,19 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
        !Integer(*Self,TEXT("equippedMask"),255,255,Mask)||
        !Integer(*Self,TEXT("score"),-48000,72000,F.Score)||!Position(*Self,OwnPosition)||
        !Type(*Self,TEXT("alive"),EJson::Boolean)||!(*Self)->TryGetBoolField(TEXT("alive"),F.bAlive))return false;
+    const FObject* Skills=nullptr;
+    F.Cooldowns.SetNumZeroed(8);
+    if(!Integer(*Self,TEXT("disguiseCooldownMs"),0,15000,F.Cooldowns[0])||
+       !Integer(*Self,TEXT("smokeCooldownMs"),0,10000,F.Cooldowns[1])||
+       !(*Self)->TryGetObjectField(TEXT("skills"),Skills)||!Skills||!Skills->IsValid())return false;
+    const TCHAR* Keys[]={TEXT("decoyCooldownMs"),TEXT("morphCooldownMs"),TEXT("revealCooldownMs"),
+        TEXT("poisonCooldownMs"),TEXT("silenceCooldownMs"),TEXT("blinkCooldownMs")};
+    const int32 Limits[]={20000,16000,20000,18000,18000,18000};
+    for(int32 I=0;I<6;++I)
+        if(!Integer(*Skills,Keys[I],0,Limits[I],F.Cooldowns[I+2]))return false;
+    if(!Integer(*Skills,TEXT("revealedEntityId"),0,MAX_int32,F.RevealedId)||
+       !Type(*Skills,TEXT("silenced"),EJson::Boolean)||!(*Skills)->TryGetBoolField(TEXT("silenced"),F.bSilenced)||
+       !Type(*Skills,TEXT("poisoned"),EJson::Boolean)||!(*Skills)->TryGetBoolField(TEXT("poisoned"),F.bPoisoned))return false;
     const bool bManhunt=F.Mode==TEXT("manhunt");
     const bool bNoTarget=bManhunt||F.Mode==TEXT("assassinate");
     if(!Integer(*Self,TEXT("targetAppearance"),bNoTarget?-1:0,bNoTarget?-1:3,F.TargetAppearance)||
@@ -132,6 +145,7 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
         F.Bodies.Add(B);
     }
     if(!bOwn)return false;
+    if(F.RevealedId!=0&&(F.RevealedId==F.OwnId||!F.bAlive||!F.Bodies.ContainsByPredicate([&F](const FMaskyrPublicBody& B){return B.Id==F.RevealedId&&B.bVisible;})))return false;
     if(Prev&&Prev->OwnId!=0&&(F.Tick<Prev->Tick||F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack||F.Map!=Prev->Map))return false;
     Out=MoveTemp(F);return true;
 }
