@@ -75,7 +75,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
     {
         if(disposed||failed||!Ready||slot<1||slot>4||input.Sequence<=accepted[slot-1]||
             (long)input.Sequence-accepted[slot-1]>1024||!(input.X>=-1&&input.X<=1)||
-            !(input.Z>=-1&&input.Z<=1)||input.Ability<0||input.Ability>2)return;
+            !(input.Z>=-1&&input.Z<=1)||!ArenaSkillCatalog.IsValid(input.Ability))return;
         accepted[slot-1]=input.Sequence;
         if(pending.TryGetValue(slot,out var old))
             input=new ArenaInput(input.Sequence,input.X,input.Z,input.Strike||old.Strike,old.Ability!=0?old.Ability:input.Ability);

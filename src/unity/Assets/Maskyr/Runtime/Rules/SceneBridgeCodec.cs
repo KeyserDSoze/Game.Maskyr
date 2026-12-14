@@ -31,7 +31,7 @@ namespace Maskyr.Rules
     // Little-endian, length-prefixed binary; bounded before allocation.
     public static class SceneBridgeCodec
     {
-        public const int Version=1,MaxPacket=262144,MaxCrowd=300;
+        public const int Version=2,MaxPacket=262144,MaxCrowd=300;
         private static byte[] Encode(Action<BinaryWriter> write)
         {
             using var memory=new MemoryStream();
@@ -63,7 +63,7 @@ namespace Maskyr.Rules
         {
             var i=value.Input;
             if(value.Slot<1||value.Slot>4||i.Sequence<=0||!(i.X>=-1&&i.X<=1)||
-                !(i.Z>=-1&&i.Z<=1)||i.Ability<0||i.Ability>2)
+                !(i.Z>=-1&&i.Z<=1)||!ArenaSkillCatalog.IsValid(i.Ability))
                 throw new InvalidDataException("Invalid worker input.");
         }
 
@@ -120,6 +120,10 @@ namespace Maskyr.Rules
             {
                 w.Write(p.EntityId);w.Write(p.TargetAppearance);w.Write(p.Score);w.Write(p.AcknowledgedSequence);
                 w.Write(p.X);w.Write(p.Z);w.Write(p.Alive);w.Write(p.DisguiseCooldownMs);w.Write(p.SmokeCooldownMs);
+                var s=p.Skills;
+                w.Write(s.DecoyCooldownMs);w.Write(s.MorphCooldownMs);w.Write(s.RevealCooldownMs);
+                w.Write(s.PoisonCooldownMs);w.Write(s.SilenceCooldownMs);w.Write(s.BlinkCooldownMs);
+                w.Write(s.RevealedEntityId);w.Write(s.Silenced);w.Write(s.Poisoned);
             }
             w.Write(f.Smoke.Length);
             foreach(var s in f.Smoke){w.Write(s.EffectId);w.Write(s.X);w.Write(s.Z);w.Write(s.Radius);w.Write(s.EndsAtMs);}
@@ -129,7 +133,7 @@ namespace Maskyr.Rules
         {
             int tick=r.ReadInt32();long remaining=r.ReadInt64();
             if(tick<0||remaining<0||remaining>1800000)throw new InvalidDataException("Invalid tick.");
-            var entities=new ArenaEntity[Count(r,MaxCrowd+4)];
+            var entities=new ArenaEntity[Count(r,MaxCrowd+8)];
             var ids=new System.Collections.Generic.HashSet<int>();
             foreach(int i in System.Linq.Enumerable.Range(0,entities.Length))
             {
@@ -147,10 +151,13 @@ namespace Maskyr.Rules
             for(int i=0;i<own.Length;i++)
             {
                 var p=new ArenaPrivate(r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadInt32(),r.ReadSingle(),r.ReadSingle(),
-                    r.ReadBoolean(),r.ReadInt64(),r.ReadInt64());
+                    r.ReadBoolean(),r.ReadInt64(),r.ReadInt64(),new ArenaSkillView(r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),
+                        r.ReadInt64(),r.ReadInt64(),r.ReadInt64(),r.ReadInt32(),r.ReadBoolean(),r.ReadBoolean()));
                 if(!ids.Contains(p.EntityId)||!ownIds.Add(p.EntityId)||p.TargetAppearance<0||
                     p.TargetAppearance>=AvatarCatalog.Count||p.AcknowledgedSequence<0||!Finite(p.X)||!Finite(p.Z)||
-                    p.DisguiseCooldownMs<0||p.SmokeCooldownMs<0)throw new InvalidDataException("Invalid private state.");
+                    p.DisguiseCooldownMs<0||p.SmokeCooldownMs<0||p.Skills.DecoyCooldownMs<0||p.Skills.MorphCooldownMs<0||
+                    p.Skills.RevealCooldownMs<0||p.Skills.PoisonCooldownMs<0||p.Skills.SilenceCooldownMs<0||p.Skills.BlinkCooldownMs<0||
+                    (p.Skills.RevealedEntityId!=0&&!ids.Contains(p.Skills.RevealedEntityId)))throw new InvalidDataException("Invalid private state.");
                 own[i]=p;
             }
             var smoke=new ArenaSmoke[Count(r,4)];

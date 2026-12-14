@@ -53,7 +53,7 @@ public sealed class ArenaWorldTests
     public void SmokeIsPublicSpatialEffectWithNoOwnerAndExpires()
     {
         var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
-        Assert.False(arena.Submit(1,new ArenaInput(1,0,0,false,3)));
+        Assert.False(arena.Submit(1,new ArenaInput(1,0,0,false,9)));
         Assert.True(arena.Submit(1,new ArenaInput(1,0,0,false,2)));
         arena.Step();
         var smoke=Assert.Single(arena.PublicSmoke());

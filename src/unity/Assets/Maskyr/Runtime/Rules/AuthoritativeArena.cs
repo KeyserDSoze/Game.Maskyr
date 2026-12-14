@@ -30,10 +30,11 @@ namespace Maskyr.Rules
         public readonly float X,Z;
         public readonly bool Alive;
         public readonly long DisguiseCooldownMs,SmokeCooldownMs;
+        public readonly ArenaSkillView Skills;
         public ArenaPrivate(int entityId,int targetAppearance,int score,int ack,float x,float z,bool alive,
-            long disguiseCooldownMs=0,long smokeCooldownMs=0)
+            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default)
         { EntityId=entityId; TargetAppearance=targetAppearance; Score=score; AcknowledgedSequence=ack; X=x; Z=z; Alive=alive;
-          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs; }
+          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills; }
     }
 
     // Flat bounded test arena, not the Unity physics scene.
@@ -49,6 +50,8 @@ namespace Maskyr.Rules
             public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ;
             public ArenaPoint Waypoint,Previous;
             public int StuckTicks;
+            public int AppearanceOverride=-1;
+            public long AppearanceUntil,DecoyUntil;
             public bool Visible=true;
         }
         private sealed class InputState
@@ -65,7 +68,10 @@ namespace Maskyr.Rules
         private readonly IArenaWorld world;
         private readonly CrowdNavigationGrid navigation=new();
         private readonly Random crowdRandom;
-        private readonly AbilityRuntime abilities=AbilityRuntime.CreateAlpha();
+        private readonly AbilityRuntime abilities=ArenaSkillCatalog.CreatePractice();
+        private readonly Dictionary<int,Entity> decoys=new();
+        private readonly Dictionary<int,(int Target,long Due)> poisons=new();
+        private readonly Dictionary<int,int> decoyIds=new();
         private readonly List<ArenaSmoke> smoke=new();
         private int effectId;
         private readonly int[] roster;
@@ -87,10 +93,10 @@ namespace Maskyr.Rules
             match=new MatchSession(new DeathmatchRules(),roster,durationSeconds*1000L,seed);
             var random=new Random(seed);
             crowdRandom=new Random(unchecked(seed*397+71));
-            var ids=Enumerable.Range(1,roster.Length+crowdCount).ToArray();
+            var ids=Enumerable.Range(1,roster.Length*2+crowdCount).ToArray();
             for(int i=ids.Length-1;i>0;i--)
             { int j=random.Next(i+1); (ids[i],ids[j])=(ids[j],ids[i]); }
-            entities=new Entity[ids.Length];
+            entities=new Entity[roster.Length+crowdCount];
             for(int i=0;i<roster.Length;i++)
             {
                 double angle=2*Math.PI*i/roster.Length;
@@ -99,7 +105,8 @@ namespace Maskyr.Rules
                 e.SpawnX=e.X;e.SpawnZ=e.Z;
                 entities[i]=e;players.Add(e.Slot,e);inputs.Add(e.Slot,new InputState());
                 world.Register(e.Id,new ArenaPoint(e.X,e.Z));
-                abilities.Equip(e.Slot,new[]{"disguise","smoke"},new[]{"disguise","smoke"},2);
+                ArenaSkillCatalog.EquipPractice(abilities,e.Slot);
+                decoyIds.Add(e.Slot,ids[roster.Length+crowdCount+i]);
             }
             var spawnPoints=navigation.PlanSpawns(crowdCount,seed,players.Values.Select(e=>new ArenaPoint(e.X,e.Z)));
             for(int i=0;i<crowdCount;i++)
@@ -115,7 +122,7 @@ namespace Maskyr.Rules
         public bool Submit(int slot,ArenaInput input)
         {
             if(Finished||!inputs.TryGetValue(slot,out var state)||!match.IsAlive(slot)||!players[slot].Visible||
-                input.Ability<0||input.Ability>2||
+                !ArenaSkillCatalog.IsValid(input.Ability)||
                 input.Sequence<=state.Sequence||(long)input.Sequence-state.Sequence>1024||
                 !(input.X>=-1&&input.X<=1)||!(input.Z>=-1&&input.Z<=1)) return false;
             state.Sequence=input.Sequence;state.ReceivedTick=Tick;
@@ -131,11 +138,13 @@ namespace Maskyr.Rules
             match.AdvanceTo(ElapsedMs);
             if(Finished)return;
             smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
+            foreach(var decoy in decoys.Values)
+                if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs){decoy.Visible=false;world.SetVisible(decoy.Id,false);}
             foreach(var slot in roster)
             {
                 var e=players[slot];var state=inputs[slot];
                 if(!match.IsAlive(slot))
-                { if(e.Visible)world.SetVisible(e.Id,false);e.Visible=false;e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;continue; }
+                { if(e.Visible)world.SetVisible(e.Id,false);e.Visible=false;e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;e.AppearanceOverride=-1;poisons.Remove(slot);continue; }
                 if(!e.Visible)
                 {
                     var spawn=new ArenaPoint(e.SpawnX,e.SpawnZ);
@@ -164,14 +173,10 @@ namespace Maskyr.Rules
                 int ability=state.Ability;state.Ability=0;
                 if(ability!=0&&players[slot].Visible&&match.IsAlive(slot)&&Tick-state.ReceivedTick<=InputLifetimeTicks)
                 {
-                    string id=ability==1?"disguise":"smoke";
-                    if(abilities.Activate(slot,id,ElapsedMs)==ActivationResult.Applied&&ability==2)
-                    {
-                        var e=players[slot];
-                        smoke.Add(new ArenaSmoke(++effectId,e.X,e.Z,3,ElapsedMs+3000));
-                    }
+                    ActivateSkill(players[slot],ability);
                 }
             }
+            ResolvePoisons();
             foreach(var slot in roster)
             {
                 var state=inputs[slot];
@@ -179,6 +184,114 @@ namespace Maskyr.Rules
                 state.Strike=false;
                 if(strike&&match.IsAlive(slot)&&players[slot].Visible)Strike(players[slot]);
             }
+        }
+
+        private static ArenaPoint Point(Entity e)=>new ArenaPoint(e.X,e.Z);
+        private static float DistanceSquared(Entity a,Entity b)
+        {float dx=a.X-b.X,dz=a.Z-b.Z;return dx*dx+dz*dz;}
+        private int Appearance(Entity e)=>e.AppearanceOverride>=0&&ElapsedMs<e.AppearanceUntil?e.AppearanceOverride:e.Appearance;
+        private bool Clear(Entity actor,Entity target)
+        {
+            var from=Point(actor);var to=Point(target);
+            return world.ClearLine(actor.Id,target.Id,from,to)&&!smoke.Any(s=>
+                ArenaLayout.SegmentTouchesCircle(from,to,new ArenaPoint(s.X,s.Z),s.Radius));
+        }
+        private bool CanPoison(Entity actor,Entity target)
+        {
+            if(!target.Visible||!match.IsAlive(target.Slot))return false;
+            float dx=target.X-actor.X,dz=target.Z-actor.Z;
+            float d=(float)Math.Sqrt(dx*dx+dz*dz);
+            return d>.001f&&d<=2&&(dx*actor.FacingX+dz*actor.FacingZ)/d>=.5f&&Clear(actor,target);
+        }
+        private void ActivateSkill(Entity actor,int code)
+        {
+            string id=ArenaSkillCatalog.Id(code);
+            if(abilities.RemainingCooldown(actor.Slot,id,ElapsedMs)>0)return;
+            Entity target=players[match.TargetOf(actor.Slot)];
+            switch(code)
+            {
+                case 1:
+                    if(abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                    {actor.AppearanceOverride=(actor.Appearance+1)%AvatarCatalog.Count;actor.AppearanceUntil=ElapsedMs+5000;}
+                    break;
+                case 2:
+                    if(abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                        smoke.Add(new ArenaSmoke(++effectId,actor.X,actor.Z,3,ElapsedMs+3000));
+                    break;
+                case 3:
+                    PlaceDecoy(actor,id);
+                    break;
+                case 4:
+                    var civilian=entities.Where(e=>e.Slot==0&&e.Visible&&DistanceSquared(actor,e)<=9&&Clear(actor,e))
+                        .OrderBy(e=>DistanceSquared(actor,e)).ThenBy(e=>e.Id).FirstOrDefault();
+                    if(civilian!=null&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                    {actor.AppearanceOverride=Appearance(civilian);actor.AppearanceUntil=ElapsedMs+6000;}
+                    break;
+                case 5:
+                case 7:
+                    abilities.Activate(actor.Slot,id,ElapsedMs);
+                    break;
+                case 6:
+                    if(CanPoison(actor,target)&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                        poisons[actor.Slot]=(target.Slot,ElapsedMs+2000);
+                    break;
+                case 8:
+                    var from=Point(actor);
+                    var desired=new ArenaPoint(Clamp(actor.X+actor.FacingX*2,-11.5f,11.5f),
+                        Clamp(actor.Z+actor.FacingZ*2,-9.5f,9.5f));
+                    if(!world.ClearLine(actor.Id,actor.Id,from,desired))return;
+                    var actual=world.Move(actor.Id,from,desired);
+                    float dx=actual.X-from.X,dz=actual.Z-from.Z;
+                    if(dx*dx+dz*dz<.0025f)return;
+                    if(abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                    {actor.X=actual.X;actor.Z=actual.Z;actor.Speed=0;}
+                    break;
+            }
+        }
+        private void PlaceDecoy(Entity actor,string skill)
+        {
+            var point=new ArenaPoint(Clamp(actor.X+actor.FacingX*1.25f,-11.5f,11.5f),
+                Clamp(actor.Z+actor.FacingZ*1.25f,-9.5f,9.5f));
+            float dx=point.X-actor.X,dz=point.Z-actor.Z;
+            if(dx*dx+dz*dz<1||!world.ClearLine(actor.Id,actor.Id,Point(actor),point))return;
+            if(!decoys.TryGetValue(actor.Slot,out var decoy))
+            {
+                decoy=new Entity {Id=decoyIds[actor.Slot],Visible=false};
+                world.Register(decoy.Id,point);world.SetVisible(decoy.Id,false);
+                decoys.Add(actor.Slot,decoy);
+            }
+            if(!world.TryPlace(decoy.Id,point))return;
+            if(abilities.Activate(actor.Slot,skill,ElapsedMs)!=ActivationResult.Applied)return;
+            decoy.Appearance=Appearance(actor);decoy.X=point.X;decoy.Z=point.Z;
+            decoy.FacingX=actor.FacingX;decoy.FacingZ=actor.FacingZ;
+            decoy.Visible=true;decoy.DecoyUntil=ElapsedMs+6000;
+            world.SetVisible(decoy.Id,true);
+        }
+        private void ResolvePoisons()
+        {
+            foreach(var entry in poisons.ToArray())
+            {
+                if(entry.Value.Due>ElapsedMs)continue;
+                poisons.Remove(entry.Key);
+                var actor=players[entry.Key];var target=players[entry.Value.Target];
+                if(actor.Visible&&target.Visible&&match.IsAlive(actor.Slot)&&match.IsAlive(target.Slot)&&
+                    match.TargetOf(actor.Slot)==target.Slot&&match.Strike(actor.Slot,target.Slot,true,false)==StrikeResult.Hit)
+                    Hide(target);
+            }
+        }
+        private void Hide(Entity target)
+        {target.Visible=false;target.Speed=0;target.AppearanceOverride=-1;world.SetVisible(target.Id,false);}
+        private ArenaSkillView SkillView(int slot)
+        {
+            var actor=players[slot];var target=players[match.TargetOf(slot)];
+            bool silenced=abilities.IsActive(slot,"silence",ElapsedMs);
+            int reveal=actor.Visible&&target.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs)&&
+                !abilities.IsActive(target.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,target)<=144&&Clear(actor,target)?target.Id:0;
+            bool poisoned=poisons.Values.Any(p=>p.Target==slot);
+            return new ArenaSkillView(abilities.RemainingCooldown(slot,"decoy",ElapsedMs),
+                abilities.RemainingCooldown(slot,"morph",ElapsedMs),abilities.RemainingCooldown(slot,"reveal",ElapsedMs),
+                abilities.RemainingCooldown(slot,"poison",ElapsedMs),abilities.RemainingCooldown(slot,"silence",ElapsedMs),
+                abilities.RemainingCooldown(slot,"blink",ElapsedMs),reveal,silenced,poisoned);
         }
 
         private void TickCrowd(Entity e)
@@ -227,28 +340,26 @@ namespace Maskyr.Rules
         {
             var candidates=new List<StrikeCandidate>();
             int nearby=0;
-            foreach(var e in entities)
+            foreach(var e in entities.Concat(decoys.Values))
             {
                 if(e==actor||!e.Visible)continue;
                 float dx=e.X-actor.X,dz=e.Z-actor.Z;
                 float distance=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(e.Slot==0&&distance<=2.8f)nearby++;
+                if(e.Slot==0&&e.DecoyUntil==0&&distance<=2.8f)nearby++;
                 if(distance<0.001f||distance>2)continue;
                 float alignment=Clamp((dx*actor.FacingX+dz*actor.FacingZ)/distance,-1,1);
-                var from=new ArenaPoint(actor.X,actor.Z);var to=new ArenaPoint(e.X,e.Z);
-                bool clear=world.ClearLine(actor.Id,e.Id,from,to)&&!smoke.Any(s=>
-                    ArenaLayout.SegmentTouchesCircle(from,to,new ArenaPoint(s.X,s.Z),s.Radius));
+                bool clear=Clear(actor,e);
                 candidates.Add(new StrikeCandidate(e.Id,distance,alignment,clear));
             }
             var key=StrikeSelection.Choose(candidates,2,0.5f);
             if(!key.HasValue)return;
-            var target=entities.First(e=>e.Id==key.Value);
+            var target=entities.Concat(decoys.Values).First(e=>e.Id==key.Value);
             var result=match.Strike(actor.Slot,target.Slot,true,nearby>=2&&actor.Speed<=2);
-            if(result==StrikeResult.Hit){target.Visible=false;target.Speed=0;world.SetVisible(target.Id,false);}
+            if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
         }
 
-        public ArenaEntity[] PublicSnapshot()=>entities.OrderBy(e=>e.Id).Select(e=>
-            new ArenaEntity(e.Id,e.Slot!=0&&abilities.IsActive(e.Slot,"disguise",ElapsedMs)?(e.Appearance+1)%AvatarCatalog.Count:e.Appearance,e.X,e.Z,e.FacingX,e.FacingZ,e.Speed,e.Visible)).ToArray();
+        public ArenaEntity[] PublicSnapshot()=>entities.Concat(decoys.Values.Where(e=>e.Visible)).OrderBy(e=>e.Id).Select(e=>
+            new ArenaEntity(e.Id,Appearance(e),e.X,e.Z,e.FacingX,e.FacingZ,e.Speed,e.Visible)).ToArray();
 
         public ArenaSmoke[] PublicSmoke()=>smoke.ToArray();
 
@@ -257,7 +368,7 @@ namespace Maskyr.Rules
             var e=players[slot];
             return new ArenaPrivate(e.Id,players[match.TargetOf(slot)].Appearance,match.ScoreOf(slot),
                 inputs[slot].Sequence,e.X,e.Z,match.IsAlive(slot)&&e.Visible,
-                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs));
+                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot));
         }
 
         public int[] Winners()=>match.Winners();
