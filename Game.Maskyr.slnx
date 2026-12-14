@@ -7,6 +7,7 @@
   </Folder>
   <Folder Name="/src/tools/">
     <Project Path="src/tools/MatchHarness/MatchHarness.csproj" />
+    <Project Path="src/tools/UnrealWorker/UnrealWorker.csproj" />
   </Folder>
   <Folder Name="/tests/backend/">
     <Project Path="tests/backend/Applications.Tests/Applications.Tests.csproj" />
