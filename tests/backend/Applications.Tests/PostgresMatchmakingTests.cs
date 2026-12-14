@@ -277,6 +277,64 @@ public sealed class PostgresMatchmakingTests
         Assert.Empty((await stats.GetStatisticsAsync(ids[4],Ct)).Modes);
     }
 
+    [Fact]
+    public async Task PrivateLobbyAllocatesExactlyItsFourMembersAndOnlyOwnerCanStart()
+    {
+        using var db=Database();
+        var ids=await Players(db,5);
+        var clock=new ManualClock();
+        var queue=new PostgresMatchmakingStore(db,clock);
+        var lobby=new PostgresPracticeLobbyStore(db,clock);
+        var created=Assert.IsType<CreatedLobby>(await lobby.CreateAsync(ids[0],"manhunt",Ct));
+        Assert.Equal(32,created.InviteCode.Length);
+        Assert.True(created.Lobby.IsOwner);
+        Assert.Equal(1,created.Lobby.MemberCount);
+        Assert.Null(await lobby.StartAsync(ids[0],Ct));
+        Assert.Equal("lobby",(await queue.JoinAsync(ids[0],Ct)).State);
+        Assert.Null(await lobby.GetAsync(ids[4],Ct));
+        Assert.Null(await lobby.JoinAsync(ids[4],new string('F',32),Ct));
+        var joins=await Task.WhenAll(ids.Skip(1).Select(id=>lobby.JoinAsync(id,created.InviteCode,Ct)));
+        Assert.Equal(3,joins.Count(v=>v is not null));
+        var members=new List<Guid>{ids[0]};
+        for(int i=0;i<joins.Length;i++)if(joins[i]!=null)members.Add(ids[i+1]);
+        var rejected=Assert.Single(ids.Except(members));
+        Assert.Null(await lobby.StartAsync(members[1],Ct));
+        Assert.Equal(4,(await lobby.GetAsync(ids[0],Ct))!.MemberCount);
+        var assigned=Assert.IsType<QueueView>(await lobby.StartAsync(ids[0],Ct));
+        Assert.Equal("assigned",assigned.State);Assert.Equal("manhunt",assigned.Mode);
+        foreach(var id in members)
+        {
+            Assert.Null(await lobby.GetAsync(id,Ct));
+            Assert.Equal(assigned.MatchId,(await queue.GetAsync(id,Ct)).MatchId);
+            Assert.NotNull(await queue.IssueAsync(id,Ct));
+        }
+        Assert.Equal("idle",(await queue.GetAsync(rejected,Ct)).State);
+        Assert.Null(await lobby.JoinAsync(rejected,created.InviteCode,Ct));
+    }
+
+    [Fact]
+    public async Task PrivateLobbyAndPublicQueueAreMutuallyExclusiveAndExpiryReleasesMembership()
+    {
+        using var db=Database();
+        var ids=await Players(db,3);
+        var clock=new ManualClock();
+        var queue=new PostgresMatchmakingStore(db,clock);
+        var lobby=new PostgresPracticeLobbyStore(db,clock);
+        await queue.JoinAsync(ids[1],Ct);
+        Assert.Null(await lobby.CreateAsync(ids[1],"deathmatch",Ct));
+        var created=Assert.IsType<CreatedLobby>(await lobby.CreateAsync(ids[0],"wanted",Ct));
+        Assert.Null(await lobby.JoinAsync(ids[1],created.InviteCode,Ct));
+        Assert.NotNull(await lobby.JoinAsync(ids[2],created.InviteCode,Ct));
+        Assert.True(await lobby.LeaveAsync(ids[2],Ct));
+        Assert.NotNull(await lobby.JoinAsync(ids[2],created.InviteCode,Ct));
+        Assert.True(await lobby.LeaveAsync(ids[0],Ct));
+        Assert.Null(await lobby.GetAsync(ids[2],Ct));
+        var next=Assert.IsType<CreatedLobby>(await lobby.CreateAsync(ids[0],"assassinate",Ct));
+        clock.Now=clock.Now.AddMinutes(11);
+        Assert.Null(await lobby.JoinAsync(ids[2],next.InviteCode,Ct));
+        Assert.Equal("queued",(await queue.JoinAsync(ids[0],Ct)).State);
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
