@@ -29,12 +29,12 @@ namespace Maskyr.Rules
         public readonly int EntityId,TargetAppearance,Score,AcknowledgedSequence;
         public readonly float X,Z;
         public readonly bool Alive;
-        public readonly long DisguiseCooldownMs,SmokeCooldownMs;
+        public readonly long DisguiseCooldownMs,SmokeCooldownMs,ContractRemainingMs;
         public readonly ArenaSkillView Skills;
         public ArenaPrivate(int entityId,int targetAppearance,int score,int ack,float x,float z,bool alive,
-            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default)
+            long disguiseCooldownMs=0,long smokeCooldownMs=0,ArenaSkillView skills=default,long contractRemainingMs=0)
         { EntityId=entityId; TargetAppearance=targetAppearance; Score=score; AcknowledgedSequence=ack; X=x; Z=z; Alive=alive;
-          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills; }
+          DisguiseCooldownMs=disguiseCooldownMs;SmokeCooldownMs=smokeCooldownMs;Skills=skills;ContractRemainingMs=contractRemainingMs; }
     }
 
     // Flat bounded test arena, not the Unity physics scene.
@@ -82,7 +82,7 @@ namespace Maskyr.Rules
 
         public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds)
             :this(slots,crowdCount,seed,durationSeconds,new FlatArenaWorld()){}
-        public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds,IArenaWorld world)
+        public AuthoritativeArena(IEnumerable<int> slots,int crowdCount,int seed,int durationSeconds,IArenaWorld world,string mode=PracticeModeCatalog.Deathmatch)
         {
             this.world=world??throw new ArgumentNullException(nameof(world));
             roster=slots.OrderBy(x=>x).ToArray();
@@ -90,7 +90,7 @@ namespace Maskyr.Rules
                 throw new ArgumentException("Invalid roster.",nameof(slots));
             if(crowdCount<0||crowdCount>300||durationSeconds<1||durationSeconds>1800)
                 throw new ArgumentOutOfRangeException(nameof(crowdCount));
-            match=new MatchSession(new DeathmatchRules(),roster,durationSeconds*1000L,seed);
+            match=new MatchSession(PracticeModeCatalog.Create(mode),roster,durationSeconds*1000L,seed);
             var random=new Random(seed);
             crowdRandom=new Random(unchecked(seed*397+71));
             var ids=Enumerable.Range(1,roster.Length*2+crowdCount).ToArray();
@@ -295,10 +295,17 @@ namespace Maskyr.Rules
         {target.Visible=false;target.Speed=0;target.AppearanceOverride=-1;world.SetVisible(target.Id,false);}
         private ArenaSkillView SkillView(int slot)
         {
-            var actor=players[slot];var target=players[match.TargetOf(slot)];
+            var actor=players[slot];
             bool silenced=abilities.IsActive(slot,"silence",ElapsedMs);
-            int reveal=actor.Visible&&target.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs)&&
-                !abilities.IsActive(target.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,target)<=144&&Clear(actor,target)?target.Id:0;
+            int reveal=0;
+            if(actor.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs))
+            {
+                int contract=match.TargetOf(slot);
+                var target=players.Values.Where(e=>e.Slot!=slot&&(contract==0||e.Slot==contract)&&e.Visible&&
+                    !abilities.IsActive(e.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,e)<=144&&Clear(actor,e))
+                    .OrderBy(e=>DistanceSquared(actor,e)).ThenBy(e=>e.Id).FirstOrDefault();
+                if(target!=null)reveal=target.Id;
+            }
             bool poisoned=poisons.Values.Any(p=>p.VictimEntity==actor.Id);
             return new ArenaSkillView(abilities.RemainingCooldown(slot,"decoy",ElapsedMs),
                 abilities.RemainingCooldown(slot,"morph",ElapsedMs),abilities.RemainingCooldown(slot,"reveal",ElapsedMs),
@@ -365,9 +372,9 @@ namespace Maskyr.Rules
         public ArenaPrivate PrivateFor(int slot)
         {
             var e=players[slot];
-            return new ArenaPrivate(e.Id,players[match.TargetOf(slot)].Appearance,match.ScoreOf(slot),
+            return new ArenaPrivate(e.Id,match.TargetOf(slot)==0?-1:players[match.TargetOf(slot)].Appearance,match.ScoreOf(slot),
                 inputs[slot].Sequence,e.X,e.Z,match.IsAlive(slot)&&e.Visible,
-                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot));
+                abilities.RemainingCooldown(slot,"disguise",ElapsedMs),abilities.RemainingCooldown(slot,"smoke",ElapsedMs),SkillView(slot),match.ContractRemainingMs);
         }
 
         public int[] Winners()=>match.Winners();

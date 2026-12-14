@@ -45,7 +45,7 @@ namespace Maskyr.Networking
                 var start=SceneBridgeCodec.DecodeStart(await SceneBridgeCodec.ReadPacketAsync(stream,ct));
                 using(var world=new UnityArenaWorld(transform))
                 {
-                    var arena=new AuthoritativeArena(new[]{1,2,3,4},start.Crowd,start.Seed,start.Seconds,world);
+                    var arena=new AuthoritativeArena(new[]{1,2,3,4},start.Crowd,start.Seed,start.Seconds,world,start.Mode);
                     await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeSnapshot(SceneBridgeFrame.Capture(arena)),ct);
                     while(!arena.Finished&&!ct.IsCancellationRequested)
                     {

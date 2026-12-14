@@ -55,6 +55,10 @@ namespace Maskyr.Rules
         }
 
         private readonly IModeRules rules;
+        #nullable enable
+        private readonly IContractRules? contracts;
+#nullable restore
+        private readonly Dictionary<int,int> indices=new();
         private readonly int[] ring;
         private readonly Dictionary<int, Participant> players = new();
         private readonly long duration;
@@ -69,6 +73,7 @@ namespace Maskyr.Rules
             if (durationMs <= 0 || durationMs > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(durationMs));
             this.rules = rules;
+            contracts=rules as IContractRules;
             duration = durationMs;
             ring = roster.OrderBy(id => id).ToArray();
             if (ring.Length < 2 || ring.Any(id => id <= 0) || ring.Distinct().Count() != ring.Length)
@@ -80,10 +85,20 @@ namespace Maskyr.Rules
                 (ring[i], ring[j]) = (ring[j], ring[i]);
             }
             for (int i = 0; i < ring.Length; i++)
+            {
+                indices.Add(ring[i],i);
                 players.Add(ring[i], new Participant { TargetIndex = (i + 1) % ring.Length });
+            }
         }
 
-        public int TargetOf(int actor) => ring[players[actor].TargetIndex];
+        public int TargetOf(int actor)
+        {
+            if(contracts==null)return ring[players[actor].TargetIndex];
+            int offset=contracts.TargetOffset(ring.Length,NowMs);
+            if(offset<0||offset>=ring.Length)throw new InvalidOperationException("Invalid contract offset.");
+            return offset==0?0:ring[(indices[actor]+offset)%ring.Length];
+        }
+        public long ContractRemainingMs=>Finished?0:Math.Min(RemainingMs,contracts?.RemainingMs(NowMs)??0);
         public int ScoreOf(int actor) => players[actor].Score;
         public bool IsAlive(int actor) => players.TryGetValue(actor, out var p) && NowMs >= p.RespawnAt;
 
@@ -102,7 +117,7 @@ namespace Maskyr.Rules
                 return StrikeResult.Rejected;
 
             var result = victim == 0 ? StrikeResult.Civilian :
-                victim == TargetOf(actor) ? StrikeResult.Hit : StrikeResult.WrongTarget;
+                (TargetOf(actor)==0 || victim == TargetOf(actor)) ? StrikeResult.Hit : StrikeResult.WrongTarget;
             int score = checked(attacker.Score + rules.Score(result, blended));
             long ready = checked(NowMs + rules.StrikeCooldownMs);
             long respawn = result == StrikeResult.Hit ? checked(NowMs + rules.RespawnMs) : 0;
@@ -111,8 +126,11 @@ namespace Maskyr.Rules
             if (result == StrikeResult.Hit)
             {
                 players[victim].RespawnAt = respawn;
-                do { attacker.TargetIndex = (attacker.TargetIndex + 1) % ring.Length; }
-                while (ring[attacker.TargetIndex] == actor);
+                if(contracts==null||contracts.AdvanceOnHit)
+                {
+                    do { attacker.TargetIndex = (attacker.TargetIndex + 1) % ring.Length; }
+                    while (ring[attacker.TargetIndex] == actor);
+                }
             }
             return result;
         }
