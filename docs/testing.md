@@ -140,7 +140,7 @@ The local WebSocket transport regression now also exercises opt-in reconnect aga
 
 ## On-demand GitHub Actions
 
-Effective for new main revisions after the tag-only workflow change (#49, ADR 0047): neither a normal push to main nor a pull request, schedule or ordinary manual dispatch starts a workflow. Only the following explicit tag pushes are configured:
+Ordinary feature pushes to main, pull requests, schedules and ordinary manual dispatch do not start workflows. Since #84, each development session ends with an explicit build-only checkpoint (unique `build-*` tag or a dedicated `.github/build-checkpoint.txt` change on main). Full suites remain tag-only (#49, ADR 0047). The following explicit tag pushes are configured:
 
 | Tag pattern | Backend CI | Licensed Unity verification |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ git push origin refs/tags/test-backend-001
 Use a fresh unique tag per checkpoint. Do not move or reuse tags, push all tags indiscriminately, or create a test tag automatically while developing. The tag selects the exact commit and its workflow definition; old revisions may contain the old trigger policy. All existing test commands, execution-count gates, reports, Docker/OIDC smoke and Unity licensed runner requirements remain intact. Unity tags require an available trusted self-hosted `unity-maskyr` runner and configured licensed editor; request backend-only verification when Unity is unavailable. Continue writing tests before implementation, run local checks where possible, and keep acceptance pending until actual evidence is recorded. No CI run is expected for ordinary development commits. The last pre-change reconnect run 49311405100 completed successfully; native Unity remains unverified.
 
 ### Build-only checkpoints (#50)
-Use `git tag build-001` and `git push origin refs/tags/build-001` on the selected main revision to restore and build the complete .NET solution in Release, including test assemblies. No test execution, Docker, OIDC, Unity or artifact-producing smoke jobs. Warnings-as-errors and dependency restore checks remain enabled. `build-*` never triggers either full suite. Accumulate many features before requesting full validation; build evidence is not acceptance evidence. The licensed Unity editor/compiler is not covered by this .NET build.
+Use `git tag build-001` and `git push origin refs/tags/build-001` on the selected main revision to restore and build the complete .NET solution in Release, including test assemblies. No test execution, Docker, OIDC, Unity or artifact-producing smoke jobs. Warnings-as-errors and dependency restore checks remain enabled. `build-*` never triggers either full suite. End every development session with a build-only checkpoint and record its actual result. For tag-limited tooling, commit a unique marker value to `.github/build-checkpoint.txt` on main: only Build only listens to that path; normal feature pushes still trigger nothing. Accumulate many features before requesting full validation; build evidence is not acceptance evidence. The licensed Unity editor/compiler is not covered by this .NET build.
 
 ## Deferred crowd journey checks
 Test-first portable navigation sources cover all 300 seeded spawn cells against every landmark, strict progress on clear adjacent edges, invalid index/unreachable rejection, independent route/dwell streams and blocked-edge replanning. Full suites remain deferred under the explicit tag policy (#51 #50); no red/green execution or native performance claim.
@@ -229,3 +229,6 @@ Deferred Unity EditMode observation cases cover practice/ranked projection misma
 Deferred client input window source tests cover the last legal increment, neutral duplicate at saturation, progression after a real acknowledgement, out-of-window refusal and integer limit. No native or network latency measurement; no test/build execution (#82).
 
 Deferred portable pose interval regression sources check one-to-six-tick duration, exact clamping, 30/120Hz equivalence, distance/gap discontinuities and invalid time. Native visual review and jitter measurements pending (#83).
+
+## Mandatory build-only session checkpoint (#84)
+The Build only workflow retains its build-* tags and additionally supports a main-only push that changes .github/build-checkpoint.txt. The marker is an explicit verification request, not a feature push; backend and Unity test triggers are unchanged. Record the workflow result for the final session revision. No dotnet test is invoked by this workflow. The first checkpoint includes the accumulated deferred changes through #83.
