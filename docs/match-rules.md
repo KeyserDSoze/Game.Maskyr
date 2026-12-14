@@ -31,3 +31,6 @@ The existing +100 normal/+150 blended hit values are retained. The direct-strike
 
 ### Manhunt uninterrupted survival intervals
 A runner earns the existing +50 only after an entire 15-second logical life interval without elimination. Its scheduled respawn time must be at or before the interval start; respawning partway through does not qualify even if alive at the checkpoint. At exact halftime the checkpoint still belongs to the preceding round. Team totals, interval length, penalties and winner semantics are unchanged. This counts logical life; delayed world placement when all respawn positions are blocked is not yet incorporated into survival eligibility. Shared practice rules only; ranked remains Deathmatch. See ADR 0058 (#69).
+
+### Confirmed online respawn (#70)
+Online arenas opt into explicit placement confirmation in MatchSession. Elimination establishes a minimum three-second delay, not automatic life. The actor remains dead, hidden and ineligible for commands and Manhunt survival until the owning world successfully places it and the domain confirms at the current simulation time. Uninterrupted survival starts from actual confirmed respawn. Domain-only and offline adapters keep their existing automatic logical respawn semantics by default. No wire or scoring-value changes; native collision validation pending.

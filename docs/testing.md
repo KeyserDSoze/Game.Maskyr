@@ -201,3 +201,5 @@ Deferred shared-blend regressions exercise exact distance, pace, appearance, hid
 Deferred streaming selection regression compares the portable incremental comparator with an ordered reference over mixed visibility, distance and alignment, including negative offline keys. Authoritative selection uses the same predicate before world occlusion, with no role input. Native and performance evidence pending (#68).
 
 Deferred Manhunt source regressions exercise respawn inside an interval, exact start boundary, duplicate advance, catch-up over halftime and adjusted team totals. Added an instrumented synthetic-world strike regression that verifies dominated/behind candidates skip line checks and a blocked leading candidate falls back. No build, test or native execution (#68 #69).
+
+Deferred confirmed-respawn regression sources cover minimum delay, blocked physical placement across Manhunt checkpoints, exact confirmation time, repeated/unknown/terminal confirmation rejection and command rejection while hidden. No execution (#70).

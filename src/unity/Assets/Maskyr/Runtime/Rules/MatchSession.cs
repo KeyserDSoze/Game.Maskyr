@@ -63,6 +63,7 @@ namespace Maskyr.Rules
         {
             public int Score, TargetIndex;
             public long RespawnAt, ReadyAt;
+            public bool AwaitingPlacement;
         }
 
         private readonly IModeRules rules;
@@ -74,17 +75,19 @@ namespace Maskyr.Rules
         private readonly int[] ring;
         private readonly Dictionary<int, Participant> players = new();
         private readonly long duration;
+        private readonly bool requireRespawnConfirmation;
         public long NowMs { get; private set; }
         public bool Finished => NowMs >= duration;
         public long RemainingMs => Math.Max(0, duration - NowMs);
 
-        public MatchSession(IModeRules rules, IEnumerable<int> roster, long durationMs, int seed)
+        public MatchSession(IModeRules rules, IEnumerable<int> roster, long durationMs, int seed,bool requireRespawnConfirmation=false)
         {
             if (rules == null || rules.RespawnMs <= 0 || rules.StrikeCooldownMs <= 0)
                 throw new ArgumentException("Invalid rules.");
             if (durationMs <= 0 || durationMs > int.MaxValue)
                 throw new ArgumentOutOfRangeException(nameof(durationMs));
             this.rules = rules;
+            this.requireRespawnConfirmation=requireRespawnConfirmation;
             contracts=rules as IContractRules;
             teams=rules as ITeamModeRules;
             duration = durationMs;
@@ -124,7 +127,20 @@ namespace Maskyr.Rules
         public bool IsOpponent(int actor,int victim)=>actor!=victim&&players.ContainsKey(victim)&&
             (teams==null?(TargetOf(actor)==0||TargetOf(actor)==victim):TeamOf(actor)!=TeamOf(victim));
         public int ScoreOf(int actor) => players[actor].Score;
-        public bool IsAlive(int actor) => players.TryGetValue(actor, out var p) && NowMs >= p.RespawnAt;
+        public bool IsAlive(int actor) => players.TryGetValue(actor, out var p) && !p.AwaitingPlacement && NowMs >= p.RespawnAt;
+
+        // Explicit-placement adapters own successful positioning. The domain
+        // cannot restore life before both the delay and that confirmation.
+        public bool CanRespawn(int actor)=>!Finished&&players.TryGetValue(actor,out var p)&&
+            p.AwaitingPlacement&&NowMs>=p.RespawnAt;
+        public bool ConfirmRespawn(int actor)
+        {
+            if(!CanRespawn(actor))return false;
+            var p=players[actor];
+            p.AwaitingPlacement=false;
+            p.RespawnAt=NowMs;
+            return true;
+        }
 
         public void AdvanceTo(long timeMs)
         {
@@ -136,7 +152,7 @@ namespace Maskyr.Rules
                     foreach(var player in players)
                         // A completed interval must be uninterrupted logical life; a respawn
                         // inside the interval cannot earn its survival reward.
-                        if(!teams.IsHunter(player.Key,at-1,duration)&&player.Value.RespawnAt<=at-interval)
+                        if(!teams.IsHunter(player.Key,at-1,duration)&&!player.Value.AwaitingPlacement&&player.Value.RespawnAt<=at-interval)
                             player.Value.Score=checked(player.Value.Score+teams.SurvivalScore);
             }
             NowMs = timeMs;
@@ -160,6 +176,7 @@ namespace Maskyr.Rules
             if (result == StrikeResult.Hit)
             {
                 players[victim].RespawnAt = respawn;
+                players[victim].AwaitingPlacement=requireRespawnConfirmation;
                 if(teams==null&&(contracts==null||contracts.AdvanceOnHit))
                 {
                     do { attacker.TargetIndex = (attacker.TargetIndex + 1) % ring.Length; }

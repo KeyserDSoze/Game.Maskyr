@@ -105,7 +105,7 @@ namespace Maskyr.Rules
             if(crowdCount<0||crowdCount>300||durationSeconds<1||durationSeconds>1800)
                 throw new ArgumentOutOfRangeException(nameof(crowdCount));
             if(pins.Length>0&&!roster.SequenceEqual(new[]{1,2,3,4}))throw new ArgumentException("Restricted roster mismatch.");
-            match=new MatchSession(PracticeModeCatalog.Create(mode),roster,durationSeconds*1000L,seed);
+            match=new MatchSession(PracticeModeCatalog.Create(mode),roster,durationSeconds*1000L,seed,requireRespawnConfirmation:true);
             var random=new Random(seed);
             var ids=Enumerable.Range(1,roster.Length*2+crowdCount).ToArray();
             for(int i=ids.Length-1;i>0;i--)
@@ -184,10 +184,11 @@ namespace Maskyr.Rules
                 {
                     if(e.Visible)Hide(e);
                     e.Speed=0;state.X=state.Z=0;state.Strike=false;state.Ability=0;
-                    continue;
+                    if(!match.CanRespawn(slot))continue;
                 }
                 if(!e.Visible)
                 {
+                    if(!match.CanRespawn(slot))continue;
                     var spawn=new ArenaPoint(e.SpawnX,e.SpawnZ);
                     if(!world.TryPlace(e.Id,spawn))
                     {
@@ -196,6 +197,7 @@ namespace Maskyr.Rules
                             if(world.TryPlace(e.Id,alternate)){spawn=alternate;found=true;break;}
                         if(!found)continue;
                     }
+                    if(!match.ConfirmRespawn(slot))throw new InvalidOperationException("Respawn confirmation lost.");
                     world.SetVisible(e.Id,true);
                     e.Visible=true;e.X=spawn.X;e.Z=spawn.Z;e.FacingX=0;e.FacingZ=1;
                     state.X=state.Z=0;state.Strike=false;state.Ability=0;
