@@ -124,3 +124,6 @@ Test-first PostgreSQL sources verify managed practice/unscoped/scoped/completed 
 
 ## Versioned ranked rating
 Previous managed XP boundary CI 49301633522 completed successfully. New domain cases cover equal ratings, ties, upset, bounds, order independence and tiers. PostgreSQL cases cover scoped version pin, four private changes, concurrent replay, early rejection, draws, abort, legacy and unversioned runs. HTTP JWT ownership and Unity wire validation added. Native profile/result review and competitive calibration remain pending (#44).
+
+## Rating-balanced queue
+Test-first domain cases cover exact wait boundaries, maximum spread, all-selected wait, exposure-cap precedence and deterministic skip/order. PostgreSQL cases seed controlled current ratings and exercise incompatible candidate skipping, renewal and expansion at 60 seconds, and manual allocation compatibility. No production calibration or native timed playtest yet (#45).

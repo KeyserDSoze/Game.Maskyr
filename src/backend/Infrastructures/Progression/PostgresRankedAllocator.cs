@@ -32,13 +32,18 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
         {
             await PostgresRankedIntentQueue.PruneAsync(c,tx,now,ct);
             var pool=new List<Guid>(RankedRosterRules.PoolLimit);
+            var joined=new Dictionary<Guid,DateTimeOffset>();
             await using(var query=Cmd(c,tx,"""
-                SELECT player_id FROM maskyr_ranked_queue WHERE expires_at>@now AND joined_at<=@now
+                SELECT player_id,joined_at FROM maskyr_ranked_queue WHERE expires_at>@now AND joined_at<=@now
                 ORDER BY joined_at,player_id LIMIT @limit
                 """,("now",now),("limit",RankedRosterRules.PoolLimit)))
             await using(var reader=await query.ExecuteReaderAsync(ct))
-                while(await reader.ReadAsync(ct))pool.Add(reader.GetGuid(0));
-            return await AllocateWithinAsync(c,tx,now,pool,ct,queued:true);
+                while(await reader.ReadAsync(ct))
+                {
+                    var player=reader.GetGuid(0);
+                    pool.Add(player);joined.Add(player,reader.GetFieldValue<DateTimeOffset>(1));
+                }
+            return await AllocateWithinAsync(c,tx,now,pool,ct,joined);
         },ct);
 
     private Task<RankedAllocation?> AllocatePoolAsync(IReadOnlyList<Guid> candidates,bool exact,CancellationToken ct)
@@ -53,7 +58,7 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
     }
 
     private async Task<RankedAllocation?> AllocateWithinAsync(NpgsqlConnection c,NpgsqlTransaction tx,
-        DateTimeOffset now,IReadOnlyList<Guid> pool,CancellationToken ct,bool queued=false)
+        DateTimeOffset now,IReadOnlyList<Guid> pool,CancellationToken ct,IReadOnlyDictionary<Guid,DateTimeOffset>? joined=null)
     {
             if(!RankedRosterRules.ValidPool(pool))return null;
             var idle=new List<Guid>(pool.Count);
@@ -61,7 +66,14 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
                 if(await PostgresRankedIntentQueue.IsIdleAsync(c,tx,player,now,ct))idle.Add(player);
             if(idle.Count<4)return null;
             var exposure=await PostgresRankedExposure.ReadAsync(c,tx,idle.ToArray(),now,ct);
-            var roster=RankedRosterRules.Select(idle,exposure);
+            Guid[]? roster;
+            if(joined is null)roster=RankedRosterRules.Select(idle,exposure);
+            else
+            {
+                var ratings=await PostgresRankedRatingStore.ReadWithinAsync(c,tx,idle.ToArray(),ct);
+                roster=RankedRosterRules.SelectBalanced(idle.Select(p=>new RankedQueueCandidate(p,ratings[p].Rating,joined[p])).ToArray(),
+                    exposure,now);
+            }
             if(roster is null)return null;
             var match=Guid.NewGuid();
             await using(var create=Cmd(c,tx,"""
@@ -78,7 +90,7 @@ public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPol
             var pins=await PostgresRankedLoadoutPinning.PinWithinAsync(c,tx,policy,match,now,ct);
             var grant=await PostgresRankedRunStore.IssueWithinAsync(c,tx,now,match,ct)
                 ??throw new InvalidOperationException("Ranked grant could not be issued.");
-            if(queued)
+            if(joined is not null)
             {
                 await using var origin=Cmd(c,tx,"UPDATE maskyr_ranked_runs SET queue_origin=true WHERE match_id=@match",("match",match));
                 if(await origin.ExecuteNonQueryAsync(ct)!=1)throw new InvalidOperationException("Missing queued run.");

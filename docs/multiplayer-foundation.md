@@ -39,3 +39,6 @@ With `RankedWorker:Enabled` and optional `RankedWorker:AutoDispatch=true` on the
 
 ## Competitive rating preview
 Lifetime rating is separate from seasonal points and XP; only new versioned scoped ranked runs update it. Unity profile has a private rating page and the result panel reads the exact durable change, never estimating it from socket outcomes. No public leaderboard or production matchmaking activation. See ADR 0043.
+
+## Skill-balanced local dispatch
+The automatic dispatcher and protected server-ordered queue claim use bounded rating spread with a youngest-wait expansion (150/300/600 at 0/30/60 seconds). Older incompatible candidates may be skipped within the first 16; the selector preserves order among feasible combinations. Queue status stays private and unchanged. Small populations or incompatible windows can starve; no claim of production fairness. Operator manual allocation remains separate. See ADR 0044.
