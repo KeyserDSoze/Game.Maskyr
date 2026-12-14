@@ -12,7 +12,13 @@ internal sealed class MatchPeer(int slot)
         new BoundedChannelOptions(2){FullMode=BoundedChannelFullMode.DropOldest,SingleReader=true,SingleWriter=false});
 }
 
-internal sealed class MatchRoom
+internal interface ISocketRoom
+{
+    void Submit(MatchPeer peer,ArenaInput input);
+    void Detach(MatchPeer peer);
+}
+
+internal sealed class MatchRoom:ISocketRoom
 {
     private readonly object gate=new();
     private readonly Dictionary<int,MatchPeer> peers=new();

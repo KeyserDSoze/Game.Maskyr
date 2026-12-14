@@ -52,8 +52,18 @@ public static class RankedWorkerFrames
     }
 }
 
-// Separate from IMatchAdmissionClient; not registered with the public practice gateway.
-public sealed class RankedWorkerClient:IDisposable
+// Separate from IMatchAdmissionClient; never used by the practice admission route.
+public interface IRankedWorkerClient
+{
+    Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct);
+    Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct);
+    Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
+    Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct);
+    Task<bool> AbortAsync(WorkerRunGrant grant,CancellationToken ct);
+    Task<bool> SettleFrameAsync(WorkerAllocation allocation,SceneBridgeFrame frame,CancellationToken ct);
+}
+
+public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
 {
     private const string Prefix="/internal/ranked/";
     private readonly HttpClient http;

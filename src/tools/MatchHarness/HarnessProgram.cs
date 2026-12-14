@@ -20,6 +20,15 @@ public class HarnessProgram
         builder.Services.AddSingleton<MatchDirectory>();
         builder.Services.AddHostedService<MatchDirectory>(services=>services.GetRequiredService<MatchDirectory>());
         builder.Services.AddSingleton<SocketGateway>();
+        bool ranked=builder.Environment.IsDevelopment()&&builder.Configuration.GetValue<bool>("RankedWorker:Enabled");
+        if(ranked)
+        {
+            builder.Services.AddSingleton(TimeProvider.System);
+            builder.Services.AddSingleton(new RankedOperatorCredential(builder.Configuration));
+            builder.Services.AddSingleton<IRankedWorkerClient,RankedWorkerClient>();
+            builder.Services.AddSingleton<RankedMatchDirectory>();
+            builder.Services.AddHostedService<RankedMatchDirectory>(services=>services.GetRequiredService<RankedMatchDirectory>());
+        }
         var app=builder.Build();
         if(!app.Environment.IsDevelopment()&&!app.Environment.IsEnvironment("Testing"))
             throw new InvalidOperationException("The transport harness is local development only.");
@@ -33,6 +42,7 @@ public class HarnessProgram
             {context.Response.StatusCode=400;return;}
             await gateway.RunAsync(context,matchId);
         });
+        if(ranked)app.MapRankedRooms();
         await app.RunAsync();
     }
 }

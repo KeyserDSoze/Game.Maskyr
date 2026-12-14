@@ -14,6 +14,7 @@ internal interface IRoomSimulation:IDisposable
     bool Failed{get;}
     SceneBridgeFrame? Frame{get;}
     void Submit(int slot,ArenaInput input);
+    void PollReady();
     void Step();
 }
 
@@ -25,6 +26,7 @@ internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=Practice
     public bool Failed=>false;
     public SceneBridgeFrame Frame=>SceneBridgeFrame.Capture(arena);
     public void Submit(int slot,ArenaInput input)=>arena.Submit(slot,input);
+    public void PollReady(){}
     public void Step()=>arena.Step();
     public void Dispose(){}
 }
@@ -86,17 +88,23 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         pending[slot]=input;
     }
 
-    public void Step()
+    public void PollReady()
     {
-        if(disposed||failed)return;
+        if(disposed||failed||worker is not null||!starting.IsCompleted)return;
         try
         {
-            if(worker is null)
-            {
-                if(!starting.IsCompleted)return;
-                worker=starting.GetAwaiter().GetResult();
-                frame=worker.Initial;
-            }
+            worker=starting.GetAwaiter().GetResult();
+            frame=worker.Initial;
+        }
+        catch(Exception){failed=true;Dispose();}
+    }
+
+    public void Step()
+    {
+        PollReady();
+        if(disposed||failed||worker is null)return;
+        try
+        {
             if(exchange is not null)
             {
                 if(!exchange.IsCompleted)return;

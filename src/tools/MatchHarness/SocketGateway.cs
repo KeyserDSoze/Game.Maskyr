@@ -16,14 +16,26 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
     private sealed record Hello(int Version,string? Ticket);
     private sealed record Input(int Version,int Sequence,float X,float Z,bool Strike,int Ability=0);
 
-    public async Task RunAsync(HttpContext context,Guid matchId)
+    public Task RunAsync(HttpContext context,Guid matchId)=>RunAsync(context,matchId,async(id,ticket,ct)=>
+    {
+        var accepted=await admission.AdmitAsync(id,ticket,ct);
+        if(accepted is null||accepted.MatchId!=id)return null;
+        var attached=directory.Attach(accepted);
+        return attached is { } pair?((ISocketRoom)pair.Room,pair.Peer):null;
+    });
+
+    public Task RunRankedAsync(HttpContext context,Guid matchId,RankedMatchDirectory ranked)=>
+        RunAsync(context,matchId,ranked.AttachAsync);
+
+    private async Task RunAsync(HttpContext context,Guid matchId,
+        Func<Guid,string,CancellationToken,Task<(ISocketRoom Room,MatchPeer Peer)?>> attach)
     {
         if(!capacity.Wait(0)){context.Response.StatusCode=503;return;}
         try
         {
             using var socket=await context.WebSockets.AcceptWebSocketAsync();
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
-            (MatchRoom Room,MatchPeer Peer)? attached=null;
+            (ISocketRoom Room,MatchPeer Peer)? attached=null;
             Task? read=null,write=null;
             try
             {
@@ -33,11 +45,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
                     var message=await Receive(socket,handshake.Token);
                     var hello=message is null?null:JsonSerializer.Deserialize<Hello>(message,Wire);
                     if(hello?.Version==1&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit))
-                    {
-                        var accepted=await admission.AdmitAsync(matchId,token,handshake.Token);
-                        if(accepted is not null&&accepted.MatchId==matchId)
-                            attached=directory.Attach(accepted);
-                    }
+                        attached=await attach(matchId,token,handshake.Token);
                 }
                 if(attached is not { } pair)
                 {
@@ -94,7 +102,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         catch(Exception error) when(error is OperationCanceledException or WebSocketException or IOException){socket.Abort();}
     }
 
-    private static async Task ReadInputs(WebSocket socket,MatchRoom room,MatchPeer peer,CancellationToken ct)
+    private static async Task ReadInputs(WebSocket socket,ISocketRoom room,MatchPeer peer,CancellationToken ct)
     {
         var window=System.Diagnostics.Stopwatch.StartNew();
         int count=0;

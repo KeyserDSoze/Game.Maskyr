@@ -1,0 +1,87 @@
+using System.Security.Cryptography;
+
+namespace Game.Maskyr.MatchHarness;
+
+internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimulationFactory factory,TimeProvider clock):BackgroundService
+{
+    private readonly object gate=new();
+    private readonly SemaphoreSlim allocationGate=new(1,1);
+    private readonly Dictionary<Guid,RankedMatchRoom> rooms=new();
+    private bool stopping;
+
+    public async Task<(Guid MatchId,DateTimeOffset ExpiresAt)?> AllocateAsync(Guid[] players,CancellationToken ct)
+    {
+        if(players is not {Length:4}||players.Any(p=>p==Guid.Empty)||players.Distinct().Count()!=4)return null;
+        if(!await allocationGate.WaitAsync(0,ct))return null;
+        try
+        {
+            lock(gate)if(stopping||rooms.Count>=8)return null;
+            var allocation=await client.AllocateAsync(players,ct);
+            if(allocation is null)return null;
+            RankedMatchRoom? room=null;
+            try
+            {
+                room=new RankedMatchRoom(allocation,client,()=>factory.CreateRanked(RandomNumberGenerator.GetInt32(int.MaxValue),allocation),clock);
+                lock(gate)
+                {
+                    if(!stopping&&rooms.TryAdd(room.MatchId,room))return (room.MatchId,room.ExpiresAt);
+                }
+            }
+            finally
+            {
+                bool retained;
+                lock(gate)retained=room is not null&&rooms.TryGetValue(room.MatchId,out var stored)&&ReferenceEquals(stored,room);
+                if(!retained)
+                {
+                    if(room is not null)room.Dispose();
+                    else
+                    {
+                        try{await client.AbortAsync(allocation.Grant,CancellationToken.None);}
+                        catch(Exception){/* Lease reconciliation remains the fallback. */}
+                    }
+                }
+            }
+            return null;
+        }
+        finally{allocationGate.Release();}
+    }
+
+    private RankedMatchRoom? Find(Guid matchId)
+    {
+        lock(gate)return !stopping&&rooms.TryGetValue(matchId,out var room)?room:null;
+    }
+
+    public Task<WorkerTicket?> IssueAsync(Guid matchId,Guid player,CancellationToken ct)=>
+        Find(matchId)?.IssueAsync(player,ct)??Task.FromResult<WorkerTicket?>(null);
+
+    public async Task<(ISocketRoom Room,MatchPeer Peer)?> AttachAsync(Guid matchId,string ticket,CancellationToken ct)
+    {
+        var room=Find(matchId);
+        if(room is null)return null;
+        var peer=await room.AdmitAsync(ticket,ct);
+        return peer is null?null:(room,peer);
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/Maskyr.Rules.AuthoritativeArena.TickRate));
+        while(await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            RankedMatchRoom[] snapshot;
+            lock(gate)snapshot=rooms.Values.ToArray();
+            foreach(var room in snapshot)room.Step();
+            var now=clock.GetUtcNow();
+            lock(gate)
+                foreach(var room in snapshot.Where(r=>r.ExpiresAt<=now))
+                    if(rooms.Remove(room.MatchId))room.Dispose();
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        RankedMatchRoom[] snapshot;
+        lock(gate){stopping=true;snapshot=rooms.Values.ToArray();}
+        foreach(var room in snapshot)room.Dispose();
+        await base.StopAsync(cancellationToken);
+    }
+}
