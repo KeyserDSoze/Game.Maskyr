@@ -4,4 +4,7 @@ Control plane: migration 3 creates one expiring FIFO queue, matches and roster s
 
 Simulation: Unity-independent AuthoritativeArena runs one fixed tick at 30 Hz, takes authenticated slot and bounded sequenced movement/strike intents, normalizes diagonals, drops stale/replayed inputs and stops movement after eight ticks without fresh input. MatchSession owns score, respawn, time and target rules. Crowd and player entities share public snapshot fields; private view carries own entity ID, target appearance, score and ack. Seeded shuffled entity IDs are not slot IDs. This is a flat bounded protocol test arena without Unity collision/navmesh, abilities, physics occlusion, prediction, reconnect or network privacy proof; movement/respawn cues can still distinguish roles. No result or XP submission is connected. Actual Unity headless integration remains pending.
 
-Wire v1 will send input intents and public snapshot plus private per-connection state. The API is never in the tick path. See #3 #15 #16 #30.
+Wire v1 sends input intents and public snapshot plus private per-connection state. The API is never in the tick path. See #3 #15 #16 #30.
+
+## Local transport harness
+Separate .NET 10 loopback process at 8090; real WebSocket connections use one-time admission through the control plane. Four connections start a match, 30Hz tick, 10Hz snapshots, bounded messages and outgoing buffers. Any disconnect aborts the local room; no persistent awards. Four-socket TestServer integration tests use a fixture admission client; PostgreSQL tests independently cover actual ticket consumption. Full process end-to-end through Keycloak and Unity client remains to verify. See src/tools/MatchHarness/README.md.
