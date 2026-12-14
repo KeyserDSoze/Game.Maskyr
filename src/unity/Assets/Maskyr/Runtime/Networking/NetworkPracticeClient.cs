@@ -206,8 +206,10 @@ namespace Maskyr.Networking
                 if(Gamepad.current!=null&&Gamepad.current.leftStick.ReadValue().sqrMagnitude>axis.sqrMagnitude)
                     axis=Gamepad.current.leftStick.ReadValue();
                 if(!Application.isFocused||showSettings){axis=Vector2.zero;pendingStrike=false;pendingAbility=0;}
-                bool strike=pendingStrike;pendingStrike=false;
+                bool runner=assignedMode==PracticeModeCatalog.Manhunt&&latest?.self!=null&&!latest.self.hunter;
+                bool strike=pendingStrike&&!runner;pendingStrike=false;
                 int ability=pendingAbility;pendingAbility=0;
+                if(runner&&ability==6)ability=0;
                 await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike,ability=ability},ct);
             }
         }
@@ -334,10 +336,10 @@ namespace Maskyr.Networking
             if(active==null&&latest==null)
             {
                 GUI.Label(new Rect(20,120,650,24),LocalText.Get("mode-select",locale));
-                var modes=new[]{PracticeModeCatalog.Deathmatch,PracticeModeCatalog.Wanted,PracticeModeCatalog.Assassinate};
+                var modes=new[]{PracticeModeCatalog.Deathmatch,PracticeModeCatalog.Wanted,PracticeModeCatalog.Assassinate,PracticeModeCatalog.Manhunt};
                 for(int i=0;i<modes.Length;i++)
                 {
-                    if(GUI.Button(new Rect(20+i*205,148,198,32),(selectedMode==modes[i]?"* ":"")+LocalText.Get("mode-"+modes[i],locale)))
+                    if(GUI.Button(new Rect(20+i*160,148,155,32),(selectedMode==modes[i]?"* ":"")+LocalText.Get("mode-"+modes[i],locale)))
                         selectedMode=modes[i];
                 }
                 GUI.Label(new Rect(20,188,650,28),LocalText.Get("mode-info-"+selectedMode,locale));
@@ -352,6 +354,13 @@ namespace Maskyr.Networking
                     LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale);
                 string renewal=assignedMode==PracticeModeCatalog.Wanted?" | "+LocalText.Get("mode-renewal",locale)+": "+
                     ((latest.self.contractRemainingMs+999)/1000)+"s":"";
+                if(assignedMode==PracticeModeCatalog.Manhunt)
+                {
+                    long roundSeconds=(latest.self.roundRemainingMs+999)/1000;
+                    target=LocalText.Get(latest.self.hunter?"manhunt-hunter":"manhunt-runner",locale)+" | "+
+                        LocalText.Get("manhunt-team",locale)+" "+latest.self.team+" ("+latest.self.teamScore+") | "+
+                        LocalText.Get("manhunt-round",locale)+" "+latest.self.round+"/2 "+roundSeconds/60+":"+(roundSeconds%60).ToString("00");
+                }
                 GUI.Label(new Rect(20,148,650,25),LocalText.Get("mode-"+assignedMode,locale)+" | "+target+renewal);
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
                 DrawAbilities(latest.self);

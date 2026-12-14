@@ -62,7 +62,7 @@ def main():
     env.pop("MatchServer__Key", None)
     dll = ROOT / "src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll"
     matches = set()
-    for mode in ("deathmatch", "wanted", "assassinate"):
+    for mode in ("deathmatch", "wanted", "assassinate", "manhunt"):
         for token in tokens:
             call(token, "/api/matchmaking/join?mode=" + mode, "POST")
         views = [call(token, "/api/matchmaking/me") for token in tokens]
@@ -95,7 +95,7 @@ def main():
         print("Mode verified: " + mode)
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
-    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, three modes with four WebSockets each, private history, ownerless smoke, no XP.")
+    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four modes with four WebSockets each, private history, ownerless smoke, no XP.")
 
 if __name__ == "__main__":
     main()

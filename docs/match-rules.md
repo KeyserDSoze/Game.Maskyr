@@ -10,3 +10,6 @@ See #4 #5 #17 #18 #19 #20 #30.
 
 ## Online practice modes
 Deathmatch retains existing seeded ring; Wanted rotates contracts on 30s simulation boundaries (one hunter per participant); Assassinate removes the target hint and permits any rival hit while retaining civilian penalties. All eight practice effects are supported, including explicit private Reveal; no XP. Mode-isolated queues pin allocation. Manhunt needs distinct team and winner contracts. See ADR 0023/0024. Earlier offline section describes initial state, not current online implementation.
+
+## Manhunt
+Two fixed teams of two, 240-second rounds, roles swap halfway. Hunters score existing hit/penalty values; runners receive +50 each 15 seconds alive and cannot strike or cast poison. Team totals determine victory and both winners receive win; tied totals mean all draw. Private HUD shows team, role and round clock; no public team IDs. See ADR 0028. Provisional tuning, native Unity and full match review pending.

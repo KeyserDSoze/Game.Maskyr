@@ -25,10 +25,19 @@ namespace Maskyr.Networking
             if(frame.self==null)return;
             int appearance=frame.self.targetAppearance;
             long time=frame.self.contractRemainingMs;
-            if(expected==PracticeModeCatalog.Assassinate?appearance!=-1:appearance<0||appearance>=AvatarCatalog.Count)
+            if((expected==PracticeModeCatalog.Assassinate||expected==PracticeModeCatalog.Manhunt)?appearance!=-1:appearance<0||appearance>=AvatarCatalog.Count)
                 throw new InvalidDataException("Invalid contract hint.");
             if(time<0||time>30000||(expected!=PracticeModeCatalog.Wanted&&time!=0))
                 throw new InvalidDataException("Invalid contract timer.");
+            var self=frame.self;
+            if(expected==PracticeModeCatalog.Manhunt)
+            {
+                if(self.team<1||self.team>2||self.round<1||self.round>2||self.hunter!=(self.team==self.round)||
+                    self.roundRemainingMs<0||self.roundRemainingMs>240000)
+                    throw new InvalidDataException("Invalid team round.");
+            }
+            else if(self.team!=0||self.round!=0||self.hunter||self.roundRemainingMs!=0||self.teamScore!=0)
+                throw new InvalidDataException("Unexpected team state.");
         }
         public static void ValidateEffects(SnapshotMessage frame)
         {

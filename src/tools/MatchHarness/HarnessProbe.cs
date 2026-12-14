@@ -45,14 +45,21 @@ internal static class HarnessProbe
                 Require(frame.GetProperty("mode").GetString()==request.Mode,"Mode not pinned to allocation.");
                 var self=frame.GetProperty("self");
                 int target=self.GetProperty("targetAppearance").GetInt32();
-                Require(request.Mode=="assassinate"?target==-1:target>=0&&target<4,"Invalid mode target hint.");
+                Require((request.Mode=="assassinate"||request.Mode=="manhunt")?target==-1:target>=0&&target<4,"Invalid mode target hint.");
                 long contract=self.GetProperty("contractRemainingMs").GetInt64();
                 Require(request.Mode=="wanted"?contract>0&&contract<=30000:contract==0,"Invalid contract timer.");
+                if(request.Mode=="manhunt")
+                {
+                    int team=self.GetProperty("team").GetInt32();
+                    Require(team>=1&&team<=2&&self.GetProperty("round").GetInt32()==1&&
+                        self.GetProperty("hunter").GetBoolean()==(team==1),"Invalid initial team role.");
+                }
                 var entities=frame.GetProperty("entities");
                 Require(entities.GetArrayLength()==28,"Unexpected crowd size.");
                 foreach(var e in entities.EnumerateArray())
                     Require(!e.TryGetProperty("slot",out _)&&!e.TryGetProperty("role",out _)&&
-                        !e.TryGetProperty("playerId",out _)&&!e.TryGetProperty("targetAppearance",out _),
+                        !e.TryGetProperty("playerId",out _)&&!e.TryGetProperty("targetAppearance",out _)&&
+                        !e.TryGetProperty("team",out _)&&!e.TryGetProperty("hunter",out _),
                         "Public snapshot exposed private fields.");
             }
             var before=frames[0].GetProperty("self").GetProperty("x").GetSingle();
