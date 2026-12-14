@@ -2,12 +2,13 @@ using System.Security.Cryptography;
 
 namespace Game.Maskyr.MatchHarness;
 
-internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimulationFactory factory,TimeProvider clock):BackgroundService
+internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimulationFactory factory,TimeProvider clock,IConfiguration configuration):BackgroundService
 {
     private readonly object gate=new();
     private readonly SemaphoreSlim allocationGate=new(1,1);
     private readonly Dictionary<Guid,RankedMatchRoom> rooms=new();
     private bool stopping;
+    private readonly bool allowResume=configuration.GetValue<bool>("RankedWorker:ReconnectEnabled");
 
     public async Task<(Guid MatchId,DateTimeOffset ExpiresAt)?> AllocateAsync(Guid[] players,CancellationToken ct)
     {
@@ -52,7 +53,7 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
                     if(positions.Any(p=>p<0)||!positions.SequenceEqual(positions.OrderBy(p=>p))||
                         (exact&&!selected.SequenceEqual(pool)))return null;
                 }
-                room=new RankedMatchRoom(allocation,client,()=>factory.CreateRanked(RandomNumberGenerator.GetInt32(int.MaxValue),allocation),clock);
+                room=new RankedMatchRoom(allocation,client,()=>factory.CreateRanked(RandomNumberGenerator.GetInt32(int.MaxValue),allocation),clock,allowResume);
                 lock(gate)
                 {
                     if(stopping||!rooms.TryAdd(room.MatchId,room))return null;

@@ -61,6 +61,8 @@ public interface IRankedWorkerClient
     Task<bool> MarkReadyAsync(WorkerRunGrant grant,CancellationToken ct);
     Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct);
     Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
+    Task<bool> OpenResumeAsync(WorkerRunGrant grant,Guid player,CancellationToken ct);
+    Task<WorkerLoadout?> ResumeAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
     Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct);
     Task<bool> AbortAsync(WorkerRunGrant grant,CancellationToken ct);
     Task<bool> SettleFrameAsync(WorkerAllocation allocation,SceneBridgeFrame frame,CancellationToken ct);
@@ -161,8 +163,18 @@ public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
     }
     public async Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct)
     {
+        return await ReadPinAsync("admit",allocation,ticket,ct);
+    }
+    public Task<WorkerLoadout?> ResumeAsync(WorkerAllocation allocation,string ticket,CancellationToken ct)=>
+        ReadPinAsync("resume",allocation,ticket,ct);
+
+    public Task<bool> OpenResumeAsync(WorkerRunGrant grant,Guid player,CancellationToken ct)=>
+        AckAsync("resume-open",new{matchId=grant.MatchId,playerId=player,runToken=grant.Token},ct);
+
+    private async Task<WorkerLoadout?> ReadPinAsync(string route,WorkerAllocation allocation,string ticket,CancellationToken ct)
+    {
         var grant=allocation.Grant;
-        var pin=await ReadAsync<WorkerLoadout>("admit",new{matchId=grant.MatchId,ticket,runToken=grant.Token},ct);
+        var pin=await ReadAsync<WorkerLoadout>(route,new{matchId=grant.MatchId,ticket,runToken=grant.Token},ct);
         if(pin is null)return null;
         var original=allocation.Loadouts.SingleOrDefault(p=>p.Slot==pin.Slot);
         if(original is null||original.PlayerId!=pin.PlayerId||original.PolicyVersion!=pin.PolicyVersion||

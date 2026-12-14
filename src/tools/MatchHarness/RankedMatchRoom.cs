@@ -16,6 +16,10 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
     private readonly DateTimeOffset waitUntil;
     private readonly Dictionary<int,MatchPeer> peers=new();
     private readonly HashSet<int> admitted=new();
+    private readonly HashSet<int> resumed=new();
+    private readonly Dictionary<int,(long DetachedAt,Task<bool> Open)> disconnected=new();
+    private readonly bool allowResume;
+    private static readonly TimeSpan ResumeGrace=TimeSpan.FromSeconds(15);
     private IRoomSimulation? simulation;
     private SceneBridgeFrame? terminal;
     private Task<bool>? start,settlement;
@@ -40,8 +44,9 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
         }
     }
 
-    public RankedMatchRoom(WorkerAllocation allocation,IRankedWorkerClient client,Func<IRoomSimulation> create,TimeProvider clock)
+    public RankedMatchRoom(WorkerAllocation allocation,IRankedWorkerClient client,Func<IRoomSimulation> create,TimeProvider clock,bool allowResume=false)
     {
+        this.allowResume=allowResume;
         this.allocation=new WorkerAllocation(allocation.Grant,allocation.Loadouts.Select(p=>p with {Skills=p.Skills.ToArray()}).ToArray());
         pins=RankedWorkerFrames.Loadouts(this.allocation.Loadouts);
         this.client=client;this.create=create;this.clock=clock;
@@ -61,9 +66,15 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
 
     public async Task<MatchPeer?> AdmitAsync(string ticket,CancellationToken ct)
     {
-        lock(gate)if(state!="waiting"||clock.GetUtcNow()>=waitUntil)return null;
-        var pin=await client.AdmitAsync(allocation,ticket,ct);
-        return pin is null?null:Attach(pin);
+        bool resume;
+        lock(gate)
+        {
+            resume=state=="running"&&allowResume&&clock.GetUtcNow()<ExpiresAt&&
+                disconnected.Values.Any(d=>d.Open.IsCompletedSuccessfully&&d.Open.Result&&clock.GetElapsedTime(d.DetachedAt)<ResumeGrace);
+            if(!resume&&(state!="waiting"||clock.GetUtcNow()>=waitUntil))return null;
+        }
+        var pin=resume?await client.ResumeAsync(allocation,ticket,ct):await client.AdmitAsync(allocation,ticket,ct);
+        return pin is null?null:resume?AttachResume(pin):Attach(pin);
     }
 
     internal MatchPeer? Attach(WorkerLoadout pin)
@@ -71,9 +82,7 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
         lock(gate)
         {
             if(state!="waiting"||clock.GetUtcNow()>=waitUntil||pin.Slot<1||pin.Slot>4||admitted.Contains(pin.Slot))return null;
-            var expected=allocation.Loadouts.Single(p=>p.Slot==pin.Slot);
-            if(pin.PlayerId!=expected.PlayerId||pin.PolicyVersion!=expected.PolicyVersion||
-                pin.CharacterId!=expected.CharacterId||pin.Skills is null||!pin.Skills.SequenceEqual(expected.Skills))return null;
+            if(!MatchesPin(pin))return null;
             admitted.Add(pin.Slot);
             var peer=new MatchPeer(pin.Slot);peers.Add(pin.Slot,peer);
             peer.Frames.Writer.TryWrite(new SnapshotFrame(1,"waiting",0,480000,[],null));
@@ -82,6 +91,28 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
                 try{simulation=create();state="preparing";}
                 catch(Exception){AbortCore();}
             }
+            return peer;
+        }
+    }
+
+    private bool MatchesPin(WorkerLoadout pin)
+    {
+        var expected=allocation.Loadouts.SingleOrDefault(p=>p.Slot==pin.Slot);
+        return expected is not null&&pin.PlayerId==expected.PlayerId&&pin.PolicyVersion==expected.PolicyVersion&&
+            pin.CharacterId==expected.CharacterId&&pin.Skills is not null&&pin.Skills.SequenceEqual(expected.Skills);
+    }
+
+    private MatchPeer? AttachResume(WorkerLoadout pin)
+    {
+        lock(gate)
+        {
+            if(!allowResume||state!="running"||clock.GetUtcNow()>=ExpiresAt||!MatchesPin(pin)||
+                !admitted.Contains(pin.Slot)||resumed.Contains(pin.Slot)||peers.ContainsKey(pin.Slot)||
+                !disconnected.TryGetValue(pin.Slot,out var grace)||clock.GetElapsedTime(grace.DetachedAt)>=ResumeGrace||
+                !grace.Open.IsCompletedSuccessfully||!grace.Open.Result)return null;
+            disconnected.Remove(pin.Slot);resumed.Add(pin.Slot);
+            var peer=new MatchPeer(pin.Slot);peers.Add(pin.Slot,peer);
+            Broadcast("running",simulation!.Frame);
             return peer;
         }
     }
@@ -98,7 +129,13 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
         {
             if(!peers.TryGetValue(peer.Slot,out var actual)||actual!=peer)return;
             peers.Remove(peer.Slot);peer.Frames.Writer.TryComplete();
-            if(state is "waiting" or "preparing" or "authorizing" or "running")AbortCore();
+            if(state=="running"&&allowResume&&!resumed.Contains(peer.Slot)&&!disconnected.ContainsKey(peer.Slot))
+            {
+                var player=allocation.Loadouts.Single(p=>p.Slot==peer.Slot).PlayerId;
+                long detachedAt=clock.GetTimestamp();
+                disconnected.Add(peer.Slot,(detachedAt,Call(()=>client.OpenResumeAsync(allocation.Grant,player,CancellationToken.None))));
+            }
+            else if(state is "waiting" or "preparing" or "authorizing" or "running")AbortCore();
         }
     }
 
@@ -138,6 +175,9 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
                         {Observe(start);AbortCore();return;}
                         startedAt=clock.GetTimestamp();state="running";Broadcast("running",simulation!.Frame);return;
                     case "running":
+                        if(disconnected.Values.Any(d=>clock.GetElapsedTime(d.DetachedAt)>=ResumeGrace||
+                            (d.Open.IsCompleted&&(!d.Open.IsCompletedSuccessfully||!d.Open.Result))))
+                        {AbortCore();return;}
                         simulation!.Step();
                         if(simulation.Failed){AbortCore();return;}
                         var frame=simulation.Frame;
@@ -219,6 +259,8 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
         Broadcast(result,result=="aborted"?null:terminal);
         simulation?.Dispose();
         Observe(start);Observe(settlement);
+        foreach(var grace in disconnected.Values)Observe(grace.Open);
+        disconnected.Clear();
         foreach(var peer in peers.Values)peer.Frames.Writer.TryComplete();
     }
     private void AbortCore()
