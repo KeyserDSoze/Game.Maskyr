@@ -109,6 +109,12 @@ namespace Maskyr.Networking
         }
         private static string UrlToken(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
 
+        public Task<ProgressionMessage> ProgressionAsync(string token,CancellationToken ct)=>
+            Request<ProgressionMessage>(HttpMethod.Get,"/api/players/me/progression",token,ct);
+        public Task<LoadoutMessage> LoadoutAsync(string token,CancellationToken ct)=>
+            Request<LoadoutMessage>(HttpMethod.Get,"/api/players/me/loadout",token,ct);
+        public Task<LoadoutMessage> SaveLoadoutAsync(string token,LoadoutMessage selection,CancellationToken ct)=>
+            Request<LoadoutMessage>(HttpMethod.Put,"/api/players/me/loadout",token,ct,selection);
         public Task<QueueMessage> JoinAsync(string token,CancellationToken ct)=>
             Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join",token,ct);
         public Task<QueueMessage> ViewAsync(string token,CancellationToken ct)=>
@@ -127,15 +133,18 @@ namespace Maskyr.Networking
             request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             return request;
         }
-        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct) where T:class
+        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct,object body=null) where T:class
         {
             using(var request=ApiRequest(method,path,token))
-            using(var response=await http.SendAsync(request,ct))
             {
-                response.EnsureSuccessStatusCode();
-                var result=JsonUtility.FromJson<T>(await response.Content.ReadAsStringAsync());
-                if(result==null)throw new InvalidOperationException("Empty API response.");
-                return result;
+                if(body!=null)request.Content=new StringContent(JsonUtility.ToJson(body),Encoding.UTF8,"application/json");
+                using(var response=await http.SendAsync(request,ct))
+                {
+                    response.EnsureSuccessStatusCode();
+                    var result=JsonUtility.FromJson<T>(await response.Content.ReadAsStringAsync());
+                    if(result==null)throw new InvalidOperationException("Empty API response.");
+                    return result;
+                }
             }
         }
         public void Dispose()=>http.Dispose();

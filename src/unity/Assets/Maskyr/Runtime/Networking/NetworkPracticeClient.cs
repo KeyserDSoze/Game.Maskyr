@@ -34,6 +34,7 @@ namespace Maskyr.Networking
         private bool disposed,pendingStrike;
         private int lastTick=-1,sequence,pendingAbility;
         private NetworkEffects effects;
+        private ProfilePanel profilePanel;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
         public void Configure(FollowCamera camera)=>follow=camera;
@@ -67,6 +68,13 @@ namespace Maskyr.Networking
                 state="network-login";
                 token=await control.SignInAsync(Application.OpenURL,ct);
                 ct.ThrowIfCancellationRequested();
+                var saved=await control.LoadoutAsync(token,ct);
+                var profile=await control.ProgressionAsync(token,ct);
+                profilePanel=new ProfilePanel(profile,saved);
+                state="network-profile";
+                while(!profilePanel.Confirmed)await Task.Delay(100,ct);
+                await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
+                profilePanel=null;
                 state="network-queued";
                 var view=await control.JoinAsync(token,ct);
                 var heartbeat=DateTime.UtcNow;
@@ -115,6 +123,7 @@ namespace Maskyr.Networking
             finally
             {
                 socket=null;
+                profilePanel=null;
                 if(!disposed&&!assigned&&control!=null&&token!=null)
                 {
                     using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
@@ -269,6 +278,7 @@ namespace Maskyr.Networking
             else if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-cancel",locale)))active.Cancel();
             if(GUI.Button(new Rect(290,78,50,32),"EN"))locale="en";
             if(GUI.Button(new Rect(346,78,50,32),"IT"))locale="it";
+            if(state=="network-profile"&&profilePanel!=null)profilePanel.Draw(locale);
             if(latest!=null&&latest.self!=null)
             {
                 var seconds=(latest.remainingMs+999)/1000;
