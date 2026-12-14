@@ -6,7 +6,7 @@ namespace
 {
     FString Frame(int32 Tick=3,int32 Ack=0,const FString& State=TEXT("running"))
     {
-        return FString::Printf(TEXT("{\"version\":1,\"state\":\"%s\",\"tick\":%d,\"remainingMs\":%d,\"map\":\"flat\",\"mode\":\"deathmatch\",\"outcome\":null,\"smoke\":[],\"entities\":[{\"entityId\":7,\"appearance\":0,\"x\":0,\"z\":5,\"facingX\":0,\"facingZ\":1,\"speed\":0,\"visible\":true}],\"self\":{\"entityId\":7,\"x\":0,\"z\":5,\"alive\":true,\"acknowledgedSequence\":%d,\"equippedMask\":255,\"score\":0,\"targetAppearance\":2,\"contractRemainingMs\":0,\"team\":0,\"round\":0,\"hunter\":false,\"teamScore\":0,\"roundRemainingMs\":0}}"),*State,Tick,480000-Tick*1000/30,Ack);
+        return FString::Printf(TEXT("{\"version\":1,\"state\":\"%s\",\"tick\":%d,\"remainingMs\":%d,\"map\":\"flat\",\"mode\":\"deathmatch\",\"outcome\":null,\"smoke\":[],\"entities\":[{\"entityId\":7,\"appearance\":0,\"x\":0,\"z\":5,\"facingX\":0,\"facingZ\":1,\"speed\":0,\"visible\":true}],\"self\":{\"entityId\":7,\"x\":0,\"z\":5,\"alive\":true,\"acknowledgedSequence\":%d,\"equippedMask\":255,\"score\":0,\"targetAppearance\":2,\"contractRemainingMs\":0,\"team\":0,\"round\":0,\"hunter\":false,\"teamScore\":0,\"roundRemainingMs\":0,\"disguiseCooldownMs\":0,\"smokeCooldownMs\":0,\"skills\":{\"decoyCooldownMs\":0,\"morphCooldownMs\":0,\"revealCooldownMs\":0,\"poisonCooldownMs\":0,\"silenceCooldownMs\":0,\"blinkCooldownMs\":0,\"revealedEntityId\":0,\"silenced\":false,\"poisoned\":false}}}"),*State,Tick,480000-Tick*1000/30,Ack);
     }
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrPracticeWireTest,"Maskyr.Native.PracticeWire",
@@ -17,6 +17,11 @@ bool FMaskyrPracticeWireTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Valid practice frame"),FMaskyrPracticeWire::Decode(Frame(),TEXT("deathmatch"),nullptr,0,First));
     TestEqual(TEXT("Own ID"),First.OwnId,7);
     TestEqual(TEXT("Private target appearance"),First.TargetAppearance,2);
+    TestEqual(TEXT("Eight private cooldowns"),First.Cooldowns.Num(),8);
+    TestFalse(TEXT("Negative cooldown"),FMaskyrPracticeWire::Decode(Frame().Replace(TEXT("\"blinkCooldownMs\":0"),TEXT("\"blinkCooldownMs\":-1")),TEXT("deathmatch"),nullptr,0,Next));
+    TestFalse(TEXT("Out of range cooldown"),FMaskyrPracticeWire::Decode(Frame().Replace(TEXT("\"smokeCooldownMs\":0"),TEXT("\"smokeCooldownMs\":999999")),TEXT("deathmatch"),nullptr,0,Next));
+    TestFalse(TEXT("Unknown reveal target"),FMaskyrPracticeWire::Decode(Frame().Replace(TEXT("\"revealedEntityId\":0"),TEXT("\"revealedEntityId\":999")),TEXT("deathmatch"),nullptr,0,Next));
+    TestFalse(TEXT("Wrong status type"),FMaskyrPracticeWire::Decode(Frame().Replace(TEXT("\"poisoned\":false"),TEXT("\"poisoned\":1")),TEXT("deathmatch"),nullptr,0,Next));
     const FString Manhunt=Frame().Replace(TEXT("deathmatch"),TEXT("manhunt"))
         .Replace(TEXT("\"targetAppearance\":2"),TEXT("\"targetAppearance\":-1"))
         .Replace(TEXT("\"team\":0"),TEXT("\"team\":1"))
