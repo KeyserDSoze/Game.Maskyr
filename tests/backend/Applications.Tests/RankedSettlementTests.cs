@@ -468,9 +468,9 @@ public sealed class RankedSettlementTests
         Assert.Equal(HttpStatusCode.Conflict,abort.StatusCode);
         Assert.Equal(4L,await LedgerCount(db,matchId));
         var history=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchHistory(db);
-        var winner=Assert.Single((await history.GetAsync(fixture.Players[0],20,Ct)).Items.Where(x=>x.Kind=="ranked"));
+        var winner=Assert.Single((await history.GetAsync(fixture.Players[0],20,Ct)).Items,x=>x.Kind=="ranked");
         Assert.Equal("Victory",winner.Outcome);Assert.Equal(100,winner.AwardedXp);
-        var loser=Assert.Single((await history.GetAsync(fixture.Players[1],20,Ct)).Items.Where(x=>x.Kind=="ranked"));
+        var loser=Assert.Single((await history.GetAsync(fixture.Players[1],20,Ct)).Items,x=>x.Kind=="ranked");
         Assert.Equal("Defeat",loser.Outcome);Assert.Equal(40,loser.AwardedXp);
     }
 
