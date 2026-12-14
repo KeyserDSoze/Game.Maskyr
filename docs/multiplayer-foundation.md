@@ -51,3 +51,6 @@ The opt-in local room allows one successful reconnect per slot during running st
 
 ## Social stealth practice feedback
 A private local cue describes pace and similar nearby appearances using only validated public snapshots. Practice only; no ranked scoring change, additional network fields, NPC identification or line-of-sight claim. See docs/crowd-simulation.md (#53).
+
+## Online direct-strike blend rule (#67)
+The practice-only public social cue and server-side direct-strike eligibility now share the same visible-body similarity predicate. The server independently evaluates strike-time geometry and existing scoring; no client authority, public role metadata or ranked cue. All visible roles count alike. See docs/crowd-simulation.md and ADR 0057.

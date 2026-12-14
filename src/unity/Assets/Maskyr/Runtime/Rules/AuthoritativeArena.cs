@@ -474,13 +474,25 @@ namespace Maskyr.Rules
             if(!match.CanStrike(actor.Slot))return;
             var target=SelectStrikeCandidate(actor);
             if(target==null)return;
-            int nearby=entities.Count(e=>e.Slot==0&&e.Visible&&DistanceSquared(actor,e)<=2.8f*2.8f);
-            var result=match.Strike(actor.Slot,target.Slot,true,nearby>=2&&actor.Speed<=2);
+            var result=match.Strike(actor.Slot,target.Slot,true,HasSocialBlend(actor));
             if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
         }
 
-        public ArenaEntity[] PublicSnapshot()=>entities.Concat(decoys.Values.Where(e=>e.Visible)).OrderBy(e=>e.Id).Select(e=>
-            new ArenaEntity(e.Id,Appearance(e),e.X,e.Z,e.FacingX,e.FacingZ,e.Speed,e.Visible)).ToArray();
+        private ArenaEntity PublicBody(Entity e)=>new ArenaEntity(e.Id,Appearance(e),e.X,e.Z,e.FacingX,e.FacingZ,e.Speed,e.Visible);
+
+        private bool HasSocialBlend(Entity actor)
+        {
+            var own=PublicBody(actor);
+            if(!own.Visible||own.Speed>SocialBlendRules.MaximumPace)return false;
+            int matches=0;
+            foreach(var e in entities)
+                if(SocialBlendRules.Matches(own,PublicBody(e))&&++matches>=SocialBlendRules.RequiredFigures)return true;
+            foreach(var e in decoys.Values)
+                if(SocialBlendRules.Matches(own,PublicBody(e))&&++matches>=SocialBlendRules.RequiredFigures)return true;
+            return false;
+        }
+
+        public ArenaEntity[] PublicSnapshot()=>entities.Concat(decoys.Values.Where(e=>e.Visible)).OrderBy(e=>e.Id).Select(PublicBody).ToArray();
 
         public ArenaSmoke[] PublicSmoke()=>smoke.ToArray();
 

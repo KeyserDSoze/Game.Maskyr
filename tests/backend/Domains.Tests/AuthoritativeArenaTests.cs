@@ -160,7 +160,9 @@ public sealed class AuthoritativeArenaTests
         // them in a legal, close formation at the first movement update.
         var pins=Enumerable.Range(1,4).Select(slot=>new ArenaLoadout(slot,0,1)).ToArray();
         var a=new AuthoritativeArena(new[]{1,2,3,4},0,7,30,new BlendFixtureWorld(),PracticeModeCatalog.Deathmatch,pins);
-        a.Step();
+        // First update places the synthetic fixture; the second settles
+        // motion before evaluating stationary public body similarity.
+        a.Step();a.Step();
         // Locate a slot whose assigned target is directly ahead by recreating
         // the deterministic domain ring, not by using hidden state in the client.
         var session=new MatchSession(new DeathmatchRules(),new[]{1,2,3,4},30000,7);
@@ -172,7 +174,7 @@ public sealed class AuthoritativeArenaTests
         Assert.Equal(0f,actor.X);Assert.Equal(0f,actor.Z);
         Assert.Equal(0f,victim.X);Assert.Equal(-1.5f,victim.Z);
         Assert.Equal(SocialBlendHint.Similar,SocialBlendRules.Observe(actor.EntityId,a.PublicSnapshot()));
-        a.Submit(1,new ArenaInput(1,0,0,true));a.Step();
+        Assert.True(a.Submit(1,new ArenaInput(1,0,0,true)));a.Step();
         Assert.Equal(150,a.PrivateFor(1).Score);
         Assert.False(a.PrivateFor(target).Alive);
     }

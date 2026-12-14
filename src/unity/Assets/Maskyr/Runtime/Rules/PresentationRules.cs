@@ -18,14 +18,25 @@ namespace Maskyr.Rules
         }
     }
 
-    // Practice feedback only: never predicts authoritative blending bonuses or
-    // distinguishes civilians, rivals or decoys. Visibility here is the public
-    // body flag, not a raycast or a claim that the actor is in line of sight.
+    // Common social geometry for authoritative online strikes and the
+    // practice-only cue. No hidden role classification or line-of-sight claim.
     public enum SocialBlendHint { Unavailable, Fast, Sparse, Mixed, Similar }
 
     public static class SocialBlendRules
     {
         public const float Radius=2.8f,MaximumPace=2f,PaceTolerance=.65f;
+        public const int RequiredFigures=2;
+        private static bool Valid(ArenaEntity body)=>body.EntityId>0&&body.Appearance>=0&&body.Appearance<AvatarCatalog.Count&&
+            body.X>=-12.01f&&body.X<=12.01f&&body.Z>=-10.01f&&body.Z<=10.01f&&body.Speed>=0&&body.Speed<=10;
+        private static bool Nearby(ArenaEntity own,ArenaEntity body)
+        {
+            float dx=body.X-own.X,dz=body.Z-own.Z;
+            return dx*dx+dz*dz<=Radius*Radius;
+        }
+        public static bool Matches(ArenaEntity own,ArenaEntity body)=>
+            Valid(own)&&Valid(body)&&own.Visible&&body.Visible&&own.EntityId!=body.EntityId&&
+            own.Speed<=MaximumPace&&body.Speed<=MaximumPace&&
+            own.Appearance==body.Appearance&&Math.Abs(body.Speed-own.Speed)<=PaceTolerance&&Nearby(own,body);
         public static SocialBlendHint Observe(int ownId,IReadOnlyList<ArenaEntity> bodies)
         {
             if(ownId<=0||bodies==null||bodies.Count>SceneBridgeCodec.MaxCrowd+16)return SocialBlendHint.Unavailable;
@@ -33,9 +44,7 @@ namespace Maskyr.Rules
             ArenaEntity own=default;bool found=false;
             foreach(var body in bodies)
             {
-                if(body.EntityId<=0||!ids.Add(body.EntityId)||body.Appearance<0||body.Appearance>=AvatarCatalog.Count||
-                    !(body.X>=-12.01f&&body.X<=12.01f&&body.Z>=-10.01f&&body.Z<=10.01f&&body.Speed>=0&&body.Speed<=10))
-                    return SocialBlendHint.Unavailable;
+                if(!Valid(body)||!ids.Add(body.EntityId))return SocialBlendHint.Unavailable;
                 if(body.EntityId==ownId){own=body;found=true;}
             }
             if(!found||!own.Visible)return SocialBlendHint.Unavailable;
@@ -44,13 +53,12 @@ namespace Maskyr.Rules
             foreach(var body in bodies)
             {
                 if(!body.Visible||body.EntityId==ownId)continue;
-                float dx=body.X-own.X,dz=body.Z-own.Z;
-                if(dx*dx+dz*dz>Radius*Radius)continue;
+                if(!Nearby(own,body))continue;
                 nearby++;
-                if(body.Appearance==own.Appearance&&body.Speed<=MaximumPace&&Math.Abs(body.Speed-own.Speed)<=PaceTolerance)similar++;
+                if(Matches(own,body))similar++;
             }
-            if(nearby<2)return SocialBlendHint.Sparse;
-            return similar>=2?SocialBlendHint.Similar:SocialBlendHint.Mixed;
+            if(nearby<RequiredFigures)return SocialBlendHint.Sparse;
+            return similar>=RequiredFigures?SocialBlendHint.Similar:SocialBlendHint.Mixed;
         }
     }
 

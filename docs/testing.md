@@ -195,3 +195,5 @@ Deferred audio budget tests check 300 requests in forward/reverse order against 
 Deferred market ambience sources cover visibility, radius and finite geometry, bounded gain and 30/120Hz smoothing equivalence, reset, unaffected water and one existing source per ambience component. No Unity listening or test run (#65).
 
 Deferred initiative regressions cover seeded rotation for 2/4/8 slots, same-tick opposed strikes under reversed input submission and smoke-before-Morph in both priority orders. No test/build execution (#66).
+
+Deferred shared-blend regressions exercise exact distance, pace, appearance, hidden/self/nonfinite exclusion and a synthetic world fixture with four matching restricted player appearances and no civilians; an ordinary authoritative hit receives the existing blended score. No execution (#67).
