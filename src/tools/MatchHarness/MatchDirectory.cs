@@ -17,11 +17,13 @@ internal sealed class MatchRoom
     private readonly object gate=new();
     private readonly Dictionary<int,MatchPeer> peers=new();
     private readonly DateTimeOffset waitUntil;
+    private readonly Action<string> onClosed;
     public DateTimeOffset ExpiresAt{get;}
     private AuthoritativeArena? arena;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires)
+    public MatchRoom(DateTimeOffset expires,Action<string> onClosed)
     {
+        this.onClosed=onClosed;
         ExpiresAt=expires;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2)<expires?DateTimeOffset.UtcNow.AddMinutes(2):expires;
     }
@@ -90,23 +92,25 @@ internal sealed class MatchRoom
     {
         state=terminal;Broadcast();
         foreach(var peer in peers.Values)peer.Frames.Writer.TryComplete();
+        onClosed(terminal=="finished"?"completed":"aborted");
     }
 }
 
-internal sealed class MatchDirectory : BackgroundService
+internal sealed class MatchDirectory(PracticeClosureQueue closures) : BackgroundService
 {
     private readonly object gate=new();
     private readonly Dictionary<Guid,MatchRoom> rooms=new();
     public (MatchRoom Room,MatchPeer Peer)? Attach(HarnessAdmission admission)
     {
-        if(admission.Population!=4||admission.Mode!="deathmatch"||admission.PolicyVersion!="alpha-v1"||
+        if(admission.Kind!="practice"||admission.Population!=4||admission.Mode!="deathmatch"||admission.PolicyVersion!="alpha-v1"||
             admission.MatchExpiresAt<=DateTimeOffset.UtcNow||admission.Slot<1||admission.Slot>4)return null;
         lock(gate)
         {
             if(!rooms.TryGetValue(admission.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new MatchRoom(admission.MatchExpiresAt);rooms.Add(admission.MatchId,room);
+                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)));
+                rooms.Add(admission.MatchId,room);
             }
             var peer=room.Attach(admission.Slot);
             return peer is null?null:(room,peer);

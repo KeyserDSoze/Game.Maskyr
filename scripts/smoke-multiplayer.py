@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +50,13 @@ def main():
     dll = ROOT / "src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll"
     subprocess.run(["dotnet", str(dll), "--probe"], input=json.dumps(payload),
         text=True, check=True, timeout=60, env=env)
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        if all(call(token, "/api/matchmaking/me")["state"] == "idle" for token in tokens):
+            break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("Aborted match did not release its roster.")
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
     print("Full local multiplayer smoke passed: real OIDC, PostgreSQL queue, tickets, four WebSockets, no XP.")

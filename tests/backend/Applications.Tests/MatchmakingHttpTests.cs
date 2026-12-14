@@ -20,12 +20,14 @@ public sealed class MatchmakingHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
     }
 
-    [Fact]
-    public async Task InternalAdmissionFailsClosedWithoutServerCredential()
+    [Theory]
+    [InlineData("/internal/matches/admit")]
+    [InlineData("/internal/matches/practice-close")]
+    public async Task InternalAdmissionFailsClosedWithoutServerCredential(string path)
     {
         using var factory=new WebApplicationFactory<Program>();
         using var client=factory.CreateClient();
-        using var response=await client.PostAsync("/internal/matches/admit",
+        using var response=await client.PostAsync(path,
             new StringContent("{\"matchId\":\"00000000-0000-0000-0000-000000000001\",\"ticket\":\"fake\"}",
             System.Text.Encoding.UTF8,"application/json"));
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);

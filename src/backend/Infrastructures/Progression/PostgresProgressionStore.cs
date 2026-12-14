@@ -39,13 +39,20 @@ public sealed class PostgresProgressionStore(PostgresConnection database, Progre
     public async Task<XpReceipt> SettleAsync(Guid matchId, Guid playerId, MatchOutcome outcome,
         CancellationToken cancellationToken)
     {
-        if (matchId == Guid.Empty || playerId == Guid.Empty)
-            throw new ArgumentException("Match and player IDs must not be empty.");
-        _ = policy.GetReward(outcome);
-
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(
             System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        var receipt=await SettleWithinAsync(connection,transaction,matchId,playerId,outcome,cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return receipt;
+    }
+
+    internal async Task<XpReceipt> SettleWithinAsync(NpgsqlConnection connection,NpgsqlTransaction transaction,
+        Guid matchId,Guid playerId,MatchOutcome outcome,CancellationToken cancellationToken)
+    {
+        if (matchId == Guid.Empty || playerId == Guid.Empty)
+            throw new ArgumentException("Match and player IDs must not be empty.");
+        _ = policy.GetReward(outcome);
 
         // A player row is the serialization boundary for all their settlements.
         // Lock before reading the ledger so concurrent retries and distinct matches are both safe.
@@ -77,7 +84,6 @@ public sealed class PostgresProgressionStore(PostgresConnection database, Progre
             if (existing.Outcome != outcome)
                 throw new InvalidOperationException("The match result conflicts with an existing settlement.");
 
-            await transaction.CommitAsync(cancellationToken);
             return existing;
         }
 
@@ -111,7 +117,6 @@ public sealed class PostgresProgressionStore(PostgresConnection database, Progre
         await SaveUnlocksAsync(connection, transaction, playerId, UnlockKind.Skill,
             change.After.UnlockedSkills, receipt.PolicyVersion, cancellationToken);
 
-        await transaction.CommitAsync(cancellationToken);
         return receipt;
     }
 

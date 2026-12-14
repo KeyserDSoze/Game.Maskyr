@@ -12,6 +12,8 @@ public class HarnessProgram
         var port=builder.Configuration.GetValue("Harness:Port",8090);
         builder.WebHost.ConfigureKestrel(options=>options.Listen(IPAddress.Loopback,port));
         builder.Services.AddSingleton<IMatchAdmissionClient,LocalAdmissionClient>();
+        builder.Services.AddSingleton<PracticeClosureQueue>();
+        builder.Services.AddHostedService<PracticeClosureWorker>();
         builder.Services.AddSingleton<MatchDirectory>();
         builder.Services.AddHostedService<MatchDirectory>(services=>services.GetRequiredService<MatchDirectory>());
         builder.Services.AddSingleton<SocketGateway>();

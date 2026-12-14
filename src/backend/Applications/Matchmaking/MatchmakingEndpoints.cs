@@ -8,6 +8,7 @@ namespace Game.Maskyr.Applications.Matchmaking;
 internal static class MatchmakingEndpoints
 {
     private sealed record AdmitRequest(Guid MatchId,string Ticket);
+    private sealed record CloseRequest(Guid MatchId,string State);
 
     public static void MapMatchmaking(this WebApplication app)
     {
@@ -40,16 +41,23 @@ internal static class MatchmakingEndpoints
         });
 
         // A separate machine credential, disabled unless explicitly configured.
-        // Deploy behind private TLS; never give this key to a game client.
+        // Practice admission is local Development only; never give this key to a game client.
         app.MapPost("/internal/matches/admit",async(HttpContext context,AdmitRequest request,
             ServerAdmissionCredential credential,IMatchmakingStore store,CancellationToken ct)=>
         {
             context.Response.Headers.CacheControl="no-store";
-            if((!app.Environment.IsDevelopment() && !context.Request.IsHttps) ||
+            if(!app.Environment.IsDevelopment() ||
                 !credential.Accepts(context.Request.Headers["X-Maskyr-Server-Key"].ToString()))
                 return Results.Unauthorized();
             var result=await store.ConsumeAsync(request.MatchId,request.Ticket,ct);
             return result is null ? Results.Unauthorized() : Results.Ok(result);
+        });
+        app.MapPost("/internal/matches/practice-close",async(HttpContext context,CloseRequest request,
+            ServerAdmissionCredential credential,IMatchmakingStore store,CancellationToken ct)=>
+        {
+            if(!app.Environment.IsDevelopment()||!credential.Accepts(context.Request.Headers["X-Maskyr-Server-Key"].ToString()))
+                return Results.Unauthorized();
+            return await store.ClosePracticeAsync(request.MatchId,request.State,ct)?Results.NoContent():Results.Conflict();
         });
     }
 }

@@ -10,3 +10,6 @@ Domain tests cover boundaries, overflow, cross-level rewards, invalid policy and
 
 ## API
 `GET /api/players/me/progression` requires a validated bearer token, derives identity from issuer/subject, and returns policyVersion, totalXp, level, currentLevelXp, nextLevelXp, unlockedCharacters and unlockedSkills. Create/recover the profile with POST /api/players/me first; a missing player returns 404. There is deliberately no HTTP award endpoint. The internal persistence port is exercised by integration tests until authoritative match results exist.
+
+## Whole-match ranked foundation
+Internal IRankedMatchSettlement now atomically persists exact four-slot ranked results, XP awards and unlocks with match closure. Identical replay returns original receipts; conflict, practice match, incomplete roster, wrong policy or invalid timing are rejected. Tied leaders currently receive zero XP, lower completed scores receive defeat XP (provisional). No ranked allocation or authenticated result endpoint exists; local harness practice cannot award XP. See ADR 0015.

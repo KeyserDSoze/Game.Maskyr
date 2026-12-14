@@ -35,7 +35,9 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         await using(var cmd=Cmd(c,tx,"""
             SELECT m.id, p.slot, m.expires_at, m.mode
             FROM maskyr_match_members p JOIN maskyr_matches m ON m.id=p.match_id
-            WHERE p.player_id=@player AND m.expires_at>@now
+            WHERE p.player_id=@player AND m.state='allocated' AND m.expires_at>@now
+            AND (m.admission_until>@now OR
+                (SELECT count(*) FROM maskyr_match_members a WHERE a.match_id=m.id AND a.admitted_at IS NOT NULL)=4)
             ORDER BY m.created_at DESC LIMIT 1
             """,("player",player),("now",now)))
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
@@ -115,12 +117,37 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
                 UPDATE maskyr_match_members p SET ticket_hash=@hash,ticket_until=LEAST(@expiry,m.admission_until)
                 FROM maskyr_matches m
                 WHERE p.match_id=m.id AND p.match_id=@match AND p.player_id=@player
-                AND p.admitted_at IS NULL AND m.admission_until>@now
+                AND p.admitted_at IS NULL AND m.state='allocated' AND m.kind='practice' AND m.admission_until>@now
                 RETURNING p.ticket_until
                 """,("hash",hash),("expiry",expires),("match",match),("player",playerId),("now",now));
             await using var reader=await cmd.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct) ? new AdmissionTicket(match,token,reader.GetFieldValue<DateTimeOffset>(0)) : null;
         },ct);
+
+    public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+    {
+        if(matchId==Guid.Empty||(state!="completed"&&state!="aborted"))return Task.FromResult(false);
+        return Transaction(async(c,tx,now)=>
+        {
+            await using(var update=Cmd(c,tx,"""
+                UPDATE maskyr_matches m SET state=@state,closed_at=@now
+                WHERE m.id=@match AND m.kind='practice' AND m.state='allocated'
+                AND (SELECT count(*) FROM maskyr_match_members p WHERE p.match_id=m.id AND p.admitted_at IS NOT NULL)>=@minimum
+                """,("state",state),("now",now),("match",matchId),("minimum",state=="completed"?4:1)))
+            {
+                if(await update.ExecuteNonQueryAsync(ct)==0)
+                {
+                    await using var replay=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_matches WHERE id=@match AND kind='practice' AND state=@state)",
+                        ("match",matchId),("state",state));
+                    return await replay.ExecuteScalarAsync(ct) is true;
+                }
+            }
+            await using var revoke=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL WHERE match_id=@match",
+                ("match",matchId));
+            await revoke.ExecuteNonQueryAsync(ct);
+            return true;
+        },ct);
+    }
 
     public Task<MatchAdmission?> ConsumeAsync(Guid matchId,string token,CancellationToken ct)
     {
@@ -133,12 +160,12 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
                 UPDATE maskyr_match_members p SET admitted_at=@now,ticket_hash=NULL,ticket_until=NULL
                 FROM maskyr_matches m
                 WHERE m.id=p.match_id AND p.match_id=@match AND p.ticket_hash=@hash
-                AND p.admitted_at IS NULL AND p.ticket_until>@now AND m.admission_until>@now AND m.expires_at>@now
-                RETURNING p.player_id,p.slot,m.mode,m.policy_version,m.expires_at
+                AND p.admitted_at IS NULL AND m.state='allocated' AND m.kind='practice' AND p.ticket_until>@now AND m.admission_until>@now AND m.expires_at>@now
+                RETURNING p.player_id,p.slot,m.mode,m.policy_version,m.expires_at,m.kind
                 """,("match",matchId),("hash",hash),("now",now));
             await using var reader=await cmd.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct) ? new MatchAdmission(matchId,reader.GetGuid(0),reader.GetInt32(1),
-                Size,reader.GetString(2),reader.GetString(3),reader.GetFieldValue<DateTimeOffset>(4)) : null;
+                Size,reader.GetString(2),reader.GetString(3),reader.GetFieldValue<DateTimeOffset>(4),reader.GetString(5)) : null;
         },ct);
     }
 }

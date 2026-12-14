@@ -58,6 +58,7 @@ public sealed class MatchTransportTests
             await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
             var aborted=await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct);
             Assert.Equal("aborted",aborted.GetProperty("state").GetString());
+            Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
         }
         finally { foreach(var socket in sockets){socket.Abort();socket.Dispose();} }
     }
@@ -106,6 +107,12 @@ public sealed class MatchTransportTests
     private sealed class FixtureAdmission(Guid match):IMatchAdmissionClient
     {
         private readonly ConcurrentDictionary<int,byte> consumed=new();
+        public TaskCompletionSource<string> Closed {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+        {
+            if(matchId!=match)return Task.FromResult(false);
+            Closed.TrySetResult(state);return Task.FromResult(true);
+        }
         public static string Token(int slot)=>slot.ToString("X64");
         public Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)
         {

@@ -70,6 +70,27 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 CHECK(ticket_hash IS NULL OR octet_length(ticket_hash)=32)
             );
             CREATE INDEX maskyr_match_members_player_idx ON maskyr_match_members(player_id);
+            """),
+        (4, """
+            ALTER TABLE maskyr_matches
+                ADD COLUMN kind text NOT NULL DEFAULT 'practice' CHECK(kind IN ('practice','ranked')),
+                ADD COLUMN state text NOT NULL DEFAULT 'allocated' CHECK(state IN ('allocated','completed','aborted')),
+                ADD COLUMN closed_at timestamptz,
+                ADD CHECK((state='allocated')=(closed_at IS NULL));
+            CREATE TABLE maskyr_ranked_results (
+                match_id uuid NOT NULL,
+                player_id uuid NOT NULL,
+                slot integer NOT NULL CHECK(slot BETWEEN 1 AND 4),
+                score integer NOT NULL CHECK(score BETWEEN -48000 AND 72000),
+                outcome text NOT NULL CHECK(outcome IN ('Victory','Defeat','Draw')),
+                awarded_xp integer NOT NULL CHECK(awarded_xp>=0),
+                total_xp_after bigint,
+                PRIMARY KEY(match_id,player_id),
+                UNIQUE(match_id,slot),
+                FOREIGN KEY(match_id,player_id) REFERENCES maskyr_match_members(match_id,player_id),
+                CHECK((outcome='Draw' AND awarded_xp=0 AND total_xp_after IS NULL) OR
+                    (outcome<>'Draw' AND awarded_xp>0 AND total_xp_after>=awarded_xp))
+            );
             """)
     ];
 

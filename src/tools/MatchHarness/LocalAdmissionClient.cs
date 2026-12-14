@@ -3,10 +3,11 @@ using System.Net.Http.Json;
 namespace Game.Maskyr.MatchHarness;
 
 public sealed record HarnessAdmission(Guid MatchId,Guid PlayerId,int Slot,int Population,string Mode,
-    string PolicyVersion,DateTimeOffset MatchExpiresAt);
+    string PolicyVersion,DateTimeOffset MatchExpiresAt,string Kind="practice");
 
 public interface IMatchAdmissionClient
 {
+    Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct);
     Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct);
 }
 
@@ -36,6 +37,14 @@ internal sealed class LocalAdmissionClient : IMatchAdmissionClient,IDisposable
         using var response=await http.SendAsync(request,ct);
         if(!response.IsSuccessStatusCode)return null;
         return await response.Content.ReadFromJsonAsync<HarnessAdmission>(cancellationToken:ct);
+    }
+    public async Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+    {
+        using var request=new HttpRequestMessage(HttpMethod.Post,"/internal/matches/practice-close");
+        request.Headers.Add("X-Maskyr-Server-Key",key);
+        request.Content=JsonContent.Create(new{matchId,state});
+        using var response=await http.SendAsync(request,ct);
+        return response.IsSuccessStatusCode;
     }
     public void Dispose()=>http.Dispose();
 }

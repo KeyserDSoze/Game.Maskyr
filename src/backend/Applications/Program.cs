@@ -43,7 +43,8 @@ var identity = migrate
 builder.Services.AddSingleton(ProgressionConfiguration.Load(builder.Configuration));
 builder.Services.AddSingleton<PostgresProgressionStore>();
 builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequiredService<PostgresProgressionStore>());
-builder.Services.AddSingleton<IMatchXpSettlement>(services => services.GetRequiredService<PostgresProgressionStore>());
+// Whole-roster settlement is internal only; no HTTP ranked ingress exists.
+builder.Services.AddSingleton<IRankedMatchSettlement,PostgresRankedSettlement>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
 {
