@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using Maskyr.Gameplay;
+using Maskyr.Rules;
 
 namespace Maskyr.Crowd
 {
@@ -48,7 +49,7 @@ namespace Maskyr.Crowd
                 controller.radius = 0.4f;
                 actor.AddComponent<PlayerMotor>();
                 PlaceholderAvatar.AddTo(actor);
-                PlaceholderAvatar.SetAppearance(actor, agents.Count % 4);
+                PlaceholderAvatar.SetAppearance(actor, AvatarCatalog.CrowdIndex(agents.Count));
                 var agent = actor.AddComponent<CrowdAgent>();
                 agent.Initialize(routes[spawn.RouteIndex], spawn);
                 agents.Add(agent);

@@ -8,3 +8,6 @@ Next art milestone: one finished representative courtyard corner, PBR materials,
 
 ## Art study 01
 Original procedural courtyard study generator, reusable arch mesh, albedo materials and spatial fountain sound source are implemented in code. See [art study](hollow-city-art-study.md) and [asset inventory](asset-inventory.md). HDRP activation, screenshots, final art, rigged avatars and measured performance remain pending.
+
+## Character study 01
+Four role-independent articulated avatar prototypes and distance-driven gait are implemented in source. See [character pipeline](character-pipeline.md). These are not final skinned characters or realistic animations; actual Unity review remains required.

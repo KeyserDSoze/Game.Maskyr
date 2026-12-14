@@ -128,6 +128,17 @@ namespace Maskyr.Editor
             Selection.activeGameObject=city.gameObject;
         }
 
+        [MenuItem("Maskyr/Upgrade current art study walker")]
+        public static void UpgradeWalker()
+        {
+            var scene=SceneManager.GetActiveScene();
+            if(scene.path!=ScenePath) return;
+            var walker=Object.FindFirstObjectByType<LocalInput>();
+            if(!walker) return;
+            PlaceholderAvatar.SetAppearance(walker.gameObject,0);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
         private static Shader ChooseShader()
         {
             var pipeline=GraphicsSettings.currentRenderPipeline;

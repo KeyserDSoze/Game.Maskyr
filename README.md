@@ -47,3 +47,5 @@ Portable Deathmatch score/target/timing rules and starter skill cooldowns are im
 Offline Deathmatch practice scene adapter: one local player, three simple bots, role-agnostic strike selection, target-color hint, score, timer and respawn. See [practice](docs/deathmatch-practice.md). No playable build has been verified in Unity yet.
 
 First original environment art-study generator: [The Hollow City](docs/hollow-city-art-study.md). Separate scene, procedural architecture and spatial fountain audio; generated assets, HDRP activation and visual verification pending licensed Unity execution.
+
+Four original role-independent articulated avatar prototypes with distance-driven locomotion: [character pipeline](docs/character-pipeline.md). No final skinned models or verified Unity output yet.

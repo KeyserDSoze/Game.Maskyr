@@ -44,3 +44,6 @@ Run 49180870692 succeeded (75 .NET cases). Added five xUnit selection cases and 
 
 ## Art study increment
 Run 49182105090 succeeded (80 .NET cases). Added 11 xUnit arch profile/audio generation cases and two Unity EditMode plus one PlayMode test. CI minimum 81 fast + 10 PostgreSQL, Unity minimum 24 EditMode + 5 PlayMode. Unity scene generation, screenshots, HDRP and audio listening not executed in authoring environment. Test source precedes implementation; red execution not verified.
+
+## Avatar increment
+Run 49182765284 succeeded (91 .NET cases). Added eight xUnit catalog/gait cases and one Unity PlayMode case for shared appearance, collider parity and death/respawn. Gates: 89 fast + 10 PostgreSQL; 24 EditMode + 6 PlayMode. Tests authored before implementation, red execution not verified. Unity import, animation review, rendering and performance remain pending.

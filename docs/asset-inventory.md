@@ -8,6 +8,7 @@ Public repository: only original or redistributable assets. No third-party art o
 | Paving/facades/stalls/fountain | Maskyr HollowCityScene editor generator; Unity primitives | Original layout and generated scene; Unity engine primitives; combined paving meshes | Prototype |
 | Masonry/plaster textures | Maskyr SurfaceTexture seeded generation | Original project-generated | Prototype albedo only |
 | Fountain ambience | Maskyr AmbientLoop generated samples | Original project-generated; no external samples | Prototype |
-| Avatar capsule | Unity primitive with Maskyr palette | Unity engine primitive | Placeholder |
+| Avatar capsule | Unity primitive | Unity engine primitive | Editor preview / legacy |
+| Four articulated avatar prototypes | AvatarPresentation original layout, Unity primitives, procedural gait | Project-generated geometry layout; no imported meshes or animations | Prototype |
 
 For every future imported asset record source URL, author, license/version, redistribution permission, attribution and modifications; do not commit paid/nonredistributable source assets to this public repository. Commit reviewed Unity .meta files alongside assets and follow Git LFS policy for large binaries.

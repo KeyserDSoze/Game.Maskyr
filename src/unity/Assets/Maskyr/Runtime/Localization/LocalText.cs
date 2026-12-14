@@ -16,7 +16,7 @@ namespace Maskyr.Localization
             ["active"] = new[] { "Active", "Attiva" },
             ["ready"] = new[] { "Ready", "Pronta" },
             ["match-score"] = new[] { "Score", "Punteggio" },
-            ["match-target"] = new[] { "Target color", "Colore bersaglio" },
+            ["match-target"] = new[] { "Target archetype", "Archetipo bersaglio" },
             ["match-time"] = new[] { "Time", "Tempo" },
             ["match-find"] = new[] { "Find your target", "Trova il bersaglio" },
             ["match-hit"] = new[] { "Target eliminated", "Bersaglio eliminato" },
@@ -32,7 +32,11 @@ namespace Maskyr.Localization
             ["color-1"] = new[] { "Red", "Rosso" },
             ["color-2"] = new[] { "Blue", "Blu" },
             ["color-3"] = new[] { "Green", "Verde" },
-            ["color-4"] = new[] { "Ochre", "Ocra" }
+            ["color-4"] = new[] { "Ochre", "Ocra" },
+            ["noble"] = new[] { "The Noble", "Il Nobile" },
+            ["alchemist"] = new[] { "The Alchemist", "L’Alchimista" },
+            ["mercenary"] = new[] { "The Mercenary", "Il Mercenario" },
+            ["phantom"] = new[] { "The Phantom", "Il Fantasma" }
         };
         public static string Get(string key, string locale)
         {
