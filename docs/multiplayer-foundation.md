@@ -1,0 +1,7 @@
+# Multiplayer foundation
+
+Control plane: migration 3 creates one expiring FIFO queue, matches and roster slots. Four players form a Deathmatch; 90-second heartbeat by POST join; leave only before assignment; 2-minute admission, 15-minute lease. Authenticated own-view endpoints return no other player identities. POST ticket issues a 45-second maximum one-use opaque token, stores digest only, rotates previous unconsumed token. Internal admission validates explicit machine key and consumes token for its match. No default machine key, no public award endpoint. See ADR 0012.
+
+Simulation: Unity-independent AuthoritativeArena runs one fixed tick at 30 Hz, takes authenticated slot and bounded sequenced movement/strike intents, normalizes diagonals, drops stale/replayed inputs and stops movement after eight ticks without fresh input. MatchSession owns score, respawn, time and target rules. Crowd and player entities share public snapshot fields; private view carries own entity ID, target appearance, score and ack. Seeded shuffled entity IDs are not slot IDs. This is a flat bounded protocol test arena without Unity collision/navmesh, abilities, physics occlusion, prediction, reconnect or network privacy proof; movement/respawn cues can still distinguish roles. No result or XP submission is connected. Actual Unity headless integration remains pending.
+
+Wire v1 will send input intents and public snapshot plus private per-connection state. The API is never in the tick path. See #3 #15 #16 #30.

@@ -65,3 +65,6 @@ Migration 2 adds a nonnegative XP projection, a match/player award ledger and ea
 
 ## Offline crowd
 Seeded route planning, pedestrian driver and shared player motor are separate Unity runtime components. PlayerBlend is a private local prototype; online authority, spatial indexing, navigation and relevance remain future work. See [crowd simulation](crowd-simulation.md).
+
+## Multiplayer foundation
+Durable PostgreSQL matchmaking and one-time admission are implemented; separate flat test arena uses shared portable rules at 30 Hz. No control-plane call on tick. See [multiplayer foundation](multiplayer-foundation.md), ADR 0012 and ADR 0013. Production Unity dedicated simulation/transport remain pending.
