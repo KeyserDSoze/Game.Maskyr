@@ -17,6 +17,28 @@ namespace Maskyr.Rules
         }
     }
 
+    // Portable client-side consistency checks; server still owns competitive state.
+    public static class RankedStandingRules
+    {
+        public static bool ValidKey(string key)
+        {
+            if(string.IsNullOrEmpty(key)||key.Length>64||key[0]<'a'||key[0]>'z')return false;
+            foreach(char c in key)
+                if(!(c>='a'&&c<='z'||c>='0'&&c<='9'||c=='-'))return false;
+            return true;
+        }
+
+        public static bool ValidTotals(long played,long victories,long defeats,long draws,long points,
+            bool hasPosition,long position,long participants)
+        {
+            if(played<0||victories<0||defeats<0||draws<0||points<0||participants<0||
+                victories>played||defeats>played-victories||draws!=played-victories-defeats)
+                return false;
+            if(victories>(long.MaxValue-draws)/3||points!=victories*3+draws)return false;
+            return played==0?!hasPosition&&position==0:hasPosition&&position>=1&&position<=participants;
+        }
+    }
+
     public readonly struct PresentationSettings
     {
         public readonly string Locale;

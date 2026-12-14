@@ -39,6 +39,29 @@ namespace Maskyr.Networking
             else if(self.team!=0||self.round!=0||self.hunter||self.roundRemainingMs!=0||self.teamScore!=0)
                 throw new InvalidDataException("Unexpected team state.");
         }
+        public static void ValidateSeason(RankedSeasonMessage season)
+        {
+            if(season==null||!RankedStandingRules.ValidTotals(season.played,season.victories,season.defeats,
+                season.draws,season.points,season.hasPosition,season.position,season.participants))
+                throw new InvalidDataException("Invalid competitive totals.");
+            if(season.state=="inactive")
+            {
+                if(!string.IsNullOrEmpty(season.seasonKey)||!string.IsNullOrEmpty(season.startsAt)||
+                    !string.IsNullOrEmpty(season.endsAt)||season.played!=0||season.participants!=0)
+                    throw new InvalidDataException("Unexpected inactive season data.");
+                return;
+            }
+            if((season.state!="active"&&season.state!="upcoming"&&season.state!="closed")||
+                !RankedStandingRules.ValidKey(season.seasonKey)||
+                !System.DateTimeOffset.TryParse(season.startsAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out var start)||
+                !System.DateTimeOffset.TryParse(season.endsAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out var end)||
+                end<=start||end-start>System.TimeSpan.FromDays(180)||
+                (season.state=="upcoming"&&(season.played!=0||season.participants!=0)))
+                throw new InvalidDataException("Invalid competitive season.");
+        }
+
         public static void ValidateLobby(LobbyMessage lobby)
         {
             if(lobby==null||!System.Guid.TryParse(lobby.lobbyId,out var id)||id==System.Guid.Empty||

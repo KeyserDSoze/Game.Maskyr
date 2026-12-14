@@ -35,3 +35,5 @@ docker compose -p maskyr-local-multiplayer -f scripts/compose.yaml -f scripts/co
 ```
 
 This explicit local Development CLI does not start the API or activate ranked. No HTTP season creation. The profile includes a bilingual current-season panel; no fabricated rank when no recorded result. Native Unity remains unverified.
+
+Competitive client validation checks the season key, bounded window, nonnegative totals, exact outcome sum, provisional points formula and rank/participant consistency before rendering. An active unranked player sees an explicit localized unranked label and the aggregate participant count. No new public endpoints or authority changes.

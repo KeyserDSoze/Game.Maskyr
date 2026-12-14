@@ -61,6 +61,8 @@ namespace Maskyr.Localization
             ["settings-footsteps"] = new[] { "Footsteps", "Passi" },
             ["settings-scale"] = new[] { "Interface scale", "Dimensione interfaccia" },
             ["settings-contrast"] = new[] { "High contrast HUD", "HUD ad alto contrasto" },
+            ["season-unranked"] = new[] { "Not yet ranked", "Non ancora in classifica" },
+            ["season-participants"] = new[] { "Participants", "Partecipanti" },
             ["season-title"] = new[] { "Competitive season", "Stagione competitiva" },
             ["season-inactive"] = new[] { "No active ranked season.", "Nessuna stagione classificata attiva." },
             ["season-points"] = new[] { "Standing points", "Punti classifica" },

@@ -23,6 +23,7 @@ namespace Maskyr.Networking
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
         public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null)
         {
+            if(rankedSeason!=null)SnapshotValidation.ValidateSeason(rankedSeason);
             season=rankedSeason;
             this.profile=profile??throw new ArgumentNullException(nameof(profile));
             if(saved==null||!Contains(profile.unlockedCharacters,saved.characterId)||saved.skills==null||
@@ -83,8 +84,9 @@ namespace Maskyr.Networking
             }
             GUI.Label(new Rect(35,216,610,28),season.seasonKey);
             GUI.Label(new Rect(35,250,610,28),LocalText.Get("season-points",locale)+": "+season.points+
-                " | "+LocalText.Get("season-rank",locale)+": "+(season.hasPosition?season.position+"/"+season.participants:"—"));
-            GUI.Label(new Rect(35,284,610,28),LocalText.Get("stats-completed",locale)+": "+season.played);
+                " | "+(season.hasPosition?LocalText.Get("season-rank",locale)+": "+season.position:LocalText.Get("season-unranked",locale)));
+            GUI.Label(new Rect(35,284,610,28),LocalText.Get("stats-completed",locale)+": "+season.played+
+                " | "+LocalText.Get("season-participants",locale)+": "+season.participants);
             GUI.Label(new Rect(35,318,610,28),LocalText.Get("history-victory",locale)+": "+season.victories+" | "+
                 LocalText.Get("history-defeat",locale)+": "+season.defeats+" | "+LocalText.Get("history-draw",locale)+": "+season.draws);
             if(DateTimeOffset.TryParse(season.endsAt,System.Globalization.CultureInfo.InvariantCulture,
