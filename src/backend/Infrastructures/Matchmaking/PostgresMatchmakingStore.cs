@@ -33,17 +33,22 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
     internal static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct)
     {
         await using(var cmd=Cmd(c,tx,"""
-            SELECT m.id, p.slot, m.expires_at, m.mode,p.admitted_at IS NOT NULL
+            SELECT m.id, p.slot, m.expires_at, m.mode,p.admitted_at IS NOT NULL,m.kind
             FROM maskyr_match_members p JOIN maskyr_matches m ON m.id=p.match_id
+            LEFT JOIN maskyr_ranked_runs run ON run.match_id=m.id
             WHERE p.player_id=@player AND m.state='allocated' AND m.expires_at>@now
-            AND (m.admission_until>@now OR
-                (SELECT count(*) FROM maskyr_match_members a WHERE a.match_id=m.id AND a.admitted_at IS NOT NULL)=4)
+            AND (CASE WHEN run.match_id IS NOT NULL THEN
+                run.revoked_at IS NULL AND run.expires_at>@now AND (run.started_at IS NOT NULL OR m.admission_until>@now)
+                ELSE (m.admission_until>@now OR
+                    (SELECT count(*) FROM maskyr_match_members a WHERE a.match_id=m.id AND a.admitted_at IS NOT NULL)=4)
+                END)
             ORDER BY m.created_at DESC LIMIT 1
             """,("player",player),("now",now)))
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
             if(await reader.ReadAsync(ct))
-                return new QueueView("assigned",reader.GetGuid(0),reader.GetInt32(1),
-                    reader.GetFieldValue<DateTimeOffset>(2),reader.GetString(3),reader.GetBoolean(4));
+                return reader.GetString(5)=="ranked"?new QueueView("busy"):
+                    new QueueView("assigned",reader.GetGuid(0),reader.GetInt32(1),
+                        reader.GetFieldValue<DateTimeOffset>(2),reader.GetString(3),reader.GetBoolean(4));
         await using(var cmd=Cmd(c,tx,"SELECT expires_at,mode FROM maskyr_match_queue WHERE player_id=@player AND expires_at>@now",
             ("player",player),("now",now)))
         await using(var reader=await cmd.ExecuteReaderAsync(ct))
@@ -61,7 +66,7 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         return Transaction(async(c,tx,now)=>
         {
             var current=await View(c,tx,playerId,now,ct);
-            if(current.State=="assigned") return current;
+            if(current.State is "assigned" or "busy") return current;
             await using(var activeLobby=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_practice_lobby_members m JOIN maskyr_practice_lobbies l ON l.id=m.lobby_id WHERE m.player_id=@player AND l.expires_at>@now)",("player",playerId),("now",now)))
                 if(await activeLobby.ExecuteScalarAsync(ct) is true)return new QueueView("lobby");
             await using(var prune=Cmd(c,tx,"DELETE FROM maskyr_match_queue WHERE expires_at<=@now",("now",now)))

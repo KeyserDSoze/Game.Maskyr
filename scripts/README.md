@@ -31,3 +31,6 @@ Test accounts are disposable fixtures, not production users: `player-one` / `Mas
 
 ## Local multiplayer preview
 Use `bash scripts/multiplayer.sh start` or `./scripts/multiplayer.ps1 start` after stopping existing stacks with overlapping ports. Separate project maskyr-local-multiplayer, random server-only key, four disposable users, foreground loopback .NET transport harness. Ctrl+C then `stop` to shut down containers without deleting volumes. The real four-socket smoke runs in scripts/smoke-identity.sh after the Release solution build. See docs/multiplayer-foundation.md. Unity headless physics server is not yet implemented.
+
+## Local ranked lease recovery
+After migrations, an operator can run `docker compose -p maskyr-local-multiplayer -f scripts/compose.yaml -f scripts/compose.identity.yaml run --rm --no-deps api --reconcile-ranked 100` in the local Development stack. Only eligible expired scoped ranked runs are aborted, with a maximum of 100 per invocation (1–100 accepted). Output contains only the count. It does not award XP, close practice, modify completed results or repair partial ledgers. Repeat explicitly when a batch is full. No production scheduler is enabled.

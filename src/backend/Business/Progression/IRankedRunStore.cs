@@ -8,6 +8,8 @@ public interface IRankedRunStore
     Task<RankedRunGrant?> IssueAsync(Guid matchId,CancellationToken ct);
     Task<bool> StartAsync(Guid matchId,string token,CancellationToken ct);
     Task<bool> AbortAsync(Guid matchId,string token,CancellationToken ct);
+    // Trusted bounded cleanup; no worker token required after the run becomes ineligible.
+    Task<int> ReconcileExpiredAsync(int limit,CancellationToken ct);
 }
 
 public interface IRankedRunSettlement

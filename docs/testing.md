@@ -87,3 +87,6 @@ Added ten portable standings cases (including overflow, invalid keys and absent 
 
 ## Competitive season archive
 Added two HTTP authorization cases, extended the existing real PostgreSQL season fixture with a second scoped run across consecutive seasons, and added two Unity EditMode cases for bounded unique ordered historical views and localization. Source tests precede implementation; actual execution and native review pending. See #35.
+
+## Ranked recovery and practice isolation
+Two real PostgreSQL regression cases cover admission and lease cutoffs, bounded/idempotent reconciliation, ticket clearing, private aborted history, busy isolation, completed replay and preservation of practice/legacy/partial ledger rows. One Unity EditMode source checks generic busy wire and EN/IT label. Tests precede implementation in Git history; execution pending (#36).

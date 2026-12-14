@@ -64,6 +64,44 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
         },ct);
     }
 
+    public Task<int> ReconcileExpiredAsync(int limit,CancellationToken ct)
+    {
+        if(limit<1||limit>RankedRunRules.ReconciliationLimit)throw new ArgumentOutOfRangeException(nameof(limit));
+        return Transaction(async(c,tx,now)=>
+        {
+            var closed=new List<Guid>();
+            // Same control-plane lock as allocation, admission, start and settlement.
+            // Never mutate an ambiguous partial result: leave it for explicit investigation.
+            await using(var reconcile=Cmd(c,tx,"""
+                WITH candidates AS (
+                    SELECT m.id FROM maskyr_matches m JOIN maskyr_ranked_runs run ON run.match_id=m.id
+                    WHERE m.kind='ranked' AND m.state='allocated'
+                      AND (m.expires_at<=@now OR run.expires_at<=@now OR
+                           (run.started_at IS NULL AND m.admission_until<=@now))
+                      AND NOT EXISTS(SELECT 1 FROM maskyr_xp_ledger l WHERE l.match_id=m.id)
+                      AND NOT EXISTS(SELECT 1 FROM maskyr_ranked_results r WHERE r.match_id=m.id)
+                    ORDER BY CASE WHEN run.started_at IS NULL THEN LEAST(m.admission_until,run.expires_at,m.expires_at)
+                        ELSE LEAST(run.expires_at,m.expires_at) END,m.id
+                    LIMIT @limit
+                ), revoked AS (
+                    UPDATE maskyr_ranked_runs run SET revoked_at=COALESCE(run.revoked_at,@now)
+                    FROM candidates q WHERE run.match_id=q.id RETURNING run.match_id
+                )
+                UPDATE maskyr_matches m SET state='aborted',closed_at=@now
+                FROM revoked r WHERE m.id=r.match_id RETURNING m.id
+                """,("now",now),("limit",limit)))
+            await using(var reader=await reconcile.ExecuteReaderAsync(ct))
+                while(await reader.ReadAsync(ct))closed.Add(reader.GetGuid(0));
+            if(closed.Count>0)
+            {
+                await using var clear=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL WHERE match_id=ANY(@matches)",
+                    ("matches",closed.ToArray()));
+                await clear.ExecuteNonQueryAsync(ct);
+            }
+            return closed.Count;
+        },ct);
+    }
+
     public Task<bool> AbortAsync(Guid matchId,string token,CancellationToken ct)
     {
         var hash=TokenHash(token);

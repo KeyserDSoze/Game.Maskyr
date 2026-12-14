@@ -20,7 +20,10 @@ var migrate = args is ["--migrate"];
 var seasonCommand=args.Length>0&&args[0]=="--create-season";
 if(seasonCommand&&args.Length!=4)
     throw new ArgumentException("Usage: --create-season <key> <UTC start> <UTC end>");
-var builder = WebApplication.CreateBuilder(migrate||seasonCommand ? [] : args);
+var reconcileCommand=args.Length>0&&args[0]=="--reconcile-ranked";
+if(reconcileCommand&&args.Length!=2)
+    throw new ArgumentException("Usage: --reconcile-ranked <batch size 1-100>");
+var builder = WebApplication.CreateBuilder(migrate||seasonCommand||reconcileCommand ? [] : args);
 
 builder.Services.AddSingleton(services =>
 {
@@ -39,7 +42,7 @@ builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuratio
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
-var identity = migrate||seasonCommand
+var identity = migrate||seasonCommand||reconcileCommand
     ? IdentityConfiguration.Resolve(null, null, false, false, null)
     : IdentityConfiguration.Resolve(builder.Configuration["Identity:Authority"], builder.Configuration["Identity:Audience"],
         builder.Configuration.GetValue<bool>("Identity:LocalOidc"), builder.Environment.IsDevelopment(),
@@ -117,6 +120,17 @@ if(seasonCommand)
     if(!await app.Services.GetRequiredService<IRankedSeasonStore>().CreateAsync(args[1],starts,ends,CancellationToken.None))
         throw new InvalidOperationException("Season window rejected.");
     Console.WriteLine("Ranked season provisioned.");
+    return;
+}
+
+if(reconcileCommand)
+{
+    if(!app.Environment.IsDevelopment())throw new InvalidOperationException("Ranked reconciliation CLI is local development only.");
+    if(!int.TryParse(args[1],System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var limit)||
+        limit<1||limit>Game.Maskyr.Domains.Progression.RankedRunRules.ReconciliationLimit)
+        throw new ArgumentException("Expected a batch size between 1 and 100.");
+    int closed=await app.Services.GetRequiredService<IRankedRunStore>().ReconcileExpiredAsync(limit,CancellationToken.None);
+    Console.WriteLine($"Expired ranked runs reconciled: {closed}");
     return;
 }
 

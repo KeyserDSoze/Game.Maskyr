@@ -133,6 +133,7 @@ namespace Maskyr.Localization
             ["profile-locked"] = new[] { "locked", "bloccato" },
             ["profile-save"] = new[] { "Save and find practice match", "Salva e trova allenamento" },
             ["profile-practice"] = new[] { "Practice: all 8 skills, no XP; saved loadout separate.", "Allenamento: 8 abilità, niente XP; loadout separato." },
+            ["network-busy"] = new[] { "Another match is reserved. Try practice again after it ends.", "Un’altra partita è riservata. Riprova ad allenarti quando termina." },
             ["network-queued"] = new[] { "Searching for four players", "Ricerca di quattro giocatori" },
             ["network-reconnecting"] = new[] { "Reconnecting to the same match", "Riconnessione alla stessa partita" },
             ["network-connecting"] = new[] { "Connecting to test server", "Connessione al server di prova" },

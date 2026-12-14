@@ -100,10 +100,12 @@ namespace Maskyr.Networking
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
                 profilePanel=null;
                 var view=await ChooseLobbyOrQueue(control,token,requestedMode,ct);
+                if(view.state=="busy"){state="network-busy";return;}
                 if(view.state!="assigned")state="network-queued";
                 var heartbeat=DateTime.UtcNow;
                 while(view.state!="assigned")
                 {
+                    if(view.state=="busy"){state="network-busy";return;}
                     if(view.state!="queued"&&view.state!="idle")throw new InvalidDataException("Unexpected queue state.");
                     await Task.Delay(1000,ct);
                     if(view.state=="idle"||DateTime.UtcNow-heartbeat>=TimeSpan.FromSeconds(30))
@@ -203,7 +205,7 @@ namespace Maskyr.Networking
         private async Task<QueueMessage> ChooseLobbyOrQueue(LocalControlPlane control,string token,string mode,CancellationToken ct)
         {
             var queue=await control.ViewAsync(token,ct);
-            if(queue.state=="assigned")return queue;
+            if(queue.state=="assigned"||queue.state=="busy")return queue;
             if(queue.state=="queued")return await control.JoinAsync(token,ct,mode);
             lobbyPanel=new LobbyPanel();
             state="network-lobby";
@@ -219,7 +221,7 @@ namespace Maskyr.Networking
                         throw new InvalidDataException("Invalid lobby status.");
                     lobbyPanel.SetLobby(status.lobby);
                     queue=await control.ViewAsync(token,ct);
-                    if(queue.state=="assigned"){lobbyPanel=null;return queue;}
+                    if(queue.state=="assigned"||queue.state=="busy"){lobbyPanel=null;return queue;}
                     lastPoll=DateTime.UtcNow;
                 }
                 var action=lobbyPanel.TakeAction();
