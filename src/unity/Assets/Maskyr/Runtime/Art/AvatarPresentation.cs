@@ -12,6 +12,8 @@ namespace Maskyr.Art
         [SerializeField,Range(0,3)] private int archetype;
         private Transform visual,leftLeg,rightLeg,leftArm,rightArm;
         private Material ownedMaterial;
+        private Material sharedTemplate;
+        public void ConfigureMaterial(Material template)=>sharedTemplate=template;
         private PlayerMotor motor;
         private double phase;
         private bool replicated,replicatedVisible=true;
@@ -60,7 +62,7 @@ namespace Maskyr.Art
                 legacy.gameObject.SetActive(false);
                 Destroy(legacy.gameObject);
             }
-            if(!ownedMaterial)
+            if(!sharedTemplate&&!ownedMaterial)
             {
                 var pipeline=GraphicsSettings.currentRenderPipeline;
                 var shader=Shader.Find(pipeline && pipeline.GetType().Name.Contains("HDRenderPipeline") ?
@@ -141,7 +143,8 @@ namespace Maskyr.Art
             var collider=item.GetComponent<Collider>();
             collider.enabled=false;Destroy(collider);
             var renderer=item.GetComponent<Renderer>();
-            if(ownedMaterial) renderer.sharedMaterial=ownedMaterial;
+            if(sharedTemplate)renderer.sharedMaterial=sharedTemplate;
+            else if(ownedMaterial)renderer.sharedMaterial=ownedMaterial;
             var block=new MaterialPropertyBlock();
             block.SetColor("_Color",color);block.SetColor("_BaseColor",color);
             renderer.SetPropertyBlock(block);

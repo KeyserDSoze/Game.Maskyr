@@ -24,7 +24,7 @@ namespace Maskyr.Editor
             if(PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone)!=ScriptingImplementation.Mono2x)
                 throw new InvalidOperationException("Local native networking preview requires the desktop Mono scripting backend.");
             NetworkArenaScene.Create();
-            const string scene="Assets/Maskyr/Scenes/NetworkArena.unity";
+            string scene=NetworkArenaScene.ScenePath;
             if(!AssetDatabase.LoadAssetAtPath<SceneAsset>(scene))
                 throw new InvalidOperationException("Network arena scene generation did not complete.");
             var folder=Path.GetFullPath(Path.Combine(Application.dataPath,"../Builds/NetworkClient",target.ToString()));

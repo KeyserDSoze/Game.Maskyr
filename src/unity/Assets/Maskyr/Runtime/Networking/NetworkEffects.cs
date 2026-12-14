@@ -10,15 +10,21 @@ namespace Maskyr.Networking
     {
         private readonly Dictionary<int,GameObject> effects=new();
         private Material material;
-        private GameObject environment;
+        private GameObject environment,courtyardArt,flatFloor;
+        private bool ownsMaterial;
         private string currentMap;
+        public void Configure(GameObject art,GameObject flat,Material smokeMaterial)
+        {courtyardArt=art;flatFloor=flat;material=smokeMaterial;currentMap=null;}
         public void SetMap(string map)
         {
             if(map==currentMap)return;
             if(environment){environment.SetActive(false);Destroy(environment);}
             currentMap=map;
-            if(map==ArenaLayout.Courtyard)environment=CourtyardBlockout.Build(transform,true);
-            else environment=null; // scene already includes the flat floor
+            environment=null;
+            bool courtyard=map==ArenaLayout.Courtyard;
+            if(flatFloor)flatFloor.SetActive(!courtyard||!courtyardArt);
+            if(courtyardArt)courtyardArt.SetActive(courtyard);
+            else if(courtyard)environment=CourtyardBlockout.Build(transform,true);
         }
         public void Apply(SmokeMessage[] smoke)
         {
@@ -37,7 +43,7 @@ namespace Maskyr.Networking
                             var shader=Shader.Find(pipeline&&pipeline.GetType().Name.Contains("HDRenderPipeline")?"HDRP/Lit":"Standard");
                             if(shader)
                             {
-                                material=new Material(shader){name="Smoke volume preview"};
+                                material=new Material(shader){name="Smoke volume preview"};ownsMaterial=true;
                                 if(material.HasProperty("_Color"))material.SetColor("_Color",new Color(.44f,.44f,.44f));
                                 if(material.HasProperty("_BaseColor"))material.SetColor("_BaseColor",new Color(.44f,.44f,.44f));
                             }
@@ -56,6 +62,6 @@ namespace Maskyr.Networking
             foreach(int id in removed)effects.Remove(id);
         }
         public void Clear(){Apply(null);SetMap(ArenaLayout.Flat);}
-        private void OnDestroy(){if(material)Destroy(material);}
+        private void OnDestroy(){if(ownsMaterial&&material)Destroy(material);}
     }
 }

@@ -20,6 +20,8 @@ namespace Maskyr.Networking
     {
         [SerializeField] private int apiPort=8080,identityPort=8081,harnessPort=8090;
         [SerializeField] private FollowCamera follow;
+        [SerializeField] private GameObject courtyardArt,flatFloor;
+        [SerializeField] private Material smokeMaterial,avatarMaterial;
         private sealed class Remote
         {
             public GameObject Actor;
@@ -38,11 +40,15 @@ namespace Maskyr.Networking
         private SnapshotMessage latest;
         private string locale,state="network-idle";
         public void Configure(FollowCamera camera)=>follow=camera;
+        public void Configure(FollowCamera camera,GameObject art,GameObject floor,Material smoke,Material avatar)
+        {follow=camera;courtyardArt=art;flatFloor=floor;smokeMaterial=smoke;avatarMaterial=avatar;}
         private void Awake()
         {
             // Four local desktop windows must continue receiving snapshots while unfocused.
             Application.runInBackground=true;
             effects=gameObject.AddComponent<NetworkEffects>();
+            effects.Configure(courtyardArt,flatFloor,smokeMaterial);
+            effects.SetMap(ArenaLayout.Flat);
             locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
         }
 
@@ -223,6 +229,7 @@ namespace Maskyr.Networking
                     actor.AddComponent<PlayerMotor>();
                     actor.GetComponent<CharacterController>().enabled=false;
                     var avatar=actor.AddComponent<AvatarPresentation>();
+                    avatar.ConfigureMaterial(avatarMaterial);
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }
