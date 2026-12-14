@@ -152,6 +152,64 @@ public sealed class PostgresMatchmakingTests
         await Assert.ThrowsAsync<ArgumentException>(()=>store.JoinAsync(ids[0],Ct,"ranked"));
     }
 
+    [Fact]
+    public async Task CompletedPracticePersistsOwnScoreWithoutXpAndRejectsConflictingReplay()
+    {
+        using var db=Database();
+        var ids=await Players(db,5);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        foreach(var id in ids.Take(4))await store.JoinAsync(id,Ct,"wanted");
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        var slotByPlayer=new Dictionary<Guid,int>();
+        foreach(var id in ids.Take(4))
+        {
+            var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(id,Ct));
+            var admission=await store.ConsumeAsync(match,ticket.Token,Ct);
+            slotByPlayer.Add(id,admission!.Slot);
+        }
+        PracticeScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        Assert.True(await store.ClosePracticeAsync(match,"completed",Ct,scores));
+        Assert.True(await store.ClosePracticeAsync(match,"completed",Ct,scores.Reverse().ToArray()));
+        Assert.False(await store.ClosePracticeAsync(match,"completed",Ct,[new(1,0),new(2,50),new(3,0),new(4,-100)]));
+        var history=new PostgresMatchHistory(db);
+        foreach(var id in ids.Take(4))
+        {
+            var item=Assert.Single((await history.GetAsync(id,20,Ct)).Items);
+            Assert.Equal(match,item.MatchId);
+            Assert.Equal("wanted",item.Mode);
+            Assert.Equal(scores[slotByPlayer[id]-1].Score,item.Score);
+            Assert.Equal(slotByPlayer[id]==1?"Victory":"Defeat",item.Outcome);
+            Assert.Equal(0,item.AwardedXp);
+            Assert.Null(item.TotalXpAfter);
+        }
+        Assert.Empty((await history.GetAsync(ids[4],20,Ct)).Items);
+        await using var c=await db.OpenAsync(Ct);
+        await using var command=c.CreateCommand();
+        command.CommandText="SELECT count(*) FROM maskyr_xp_ledger WHERE match_id=@match";
+        command.Parameters.AddWithValue("match",match);
+        Assert.Equal(0L,await command.ExecuteScalarAsync(Ct));
+    }
+
+    [Fact]
+    public async Task AbortedPracticeHistoryOnlyIncludesActuallyAdmittedPlayers()
+    {
+        using var db=Database();
+        var ids=await Players(db,4);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        foreach(var id in ids)await store.JoinAsync(id,Ct);
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        Assert.NotNull(await store.ConsumeAsync(match,ticket.Token,Ct));
+        Assert.False(await store.ClosePracticeAsync(match,"aborted",Ct,[new(1,0),new(2,0),new(3,0),new(4,0)]));
+        Assert.True(await store.ClosePracticeAsync(match,"aborted",Ct));
+        var history=new PostgresMatchHistory(db);
+        var entry=Assert.Single((await history.GetAsync(ids[0],1,Ct)).Items);
+        Assert.Equal("aborted",entry.State);
+        Assert.Null(entry.Score);Assert.Null(entry.Outcome);
+        Assert.Empty((await history.GetAsync(ids[1],20,Ct)).Items);
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>history.GetAsync(ids[0],51,Ct));
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
