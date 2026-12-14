@@ -149,6 +149,96 @@ public sealed class RankedSettlementTests
         await Assert.ThrowsAsync<InvalidOperationException>(()=>pins.PinAsync(admitted.Id,Ct));
     }
 
+    [Fact]
+    public async Task ScopedRankedRunRequiresPinnedRosterAndExplicitStartAndRejectsCrossMatchReplay()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        var practice=await Fixture(db,"practice");
+        var other=await Fixture(db,"ranked");
+        var clock=new RunClock();
+        var policy=Policy();
+        var runs=new PostgresRankedRunStore(db,clock);
+        var settlement=new PostgresRankedSettlement(db,policy,clock);
+        RankedScore[] scores=[new(1,100),new(2,50),new(3,0),new(4,-100)];
+        Assert.Null(await runs.IssueAsync(practice.Id,Ct));
+        Assert.Null(await runs.IssueAsync(match.Id,Ct));
+        await PrepareRun(db,match.Id,clock,policy);
+        await PrepareRun(db,other.Id,clock,policy);
+        var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
+        Assert.Equal(64,grant.Token.Length);
+        Assert.Null(await runs.IssueAsync(match.Id,Ct));
+        var second=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(other.Id,Ct));
+        Assert.False(await runs.StartAsync(match.Id,second.Token,Ct));
+        Assert.False(await runs.StartAsync(match.Id,grant.Token,Ct));
+        await AdmitRoster(db,match.Id,clock);
+        await AdmitRoster(db,other.Id,clock);
+        Assert.True(await runs.StartAsync(match.Id,grant.Token,Ct));
+        Assert.True(await runs.StartAsync(match.Id,grant.Token,Ct));
+        Assert.True(await runs.StartAsync(other.Id,second.Token,Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleAsync(match.Id,scores,Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,grant.Token,14400,scores,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,second.Token,14400,scores,Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,grant.Token,14399,scores,Ct));
+        Assert.Equal(0L,await LedgerCount(db,match.Id));
+        var awarded=await settlement.SettleRunAsync(match.Id,grant.Token,14400,scores,Ct);
+        Assert.Equal(new[]{100,40,40,40},awarded.Select(a=>a.AwardedXp));
+        Assert.Equal(awarded.ToArray(),(await settlement.SettleRunAsync(match.Id,grant.Token,14400,scores.Reverse().ToArray(),Ct)).ToArray());
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,grant.Token,14400,
+            [new(1,0),new(2,50),new(3,0),new(4,-100)],Ct));
+        Assert.Equal(4L,await LedgerCount(db,match.Id));
+        Assert.Equal(0L,await LedgerCount(db,other.Id));
+    }
+
+    [Fact]
+    public async Task RevokedRunCannotStartOrSettleAndAbortsWithoutXp()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        var clock=new RunClock();
+        await PrepareRun(db,match.Id,clock,Policy());
+        var runs=new PostgresRankedRunStore(db,clock);
+        var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
+        Assert.False(await runs.AbortAsync(match.Id,new string('0',64),Ct));
+        Assert.True(await runs.AbortAsync(match.Id,grant.Token,Ct));
+        Assert.True(await runs.AbortAsync(match.Id,grant.Token,Ct));
+        Assert.False(await runs.StartAsync(match.Id,grant.Token,Ct));
+        Assert.Null(await runs.IssueAsync(match.Id,Ct));
+        clock.Now=clock.Now.AddMinutes(8);
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>new PostgresRankedSettlement(db,Policy(),clock)
+            .SettleRunAsync(match.Id,grant.Token,14400,[new(1,100),new(2,0),new(3,0),new(4,0)],Ct));
+        Assert.Equal(0L,await LedgerCount(db,match.Id));
+    }
+
+    private sealed class RunClock:TimeProvider
+    {
+        public DateTimeOffset Now=DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow()=>Now;
+    }
+
+    private static async Task PrepareRun(PostgresConnection db,Guid match,RunClock clock,ProgressionPolicy policy)
+    {
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=NULL WHERE match_id=@match; UPDATE maskyr_matches SET created_at=@now,admission_until=@admit,expires_at=@expires WHERE id=@match";
+            cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("now",clock.Now);
+            cmd.Parameters.AddWithValue("admit",clock.Now.AddMinutes(2));cmd.Parameters.AddWithValue("expires",clock.Now.AddMinutes(15));
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        await new PostgresRankedLoadoutPinning(db,policy,clock).PinAsync(match,Ct);
+    }
+
+    private static async Task AdmitRoster(PostgresConnection db,Guid match,RunClock clock)
+    {
+        await using var c=await db.OpenAsync(Ct);
+        await using var cmd=c.CreateCommand();
+        cmd.CommandText="UPDATE maskyr_match_members SET admitted_at=@now WHERE match_id=@match";
+        cmd.Parameters.AddWithValue("match",match);cmd.Parameters.AddWithValue("now",clock.Now);
+        await cmd.ExecuteNonQueryAsync(Ct);
+    }
+
     private static async Task<(Guid Id,Guid[] Players)> Fixture(PostgresConnection db,string kind)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
