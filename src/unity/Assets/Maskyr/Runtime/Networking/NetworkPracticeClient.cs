@@ -46,6 +46,9 @@ namespace Maskyr.Networking
         private LobbyPanel lobbyPanel;
         private ClientSettingsPanel preferences;
         private bool showSettings,rankedOptIn,rankedSession,inviteSubmitted;
+        private bool rankedQueueBusy,rankedQueueTouched;
+        private int rankedQueueAction;
+        private string rankedQueueState="idle";
         private string invitePlayer="",inviteMatch="",inviteTicket="",inviteError="";
         private MatchHistoryItem rankedReceipt;
         private ProgressionMessage refreshedProfile;
@@ -77,6 +80,7 @@ namespace Maskyr.Networking
             rankedSession=ranked;
             rankedReceipt=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
             invitePlayer=inviteMatch=inviteTicket=inviteError="";inviteSubmitted=false;
+            rankedQueueState="idle";rankedQueueAction=0;rankedQueueBusy=rankedQueueTouched=false;
             showSettings=false;
             ClearActors();
             latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
@@ -188,6 +192,12 @@ namespace Maskyr.Networking
                     using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
                         try{await control.LeaveLobbyAsync(token,leave.Token);await control.CancelQueueAsync(token,leave.Token);}catch(Exception){ }
                 }
+                if(rankedSession&&rankedQueueTouched&&control!=null&&token!=null)
+                {
+                    using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                        try{await control.LeaveRankedQueueAsync(token,leave.Token);}catch(Exception){ }
+                }
+                rankedQueueTouched=rankedQueueBusy=false;rankedQueueAction=0;
                 control?.Dispose();
                 operation.Dispose();
                 if(active==operation)active=null;
@@ -201,9 +211,45 @@ namespace Maskyr.Networking
             state="network-ranked-invite";
             Guid match=Guid.Empty;
             string ticket=null;
+            var nextPoll=DateTime.UtcNow;
+            var nextRenew=DateTime.UtcNow.AddSeconds(25);
             while(true)
             {
-                while(!inviteSubmitted)await Task.Delay(100,ct);
+                while(!inviteSubmitted)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    int action=rankedQueueAction;rankedQueueAction=0;
+                    var now=DateTime.UtcNow;
+                    if(action!=0||now>=nextPoll)
+                    {
+                        rankedQueueBusy=true;
+                        try
+                        {
+                            if(action==2)
+                            {
+                                await control.LeaveRankedQueueAsync(token,ct);
+                                rankedQueueTouched=false;
+                            }
+                            bool renew=action==1||(action==0&&rankedQueueState=="queued"&&now>=nextRenew);
+                            if(renew)rankedQueueTouched=true;
+                            var status=await control.RankedQueueAsync(token,renew,ct);
+                            rankedQueueState=status.state;
+                            if(status.state=="queued")rankedQueueTouched=true;
+                            else if(status.state=="reserved"||status.state=="idle"||status.state=="limited"||status.state=="full")
+                                rankedQueueTouched=false;
+                            if(renew)nextRenew=DateTime.UtcNow.AddSeconds(25);
+                            nextPoll=DateTime.UtcNow.AddSeconds(status.state=="queued"||status.state=="reserved"?2:5);
+                        }
+                        catch(Exception error) when(!ct.IsCancellationRequested&&
+                            (error is HttpRequestException||error is IOException||error is OperationCanceledException||error is InvalidOperationException||error is ArgumentException))
+                        {
+                            rankedQueueState="unavailable";
+                            nextPoll=DateTime.UtcNow.AddSeconds(5);
+                        }
+                        finally{rankedQueueBusy=false;}
+                    }
+                    if(!inviteSubmitted)await Task.Delay(100,ct);
+                }
                 ct.ThrowIfCancellationRequested();
                 inviteSubmitted=false;
                 string requestedMatch=inviteMatch.Trim();
@@ -212,7 +258,8 @@ namespace Maskyr.Networking
                 {inviteError="ranked-invite-invalid";ticket=null;continue;}
                 match=Guid.ParseExact(requestedMatch,"D");
                 state="network-ranked-checking";
-                if(await control.CheckRankedInvitationAsync(token,match,ticket,ct))break;
+                if(await control.CheckRankedInvitationAsync(token,match,ticket,ct))
+                {rankedQueueTouched=false;break;}
                 ticket=null;inviteError="ranked-invite-rejected";state="network-ranked-invite";
             }
             inviteMatch=invitePlayer=inviteError="";
@@ -579,7 +626,7 @@ namespace Maskyr.Networking
 
         private void DrawRankedInvitation()
         {
-            GUI.Box(new Rect(20,120,640,300),LocalText.Get("ranked-invite-title",locale));
+            GUI.Box(new Rect(20,120,640,340),LocalText.Get("ranked-invite-title",locale));
             GUI.Label(new Rect(35,150,610,25),LocalText.Get("ranked-player-id",locale));
             GUI.Label(new Rect(35,176,410,25),invitePlayer);
             if(GUI.Button(new Rect(450,176,190,25),LocalText.Get("ranked-copy-id",locale)))
@@ -592,6 +639,14 @@ namespace Maskyr.Networking
             if(GUI.Button(new Rect(35,338,605,32),LocalText.Get("ranked-invite-join",locale)))inviteSubmitted=true;
             GUI.enabled=enabled;
             GUI.Label(new Rect(35,376,610,25),LocalText.Get(string.IsNullOrEmpty(inviteError)?"ranked-invite-note":inviteError,locale));
+            GUI.Label(new Rect(35,402,375,25),LocalText.Get("ranked-queue-"+rankedQueueState,locale));
+            bool leaving=rankedQueueState=="queued"||rankedQueueTouched;
+            GUI.enabled=enabled&&!rankedQueueBusy&&!inviteSubmitted&&rankedQueueAction==0&&
+                (leaving||rankedQueueState!="reserved"&&rankedQueueState!="busy");
+            if(GUI.Button(new Rect(414,400,226,28),LocalText.Get(leaving?"ranked-queue-leave":"ranked-queue-join",locale)))
+                rankedQueueAction=leaving?2:1;
+            GUI.enabled=enabled;
+            GUI.Label(new Rect(35,432,610,25),LocalText.Get("ranked-queue-note",locale));
         }
 
         private void DrawRankedResult()

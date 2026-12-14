@@ -18,26 +18,45 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
     public Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocateNextAsync(Guid[] candidates,CancellationToken ct)=>
         AllocatePoolAsync(candidates,false,ct);
 
-    private async Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocatePoolAsync(Guid[] players,bool exact,CancellationToken ct)
+    public Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocateQueuedAsync(CancellationToken ct)=>
+        AllocateCoreAsync(client.AllocateQueuedAsync,null,false,ct);
+
+    private Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocatePoolAsync(Guid[] players,bool exact,CancellationToken ct)
     {
         if(players is not {Length:>=4 and <=16}||(exact&&players.Length!=4)||
-            players.Any(p=>p==Guid.Empty)||players.Distinct().Count()!=players.Length)return null;
+            players.Any(p=>p==Guid.Empty)||players.Distinct().Count()!=players.Length)
+            return Task.FromResult<(Guid,DateTimeOffset,Guid[]) ?>(null);
+        var pool=players.ToArray();
+        return AllocateCoreAsync(token=>exact?client.AllocateAsync(pool,token):client.AllocateNextAsync(pool,token),pool,exact,ct);
+    }
+
+    private async Task<(Guid MatchId,DateTimeOffset ExpiresAt,Guid[] Players)?> AllocateCoreAsync(
+        Func<CancellationToken,Task<WorkerAllocation?>> allocate,Guid[]? pool,bool exact,CancellationToken ct)
+    {
         if(!await allocationGate.WaitAsync(0,ct))return null;
         try
         {
             lock(gate)if(stopping||rooms.Count>=8)return null;
-            var allocation=exact?await client.AllocateAsync(players,ct):await client.AllocateNextAsync(players,ct);
+            var allocation=await allocate(ct);
             if(allocation is null)return null;
             // Do not revoke an already retained grant if a malfunctioning transport repeats a match ID.
             lock(gate)if(rooms.ContainsKey(allocation.Grant.MatchId))return null;
             RankedMatchRoom? room=null;
             try
             {
+                var selected=allocation.Loadouts.OrderBy(p=>p.Slot).Select(p=>p.PlayerId).ToArray();
+                _=RankedWorkerFrames.Loadouts(allocation.Loadouts);
+                if(pool is not null)
+                {
+                    var positions=selected.Select(p=>Array.IndexOf(pool,p)).ToArray();
+                    if(positions.Any(p=>p<0)||!positions.SequenceEqual(positions.OrderBy(p=>p))||
+                        (exact&&!selected.SequenceEqual(pool)))return null;
+                }
                 room=new RankedMatchRoom(allocation,client,()=>factory.CreateRanked(RandomNumberGenerator.GetInt32(int.MaxValue),allocation),clock);
                 lock(gate)
                 {
                     if(!stopping&&rooms.TryAdd(room.MatchId,room))
-                        return (room.MatchId,room.ExpiresAt,allocation.Loadouts.OrderBy(p=>p.Slot).Select(p=>p.PlayerId).ToArray());
+                        return (room.MatchId,room.ExpiresAt,selected);
                 }
             }
             finally

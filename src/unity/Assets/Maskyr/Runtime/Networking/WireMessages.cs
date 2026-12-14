@@ -14,6 +14,7 @@ namespace Maskyr.Networking
         public RankedSeasonMessage[] items;
     }
     [Serializable] public sealed class PlayerProfileMessage { public string id; }
+    [Serializable] public sealed class RankedQueueMessage { public string state,expiresAt; }
     [Serializable] public sealed class RankedInvitationRequest { public string matchId,ticket; }
     [Serializable] public sealed class ProgressionMessage
     {

@@ -53,6 +53,11 @@ internal static class RankedRoomEndpoints
             var room=await directory.AllocateNextAsync(request.Candidates,ct);
             return room is { } value?Results.Ok(new{value.MatchId,value.ExpiresAt,value.Players}):Results.Conflict();
         });
+        group.MapPost("/queue",async(RankedMatchDirectory directory,CancellationToken ct)=>
+        {
+            var room=await directory.AllocateQueuedAsync(ct);
+            return room is { } value?Results.Ok(new{value.MatchId,value.ExpiresAt,value.Players}):Results.Conflict();
+        });
         group.MapPost("/ticket",async(TicketRequest request,RankedMatchDirectory directory,CancellationToken ct)=>
         {
             if(request.MatchId==Guid.Empty||request.PlayerId==Guid.Empty)return Results.BadRequest();

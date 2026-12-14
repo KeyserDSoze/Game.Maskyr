@@ -57,6 +57,7 @@ public interface IRankedWorkerClient
 {
     Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct);
     Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct);
+    Task<WorkerAllocation?> AllocateQueuedAsync(CancellationToken ct);
     Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct);
     Task<WorkerLoadout?> AdmitAsync(WorkerAllocation allocation,string ticket,CancellationToken ct);
     Task<bool> StartAsync(WorkerRunGrant grant,CancellationToken ct);
@@ -115,6 +116,21 @@ public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
     public Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
         AllocatePoolAsync(candidates,false,ct);
 
+    public async Task<WorkerAllocation?> AllocateQueuedAsync(CancellationToken ct)
+    {
+        var allocation=await ReadAsync<WorkerAllocation>("allocate-queued",new{},ct);
+        if(allocation is not null)ValidateAllocation(allocation);
+        return allocation;
+    }
+
+    private static void ValidateAllocation(WorkerAllocation allocation)
+    {
+        if(allocation.Grant is null||allocation.Grant.MatchId==Guid.Empty||allocation.Grant.Token is not {Length:64}||
+            !allocation.Grant.Token.All(Uri.IsHexDigit)||allocation.Grant.ExpiresAt<=DateTimeOffset.UtcNow)
+            throw new InvalidDataException("Invalid ranked grant.");
+        _=RankedWorkerFrames.Loadouts(allocation.Loadouts);
+    }
+
     private async Task<WorkerAllocation?> AllocatePoolAsync(IReadOnlyList<Guid> players,bool exact,CancellationToken ct)
     {
         if(players is null||players.Count<4||players.Count>16||(exact&&players.Count!=4)||
@@ -124,10 +140,7 @@ public sealed class RankedWorkerClient:IRankedWorkerClient,IDisposable
         var allocation=exact?await ReadAsync<WorkerAllocation>("allocate",new{players=roster},ct):
             await ReadAsync<WorkerAllocation>("allocate-next",new{candidates=roster},ct);
         if(allocation is null)return null;
-        if(allocation.Grant is null||allocation.Grant.MatchId==Guid.Empty||allocation.Grant.Token is not {Length:64}||
-            !allocation.Grant.Token.All(Uri.IsHexDigit)||allocation.Grant.ExpiresAt<=DateTimeOffset.UtcNow)
-            throw new InvalidDataException("Invalid ranked grant.");
-        _=RankedWorkerFrames.Loadouts(allocation.Loadouts);
+        ValidateAllocation(allocation);
         var selected=allocation.Loadouts.OrderBy(p=>p.Slot).Select(p=>p.PlayerId).ToArray();
         // Candidate selection must preserve supplied priority and never introduce an outside identity.
         var positions=selected.Select(p=>Array.IndexOf(roster,p)).ToArray();

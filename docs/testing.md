@@ -110,3 +110,6 @@ Additional authenticated HTTP test uses two synthetic signed JWT subjects and ve
 
 ## Ranked allocation exposure and candidate selection
 Previous ranked client CI 49297073064 completed successfully (backend and smoke gates; not native Unity). Test-first domain sources verify deterministic ordered backtracking and bounded pools; PostgreSQL sources cover unordered pair limit, aborted grants, concurrent allocation, direct grant issuance guard, exact expiry boundary, per-player limit and skipping busy/unknown/capped candidates. HTTP tests cover machine-key isolation, bad pool rejection and selected roster; harness test checks no run proof/loadouts in operator response. New CI pending (#40). No native timed playtest or measured production fairness.
+
+## Local ranked intent queue
+Allocation guard/candidate selection run 49298591643 completed successfully. New PostgreSQL regression sources cover FIFO refresh, exact lease expiry, ranked/practice exclusion, cancellation after allocation, concurrent claims and selected-intent cleanup by manual allocation. HTTP JWT ownership and machine-key route tests, operator response redaction and Unity queue wire tests added. Native UI heartbeat/controls and timed four-client ranked run still pending (#41).

@@ -83,6 +83,20 @@ namespace Maskyr.Networking
             }
         }
 
+        public static void ValidateRankedQueue(RankedQueueMessage queue)
+        {
+            if(queue==null)throw new InvalidDataException("Missing ranked queue state.");
+            if(queue.state=="queued")
+            {
+                if(!System.DateTimeOffset.TryParse(queue.expiresAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out _))
+                    throw new InvalidDataException("Invalid ranked queue lease.");
+            }
+            else if((queue.state!="idle"&&queue.state!="busy"&&queue.state!="reserved"&&queue.state!="limited"&&queue.state!="full")||
+                !string.IsNullOrEmpty(queue.expiresAt))
+                throw new InvalidDataException("Invalid ranked queue state.");
+        }
+
         public static bool ValidRankedInvitation(string matchId,string ticket)
         {
             if(!System.Guid.TryParseExact(matchId,"D",out var id)||id==System.Guid.Empty||ticket==null||ticket.Length!=64)return false;
