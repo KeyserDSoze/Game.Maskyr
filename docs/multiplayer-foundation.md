@@ -54,3 +54,6 @@ A private local cue describes pace and similar nearby appearances using only val
 
 ## Online direct-strike blend rule (#67)
 The practice-only public social cue and server-side direct-strike eligibility now share the same visible-body similarity predicate. The server independently evaluates strike-time geometry and existing scoring; no client authority, public role metadata or ranked cue. All visible roles count alike. See docs/crowd-simulation.md and ADR 0057.
+
+## Terminal observation cleanup (#73)
+At the exact finish boundary the simulation discards action intents and pending personal effects, expires due public effects and freezes visible movement. Live public effects remain a frozen observation; no post-terminal simulation or additional reward. No JSON or scene bridge version change. See ADR 0061.

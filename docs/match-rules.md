@@ -40,3 +40,6 @@ The preferred spawn and four authored alternatives are deduplicated and ranked o
 
 ### Contract-scoped ability lifetime (#72)
 Reveal and pending outgoing Poison are invalidated immediately when the assigned target changes (Wanted rotation or a Deathmatch hit). Their original cooldowns remain; other personal and public effects are unaffected. Modes without assigned targets keep existing behavior, including the separate Manhunt round reset. Decoy expiry also invalidates pending marks on that body. No new fields, owner data or score values. A Reveal never automatically transfers to the next contract without a fresh eligible cast.
+
+### Terminal snapshot lifecycle (#73)
+The exact final simulation tick expires public effects whose deadline has been reached, discards pending commands and poison, cancels personal appearance/Reveal/Silence windows without refunding cooldown, and publishes zero motion speed. Still-live smoke and visible independent decoys remain frozen in the terminal observation. No placement, movement, casts or strikes execute at the terminal clock. Scores, winners, acknowledgements, entity identity and pinned loadouts remain unchanged. Later Step calls are inert. Native visual and transport validation pending.

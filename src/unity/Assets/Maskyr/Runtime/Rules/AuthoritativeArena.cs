@@ -175,11 +175,9 @@ namespace Maskyr.Rules
                     var input=inputs[slot];input.Strike=false;input.Ability=0;
                 }
             }
-            if(Finished)return;
+            ExpirePublicEffects();
+            if(Finished){FreezeTerminal();return;}
             foreach(var slot in roster)SyncContract(players[slot]);
-            smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
-            foreach(var decoy in decoys.Values)
-                if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs)Hide(decoy);
             int first=ArenaInitiative.FirstIndex(matchSeed,Tick,roster.Length);
             for(int i=0;i<roster.Length;i++)
             {
@@ -236,6 +234,28 @@ namespace Maskyr.Rules
                 state.Strike=false;
                 if(strike&&match.IsAlive(slot)&&players[slot].Visible)Strike(players[slot]);
             }
+        }
+
+        private void ExpirePublicEffects()
+        {
+            smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
+            foreach(var decoy in decoys.Values)
+                if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs)Hide(decoy);
+        }
+
+        // Terminal frames are inert observations. Do not execute movement,
+        // placement or pending commands at/after the completed match clock.
+        private void FreezeTerminal()
+        {
+            poisons.Clear();
+            foreach(var slot in roster)
+            {
+                ClearPersonalEffects(players[slot]);
+                var state=inputs[slot];
+                state.X=state.Z=0;state.Strike=false;state.Ability=0;
+            }
+            foreach(var entity in entities)entity.Speed=0;
+            foreach(var decoy in decoys.Values)decoy.Speed=0;
         }
 
         private void TryRespawn(Entity actor)

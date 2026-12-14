@@ -207,3 +207,5 @@ Deferred confirmed-respawn regression sources cover minimum delay, blocked physi
 Deferred placement sources cover deduplication, smoke and crowd ranking, stable authored ties, hidden bodies, bounded retry frequency and eventual successful placement without accepting commands while blocked. No performance or native execution (#71).
 
 Deferred contract-effect regressions cover Wanted rotation with active Reveal and Poison, preserved cooldowns and Disguise, no later stale damage, and a Deathmatch hit that changes target while Reveal is active. No suite execution (#72).
+
+Deferred terminal regressions cover active pending Poison, Reveal, smoke, queued terminal movement/cast rejection, zero public speed, retained score/cooldowns and exact smoke/decoy expiry at the final tick, plus stable later frames. No test/build execution (#73).
