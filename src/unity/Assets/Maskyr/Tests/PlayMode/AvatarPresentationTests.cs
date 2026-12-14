@@ -22,6 +22,8 @@ namespace Maskyr.Tests
                 PlaceholderAvatar.AddTo(civilian);
                 PlaceholderAvatar.SetAppearance(player,2);
                 PlaceholderAvatar.SetAppearance(civilian,2);
+                // Start constructs the visual; Destroy removes its disabled primitive colliders at end of frame.
+                yield return null;
                 yield return null;
                 var a=player.GetComponent<AvatarPresentation>();
                 var b=civilian.GetComponent<AvatarPresentation>();
