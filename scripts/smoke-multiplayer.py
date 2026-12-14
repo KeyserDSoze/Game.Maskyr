@@ -52,31 +52,50 @@ def main():
         login.require(error.code == 400, "Unexpected locked-loadout status.")
     login.require(call(tokens[0], "/api/players/me/loadout") == choice, "Invalid choice overwrote saved selection.")
     login.require(call(tokens[1], "/api/players/me/loadout") == default, "Loadout crossed player identity.")
-    for token in tokens:
-        call(token, "/api/matchmaking/join", "POST")
-    views = [call(token, "/api/matchmaking/me") for token in tokens]
-    login.require(all(v["state"] == "assigned" for v in views), "Queue did not assign all four players.")
-    login.require(len({v["matchId"] for v in views}) == 1, "Queue produced distinct matches.")
-    login.require(len({v["slot"] for v in views}) == 4, "Queue assigned duplicate slots.")
-    tickets = [call(token, "/api/matchmaking/ticket", "POST") for token in tokens]
-    login.require(all(t["matchId"] == views[0]["matchId"] for t in tickets), "Ticket scope mismatch.")
-    payload = {"matchId": views[0]["matchId"], "tickets": [t["token"] for t in tickets]}
+    try:
+        call(tokens[0], "/api/matchmaking/join?mode=ranked", "POST")
+        raise RuntimeError("Public practice queue accepted ranked mode.")
+    except urllib.error.HTTPError as error:
+        login.require(error.code == 400, "Invalid mode was not rejected.")
     env = dict(os.environ)
     env.pop("MASKYR_MATCH_SERVER_KEY", None)
     env.pop("MatchServer__Key", None)
     dll = ROOT / "src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll"
-    subprocess.run(["dotnet", str(dll), "--probe"], input=json.dumps(payload),
-        text=True, check=True, timeout=120, env=env)
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        if all(call(token, "/api/matchmaking/me")["state"] == "idle" for token in tokens):
-            break
-        time.sleep(0.5)
-    else:
-        raise RuntimeError("Aborted match did not release its roster.")
+    matches = set()
+    for mode in ("deathmatch", "wanted", "assassinate"):
+        for token in tokens:
+            call(token, "/api/matchmaking/join?mode=" + mode, "POST")
+        views = [call(token, "/api/matchmaking/me") for token in tokens]
+        login.require(all(v["state"] == "assigned" and v["mode"] == mode for v in views),
+                      "Queue did not assign all four players in selected mode.")
+        login.require(len({v["matchId"] for v in views}) == 1, "Queue produced distinct matches.")
+        login.require(len({v["slot"] for v in views}) == 4, "Queue assigned duplicate slots.")
+        match = views[0]["matchId"]
+        login.require(match not in matches, "Reused previous match.")
+        matches.add(match)
+        tickets = [call(token, "/api/matchmaking/ticket", "POST") for token in tokens]
+        login.require(all(t["matchId"] == match for t in tickets), "Ticket scope mismatch.")
+        payload = {"matchId": match, "mode": mode, "tickets": [t["token"] for t in tickets]}
+        subprocess.run(["dotnet", str(dll), "--probe"], input=json.dumps(payload),
+                       text=True, check=True, timeout=120, env=env)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if all(call(token, "/api/matchmaking/me")["state"] == "idle" for token in tokens):
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("Aborted match did not release its roster.")
+        for token in tokens:
+            entries = call(token, "/api/players/me/matches?limit=20")["items"]
+            row = next((entry for entry in entries if entry["matchId"] == match), None)
+            login.require(row is not None and row["mode"] == mode and row["state"] == "aborted"
+                          and not row["hasScore"] and row["awardedXp"] == 0,
+                          "Private practice history missing or invalid.")
+            login.require("playerId" not in row and "slot" not in row, "History disclosed roster identity.")
+        print("Mode verified: " + mode)
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
-    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four WebSockets, ownerless smoke, no XP.")
+    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, three modes with four WebSockets each, private history, ownerless smoke, no XP.")
 
 if __name__ == "__main__":
     main()

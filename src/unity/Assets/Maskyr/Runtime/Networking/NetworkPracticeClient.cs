@@ -89,7 +89,8 @@ namespace Maskyr.Networking
                 ct.ThrowIfCancellationRequested();
                 var saved=await control.LoadoutAsync(token,ct);
                 var profile=await control.ProgressionAsync(token,ct);
-                profilePanel=new ProfilePanel(profile,saved);
+                var history=await control.HistoryAsync(token,ct);
+                profilePanel=new ProfilePanel(profile,saved,history);
                 state="network-profile";
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);

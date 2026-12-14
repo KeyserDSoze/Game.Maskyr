@@ -16,3 +16,6 @@ Internal IRankedMatchSettlement now atomically persists exact four-slot ranked r
 
 ## Persistent loadout
 Authenticated GET/PUT `/api/players/me/loadout` stores one active-catalog unlocked character and one or two distinct unlocked skills. Starter default and fallback for retired content are derived from current policy. Player row lock coordinates selection with XP/earned unlocks. No XP is awarded and no other account can be selected. Practice continues to expose all eight skills for balancing; future ranked admission must pin a validated selection. See ADR 0020.
+
+## Recent match history
+GET `/api/players/me/matches?limit=20` (1–50) reads the authenticated player's admitted, explicitly closed matches, newest first. Practice completed scores are persisted atomically with closure from authoritative final frame; legacy/aborted matches show unknown score rather than a fabricated zero. Ranked receipts are read-only and use actual stored awards. No other identity/roster data returned. Bilingual Unity profile includes a recent-history panel. No public ranked allocation/result ingress. See ADR 0025.

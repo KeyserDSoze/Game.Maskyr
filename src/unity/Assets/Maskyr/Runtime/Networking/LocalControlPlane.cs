@@ -111,6 +111,8 @@ namespace Maskyr.Networking
 
         public Task<ProgressionMessage> ProgressionAsync(string token,CancellationToken ct)=>
             Request<ProgressionMessage>(HttpMethod.Get,"/api/players/me/progression",token,ct);
+        public Task<MatchHistoryMessage> HistoryAsync(string token,CancellationToken ct)=>
+            Request<MatchHistoryMessage>(HttpMethod.Get,"/api/players/me/matches?limit=20",token,ct);
         public Task<LoadoutMessage> LoadoutAsync(string token,CancellationToken ct)=>
             Request<LoadoutMessage>(HttpMethod.Get,"/api/players/me/loadout",token,ct);
         public Task<LoadoutMessage> SaveLoadoutAsync(string token,LoadoutMessage selection,CancellationToken ct)=>

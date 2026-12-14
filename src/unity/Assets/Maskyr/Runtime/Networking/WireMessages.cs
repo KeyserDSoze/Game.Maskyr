@@ -15,6 +15,16 @@ namespace Maskyr.Networking
         public string characterId;
         public string[] skills;
     }
+    [Serializable] public sealed class MatchHistoryMessage
+    {
+        public MatchHistoryItem[] items;
+    }
+    [Serializable] public sealed class MatchHistoryItem
+    {
+        public string matchId,mode,kind,state,closedAt,outcome;
+        public bool hasScore;
+        public int score,awardedXp;
+    }
     [Serializable] public sealed class QueueMessage
     {
         public string state,matchId,mode,expiresAt;

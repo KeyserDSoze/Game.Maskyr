@@ -6,7 +6,7 @@ namespace Game.Maskyr.MatchHarness;
 // Local process-level smoke client. Tickets arrive through stdin, never argv or logs.
 internal static class HarnessProbe
 {
-    private sealed record Request(Guid MatchId,string[] Tickets);
+    private sealed record Request(Guid MatchId,string[] Tickets,string Mode="deathmatch");
     private static readonly JsonSerializerOptions Json=new(JsonSerializerDefaults.Web);
 
     public static async Task RunAsync()
@@ -42,6 +42,12 @@ internal static class HarnessProbe
             Require(identities.Distinct().Count()==4,"Private identities must be distinct.");
             foreach(var frame in frames)
             {
+                Require(frame.GetProperty("mode").GetString()==request.Mode,"Mode not pinned to allocation.");
+                var self=frame.GetProperty("self");
+                int target=self.GetProperty("targetAppearance").GetInt32();
+                Require(request.Mode=="assassinate"?target==-1:target>=0&&target<4,"Invalid mode target hint.");
+                long contract=self.GetProperty("contractRemainingMs").GetInt64();
+                Require(request.Mode=="wanted"?contract>0&&contract<=30000:contract==0,"Invalid contract timer.");
                 var entities=frame.GetProperty("entities");
                 Require(entities.GetArrayLength()==28,"Unexpected crowd size.");
                 foreach(var e in entities.EnumerateArray())
