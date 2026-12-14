@@ -30,6 +30,7 @@ builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMatchmakingStore,PostgresMatchmakingStore>();
 builder.Services.AddSingleton<IMatchHistory,PostgresMatchHistory>();
+builder.Services.AddSingleton<IPracticeLobbyStore,PostgresPracticeLobbyStore>();
 builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuration["MatchServer:Key"]));
 
 builder.Services.AddHealthChecks()
@@ -108,6 +109,7 @@ app.MapProgression();
 app.MapLoadout();
 app.MapMatchmaking();
 app.MapMatchHistory();
+app.MapLobbies();
 
 await app.RunAsync();
 

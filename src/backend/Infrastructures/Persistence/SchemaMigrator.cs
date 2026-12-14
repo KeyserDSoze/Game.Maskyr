@@ -147,6 +147,23 @@ public sealed class SchemaMigrator(PostgresConnection database)
             ALTER TABLE maskyr_match_queue DROP CONSTRAINT maskyr_match_queue_mode_check;
             ALTER TABLE maskyr_match_queue ADD CONSTRAINT maskyr_match_queue_mode_check
                 CHECK(mode IN ('deathmatch','wanted','assassinate','manhunt'));
+            """),
+        (11, """
+            CREATE TABLE maskyr_practice_lobbies (
+                id uuid PRIMARY KEY,
+                owner_id uuid NOT NULL UNIQUE REFERENCES maskyr_players(id),
+                mode text NOT NULL CHECK(mode IN ('deathmatch','wanted','assassinate','manhunt')),
+                invite_hash bytea NOT NULL UNIQUE CHECK(octet_length(invite_hash)=32),
+                created_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL CHECK(expires_at>created_at)
+            );
+            CREATE INDEX maskyr_practice_lobbies_expiry_idx ON maskyr_practice_lobbies(expires_at);
+            CREATE TABLE maskyr_practice_lobby_members (
+                player_id uuid PRIMARY KEY REFERENCES maskyr_players(id),
+                lobby_id uuid NOT NULL REFERENCES maskyr_practice_lobbies(id) ON DELETE CASCADE,
+                joined_at timestamptz NOT NULL
+            );
+            CREATE INDEX maskyr_practice_lobby_members_lobby_idx ON maskyr_practice_lobby_members(lobby_id);
             """)
     ];
 

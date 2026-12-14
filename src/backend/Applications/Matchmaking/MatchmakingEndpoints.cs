@@ -20,7 +20,8 @@ internal static class MatchmakingEndpoints
             mode??=PracticeModes.Default;
             if(!PracticeModes.Supports(mode))return Results.BadRequest(new {code="invalid-practice-mode"});
             var player=await players.FindOrCreateAsync(identity,ct);
-            return Results.Ok(await store.JoinAsync(player.Id,ct,mode));
+            var view=await store.JoinAsync(player.Id,ct,mode);
+            return view.State=="lobby"?Results.Conflict(new{code="active-private-lobby"}):Results.Ok(view);
         });
         group.MapGet("/me",async(ClaimsPrincipal principal,IPlayerStore players,IMatchmakingStore store,CancellationToken ct)=>
         {

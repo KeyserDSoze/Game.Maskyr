@@ -23,14 +23,14 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         return result;
     }
 
-    private static NpgsqlCommand Cmd(NpgsqlConnection c,NpgsqlTransaction tx,string sql,params (string Name,object Value)[] values)
+    internal static NpgsqlCommand Cmd(NpgsqlConnection c,NpgsqlTransaction tx,string sql,params (string Name,object Value)[] values)
     {
         var cmd=new NpgsqlCommand(sql,c,tx);
         foreach(var (name,value) in values) cmd.Parameters.AddWithValue(name,value);
         return cmd;
     }
 
-    private static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct)
+    internal static async Task<QueueView> View(NpgsqlConnection c,NpgsqlTransaction tx,Guid player,DateTimeOffset now,CancellationToken ct)
     {
         await using(var cmd=Cmd(c,tx,"""
             SELECT m.id, p.slot, m.expires_at, m.mode
@@ -62,6 +62,8 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
         {
             var current=await View(c,tx,playerId,now,ct);
             if(current.State=="assigned") return current;
+            await using(var activeLobby=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_practice_lobby_members m JOIN maskyr_practice_lobbies l ON l.id=m.lobby_id WHERE m.player_id=@player AND l.expires_at>@now)",("player",playerId),("now",now)))
+                if(await activeLobby.ExecuteScalarAsync(ct) is true)return new QueueView("lobby");
             await using(var prune=Cmd(c,tx,"DELETE FROM maskyr_match_queue WHERE expires_at<=@now",("now",now)))
                 await prune.ExecuteNonQueryAsync(ct);
             await using(var join=Cmd(c,tx,"""
@@ -80,23 +82,31 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
 
             if(roster.Count==Size)
             {
-                var match=Guid.NewGuid();
-                await using(var create=Cmd(c,tx,"""
-                    INSERT INTO maskyr_matches(id,mode,policy_version,created_at,admission_until,expires_at)
-                    VALUES(@match,@mode,'alpha-v1',@now,@admit,@expiry)
-                    """,("match",match),("mode",mode),("now",now),("admit",now.AddMinutes(2)),("expiry",now.AddMinutes(15))))
-                    await create.ExecuteNonQueryAsync(ct);
-                for(int i=0;i<roster.Count;i++)
-                {
-                    await using var member=Cmd(c,tx,"INSERT INTO maskyr_match_members(match_id,player_id,slot) VALUES(@match,@player,@slot)",
-                        ("match",match),("player",roster[i]),("slot",i+1));
-                    await member.ExecuteNonQueryAsync(ct);
-                }
+                await AllocateAsync(c,tx,roster,mode,now,ct);
                 await using var dequeue=Cmd(c,tx,"DELETE FROM maskyr_match_queue WHERE player_id=ANY(@roster)",("roster",roster.ToArray()));
                 await dequeue.ExecuteNonQueryAsync(ct);
             }
             return await View(c,tx,playerId,now,ct);
         },ct);
+    }
+
+    internal static async Task AllocateAsync(NpgsqlConnection c,NpgsqlTransaction tx,IReadOnlyList<Guid> roster,string mode,
+        DateTimeOffset now,CancellationToken ct)
+    {
+        if(roster.Count!=Size||roster.Distinct().Count()!=Size||!PracticeModes.Supports(mode))
+            throw new ArgumentException("Expected a complete practice roster.");
+        var match=Guid.NewGuid();
+        await using(var create=Cmd(c,tx,"""
+            INSERT INTO maskyr_matches(id,mode,policy_version,created_at,admission_until,expires_at)
+            VALUES(@match,@mode,'alpha-v1',@now,@admit,@expiry)
+            """,("match",match),("mode",mode),("now",now),("admit",now.AddMinutes(2)),("expiry",now.AddMinutes(15))))
+            await create.ExecuteNonQueryAsync(ct);
+        for(int i=0;i<roster.Count;i++)
+        {
+            await using var member=Cmd(c,tx,"INSERT INTO maskyr_match_members(match_id,player_id,slot) VALUES(@match,@player,@slot)",
+                ("match",match),("player",roster[i]),("slot",i+1));
+            await member.ExecuteNonQueryAsync(ct);
+        }
     }
 
     public Task<bool> LeaveAsync(Guid playerId,CancellationToken ct) =>
