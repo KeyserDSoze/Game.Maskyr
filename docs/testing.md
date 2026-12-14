@@ -41,3 +41,6 @@ Run 49179557226 succeeded. Added 12 xUnit cases compiling the same C# rule files
 
 ## Offline Deathmatch increment
 Run 49180870692 succeeded (75 .NET cases). Added five xUnit selection cases and two Unity PlayMode cases; minimum fast .NET 70 + 10 PostgreSQL, Unity 22 EditMode + 4 PlayMode. Same shared selection code compiled by .NET tests. Unity import/execution and complete gameplay verification remain pending. Test source commit precedes implementation; red execution not verified.
+
+## Art study increment
+Run 49182105090 succeeded (80 .NET cases). Added 11 xUnit arch profile/audio generation cases and two Unity EditMode plus one PlayMode test. CI minimum 81 fast + 10 PostgreSQL, Unity minimum 24 EditMode + 5 PlayMode. Unity scene generation, screenshots, HDRP and audio listening not executed in authoring environment. Test source precedes implementation; red execution not verified.

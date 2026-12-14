@@ -1,0 +1,3 @@
+# ADR 0010 — Separate original art study
+
+Keep the gameplay courtyard intact and generate a separate HollowCityArtStudy scene from original code. Reuse shared material assets and one arch mesh; select Standard or HDRP/Lit according to the active renderer, without automatically changing project graphics settings. Generated asset files must be reviewed and committed after licensed editor execution. Procedural color textures and synthetic fountain loop are first-pass placeholders; do not misrepresent them as final PBR art or realistic audio. Preserve asset provenance and require actual screenshots, profiling and listening review. The first release still targets one map and four playable archetypes. See #7 #23 #24 #28 #30.

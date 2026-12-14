@@ -45,3 +45,5 @@ The development courtyard now includes a configurable seeded offline crowd and a
 Portable Deathmatch score/target/timing rules and starter skill cooldowns are implemented; see [match rules](docs/match-rules.md). Offline practice HUD exercises timers only; no full match or real ability effects yet.
 
 Offline Deathmatch practice scene adapter: one local player, three simple bots, role-agnostic strike selection, target-color hint, score, timer and respawn. See [practice](docs/deathmatch-practice.md). No playable build has been verified in Unity yet.
+
+First original environment art-study generator: [The Hollow City](docs/hollow-city-art-study.md). Separate scene, procedural architecture and spatial fountain audio; generated assets, HDRP activation and visual verification pending licensed Unity execution.
