@@ -50,6 +50,8 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                   AND m.admission_until>@now AND m.expires_at>@finish
                   AND (SELECT count(*) FROM maskyr_match_members p WHERE p.match_id=m.id AND p.admitted_at IS NULL)=4
                   AND (SELECT count(*) FROM maskyr_ranked_loadouts p WHERE p.match_id=m.id AND p.policy_version=m.policy_version)=4
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_xp_ledger l WHERE l.match_id=m.id)
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_ranked_results r WHERE r.match_id=m.id)
                 ON CONFLICT(match_id) DO NOTHING RETURNING expires_at
                 """,("hash",TokenHash(token)!),("now",now),("match",matchId),("finish",now.AddSeconds(RankedRunRules.DurationSeconds)));
             await using var reader=await insert.ExecuteReaderAsync(ct);
@@ -66,6 +68,8 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                 UPDATE maskyr_ranked_runs run SET started_at=COALESCE(run.started_at,@now)
                 FROM maskyr_matches m WHERE run.match_id=m.id AND m.id=@match AND run.token_hash=@hash
                   AND m.kind='ranked' AND m.state='allocated' AND run.revoked_at IS NULL AND run.expires_at>@now
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_xp_ledger l WHERE l.match_id=m.id)
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_ranked_results r WHERE r.match_id=m.id)
                   AND (run.started_at IS NOT NULL OR (m.admission_until>@now AND run.expires_at>@finish
                     AND (SELECT count(*) FROM maskyr_match_members p WHERE p.match_id=m.id AND p.admitted_at IS NOT NULL)=4))
                 """,("match",matchId),("hash",hash),("now",now),("finish",now.AddSeconds(RankedRunRules.DurationSeconds)));
@@ -121,6 +125,8 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                 UPDATE maskyr_ranked_runs run SET revoked_at=COALESCE(run.revoked_at,@now)
                 FROM maskyr_matches m WHERE run.match_id=m.id AND m.id=@match AND run.token_hash=@hash
                   AND m.kind='ranked' AND m.state IN ('allocated','aborted')
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_xp_ledger l WHERE l.match_id=m.id)
+                  AND NOT EXISTS(SELECT 1 FROM maskyr_ranked_results r WHERE r.match_id=m.id)
                 """,("match",matchId),("hash",hash),("now",now)))
                 if(await revoke.ExecuteNonQueryAsync(ct)!=1)return false;
             await using(var close=Cmd(c,tx,"UPDATE maskyr_matches SET state='aborted',closed_at=@now WHERE id=@match AND state='allocated'",

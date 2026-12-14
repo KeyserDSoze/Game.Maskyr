@@ -118,3 +118,6 @@ Allocation guard/candidate selection run 49298591643 completed successfully. New
 Queue increment CI 49299699034 completed successfully. New test-first PostgreSQL sources cover manual exclusion, wrong scoped proof, readiness replay, concurrent own claims, nonmember/consumed/expired/revoked denial, replacement at ticket expiry and no XP. HTTP tests cover machine-key isolation, ready proof and signed JWT ownership; harness tests cover queued readiness and failed acknowledgement abort. Unity wire validation rejects malformed or expired/overlong tickets; native client and timed match still pending (#42).
 
 Additional hosted dispatcher regression verifies explicit enablement and that the room is visible in the directory before its readiness acknowledgement, with a bounded wait for the real local dispatch loop. The absence/authorization matrix also includes own ticket delivery. No native real-time match is asserted.
+
+## Managed match XP boundary
+Test-first PostgreSQL sources verify managed practice/unscoped/scoped/completed IDs cannot use the legacy per-player XP writer, while standalone legacy replay and whole-roster replay still work. Explicit SQL fixtures inject partial ledger and draw result rows to test denial of grant/start/abort/reconcile; no production writer is used to construct corruption. New CI pending (#43).

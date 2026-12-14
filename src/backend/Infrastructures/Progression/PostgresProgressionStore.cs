@@ -42,6 +42,16 @@ public sealed class PostgresProgressionStore(PostgresConnection database, Progre
         await using var connection = await database.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(
             System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        // All managed matches belong to the whole-roster lifecycle. Lock in the
+        // same order as allocation/settlement before checking the match identity.
+        await using(var gate=new NpgsqlCommand("SELECT pg_advisory_xact_lock(128019,3)",connection,transaction))
+            await gate.ExecuteNonQueryAsync(cancellationToken);
+        await using(var managed=new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM maskyr_matches WHERE id=@match)",connection,transaction))
+        {
+            managed.Parameters.AddWithValue("match",matchId);
+            if(await managed.ExecuteScalarAsync(cancellationToken) is true)
+                throw new InvalidOperationException("Managed matches require whole-roster settlement.");
+        }
         var receipt=await SettleWithinAsync(connection,transaction,matchId,playerId,outcome,cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return receipt;

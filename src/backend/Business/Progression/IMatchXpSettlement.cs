@@ -3,8 +3,8 @@ using Game.Maskyr.Domains.Progression;
 namespace Game.Maskyr.Business.Progression;
 
 /// <summary>
-/// Internal persistence port. Call only after a trusted match result has been validated.
-/// This contract is deliberately not exposed to HTTP clients.
+/// Legacy standalone persistence port. Not valid for managed match IDs, which
+/// require the authoritative whole-roster lifecycle. Not exposed to HTTP clients.
 /// </summary>
 public interface IMatchXpSettlement
 {

@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 
 namespace Game.Maskyr.Infrastructures.Progression;
 
-// Durable whole-roster settlement. Ranked allocation and authenticated result ingress are deliberately absent.
+// Durable whole-roster settlement. Scoped ingress is trusted machine-only.
 public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock)
     : IRankedMatchSettlement, IRankedRunSettlement
 {
@@ -94,12 +94,16 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
         if(roster.Count!=4||!roster.Select(p=>p.Slot).OrderBy(s=>s).SequenceEqual(ordered.Select(s=>s.Slot)))
             throw new InvalidOperationException("Ranked roster mismatch.");
 
-        // A preexisting partial legacy ledger needs explicit reconciliation, not silent completion.
-        await using(var check=new NpgsqlCommand("SELECT EXISTS(SELECT 1 FROM maskyr_xp_ledger WHERE match_id=@match)",connection,tx))
+        // A preexisting partial ledger or result needs explicit reconciliation,
+        // including a partial draw that has no XP ledger entry.
+        await using(var check=new NpgsqlCommand("""
+            SELECT EXISTS(SELECT 1 FROM maskyr_xp_ledger WHERE match_id=@match)
+                OR EXISTS(SELECT 1 FROM maskyr_ranked_results WHERE match_id=@match)
+            """,connection,tx))
         {
             check.Parameters.AddWithValue("match",matchId);
             if(await check.ExecuteScalarAsync(ct) is true)
-                throw new InvalidOperationException("Allocated ranked match already has ledger entries.");
+                throw new InvalidOperationException("Allocated ranked match already has ledger or result entries.");
         }
         var max=ordered.Max(s=>s.Score);
         var leaders=ordered.Count(s=>s.Score==max);
