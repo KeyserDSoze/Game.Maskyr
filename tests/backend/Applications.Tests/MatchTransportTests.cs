@@ -87,6 +87,50 @@ public sealed class MatchTransportTests
     }
 
     [Fact]
+    public async Task ResumeKeepsSameEntityAndRejectsDuplicatePeerAndExpiredGrace()
+    {
+        var match=Guid.NewGuid();
+        var admission=new FixtureAdmission(match);
+        using var factory=Factory(admission,3);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct=timeout.Token;
+        var sockets=new List<WebSocket>();
+        async Task<WebSocket> Connect(string ticket)
+        {
+            var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/match/{match}"),ct);
+            sockets.Add(socket);
+            await Send(socket,new{version=1,ticket},ct);
+            return socket;
+        }
+        try
+        {
+            for(int i=1;i<=4;i++)await Connect(FixtureAdmission.Token(i));
+            var frame=await Until(sockets[0],e=>e.GetProperty("state").GetString()=="running",ct);
+            int actor=frame.GetProperty("self").GetProperty("entityId").GetInt32();
+            await Send(sockets[0],new{version=1,sequence=1,x=1,z=0,strike=false},ct);
+            var moved=await Until(sockets[0],e=>e.GetProperty("self").GetProperty("acknowledgedSequence").GetInt32()==1,ct);
+            var duplicate=await Connect(FixtureAdmission.Token(11));
+            Assert.Equal(WebSocketMessageType.Close,(await duplicate.ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct)).MessageType);
+            await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            while((await sockets[0].ReceiveAsync(new ArraySegment<byte>(new byte[65536]),ct)).MessageType!=WebSocketMessageType.Close){}
+            var resumed=await Connect(FixtureAdmission.Token(12));
+            var recovered=await Until(resumed,e=>e.GetProperty("state").GetString()=="running",ct);
+            Assert.Equal(actor,recovered.GetProperty("self").GetProperty("entityId").GetInt32());
+            Assert.Equal(1,recovered.GetProperty("self").GetProperty("acknowledgedSequence").GetInt32());
+            Assert.True(recovered.GetProperty("tick").GetInt32()>=moved.GetProperty("tick").GetInt32());
+            await Send(resumed,new{version=1,sequence=2,x=0,z=0,strike=false},ct);
+            await Until(resumed,e=>e.GetProperty("self").GetProperty("acknowledgedSequence").GetInt32()==2,ct);
+            Assert.False(admission.Closed.Task.IsCompleted);
+            await resumed.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            Assert.Equal("aborted",(await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct)).GetProperty("state").GetString());
+            Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
+            var late=await Connect(FixtureAdmission.Token(13));
+            Assert.Equal(WebSocketMessageType.Close,(await late.ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct)).MessageType);
+        }
+        finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
+    }
+
+    [Fact]
     public async Task InvalidTicketOrProtocolCannotEnterRoom()
     {
         var match=Guid.NewGuid();
@@ -99,10 +143,11 @@ public sealed class MatchTransportTests
         Assert.Equal(WebSocketMessageType.Close,result.MessageType);
     }
 
-    private static WebApplicationFactory<HarnessProgram> Factory(FixtureAdmission admission)=>
+    private static WebApplicationFactory<HarnessProgram> Factory(FixtureAdmission admission,int reconnectSeconds=0)=>
         new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
         {
             b.UseEnvironment("Testing");
+            b.UseSetting("Harness:ReconnectSeconds",reconnectSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
             b.ConfigureTestServices(s=>{s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(admission);});
         });
 
@@ -130,6 +175,7 @@ public sealed class MatchTransportTests
     private sealed class FixtureAdmission(Guid match,string mode="deathmatch"):IMatchAdmissionClient
     {
         private readonly ConcurrentDictionary<int,byte> consumed=new();
+        private readonly Guid[] players=Enumerable.Range(0,4).Select(_=>Guid.NewGuid()).ToArray();
         private readonly DateTimeOffset expiry=DateTimeOffset.UtcNow.AddMinutes(15);
         public TaskCompletionSource<string> Closed {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null)
@@ -143,7 +189,10 @@ public sealed class MatchTransportTests
             if(matchId!=match)return Task.FromResult<HarnessAdmission?>(null);
             for(int i=1;i<=4;i++)
                 if(ticket==Token(i)&&consumed.TryAdd(i,0))
-                    return Task.FromResult<HarnessAdmission?>(new(match,Guid.NewGuid(),i,4,mode,"alpha-v1",expiry));
+                    return Task.FromResult<HarnessAdmission?>(new(match,players[i-1],i,4,mode,"alpha-v1",expiry));
+            for(int i=11;i<=13;i++)
+                if(ticket==Token(i)&&consumed.TryAdd(i,0))
+                    return Task.FromResult<HarnessAdmission?>(new(match,players[0],1,4,mode,"alpha-v1",expiry,Resumed:true));
             return Task.FromResult<HarnessAdmission?>(null);
         }
     }

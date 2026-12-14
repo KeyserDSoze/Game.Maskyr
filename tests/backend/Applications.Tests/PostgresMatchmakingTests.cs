@@ -335,6 +335,42 @@ public sealed class PostgresMatchmakingTests
         Assert.Equal("queued",(await queue.JoinAsync(ids[0],Ct)).State);
     }
 
+    [Fact]
+    public async Task ResumeTicketsRequireFullyAdmittedExactMatchAndRotateIndependently()
+    {
+        using var db=Database();
+        var ids=await Players(db,5);
+        var clock=new ManualClock();
+        var store=new PostgresMatchmakingStore(db,clock);
+        foreach(var id in ids.Take(4))await store.JoinAsync(id,Ct);
+        var match=(await store.GetAsync(ids[0],Ct)).MatchId!.Value;
+        Assert.Null(await store.IssueResumeAsync(ids[0],match,Ct));
+        var first=Assert.IsType<AdmissionTicket>(await store.IssueAsync(ids[0],Ct));
+        Assert.False((await store.ConsumeAsync(match,first.Token,Ct))!.Resumed);
+        Assert.Null(await store.IssueResumeAsync(ids[0],match,Ct));
+        foreach(var id in ids.Skip(1).Take(3))
+        {
+            var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(id,Ct));
+            Assert.NotNull(await store.ConsumeAsync(match,ticket.Token,Ct));
+        }
+        Assert.True((await store.GetAsync(ids[0],Ct)).Admitted);
+        Assert.Null(await store.IssueResumeAsync(ids[4],match,Ct));
+        Assert.Null(await store.IssueResumeAsync(ids[0],Guid.NewGuid(),Ct));
+        Assert.Null(await store.IssueAsync(ids[0],Ct));
+        var old=Assert.IsType<AdmissionTicket>(await store.IssueResumeAsync(ids[0],match,Ct));
+        var fresh=Assert.IsType<AdmissionTicket>(await store.IssueResumeAsync(ids[0],match,Ct));
+        Assert.Null(await store.ConsumeAsync(match,old.Token,Ct));
+        var attempts=await Task.WhenAll(Enumerable.Range(0,6).Select(_=>store.ConsumeAsync(match,fresh.Token,Ct)));
+        var admission=Assert.Single(attempts,a=>a!=null)!;
+        Assert.True(admission.Resumed);Assert.Equal(ids[0],admission.PlayerId);
+        Assert.Equal((await store.GetAsync(ids[0],Ct)).Slot,admission.Slot);
+        var pending=Assert.IsType<AdmissionTicket>(await store.IssueResumeAsync(ids[0],match,Ct));
+        clock.Now=clock.Now.AddSeconds(16);
+        Assert.Null(await store.ConsumeAsync(match,pending.Token,Ct));
+        Assert.True(await store.ClosePracticeAsync(match,"aborted",Ct));
+        Assert.Null(await store.IssueResumeAsync(ids[0],match,Ct));
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
