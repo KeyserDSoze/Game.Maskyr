@@ -42,3 +42,19 @@ Next: prove DLL lifecycle with real engine, native bridge integration and 100/20
 
 ## Direct DLL probe and crowd measurement
 After worker-build, set MASKYR_UNREAL_LIBRARY to the actual staged DLL and run `./scripts/unreal-dev.ps1 probe-library`. This is a separate one-shot managed process that really initializes Unreal, checks blocked movement/placement/line and visibility, pumps and shuts down the engine. `./scripts/unreal-dev.ps1 benchmark-library` launches three independent processes for 100/200/300 agents, with 60 warm-up and 300 timed ticks, reports p50/p95/max, ticks over 33.3ms and process working set. Timing includes engine pump, C# step and frame capture, excludes gateway transport; no target performance claim. The runner must set MASKYR_UNREAL_LIBRARY to the actual built/staged DLL. The full verification fails if that file or startup is missing. No test or benchmark executed yet.
+
+## First native practice client — local four-process play
+This is a source-level standalone C++ prototype, not a verified packaged game. Start the existing local stack in one PowerShell window:
+
+    .\scripts\multiplayer.ps1 start
+
+With the engine path set, use a second terminal from the repository root:
+
+    .\scripts\unreal-dev.ps1 play-local -Mode deathmatch
+    # Alternatives: wanted, assassinate, manhunt
+
+The launcher builds MaskyrEditor before obtaining credentials, authenticates the four disposable local OIDC identities through the existing PKCE helper, creates a private practice lobby, starts it as owner, verifies the same assigned match and four distinct slots, and launches four 640x360 windows. Each process receives only its own fresh ticket in its private environment; tickets are not CLI arguments or URLs. The client clears its ticket environment after reading, sends the hello only once, and accepts only loopback practice connections. Warm the editor and shader cache before the first match: the existing 45-second admission ticket lifetime is unchanged and a cold editor start may exceed it. Do not use real accounts or production endpoints. Closing a window or Ctrl+C terminates the launcher group; server closure/lease remains authoritative. The flat provider is sufficient for the first smoke. Explicitly configure the embedded provider as described above to exercise actual Unreal collision when its DLL has been validated.
+
+Controls: WASD (world axes), E strike, 1–8 ability intent. Inactive windows send neutral input. Localized status shows score, clock, contract appearance and timer, or own Manhunt team/role/round. All public entities share one cube-based prototype presentation and four appearance colors; the camera follows the own entity without local authoritative movement. Smoke is a public debug boundary, not a final occluding effect. No prediction, ranked, reconnect, complete skill HUD, in-editor OIDC UI, audio or final art. Rendering and actual native four-client play are still unverified.
+
+The native report gate requires both Maskyr.Native.WorldCollision and Maskyr.Native.PracticeWire. The portable launcher contract tests are in scripts/test-unreal-local.py and run with the next backend suite. No native test was executed for this increment.

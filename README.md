@@ -80,3 +80,6 @@ Scoped internal ranked run grants, explicit start/terminal-tick proof, worker-re
 
 ## Unreal Engine 5.9 migration
 Unreal is the new client/spatial-engine direction, with Unity kept as a reference. The managed UnrealWorker loads a source-built native Unreal DLL directly via a versioned C ABI behind IArenaWorld; the existing gateway starts one isolated managed process per room, retaining .NET rules, authenticated scene bridge v5, public protocol, API and database. Embedded Win64 native startup is experimental and not verified. See [Unreal setup](src/unreal/README.md) and [ADR 0074](adr/0074-unreal-embedded-worker.md). No playable Unreal client or final art claim yet.
+
+### Local Unreal practice preview
+See [Unreal README](src/unreal/README.md). With UE 5.9 configured and the existing local multiplayer stack running, `./scripts/unreal-dev.ps1 play-local -Mode deathmatch` builds the editor and launches four disposable OIDC practice clients. This is a source prototype; native compile and rendering acceptance remain pending.
