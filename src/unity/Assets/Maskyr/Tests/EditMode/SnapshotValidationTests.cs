@@ -14,6 +14,17 @@ namespace Maskyr.Tests
             Assert.Throws<InvalidDataException>(()=>SnapshotValidation.Map("future-map"));
         }
 
+        [Test] public void ModeAndContractHintMustMatchTheAdmission()
+        {
+            var frame=new SnapshotMessage{mode=PracticeModeCatalog.Assassinate,self=new PrivateMessage{targetAppearance=-1}};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateMode(frame,PracticeModeCatalog.Assassinate));
+            Assert.Throws<InvalidDataException>(()=>SnapshotValidation.ValidateMode(frame,PracticeModeCatalog.Deathmatch));
+            frame.self.targetAppearance=0;
+            Assert.Throws<InvalidDataException>(()=>SnapshotValidation.ValidateMode(frame,PracticeModeCatalog.Assassinate));
+            frame.mode=PracticeModeCatalog.Wanted;frame.self.contractRemainingMs=30001;
+            Assert.Throws<InvalidDataException>(()=>SnapshotValidation.ValidateMode(frame,PracticeModeCatalog.Wanted));
+        }
+
         [Test] public void EffectCountAndEntityPopulationAreBounded()
         {
             Assert.Throws<InvalidDataException>(()=>SnapshotValidation.ValidateEffects(new SnapshotMessage{smoke=new SmokeMessage[5]}));

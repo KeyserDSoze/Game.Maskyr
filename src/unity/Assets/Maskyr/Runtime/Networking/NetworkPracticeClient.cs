@@ -46,6 +46,7 @@ namespace Maskyr.Networking
         private float hudScale=1;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
+        private string selectedMode=PracticeModeCatalog.Deathmatch,assignedMode=PracticeModeCatalog.Deathmatch;
         public void Configure(FollowCamera camera)=>follow=camera;
         public void Configure(FollowCamera camera,GameObject art,GameObject floor,Material smoke,Material avatar)
         {follow=camera;courtyardArt=art;flatFloor=floor;smokeMaterial=smoke;avatarMaterial=avatar;}
@@ -79,6 +80,7 @@ namespace Maskyr.Networking
             LocalControlPlane control=null;
             string token=null;
             bool assigned=false;
+            string requestedMode=selectedMode;
             try
             {
                 control=new LocalControlPlane(apiPort,identityPort);
@@ -93,7 +95,7 @@ namespace Maskyr.Networking
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
                 profilePanel=null;
                 state="network-queued";
-                var view=await control.JoinAsync(token,ct);
+                var view=await control.JoinAsync(token,ct,requestedMode);
                 var heartbeat=DateTime.UtcNow;
                 while(view.state!="assigned")
                 {
@@ -104,6 +106,7 @@ namespace Maskyr.Networking
                     else view=await control.ViewAsync(token,ct);
                 }
                 assigned=true;
+                assignedMode=SnapshotValidation.Mode(view.mode);
                 var ticket=await control.TicketAsync(token,ct);
                 if(!Guid.TryParse(view.matchId,out var match)||!Guid.TryParse(ticket.matchId,out var ticketMatch)||
                     match!=ticketMatch||string.IsNullOrEmpty(ticket.token)||ticket.token.Length!=64||
@@ -172,6 +175,7 @@ namespace Maskyr.Networking
                 if(frame==null||frame.version!=1||frame.tick<0||frame.remainingMs<0)
                     throw new InvalidDataException("Invalid protocol.");
                 SnapshotValidation.ValidateEffects(frame);
+                SnapshotValidation.ValidateMode(frame,assignedMode);
                 if(frame.tick<lastTick)continue;
                 lastTick=frame.tick;
                 if(frame.state=="waiting"){state="network-waiting";continue;}
@@ -216,7 +220,7 @@ namespace Maskyr.Networking
         private void Apply(SnapshotMessage frame)
         {
             if(disposed)return;
-            if(frame.self==null||frame.self.entityId<=0||frame.self.targetAppearance<0||
+            if(frame.self==null||frame.self.entityId<=0||frame.self.targetAppearance< -1||
                 frame.self.targetAppearance>=AvatarCatalog.Count||frame.entities.Length>SceneBridgeCodec.MaxCrowd+8)
                 throw new InvalidDataException("Invalid private snapshot.");
             var seen=new HashSet<int>();
@@ -326,18 +330,34 @@ namespace Maskyr.Networking
             if(GUI.Button(new Rect(402,78,148,32),LocalText.Get(showSettings?"settings-close":"settings-title",locale)))
                 showSettings=!showSettings;
             if(showSettings){preferences.Draw();return;}
+            if(active==null&&latest==null)
+            {
+                GUI.Label(new Rect(20,120,650,24),LocalText.Get("mode-select",locale));
+                var modes=new[]{PracticeModeCatalog.Deathmatch,PracticeModeCatalog.Wanted,PracticeModeCatalog.Assassinate};
+                for(int i=0;i<modes.Length;i++)
+                {
+                    if(GUI.Button(new Rect(20+i*205,148,198,32),(selectedMode==modes[i]?"* ":"")+LocalText.Get("mode-"+modes[i],locale)))
+                        selectedMode=modes[i];
+                }
+                GUI.Label(new Rect(20,188,650,28),LocalText.Get("mode-info-"+selectedMode,locale));
+            }
             if(state=="network-profile"&&profilePanel!=null)profilePanel.Draw(locale);
             if(latest!=null&&latest.self!=null)
             {
                 var seconds=(latest.remainingMs+999)/1000;
                 GUI.Label(new Rect(20,120,650,25),LocalText.Get("match-score",locale)+": "+latest.self.score+
                     " | "+LocalText.Get("match-time",locale)+": "+seconds/60+":"+(seconds%60).ToString("00"));
-                GUI.Label(new Rect(20,148,650,25),LocalText.Get("match-target",locale)+": "+
-                    LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale));
+                string target=latest.self.targetAppearance<0?LocalText.Get("mode-free-target",locale):
+                    LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale);
+                string renewal=assignedMode==PracticeModeCatalog.Wanted?" | "+LocalText.Get("mode-renewal",locale)+": "+
+                    ((latest.self.contractRemainingMs+999)/1000)+"s":"";
+                GUI.Label(new Rect(20,148,650,25),LocalText.Get("mode-"+assignedMode,locale)+" | "+target+renewal);
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
                 DrawAbilities(latest.self);
                 if(!string.IsNullOrEmpty(latest.outcome))
                     GUI.Label(new Rect(20,352,650,25),LocalText.Get("match-"+latest.outcome,locale));
+                if(active==null&&GUI.Button(new Rect(20,385,260,32),LocalText.Get("mode-return",locale)))
+                {latest=null;ClearActors();effects.Clear();footsteps.Clear();state="network-idle";}
             }
         }
 

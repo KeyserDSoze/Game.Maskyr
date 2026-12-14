@@ -115,8 +115,8 @@ namespace Maskyr.Networking
             Request<LoadoutMessage>(HttpMethod.Get,"/api/players/me/loadout",token,ct);
         public Task<LoadoutMessage> SaveLoadoutAsync(string token,LoadoutMessage selection,CancellationToken ct)=>
             Request<LoadoutMessage>(HttpMethod.Put,"/api/players/me/loadout",token,ct,selection);
-        public Task<QueueMessage> JoinAsync(string token,CancellationToken ct)=>
-            Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join",token,ct);
+        public Task<QueueMessage> JoinAsync(string token,CancellationToken ct,string mode=Maskyr.Rules.PracticeModeCatalog.Deathmatch)=>
+            Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join?mode="+Uri.EscapeDataString(mode),token,ct);
         public Task<QueueMessage> ViewAsync(string token,CancellationToken ct)=>
             Request<QueueMessage>(HttpMethod.Get,"/api/matchmaking/me",token,ct);
         public Task<TicketMessage> TicketAsync(string token,CancellationToken ct)=>

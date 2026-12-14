@@ -7,3 +7,6 @@ Deathmatch alpha: seeded initial ring over sorted roster IDs (one target and one
 Abilities: validated loadouts against known/unlocked IDs and slot count; per-actor/skill cooldown and active windows, eligibility hook, no reset by re-equipping. Prototype starter definitions: disguise 5s active/15s cooldown and smoke 3s active/10s cooldown. Q and F exercise only local timed state and HUD, not physical effects. The other six catalog skills are not implemented. Future effect handlers must implement spatial queries, appearance changes, visibility, interruption and server validation; progression API must supply actual unlocks instead of the offline starter fixture. No claims of final balance.
 
 See #4 #5 #17 #18 #19 #20 #30.
+
+## Online practice modes
+Deathmatch retains existing seeded ring; Wanted rotates contracts on 30s simulation boundaries (one hunter per participant); Assassinate removes the target hint and permits any rival hit while retaining civilian penalties. All eight practice effects are supported, including explicit private Reveal; no XP. Mode-isolated queues pin allocation. Manhunt needs distinct team and winner contracts. See ADR 0023/0024. Earlier offline section describes initial state, not current online implementation.

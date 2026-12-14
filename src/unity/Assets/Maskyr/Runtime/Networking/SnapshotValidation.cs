@@ -13,6 +13,23 @@ namespace Maskyr.Networking
             if(map==ArenaLayout.Courtyard)return ArenaLayout.Courtyard;
             throw new InvalidDataException("Unknown map version.");
         }
+        public static string Mode(string mode)
+        {
+            if(string.IsNullOrEmpty(mode))return PracticeModeCatalog.Deathmatch;
+            if(PracticeModeCatalog.Supports(mode))return mode;
+            throw new InvalidDataException("Unknown practice mode.");
+        }
+        public static void ValidateMode(SnapshotMessage frame,string expected)
+        {
+            if(Mode(frame.mode)!=expected)throw new InvalidDataException("Mode differs from admission.");
+            if(frame.self==null)return;
+            int appearance=frame.self.targetAppearance;
+            long time=frame.self.contractRemainingMs;
+            if(expected==PracticeModeCatalog.Assassinate?appearance!=-1:appearance<0||appearance>=AvatarCatalog.Count)
+                throw new InvalidDataException("Invalid contract hint.");
+            if(time<0||time>30000||(expected!=PracticeModeCatalog.Wanted&&time!=0))
+                throw new InvalidDataException("Invalid contract timer.");
+        }
         public static void ValidateEffects(SnapshotMessage frame)
         {
             Map(frame.map);

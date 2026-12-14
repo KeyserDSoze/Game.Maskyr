@@ -45,7 +45,7 @@ namespace Maskyr.Networking
         public int entityId,targetAppearance,score,acknowledgedSequence;
         public float x,z;
         public bool alive;
-        public long disguiseCooldownMs,smokeCooldownMs;
+        public long disguiseCooldownMs,smokeCooldownMs,contractRemainingMs;
         public SkillMessage skills;
     }
     [Serializable] public sealed class SkillMessage
@@ -64,7 +64,7 @@ namespace Maskyr.Networking
     {
         public int version,tick;
         public long remainingMs;
-        public string state,outcome,map;
+        public string state,outcome,map,mode;
         public EntityMessage[] entities;
         public PrivateMessage self;
         public SmokeMessage[] smoke;
