@@ -88,4 +88,19 @@ public sealed class PresentationRulesTests
         Assert.Equal(SocialBlendHint.Unavailable,SocialBlendRules.Observe(1,new[]{Body(1,0,0,0,float.PositiveInfinity),near}));
     }
 
+
+    [Fact]
+    public void SharedBlendPredicateUsesCurrentVisibleAppearanceAndComparablePace()
+    {
+        var own=Body(1,2,0,0,1);
+        Assert.True(SocialBlendRules.Matches(own,Body(2,2,2.8f,0,1.5f)));
+        Assert.False(SocialBlendRules.Matches(own,own));
+        Assert.False(SocialBlendRules.Matches(own,Body(2,1,0,0,1)));
+        Assert.False(SocialBlendRules.Matches(own,Body(2,2,2.81f,0,1)));
+        Assert.False(SocialBlendRules.Matches(own,Body(2,2,0,0,1.66f)));
+        Assert.False(SocialBlendRules.Matches(own,Body(2,2,0,0,1,false)));
+        Assert.False(SocialBlendRules.Matches(Body(1,2,0,0,2.01f),Body(2,2,0,0,2)));
+        Assert.False(SocialBlendRules.Matches(own,Body(2,2,float.NaN,0,1)));
+    }
+
 }
