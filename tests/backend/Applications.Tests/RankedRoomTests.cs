@@ -90,6 +90,7 @@ public sealed class RankedRoomTests
         room.Detach(peers[0]);
         Assert.Equal("running",room.State);Assert.Equal(3,room.Status.Connected);
         Assert.Equal(1,worker.ResumeOpens);
+        Assert.Equal(new[]{1},simulation.DiscardedSlots);
         room.Step();Assert.Equal(1,simulation.Steps);
         var resumed=Assert.IsType<MatchPeer>(await room.AdmitAsync(new string('D',64),CancellationToken.None));
         Assert.Equal(1,resumed.Slot);Assert.NotSame(peers[0],resumed);
@@ -100,6 +101,7 @@ public sealed class RankedRoomTests
         Assert.Equal(1,simulation.Submissions);
         Assert.Null(await room.AdmitAsync(new string('D',64),CancellationToken.None));
         room.Detach(peers[0]);Assert.Equal(4,room.Status.Connected);
+        Assert.Equal(new[]{1},simulation.DiscardedSlots);
         room.Detach(resumed);Assert.Equal("aborted",room.State);Assert.Equal(1,worker.Aborts);
     }
 
@@ -482,6 +484,7 @@ public sealed class RankedRoomTests
         public bool Ready=>true;
         public bool Failed=>false;
         public int Steps,InitialAppearance,Submissions;
+        public List<int> DiscardedSlots{get;}=new();
         public int TerminalAfter=1;
         public bool Disposed;
         public SceneBridgeFrame Frame
@@ -495,6 +498,7 @@ public sealed class RankedRoomTests
         }
         public void PollReady(){}
         public void Submit(int slot,ArenaInput input)=>Submissions++;
+        public void DiscardInput(int slot)=>DiscardedSlots.Add(slot);
         public void Step()=>Steps++;
         public void Dispose()=>Disposed=true;
     }

@@ -292,6 +292,81 @@ public sealed class MatchTransportTests
         Assert.Equal(3,mailbox.HighestSent[0]);
     }
 
+    [Fact]
+    public void DetachDiscardsNativeUnsentSlotOnlyWithoutInventingAcknowledgement()
+    {
+        var mailbox=new NativeInputMailbox();
+        var frame=SceneBridgeFrame.Capture(new AuthoritativeArena(new[]{1,2,3,4},0,7,480));
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(1,1,0,true,2)));
+        Assert.True(mailbox.Offer(frame,2,new ArenaInput(1,0,1,false)));
+        mailbox.DiscardInput(1);
+        mailbox.DiscardInput(1);
+        mailbox.DiscardInput(0);
+        var other=Assert.Single(mailbox.TakeBatch());
+        Assert.Equal(2,other.Slot);
+        Assert.Equal(0,mailbox.HighestSent[0]);
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(2,0,0,false)));
+        var fresh=Assert.Single(mailbox.TakeBatch());
+        Assert.Equal(2,fresh.Input.Sequence);
+        Assert.False(fresh.Input.Strike);
+        Assert.Equal(0,fresh.Input.Ability);
+    }
+
+    [Fact]
+    public void DetachClearsFlatMovementAndActionsButKeepsAcknowledgedSequence()
+    {
+        using var sim=new FlatRoomSimulation(7,0);
+        var initial=sim.Frame;
+        sim.Submit(1,new ArenaInput(1,1,0,true,2));
+        sim.Submit(2,new ArenaInput(1,0,1,false));
+        sim.DiscardInput(1);
+        sim.DiscardInput(1);
+        sim.DiscardInput(0);
+        sim.Step();
+        var next=sim.Frame;
+        Assert.Equal(1,next.Private[0].AcknowledgedSequence);
+        Assert.Equal(initial.Private[0].X,next.Private[0].X);
+        Assert.Equal(initial.Private[0].Z,next.Private[0].Z);
+        Assert.Equal(initial.Private[0].Score,next.Private[0].Score);
+        Assert.Empty(next.Smoke);
+        Assert.NotEqual(initial.Private[1].Z,next.Private[1].Z);
+        sim.Submit(1,new ArenaInput(1,1,0,true,2));
+        sim.Step();
+        Assert.Empty(sim.Frame.Smoke);
+        sim.Submit(1,new ArenaInput(2,0,0,false,2));
+        sim.Step();
+        Assert.Single(sim.Frame.Smoke);
+        Assert.Equal(2,sim.Frame.Private[0].AcknowledgedSequence);
+    }
+
+    [Fact]
+    public void PracticeDetachCancelsPendingActionsBeforeNextStepAndResume()
+    {
+        var configuration=new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var factory=new RoomSimulationFactory(configuration);
+        var room=new MatchRoom(DateTimeOffset.UtcNow.AddMinutes(10),(_,_)=>{},factory,PracticeModeCatalog.Deathmatch,15);
+        var players=Enumerable.Range(0,4).Select(_=>Guid.NewGuid()).ToArray();
+        var peers=players.Select((p,i)=>Assert.IsType<MatchPeer>(room.Attach(i+1,p,false))).ToArray();
+        try
+        {
+            room.Submit(peers[0],new ArenaInput(1,1,0,true,2));
+            room.Detach(peers[0]);
+            room.Step(DateTimeOffset.UtcNow);
+            var resumed=Assert.IsType<MatchPeer>(room.Attach(1,players[0],true));
+            room.Detach(peers[0]);
+            room.Submit(resumed,new ArenaInput(2,0,0,false));
+            room.Step(DateTimeOffset.UtcNow);
+            room.Step(DateTimeOffset.UtcNow);
+            SnapshotFrame? latest=null;
+            while(resumed.Frames.Reader.TryRead(out var frame))latest=frame;
+            Assert.NotNull(latest);
+            Assert.Equal("running",latest.State);
+            Assert.Equal(2,latest.Self!.Value.AcknowledgedSequence);
+            Assert.Empty(latest.Smoke!);
+        }
+        finally{room.Abort();}
+    }
+
     private static SceneBridgeFrame WithOwnState(SceneBridgeFrame frame,int ack,bool alive)
     {
         var own=frame.Private.ToArray();var p=own[0];
