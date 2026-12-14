@@ -6,6 +6,19 @@ namespace Maskyr.Tests
 {
     public sealed class ProfileWireTests
     {
+        [Test] public void RankedQueueStatusHasOnlyOwnLeaseAndExplicitStates()
+        {
+            var queued=JsonUtility.FromJson<RankedQueueMessage>("{\"state\":\"queued\",\"expiresAt\":\"2026-12-14T12:00:00Z\"}");
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedQueue(queued));
+            foreach(string state in new[]{"idle","busy","reserved","limited","full"})
+                Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedQueue(new RankedQueueMessage{state=state}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedQueue(new RankedQueueMessage{state="queued"}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedQueue(new RankedQueueMessage{state="unknown"}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedQueue(new RankedQueueMessage{state="idle",expiresAt=queued.expiresAt}));
+            Assert.IsNull(typeof(RankedQueueMessage).GetField("players"));
+            Assert.IsNull(typeof(RankedQueueMessage).GetField("ticket"));
+        }
+
         [Test] public void RankedInvitationAndFrameStatesAreExplicit()
         {
             var id=System.Guid.NewGuid();

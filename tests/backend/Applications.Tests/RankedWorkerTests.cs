@@ -51,6 +51,7 @@ public sealed class RankedWorkerTests
     [Theory]
     [InlineData("allocate")]
     [InlineData("allocate-next")]
+    [InlineData("allocate-queued")]
     [InlineData("ticket")]
     [InlineData("admit")]
     [InlineData("start")]
@@ -168,6 +169,7 @@ public sealed class RankedWorkerTests
         {Calls++;return Task.FromResult<RankedAllocation?>(new(new(Match,RunToken,DateTimeOffset.UtcNow.AddMinutes(15)),Enumerable.Range(0,4).Select(Pin).ToArray()));}
         public Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
             AllocateAsync(candidates,ct);
+        public Task<RankedAllocation?> AllocateQueuedAsync(CancellationToken ct)=>AllocateAsync(Players,ct);
         public Task<AdmissionTicket?> IssueTicketAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct)
         {Calls++;return Task.FromResult<AdmissionTicket?>(matchId==Match&&runToken==RunToken?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(45)):null);}
         public Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct)

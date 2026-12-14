@@ -235,8 +235,10 @@ public sealed class RankedRoomTests
         finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
     }
 
-    [Fact]
-    public async Task OperatorCandidateRoomReturnsSelectedIdsWithoutRunProof()
+    [Theory]
+    [InlineData("next")]
+    [InlineData("queue")]
+    public async Task OperatorCandidateRoomReturnsSelectedIdsWithoutRunProof(string route)
     {
         var clock=new Clock();
         var worker=new Worker(clock);
@@ -254,10 +256,10 @@ public sealed class RankedRoomTests
         });
         using var client=factory.CreateClient();
         var candidates=new[]{Guid.NewGuid()}.Concat(worker.Allocation.Loadouts.Select(p=>p.PlayerId)).ToArray();
-        using var denied=await client.PostAsJsonAsync("/internal/ranked/rooms/next",new{candidates});
+        using var denied=await client.PostAsJsonAsync("/internal/ranked/rooms/"+route,new{candidates});
         Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
         client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
-        using var response=await client.PostAsJsonAsync("/internal/ranked/rooms/next",new{candidates});
+        using var response=await client.PostAsJsonAsync("/internal/ranked/rooms/"+route,new{candidates});
         response.EnsureSuccessStatusCode();
         Assert.True(response.Headers.CacheControl?.NoStore);
         string payload=await response.Content.ReadAsStringAsync();
@@ -315,6 +317,7 @@ public sealed class RankedRoomTests
         public Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>Task.FromResult<WorkerAllocation?>(Allocation);
         public Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
             AllocateAsync(candidates,ct);
+        public Task<WorkerAllocation?> AllocateQueuedAsync(CancellationToken ct)=>AllocateAsync([],ct);
         public Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct)
         {
             var pin=Allocation.Loadouts.Single(p=>p.PlayerId==playerId);

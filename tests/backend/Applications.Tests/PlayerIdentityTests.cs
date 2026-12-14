@@ -130,6 +130,34 @@ public sealed class PlayerIdentityTests
         Assert.Equal(HttpStatusCode.MethodNotAllowed,mutation.StatusCode);
     }
 
+    [Fact]
+    public async Task RankedQueueOnlyUsesAuthenticatedPlayerAndCannotCancelAnotherIntent()
+    {
+        var store=new MemoryStore();
+        var ranked=new RankedReads();
+        using var factory=CreateFactory(store,ranked);
+        using var client=factory.CreateClient();
+        using var anonymous=await client.PostAsync("/api/players/me/ranked-queue",null);
+        Assert.Equal(HttpStatusCode.Unauthorized,anonymous.StatusCode);
+        var first=await SignIn(client,Token("first"));
+        using var join=await client.PostAsJsonAsync("/api/players/me/ranked-queue",new{playerId=Guid.NewGuid()});
+        join.EnsureSuccessStatusCode();
+        Assert.True(join.Headers.CacheControl?.NoStore);
+        Assert.Equal("queued",(await join.Content.ReadFromJsonAsync<RankedQueueStatus>())!.State);
+        Assert.Contains(first.Id,ranked.Queued.Keys);
+        var other=await SignIn(client,Token("other"));
+        using var view=await client.GetAsync($"/api/players/me/ranked-queue?playerId={first.Id}");
+        Assert.Equal("idle",(await view.Content.ReadFromJsonAsync<RankedQueueStatus>())!.State);
+        using var leave=await client.DeleteAsync($"/api/players/me/ranked-queue?playerId={first.Id}");
+        Assert.Equal(HttpStatusCode.NoContent,leave.StatusCode);
+        Assert.Contains(first.Id,ranked.Queued.Keys);
+        Assert.DoesNotContain(other.Id,ranked.Queued.Keys);
+        await SignIn(client,Token("first"));
+        using var ownLeave=await client.DeleteAsync("/api/players/me/ranked-queue");
+        Assert.Equal(HttpStatusCode.NoContent,ownLeave.StatusCode);
+        Assert.Empty(ranked.Queued);
+    }
+
     private static async Task<PlayerProfile> SignIn(HttpClient client, string token)
     {
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -172,6 +200,7 @@ public sealed class PlayerIdentityTests
                 {
                     services.RemoveAll<IRankedInvitationCheck>();services.AddSingleton<IRankedInvitationCheck>(ranked);
                     services.RemoveAll<IMatchReceiptReader>();services.AddSingleton<IMatchReceiptReader>(ranked);
+                    services.RemoveAll<IRankedIntentQueue>();services.AddSingleton<IRankedIntentQueue>(ranked);
                 }
                 services.RemoveAll<IPlayerStore>();
                 services.AddSingleton<IPlayerStore>(store);
@@ -193,9 +222,16 @@ public sealed class PlayerIdentityTests
             });
         });
 
-    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader
+    private sealed class RankedReads:IRankedInvitationCheck,IMatchReceiptReader,IRankedIntentQueue
     {
         public Guid Owner;
+        public ConcurrentDictionary<Guid,DateTimeOffset> Queued{get;}=new();
+        public Task<RankedQueueStatus> GetAsync(Guid playerId,CancellationToken ct)=>
+            Task.FromResult(Queued.TryGetValue(playerId,out var expiry)?new RankedQueueStatus("queued",expiry):new RankedQueueStatus("idle"));
+        public Task<RankedQueueStatus> JoinAsync(Guid playerId,CancellationToken ct)
+        {Queued[playerId]=DateTimeOffset.UtcNow.AddSeconds(90);return GetAsync(playerId,ct);}
+        public Task LeaveAsync(Guid playerId,CancellationToken ct)
+        {Queued.TryRemove(playerId,out _);return Task.CompletedTask;}
         public readonly Guid Match=Guid.NewGuid();
         public readonly string Ticket=new('C',64);
         public Task<bool> CheckInvitationAsync(Guid matchId,Guid playerId,string ticket,CancellationToken ct)=>

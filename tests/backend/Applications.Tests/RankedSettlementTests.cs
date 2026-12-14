@@ -582,6 +582,79 @@ public sealed class RankedSettlementTests
         Assert.True(await runs.AbortAsync(next.Grant.MatchId,next.Grant.Token,Ct));
     }
 
+    [Fact]
+    public async Task RankedQueuePreservesPriorityExpiresAndClaimsExactlyFourWithoutMixingPractice()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2046,1,1,12,0,0,TimeSpan.Zero)};
+        var queue=new PostgresRankedIntentQueue(db,clock);
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var practice=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,clock);
+        var lobbies=new Game.Maskyr.Infrastructures.Matchmaking.PostgresPracticeLobbyStore(db,clock);
+        var players=await NewPlayers(db,7);
+        Assert.Equal("idle",(await queue.GetAsync(players[0],Ct)).State);
+        Assert.Equal("queued",(await queue.JoinAsync(players[0],Ct)).State);
+        clock.Now=clock.Now.AddSeconds(1);
+        for(int i=1;i<6;i++)
+        {
+            Assert.Equal("queued",(await queue.JoinAsync(players[i],Ct)).State);
+            clock.Now=clock.Now.AddSeconds(1);
+        }
+        Assert.Equal("queued",(await queue.JoinAsync(players[0],Ct)).State);
+        Assert.Equal("busy",(await practice.JoinAsync(players[0],Ct)).State);
+        Assert.Null(await practice.IssueAsync(players[0],Ct));
+        Assert.Null(await lobbies.CreateAsync(players[0],"deathmatch",Ct));
+        await queue.LeaveAsync(players[1],Ct);
+        Assert.Equal("idle",(await queue.GetAsync(players[1],Ct)).State);
+        Assert.Equal("queued",(await practice.JoinAsync(players[1],Ct)).State);
+        Assert.Equal("busy",(await queue.JoinAsync(players[1],Ct)).State);
+        Assert.True(await practice.LeaveAsync(players[1],Ct));
+        var claims=await Task.WhenAll(allocator.AllocateQueuedAsync(Ct),allocator.AllocateQueuedAsync(Ct));
+        var allocated=Assert.IsType<RankedAllocation>(Assert.Single(claims,a=>a!=null));
+        Assert.Equal(new[]{players[0],players[2],players[3],players[4]},allocated.Loadouts.Select(p=>p.PlayerId));
+        Assert.Equal("reserved",(await queue.GetAsync(players[0],Ct)).State);
+        await queue.LeaveAsync(players[0],Ct);
+        Assert.Equal("reserved",(await queue.GetAsync(players[0],Ct)).State);
+        Assert.Equal("queued",(await queue.GetAsync(players[5],Ct)).State);
+        Assert.True(await runs.AbortAsync(allocated.Grant.MatchId,allocated.Grant.Token,Ct));
+        Assert.Equal("idle",(await queue.GetAsync(players[0],Ct)).State);
+        var last=await queue.GetAsync(players[5],Ct);
+        clock.Now=last.ExpiresAt!.Value.AddTicks(-10);
+        Assert.Equal("queued",(await queue.GetAsync(players[5],Ct)).State);
+        clock.Now=clock.Now.AddTicks(10);
+        Assert.Equal("idle",(await queue.GetAsync(players[5],Ct)).State);
+        Assert.Equal("idle",(await practice.GetAsync(players[5],Ct)).State);
+        Assert.Null(await allocator.AllocateQueuedAsync(Ct));
+    }
+
+    [Fact]
+    public async Task ManualRankedAllocationClearsOnlySelectedQueueIntentsAndExpiredJoinResetsPriority()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2047,1,1,12,0,0,TimeSpan.Zero)};
+        var queue=new PostgresRankedIntentQueue(db,clock);
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var p=await NewPlayers(db,6);
+        var expired=await queue.JoinAsync(p[0],Ct);
+        clock.Now=clock.Now.AddSeconds(45);
+        for(int i=1;i<5;i++)
+        {
+            await queue.JoinAsync(p[i],Ct);
+            clock.Now=clock.Now.AddSeconds(1);
+        }
+        clock.Now=expired.ExpiresAt!.Value;
+        Assert.Equal("queued",(await queue.JoinAsync(p[0],Ct)).State);
+        var next=Assert.IsType<RankedAllocation>(await allocator.AllocateQueuedAsync(Ct));
+        Assert.Equal(p.Skip(1).Take(4),next.Loadouts.Select(x=>x.PlayerId));
+        Assert.Equal("queued",(await queue.GetAsync(p[0],Ct)).State);
+        Assert.True(await runs.AbortAsync(next.Grant.MatchId,next.Grant.Token,Ct));
+        var manual=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(new[]{p[0],p[1],p[2],p[5]},Ct));
+        Assert.True(await runs.AbortAsync(manual.Grant.MatchId,manual.Grant.Token,Ct));
+        Assert.Equal("idle",(await queue.GetAsync(p[0],Ct)).State);
+    }
+
     private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
     {
         await new SchemaMigrator(db).MigrateAsync(Ct);
