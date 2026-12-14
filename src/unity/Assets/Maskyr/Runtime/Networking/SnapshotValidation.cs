@@ -246,6 +246,17 @@ namespace Maskyr.Networking
             return seen;
         }
 
+        // Use the server's acknowledgement, never a locally estimated one.
+        // At saturation only a neutral duplicate/recovery command is eligible.
+        public static InputMessage NextInput(int highestSent,int acknowledged,float x,float z,bool strike,int ability)
+        {
+            long gap=(long)highestSent-acknowledged;
+            if(acknowledged<0||gap<0||gap>1024)return null;
+            if(gap==1024)return new InputMessage{sequence=highestSent};
+            if(highestSent==int.MaxValue)return null;
+            return new InputMessage{sequence=highestSent+1,x=x,z=z,strike=strike,ability=ability};
+        }
+
         private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
 
         public static void ValidateRankedTransition(SnapshotMessage previous,SnapshotMessage next)

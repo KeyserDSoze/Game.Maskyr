@@ -225,3 +225,5 @@ Deferred detach regressions cover native unsent slot isolation, no invented ackn
 Deferred practice grace regressions independently move UTC forward/backward by two minutes and advance monotonic time: resume at 14.999s, reject at exactly 15s and abort on the next step. No build/test execution (#80).
 
 Deferred Unity EditMode observation cases cover practice/ranked projection mismatch, nonfinite geometry, duplicate entities, dropped and repeated ticks, clock/identity/map/ack regressions, explicit resume baseline and empty/terminal state shapes. No test/build execution (#81).
+
+Deferred client input window source tests cover the last legal increment, neutral duplicate at saturation, progression after a real acknowledgement, out-of-window refusal and integer limit. No native or network latency measurement; no test/build execution (#82).

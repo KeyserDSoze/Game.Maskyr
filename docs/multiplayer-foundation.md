@@ -75,3 +75,6 @@ The retained practice room measures disconnect grace with TimeProvider timestamp
 
 ## Shared client observation continuity (#81)
 Before creating or moving actors, both practice and ranked clients validate the fixed 480-second logical clock, outcome, public geometry, exact own public/private position and visibility/life, and immutable own identity/map/mask. Dropped and repeated ticks are legal; regressions and acknowledgement above the sent watermark are not. Only the first private observation of an explicitly resumed connection may seed a prior-process acknowledgement. Empty waiting and redacted abort observations remain supported. No new fields, no client authority or prediction.
+
+## Client acknowledgement-relative input window (#82)
+The Unity sender never advances more than 1024 beyond its latest validated own acknowledgement. At saturation it drops action intents and retries only a neutral command at the existing last sequence. A server that already accepted it ignores the duplicate; a server that discarded it may accept the neutral command and acknowledge it. When acknowledgement advances the normal sender resumes; no sequence rewind, fabricated acknowledgement, stale-action replay or new wire fields. This is a bounded recovery mechanism, not latency compensation.

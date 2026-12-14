@@ -519,7 +519,10 @@ namespace Maskyr.Networking
                 int ability=pendingAbility;pendingAbility=0;
                 if(runner&&ability==6)ability=0;
                 if(rankedSession&&ability!=0&&(latest?.self==null||!ArenaLoadout.Allows(latest.self.equippedMask,ability)))ability=0;
-                await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike,ability=ability},ct);
+                var command=SnapshotValidation.NextInput(sequence,latest.self.acknowledgedSequence,axis.x,axis.y,strike,ability);
+                if(command==null)continue;
+                sequence=command.sequence;
+                await Send(connection,command,ct);
             }
         }
         private static Task Send(ClientWebSocket connection,object message,CancellationToken ct)
