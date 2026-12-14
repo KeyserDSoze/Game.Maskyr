@@ -15,6 +15,26 @@ namespace Maskyr.Tests
             Assert.IsFalse(page.items[1].hasScore);
         }
 
+        [Test] public void LobbyWireIsBoundedAndHasNoPublicRoster()
+        {
+            var status=JsonUtility.FromJson<LobbyStatusMessage>("{\"state\":\"lobby\",\"lobby\":{\"lobbyId\":\"00000000-0000-0000-0000-000000000001\",\"mode\":\"manhunt\",\"memberCount\":4,\"isOwner\":true,\"expiresAt\":\"2026-12-14T11:30:00Z\"}}");
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateLobby(status.lobby));
+            Assert.IsTrue(status.lobby.isOwner);
+            status.lobby.memberCount=5;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateLobby(status.lobby));
+            Assert.IsNull(typeof(LobbyMessage).GetField("playerId"));
+            Assert.IsNull(typeof(LobbyMessage).GetField("inviteCode"));
+        }
+
+        [Test] public void StatisticsDistinguishUnknownBestScoreFromActualZero()
+        {
+            var stats=JsonUtility.FromJson<PlayerStatisticsMessage>("{\"modes\":[{\"mode\":\"manhunt\",\"kind\":\"practice\",\"completed\":1,\"scored\":1,\"hasBestScore\":true,\"bestScore\":0},{\"mode\":\"wanted\",\"aborted\":1,\"hasBestScore\":false}]}");
+            Assert.AreEqual(2,stats.modes.Length);
+            Assert.IsTrue(stats.modes[0].hasBestScore);
+            Assert.AreEqual(0,stats.modes[0].bestScore);
+            Assert.IsFalse(stats.modes[1].hasBestScore);
+        }
+
         [Test] public void ProfileAndSavedSelectionMatchApiFields()
         {
             var profile=JsonUtility.FromJson<ProgressionMessage>("{\"level\":1,\"totalXp\":40,\"unlockedCharacters\":[\"noble\"],\"unlockedSkills\":[\"disguise\",\"smoke\"]}");

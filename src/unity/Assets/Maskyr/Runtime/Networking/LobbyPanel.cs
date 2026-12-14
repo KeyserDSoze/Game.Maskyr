@@ -17,9 +17,15 @@ namespace Maskyr.Networking
         public string Input=>input.Trim();
         public void SetLobby(LobbyMessage lobby,string newInvite=null)
         {
+            if(lobby!=null)SnapshotValidation.ValidateLobby(lobby);
             if(lobby==null||Current?.lobbyId!=lobby.lobbyId)invite="";
             Current=lobby;
-            if(newInvite!=null)invite=newInvite;
+            if(newInvite!=null)
+            {
+                if(lobby==null||!lobby.isOwner||newInvite.Length!=32||!System.Linq.Enumerable.All(newInvite,Uri.IsHexDigit))
+                    throw new System.IO.InvalidDataException("Invalid invite response.");
+                invite=newInvite;
+            }
         }
         public LobbyAction TakeAction(){var value=action;action=LobbyAction.None;return value;}
         public void SetError(string key)=>error=key;

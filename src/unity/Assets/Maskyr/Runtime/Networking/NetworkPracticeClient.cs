@@ -173,6 +173,8 @@ namespace Maskyr.Networking
                 {
                     // Read lobby first: allocation deletes it atomically; then observe queue assignment.
                     var status=await control.LobbyAsync(token,ct);
+                    if(status.state!="idle"&&status.state!="lobby"|| (status.state=="lobby")!=(status.lobby!=null))
+                        throw new InvalidDataException("Invalid lobby status.");
                     lobbyPanel.SetLobby(status.lobby);
                     queue=await control.ViewAsync(token,ct);
                     if(queue.state=="assigned"){lobbyPanel=null;return queue;}

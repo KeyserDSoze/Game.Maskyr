@@ -39,6 +39,14 @@ namespace Maskyr.Networking
             else if(self.team!=0||self.round!=0||self.hunter||self.roundRemainingMs!=0||self.teamScore!=0)
                 throw new InvalidDataException("Unexpected team state.");
         }
+        public static void ValidateLobby(LobbyMessage lobby)
+        {
+            if(lobby==null||!System.Guid.TryParse(lobby.lobbyId,out var id)||id==System.Guid.Empty||
+                !PracticeModeCatalog.Supports(lobby.mode)||lobby.memberCount<1||lobby.memberCount>4||
+                !System.DateTimeOffset.TryParse(lobby.expiresAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out _))
+                throw new InvalidDataException("Invalid lobby response.");
+        }
         public static void ValidateEffects(SnapshotMessage frame)
         {
             Map(frame.map);
