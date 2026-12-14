@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace Maskyr.Networking
+{
+    // Desktop-only local OIDC exercise. No machine secret, token persistence or arbitrary URL input.
+    public sealed class LocalControlPlane : IDisposable
+    {
+        private const string ClientId="maskyr-local-client";
+        private const string Callback="http://127.0.0.1:8765/callback";
+        private readonly string api,issuer;
+        private readonly HttpClient http=new HttpClient(new HttpClientHandler
+            {AllowAutoRedirect=false,UseProxy=false}) {Timeout=TimeSpan.FromSeconds(15)};
+        [Serializable] private sealed class TokenReply {public string access_token;}
+
+        public LocalControlPlane(int apiPort,int identityPort)
+        {
+            if(apiPort<1||apiPort>65535||identityPort<1||identityPort>65535)
+                throw new ArgumentOutOfRangeException(nameof(apiPort));
+            api="http://127.0.0.1:"+apiPort;
+            issuer="http://127.0.0.1:"+identityPort+"/realms/maskyr";
+        }
+
+        public async Task<string> SignInAsync(Action<string> openBrowser,CancellationToken ct)
+        {
+            var state=RandomUrlToken();
+            var verifier=RandomUrlToken();
+            string challenge;
+            using(var sha=SHA256.Create()) challenge=UrlToken(sha.ComputeHash(Encoding.ASCII.GetBytes(verifier)));
+            var parameters=new Dictionary<string,string>
+            {
+                ["client_id"]=ClientId,["redirect_uri"]=Callback,["response_type"]="code",
+                ["scope"]="openid",["state"]=state,["code_challenge"]=challenge,
+                ["code_challenge_method"]="S256",["prompt"]="login"
+            };
+            string authorization;
+            using(var query=new FormUrlEncodedContent(parameters))
+                authorization=issuer+"/protocol/openid-connect/auth?"+await query.ReadAsStringAsync();
+            string code=null;
+            using(var listener=new HttpListener())
+            using(var login=CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                login.CancelAfter(TimeSpan.FromMinutes(3));
+                listener.Prefixes.Add("http://127.0.0.1:8765/");
+                listener.Start();
+                using(var registration=login.Token.Register(()=>listener.Close()))
+                {
+                    openBrowser(authorization);
+                    while(code==null)
+                    {
+                        login.Token.ThrowIfCancellationRequested();
+                        HttpListenerContext context;
+                        try {context=await listener.GetContextAsync();}
+                        catch(HttpListenerException) when(login.IsCancellationRequested)
+                        {throw new OperationCanceledException(login.Token);}
+                        catch(ObjectDisposedException) when(login.IsCancellationRequested)
+                        {throw new OperationCanceledException(login.Token);}
+                        var request=context.Request;
+                        var states=request.QueryString.GetValues("state");
+                        var codes=request.QueryString.GetValues("code");
+                        var issuers=request.QueryString.GetValues("iss");
+                        bool valid=request.HttpMethod=="GET"&&request.Url.AbsolutePath=="/callback"&&
+                            states!=null&&states.Length==1&&string.Equals(states[0],state,StringComparison.Ordinal)&&
+                            (issuers==null||(issuers.Length==1&&issuers[0]==issuer));
+                        bool success=valid&&request.QueryString["error"]==null&&codes!=null&&codes.Length==1&&
+                            !string.IsNullOrEmpty(codes[0]);
+                        var text=success?"Maskyr: return to the game. / Torna al gioco.":
+                            "Maskyr: invalid or cancelled login. / Accesso non valido o annullato.";
+                        var bytes=Encoding.UTF8.GetBytes(text);
+                        context.Response.StatusCode=success?200:400;
+                        context.Response.ContentType="text/plain; charset=utf-8";
+                        context.Response.ContentLength64=bytes.Length;
+                        context.Response.Headers["Cache-Control"]="no-store";
+                        try {await context.Response.OutputStream.WriteAsync(bytes,0,bytes.Length,login.Token);}
+                        finally {context.Response.Close();}
+                        if(success)code=codes[0];
+                        else if(valid)throw new InvalidOperationException("Login cancelled.");
+                    }
+                }
+            }
+
+            using(var form=new FormUrlEncodedContent(new Dictionary<string,string>
+            {
+                ["grant_type"]="authorization_code",["client_id"]=ClientId,["redirect_uri"]=Callback,
+                ["code"]=code,["code_verifier"]=verifier
+            }))
+            using(var response=await http.PostAsync(issuer+"/protocol/openid-connect/token",form,ct))
+            {
+                response.EnsureSuccessStatusCode();
+                var result=JsonUtility.FromJson<TokenReply>(await response.Content.ReadAsStringAsync());
+                if(result==null||string.IsNullOrEmpty(result.access_token))throw new InvalidOperationException("No access token.");
+                return result.access_token;
+            }
+        }
+
+        private static string RandomUrlToken()
+        {
+            var data=new byte[32];
+            using(var rng=RandomNumberGenerator.Create())rng.GetBytes(data);
+            return UrlToken(data);
+        }
+        private static string UrlToken(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
+
+        public Task<QueueMessage> JoinAsync(string token,CancellationToken ct)=>
+            Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join",token,ct);
+        public Task<QueueMessage> ViewAsync(string token,CancellationToken ct)=>
+            Request<QueueMessage>(HttpMethod.Get,"/api/matchmaking/me",token,ct);
+        public Task<TicketMessage> TicketAsync(string token,CancellationToken ct)=>
+            Request<TicketMessage>(HttpMethod.Post,"/api/matchmaking/ticket",token,ct);
+
+        public async Task CancelQueueAsync(string token,CancellationToken ct)
+        {
+            using(var request=ApiRequest(HttpMethod.Delete,"/api/matchmaking/me",token))
+            using(var response=await http.SendAsync(request,ct)) { }
+        }
+        private HttpRequestMessage ApiRequest(HttpMethod method,string path,string token)
+        {
+            var request=new HttpRequestMessage(method,api+path);
+            request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+            return request;
+        }
+        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct) where T:class
+        {
+            using(var request=ApiRequest(method,path,token))
+            using(var response=await http.SendAsync(request,ct))
+            {
+                response.EnsureSuccessStatusCode();
+                var result=JsonUtility.FromJson<T>(await response.Content.ReadAsStringAsync());
+                if(result==null)throw new InvalidOperationException("Empty API response.");
+                return result;
+            }
+        }
+        public void Dispose()=>http.Dispose();
+    }
+}

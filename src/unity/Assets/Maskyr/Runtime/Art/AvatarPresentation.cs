@@ -14,6 +14,8 @@ namespace Maskyr.Art
         private Material ownedMaterial;
         private PlayerMotor motor;
         private double phase;
+        private bool replicated,replicatedVisible=true;
+        private float replicatedSpeed;
         private int builtIndex=-1;
         public string ArchetypeId=>AvatarCatalog.At(archetype).Id;
 
@@ -32,6 +34,15 @@ namespace Maskyr.Art
             AvatarCatalog.At(index);
             archetype=index;
             if(Application.isPlaying && visual && builtIndex!=index) Rebuild();
+        }
+
+        public void SetReplicatedState(float speed,bool visible)
+        {
+            if(float.IsNaN(speed)||float.IsInfinity(speed)||speed<0)throw new System.ArgumentOutOfRangeException(nameof(speed));
+            bool changed=!replicated||replicatedVisible!=visible;
+            replicated=true;replicatedSpeed=speed;replicatedVisible=visible;
+            if(changed&&visual)
+                foreach(var renderer in visual.GetComponentsInChildren<Renderer>()) renderer.enabled=visible;
         }
 
         private void Start()
@@ -95,7 +106,7 @@ namespace Maskyr.Art
                     break;
             }
             var life=GetComponent<PracticeActor>();
-            if(life && !life.Visible)
+            if((life && !life.Visible)||(replicated&&!replicatedVisible))
                 foreach(var renderer in visual.GetComponentsInChildren<Renderer>()) renderer.enabled=false;
         }
 
@@ -139,7 +150,7 @@ namespace Maskyr.Art
         private void LateUpdate()
         {
             if(!visual || !motor) return;
-            float speed=motor.PlanarSpeed;
+            float speed=replicated?replicatedSpeed:motor.PlanarSpeed;
             phase=GaitRules.Advance(phase,speed,Time.deltaTime);
             var pose=GaitRules.Sample(speed,phase);
             visual.localPosition=Vector3.up*pose.Bob;

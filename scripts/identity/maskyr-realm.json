@@ -77,6 +77,36 @@
           "temporary": false
         }
       ]
+    },
+    {
+      "username": "player-three",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Three",
+      "email": "player-three@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-Three-Only!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "player-four",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Four",
+      "email": "player-four@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-Four-Only!",
+          "temporary": false
+        }
+      ]
     }
   ]
 }

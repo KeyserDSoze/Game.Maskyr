@@ -36,7 +36,21 @@ namespace Maskyr.Localization
             ["noble"] = new[] { "The Noble", "Il Nobile" },
             ["alchemist"] = new[] { "The Alchemist", "L’Alchimista" },
             ["mercenary"] = new[] { "The Mercenary", "Il Mercenario" },
-            ["phantom"] = new[] { "The Phantom", "Il Fantasma" }
+            ["phantom"] = new[] { "The Phantom", "Il Fantasma" },
+            ["network-title"] = new[] { "Local network test arena", "Arena di rete locale" },
+            ["network-idle"] = new[] { "Sign in to find a practice match", "Accedi per trovare una partita di prova" },
+            ["network-login"] = new[] { "Complete sign-in in your browser", "Completa l’accesso nel browser" },
+            ["network-queued"] = new[] { "Searching for four players", "Ricerca di quattro giocatori" },
+            ["network-connecting"] = new[] { "Connecting to test server", "Connessione al server di prova" },
+            ["network-waiting"] = new[] { "Waiting for all admitted players", "In attesa di tutti i giocatori ammessi" },
+            ["network-running"] = new[] { "Online practice — no XP", "Allenamento online — nessun XP" },
+            ["network-finished"] = new[] { "Practice match finished", "Partita di allenamento terminata" },
+            ["network-aborted"] = new[] { "Practice match interrupted", "Partita di allenamento interrotta" },
+            ["network-cancelled"] = new[] { "Cancelled", "Annullato" },
+            ["network-error"] = new[] { "Local connection or login failed", "Connessione locale o accesso non riusciti" },
+            ["network-start"] = new[] { "Sign in and find match", "Accedi e trova partita" },
+            ["network-cancel"] = new[] { "Cancel / disconnect", "Annulla / disconnetti" },
+            ["network-controls"] = new[] { "WASD / left stick; Shift walk; E strike", "WASD / levetta; Shift cammina; E attacca" }
         };
         public static string Get(string key, string locale)
         {

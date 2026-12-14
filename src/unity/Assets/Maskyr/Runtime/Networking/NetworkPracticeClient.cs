@@ -1,0 +1,267 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.WebSockets;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Maskyr.Art;
+using Maskyr.Gameplay;
+using Maskyr.Localization;
+using Maskyr.Rules;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Maskyr.Networking
+{
+    // Separate flat network preview, not the offline Deathmatch scene.
+    // Unity main-thread continuations own presentation; no local authority or XP.
+    public sealed class NetworkPracticeClient : MonoBehaviour
+    {
+        [SerializeField] private int apiPort=8080,identityPort=8081,harnessPort=8090;
+        [SerializeField] private FollowCamera follow;
+        private sealed class Remote
+        {
+            public GameObject Actor;
+            public AvatarPresentation Avatar;
+            public Vector3 Target;
+            public Quaternion Rotation;
+            public bool Visible;
+        }
+        private readonly Dictionary<int,Remote> remotes=new();
+        private CancellationTokenSource active;
+        private ClientWebSocket socket;
+        private bool disposed,pendingStrike;
+        private int lastTick=-1,sequence;
+        private SnapshotMessage latest;
+        private string locale,state="network-idle";
+        public void Configure(FollowCamera camera)=>follow=camera;
+        private void Awake()=>locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
+
+        private void Begin()
+        {
+            if(active!=null)return;
+            ClearActors();
+            latest=null;lastTick=-1;sequence=0;pendingStrike=false;
+            active=new CancellationTokenSource();
+            _=Run(active);
+        }
+
+        private async Task Run(CancellationTokenSource operation)
+        {
+            var ct=operation.Token;
+            LocalControlPlane control=null;
+            string token=null;
+            bool assigned=false;
+            try
+            {
+                control=new LocalControlPlane(apiPort,identityPort);
+                state="network-login";
+                token=await control.SignInAsync(Application.OpenURL,ct);
+                ct.ThrowIfCancellationRequested();
+                state="network-queued";
+                var view=await control.JoinAsync(token,ct);
+                var heartbeat=DateTime.UtcNow;
+                while(view.state!="assigned")
+                {
+                    if(view.state!="queued"&&view.state!="idle")throw new InvalidDataException("Unexpected queue state.");
+                    await Task.Delay(1000,ct);
+                    if(view.state=="idle"||DateTime.UtcNow-heartbeat>=TimeSpan.FromSeconds(30))
+                    {view=await control.JoinAsync(token,ct);heartbeat=DateTime.UtcNow;}
+                    else view=await control.ViewAsync(token,ct);
+                }
+                assigned=true;
+                var ticket=await control.TicketAsync(token,ct);
+                if(!Guid.TryParse(view.matchId,out var match)||!Guid.TryParse(ticket.matchId,out var ticketMatch)||
+                    match!=ticketMatch||string.IsNullOrEmpty(ticket.token)||ticket.token.Length!=64||
+                    harnessPort<1||harnessPort>65535)throw new InvalidDataException("Invalid match ticket.");
+                state="network-connecting";
+                using(var connection=new ClientWebSocket())
+                using(var session=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    socket=connection;
+                    using(var connect=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                    {
+                        connect.CancelAfter(TimeSpan.FromSeconds(10));
+                        await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+"/match/"+match),connect.Token);
+                        await Send(connection,new HelloMessage{ticket=ticket.token},connect.Token);
+                    }
+                    var read=Read(connection,session.Token);
+                    var write=Write(connection,session.Token);
+                    var completed=await Task.WhenAny(read,write);
+                    session.Cancel();
+                    // Propagate the first real fault, but cancellation of the other half is expected.
+                    await completed;
+                    try {await Task.WhenAll(read,write);}
+                    catch(OperationCanceledException) when(session.IsCancellationRequested) { }
+                    if(state!="network-finished"&&state!="network-aborted")
+                        state=ct.IsCancellationRequested?"network-cancelled":"network-aborted";
+                }
+            }
+            catch(OperationCanceledException) when(ct.IsCancellationRequested){state="network-cancelled";}
+            catch(Exception){state=ct.IsCancellationRequested?"network-cancelled":"network-error";}
+            finally
+            {
+                socket=null;
+                if(!disposed&&!assigned&&control!=null&&token!=null)
+                {
+                    using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                        try{await control.CancelQueueAsync(token,leave.Token);}catch(Exception){ }
+                }
+                control?.Dispose();
+                operation.Dispose();
+                if(active==operation)active=null;
+            }
+        }
+
+        private async Task Read(ClientWebSocket connection,CancellationToken ct)
+        {
+            var buffer=new byte[65536];
+            while(!ct.IsCancellationRequested)
+            {
+                int used=0;
+                WebSocketReceiveResult result;
+                do
+                {
+                    if(used==buffer.Length)throw new InvalidDataException("Snapshot too large.");
+                    result=await connection.ReceiveAsync(new ArraySegment<byte>(buffer,used,buffer.Length-used),ct);
+                    if(result.MessageType==WebSocketMessageType.Close)return;
+                    if(result.MessageType!=WebSocketMessageType.Text)throw new InvalidDataException("Invalid frame.");
+                    used+=result.Count;
+                }while(!result.EndOfMessage);
+                ct.ThrowIfCancellationRequested();
+                var frame=JsonUtility.FromJson<SnapshotMessage>(Encoding.UTF8.GetString(buffer,0,used));
+                if(frame==null||frame.version!=1||frame.tick<0||frame.remainingMs<0)
+                    throw new InvalidDataException("Invalid protocol.");
+                if(frame.tick<lastTick)continue;
+                lastTick=frame.tick;
+                if(frame.state=="waiting"){state="network-waiting";continue;}
+                if(frame.state!="running"&&frame.state!="finished"&&frame.state!="aborted")
+                    throw new InvalidDataException("Invalid state.");
+                if(frame.entities!=null&&frame.entities.Length>0)Apply(frame);
+                state="network-"+frame.state;
+                if(frame.state!="running")return;
+            }
+        }
+
+        private async Task Write(ClientWebSocket connection,CancellationToken ct)
+        {
+            while(!ct.IsCancellationRequested)
+            {
+                await Task.Delay(33,ct);
+                if(state!="network-running")continue;
+                var keyboard=Keyboard.current;
+                var axis=Vector2.zero;
+                if(keyboard!=null)
+                {
+                    axis.x=(keyboard.dKey.isPressed?1:0)-(keyboard.aKey.isPressed?1:0);
+                    axis.y=(keyboard.wKey.isPressed?1:0)-(keyboard.sKey.isPressed?1:0);
+                    axis=Vector2.ClampMagnitude(axis,1);
+                    if(keyboard.leftShiftKey.isPressed||keyboard.rightShiftKey.isPressed)axis*=.5f;
+                }
+                if(Gamepad.current!=null&&Gamepad.current.leftStick.ReadValue().sqrMagnitude>axis.sqrMagnitude)
+                    axis=Gamepad.current.leftStick.ReadValue();
+                bool strike=pendingStrike;pendingStrike=false;
+                await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike},ct);
+            }
+        }
+        private static Task Send(ClientWebSocket connection,object message,CancellationToken ct)
+        {
+            var bytes=Encoding.UTF8.GetBytes(JsonUtility.ToJson(message));
+            return connection.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,ct);
+        }
+
+        private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+        private void Apply(SnapshotMessage frame)
+        {
+            if(disposed)return;
+            if(frame.self==null||frame.self.entityId<=0||frame.self.targetAppearance<0||
+                frame.self.targetAppearance>=AvatarCatalog.Count||frame.entities.Length>1008)
+                throw new InvalidDataException("Invalid private snapshot.");
+            var seen=new HashSet<int>();
+            foreach(var e in frame.entities)
+            {
+                if(e==null||e.entityId<=0||!seen.Add(e.entityId)||e.appearance<0||e.appearance>=AvatarCatalog.Count||
+                    !Finite(e.x)||!Finite(e.z)||Mathf.Abs(e.x)>12.01f||Mathf.Abs(e.z)>10.01f||
+                    !Finite(e.facingX)||!Finite(e.facingZ)||!Finite(e.speed)||e.speed<0||e.speed>10)
+                    throw new InvalidDataException("Invalid entity.");
+            }
+            if(!seen.Contains(frame.self.entityId))throw new InvalidDataException("Own entity absent.");
+            foreach(var e in frame.entities)
+            {
+                var point=new Vector3(e.x,1,e.z);
+                var facing=new Vector3(e.facingX,0,e.facingZ);
+                var rotation=facing.sqrMagnitude>.0001f?Quaternion.LookRotation(facing):Quaternion.identity;
+                if(!remotes.TryGetValue(e.entityId,out var remote))
+                {
+                    var actor=new GameObject("Network avatar");
+                    actor.transform.SetParent(transform,false);
+                    actor.transform.SetPositionAndRotation(point,rotation);
+                    actor.AddComponent<PlayerMotor>();
+                    actor.GetComponent<CharacterController>().enabled=false;
+                    var avatar=actor.AddComponent<AvatarPresentation>();
+                    remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
+                    remotes.Add(e.entityId,remote);
+                }
+                if(remote.Visible!=e.visible)remote.Actor.transform.SetPositionAndRotation(point,rotation);
+                remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;
+                remote.Avatar.SetArchetype(e.appearance);
+                remote.Avatar.SetReplicatedState(e.speed,e.visible);
+                if(e.entityId==frame.self.entityId&&follow)follow.SetTarget(remote.Actor.transform);
+            }
+            var removed=new List<int>();
+            foreach(var pair in remotes)if(!seen.Contains(pair.Key)){Destroy(pair.Value.Actor);removed.Add(pair.Key);}
+            foreach(int id in removed)remotes.Remove(id);
+            latest=frame;
+        }
+
+        private void Update()
+        {
+            if(state=="network-running")
+                pendingStrike|=(Keyboard.current!=null&&Keyboard.current.eKey.wasPressedThisFrame)||
+                    (Gamepad.current!=null&&Gamepad.current.buttonWest.wasPressedThisFrame);
+            float factor=SnapshotInterpolation.Factor(Time.deltaTime,12);
+            foreach(var remote in remotes.Values)
+            {
+                var t=remote.Actor.transform;
+                t.position=Vector3.Lerp(t.position,remote.Target,factor);
+                t.rotation=Quaternion.Slerp(t.rotation,remote.Rotation,factor);
+            }
+        }
+
+        private void OnGUI()
+        {
+            GUI.Label(new Rect(20,20,650,25),"MASKYR — "+LocalText.Get("network-title",locale));
+            GUI.Label(new Rect(20,48,650,25),LocalText.Get(state,locale));
+            if(active==null)
+            {if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-start",locale)))Begin();}
+            else if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-cancel",locale)))active.Cancel();
+            if(GUI.Button(new Rect(290,78,50,32),"EN"))locale="en";
+            if(GUI.Button(new Rect(346,78,50,32),"IT"))locale="it";
+            if(latest!=null&&latest.self!=null)
+            {
+                var seconds=(latest.remainingMs+999)/1000;
+                GUI.Label(new Rect(20,120,650,25),LocalText.Get("match-score",locale)+": "+latest.self.score+
+                    " | "+LocalText.Get("match-time",locale)+": "+seconds/60+":"+(seconds%60).ToString("00"));
+                GUI.Label(new Rect(20,148,650,25),LocalText.Get("match-target",locale)+": "+
+                    LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale));
+                GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
+                if(!string.IsNullOrEmpty(latest.outcome))
+                    GUI.Label(new Rect(20,204,650,25),LocalText.Get("match-"+latest.outcome,locale));
+            }
+        }
+
+        private void ClearActors()
+        {
+            foreach(var remote in remotes.Values)if(remote.Actor)Destroy(remote.Actor);
+            remotes.Clear();
+        }
+        private void OnDestroy()
+        {
+            disposed=true;
+            active?.Cancel();
+            socket?.Abort();
+            ClearActors();
+        }
+    }
+}
