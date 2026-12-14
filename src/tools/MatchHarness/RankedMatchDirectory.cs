@@ -86,7 +86,6 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
                     }
                 }
             }
-            return null;
         }
         finally{allocationGate.Release();}
     }
