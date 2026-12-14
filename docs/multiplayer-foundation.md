@@ -57,3 +57,6 @@ The practice-only public social cue and server-side direct-strike eligibility no
 
 ## Terminal observation cleanup (#73)
 At the exact finish boundary the simulation discards action intents and pending personal effects, expires due public effects and freezes visible movement. Live public effects remain a frozen observation; no post-terminal simulation or additional reward. No JSON or scene bridge version change. See ADR 0061.
+
+## Early machine HTTP boundary (#75)
+Practice API and explicitly enabled ranked API/operator prefixes authenticate their distinct machine key before JSON model binding. Browser Origin is rejected. Authorized requests are bounded to 4096 bytes even without Content-Length, with a five-second body-read deadline. Guarded responses carry no-store; oversized bodies receive 413, malformed authorized JSON remains a normal binding error. Ranked disabled routes are still absent. The API does not require loopback source IP because the local container topology can proxy requests; the harness retains its own loopback check. Scoped grants and player JWT ownership checks are unchanged. No production exposure or full validation claim.

@@ -211,3 +211,5 @@ Deferred contract-effect regressions cover Wanted rotation with active Reveal an
 Deferred terminal regressions cover active pending Poison, Reveal, smoke, queued terminal movement/cast rejection, zero public speed, retained score/cooldowns and exact smoke/decoy expiry at the final tick, plus stable later frames. No test/build execution (#73).
 
 Deferred native line regression sources cover clear paths, self-to-point checks, unknown/hidden endpoints, nonfinite and degenerate geometry, triggers versus solid blockers, dense blockers and reopening after removal. Additional portable respawn test covers nearly equal cardinal coordinates. No Unity execution or profiler evidence (#74 #71).
+
+Deferred machine HTTP regressions cover unauthorized malformed/oversized bodies, authorized malformed and known/unknown-length oversized bodies, Origin rejection, no-store, no port invocation and existing valid contracts. No execution (#75).

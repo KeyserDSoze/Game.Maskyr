@@ -1,4 +1,5 @@
 using System.Net;
+using Game.Maskyr.Transport.Internal;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -31,14 +32,9 @@ internal static class RankedRoomEndpoints
     public static void MapRankedRooms(this WebApplication app)
     {
         var credential=app.Services.GetRequiredService<RankedOperatorCredential>();
+        MachineRequestGuard.Use(app,"/internal/ranked/rooms",http=>
+            Local(http)&&credential.Accepts(http.Request.Headers["X-Maskyr-Ranked-Key"].ToString()));
         var group=app.MapGroup("/internal/ranked/rooms");
-        group.AddEndpointFilter(async(context,next)=>
-        {
-            var http=context.HttpContext;http.Response.Headers.CacheControl="no-store";
-            if(!Local(http)||!credential.Accepts(http.Request.Headers["X-Maskyr-Ranked-Key"].ToString()))
-                return Results.Unauthorized();
-            return await next(context);
-        });
         group.MapPost("",async(CreateRequest request,RankedMatchDirectory directory,CancellationToken ct)=>
         {
             if(request.Players is not {Length:4}||request.Players.Any(p=>p==Guid.Empty)||request.Players.Distinct().Count()!=4)

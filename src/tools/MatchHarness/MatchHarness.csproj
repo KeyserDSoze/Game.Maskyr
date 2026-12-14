@@ -5,5 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../unity/Assets/Maskyr/Runtime/Rules/*.cs" Link="GameRules/%(Filename)%(Extension)" />
+    <Compile Include="../../backend/Applications/Transport/MachineRequestGuard.cs" Link="Transport/MachineRequestGuard.cs" />
   </ItemGroup>
 </Project>

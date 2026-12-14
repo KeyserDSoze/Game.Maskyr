@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Game.Maskyr.Transport.Internal;
 using Game.Maskyr.Applications.Players;
 using Game.Maskyr.Business.Matchmaking;
 using Game.Maskyr.Business.Players;
@@ -57,6 +58,9 @@ internal static class MatchmakingEndpoints
 
         // A separate machine credential, disabled unless explicitly configured.
         // Practice admission is local Development only; never give this key to a game client.
+        var machineCredential=app.Services.GetRequiredService<ServerAdmissionCredential>();
+        MachineRequestGuard.Use(app,"/internal/matches",http=>app.Environment.IsDevelopment()&&
+            machineCredential.Accepts(http.Request.Headers["X-Maskyr-Server-Key"].ToString()));
         app.MapPost("/internal/matches/admit",async(HttpContext context,AdmitRequest request,
             ServerAdmissionCredential credential,IMatchmakingStore store,CancellationToken ct)=>
         {

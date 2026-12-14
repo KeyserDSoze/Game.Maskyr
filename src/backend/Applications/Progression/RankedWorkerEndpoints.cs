@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Game.Maskyr.Transport.Internal;
 using Game.Maskyr.Applications.Players;
 using Game.Maskyr.Business.Players;
 using Game.Maskyr.Applications.Matchmaking;
@@ -74,15 +75,9 @@ internal static class RankedWorkerEndpoints
             var ticket=await delivery.ClaimOwnTicketAsync(player.Id,ct);
             return ticket is null?Results.Conflict():Results.Ok(ticket);
         }).RequireAuthorization();
+        MachineRequestGuard.Use(app,"/internal/ranked",http=>
+            credential.Accepts(http.Request.Headers["X-Maskyr-Ranked-Key"].ToString()));
         var group=app.MapGroup("/internal/ranked");
-        group.AddEndpointFilter(async(context,next)=>
-        {
-            var http=context.HttpContext;
-            http.Response.Headers.CacheControl="no-store";
-            if(!credential.Accepts(http.Request.Headers["X-Maskyr-Ranked-Key"].ToString()))
-                return Results.Unauthorized();
-            return await next(context);
-        });
 
         if(app.Configuration.GetValue<bool>("RankedWorker:ReconnectEnabled"))
         {
