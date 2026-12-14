@@ -169,3 +169,5 @@ Test-first portable navigation sources cover all 300 seeded spawn cells against 
 Deferred congestion regression sources check visible-position counting independent of identity/appearance, hidden body exclusion, pace bounds and gradual recovery, least-congested equal-progress route choice, deterministic 300-agent snapshots and public schema privacy. No suite or benchmark executed (#52).
 
 Deferred social feedback cases cover public-only distance/pace/appearance boundaries, hidden/missing own entity, input permutation, duplicate IDs and invalid values. No score or server protocol changes; Unity native review and full tests pending (#53).
+
+Deferred routine style source tests exercise seeded reproducibility, all three styles, style-specific pace/dwell bounds and landmark probabilities, alongside existing independent route and congestion checks. No execution (#54).

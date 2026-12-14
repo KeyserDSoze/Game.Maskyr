@@ -17,3 +17,6 @@ Before updating pedestrians, build one reusable one-metre cell occupancy map fro
 
 ## Private practice social cue
 The online practice client computes a local presentation hint once per validated running snapshot from the same public body positions, visible flags, current appearances and speeds already available to every client. Radius 2.8m, own pace <=2m/s, at least two nearby bodies, two matching appearance and pace within 0.65m/s for the similar cue. It never uses role flags, predicts scores or grants protection; public visibility is not line-of-sight. Hidden/dead/missing own body or non-running state suppresses the cue. Ranked is deliberately excluded. English and Italian text only; calibration/native review pending (#53).
+
+## Individual pedestrian habits
+Three private, seeded routine styles vary nominal input strength and pauses: commuters 0.46–0.58, landmark pause chance 18%, duration 15–45 ticks; visitors 0.40–0.54, 32%, 20–75 ticks; browsers 0.36–0.48, 50%, 30–90 ticks. Ordinary-route pause chances are 4/8/15%. The style draw is independent of route and dwell streams. Congestion scaling and the existing motion authority still apply; no style or role fields are sent to clients. Tuning is provisional, not validated human indistinguishability (#54).
