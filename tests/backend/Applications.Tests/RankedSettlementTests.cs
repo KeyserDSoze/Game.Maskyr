@@ -180,7 +180,7 @@ public sealed class RankedSettlementTests
         await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,grant.Token,14400,scores,Ct));
         clock.Now=clock.Now.AddMinutes(8);
         await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,second.Token,14400,scores,Ct));
-        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(match.Id,grant.Token,14399,scores,Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(async()=>await settlement.SettleRunAsync(match.Id,grant.Token,14399,scores,Ct));
         Assert.Equal(0L,await LedgerCount(db,match.Id));
         var awarded=await settlement.SettleRunAsync(match.Id,grant.Token,14400,scores,Ct);
         Assert.Equal(new[]{100,40,40,40},awarded.Select(a=>a.AwardedXp));

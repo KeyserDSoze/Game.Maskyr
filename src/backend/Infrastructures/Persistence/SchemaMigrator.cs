@@ -164,6 +164,16 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 joined_at timestamptz NOT NULL
             );
             CREATE INDEX maskyr_practice_lobby_members_lobby_idx ON maskyr_practice_lobby_members(lobby_id);
+            """),
+        (12, """
+            CREATE TABLE maskyr_ranked_runs (
+                match_id uuid PRIMARY KEY REFERENCES maskyr_matches(id),
+                token_hash bytea NOT NULL UNIQUE CHECK(octet_length(token_hash)=32),
+                issued_at timestamptz NOT NULL,
+                expires_at timestamptz NOT NULL CHECK(expires_at>issued_at),
+                started_at timestamptz CHECK(started_at>=issued_at AND started_at<expires_at),
+                revoked_at timestamptz CHECK(revoked_at>=issued_at)
+            );
             """)
     ];
 

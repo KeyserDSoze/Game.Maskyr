@@ -2,16 +2,28 @@ using Game.Maskyr.Business.Progression;
 using Game.Maskyr.Domains.Progression;
 using Game.Maskyr.Infrastructures.Persistence;
 using Npgsql;
+using System.Security.Cryptography;
 
 namespace Game.Maskyr.Infrastructures.Progression;
 
 // Durable whole-roster settlement. Ranked allocation and authenticated result ingress are deliberately absent.
 public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock)
-    : IRankedMatchSettlement
+    : IRankedMatchSettlement, IRankedRunSettlement
 {
     private readonly PostgresProgressionStore progression=new(db,policy);
 
-    public async Task<IReadOnlyList<RankedAward>> SettleAsync(Guid matchId,IReadOnlyList<RankedScore> scores,CancellationToken ct)
+    public Task<IReadOnlyList<RankedAward>> SettleAsync(Guid matchId,IReadOnlyList<RankedScore> scores,CancellationToken ct)=>
+        SettleCoreAsync(matchId,scores,null,0,ct);
+
+    public Task<IReadOnlyList<RankedAward>> SettleRunAsync(Guid matchId,string token,int terminalTick,IReadOnlyList<RankedScore> scores,CancellationToken ct)
+    {
+        var hash=PostgresRankedRunStore.TokenHash(token);
+        if(hash is null||terminalTick!=RankedRunRules.TerminalTick)
+            throw new InvalidOperationException("Invalid ranked run proof.");
+        return SettleCoreAsync(matchId,scores,hash,terminalTick,ct);
+    }
+
+    private async Task<IReadOnlyList<RankedAward>> SettleCoreAsync(Guid matchId,IReadOnlyList<RankedScore> scores,byte[]? runHash,int terminalTick,CancellationToken ct)
     {
         if(matchId==Guid.Empty||scores is null||scores.Count!=4||
             scores.Any(s=>s is null||s.Slot<1||s.Slot>4||s.Score< -48000||s.Score>72000)||
@@ -39,6 +51,21 @@ public sealed class PostgresRankedSettlement(PostgresConnection db,ProgressionPo
             created=reader.GetFieldValue<DateTimeOffset>(4);expires=reader.GetFieldValue<DateTimeOffset>(5);
         }
         if(kind!="ranked"||mode!="deathmatch")throw new InvalidOperationException("Practice or unsupported match cannot award XP.");
+        await using(var proof=new NpgsqlCommand("SELECT token_hash,started_at,expires_at,revoked_at FROM maskyr_ranked_runs WHERE match_id=@match FOR UPDATE",connection,tx))
+        {
+            proof.Parameters.AddWithValue("match",matchId);
+            await using var reader=await proof.ExecuteReaderAsync(ct);
+            if(await reader.ReadAsync(ct))
+            {
+                if(runHash is null||terminalTick!=RankedRunRules.TerminalTick||
+                    !CryptographicOperations.FixedTimeEquals(runHash,reader.GetFieldValue<byte[]>(0))||
+                    reader.IsDBNull(1)||!reader.IsDBNull(3)||
+                    (state!="completed"&&(now<reader.GetFieldValue<DateTimeOffset>(1).AddSeconds(RankedRunRules.DurationSeconds)||
+                        now>=reader.GetFieldValue<DateTimeOffset>(2))))
+                    throw new InvalidOperationException("Ranked run proof rejected.");
+            }
+            else if(runHash is not null)throw new InvalidOperationException("Ranked run proof rejected.");
+        }
         if(state=="completed")
         {
             var historical=await ReadAwards(connection,tx,matchId,ct);

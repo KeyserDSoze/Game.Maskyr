@@ -46,7 +46,10 @@ builder.Services.AddSingleton(ProgressionConfiguration.Load(builder.Configuratio
 builder.Services.AddSingleton<PostgresProgressionStore>();
 builder.Services.AddSingleton<IProgressionReader>(services => services.GetRequiredService<PostgresProgressionStore>());
 // Whole-roster settlement is internal only; no HTTP ranked ingress exists.
-builder.Services.AddSingleton<IRankedMatchSettlement,PostgresRankedSettlement>();
+builder.Services.AddSingleton<PostgresRankedSettlement>();
+builder.Services.AddSingleton<IRankedMatchSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
+builder.Services.AddSingleton<IRankedRunSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
+builder.Services.AddSingleton<IRankedRunStore,PostgresRankedRunStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();
 
