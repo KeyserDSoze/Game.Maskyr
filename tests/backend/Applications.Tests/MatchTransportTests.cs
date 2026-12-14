@@ -14,11 +14,14 @@ namespace Game.Maskyr.Applications.Tests;
 
 public sealed class MatchTransportTests
 {
-    [Fact]
-    public async Task FourSocketsStartOneMatchAndReceivePrivateState()
+    [Theory]
+    [InlineData("deathmatch")]
+    [InlineData("wanted")]
+    [InlineData("assassinate")]
+    public async Task FourSocketsStartOneMatchAndReceivePrivateState(string mode)
     {
         var match=Guid.NewGuid();
-        var admission=new FixtureAdmission(match);
+        var admission=new FixtureAdmission(match,mode);
         using var factory=Factory(admission);
         using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var ct=timeout.Token;
@@ -36,6 +39,12 @@ public sealed class MatchTransportTests
             Assert.Equal(4,own.Distinct().Count());
             foreach(var frame in frames)
             {
+                Assert.Equal(mode,frame.GetProperty("mode").GetString());
+                var self=frame.GetProperty("self");
+                if(mode=="assassinate")Assert.Equal(-1,self.GetProperty("targetAppearance").GetInt32());
+                else Assert.InRange(self.GetProperty("targetAppearance").GetInt32(),0,3);
+                if(mode=="wanted")Assert.InRange(self.GetProperty("contractRemainingMs").GetInt64(),1,30000);
+                else Assert.Equal(0,self.GetProperty("contractRemainingMs").GetInt64());
                 var entities=frame.GetProperty("entities");
                 Assert.Equal(28,entities.GetArrayLength());
                 Assert.Contains(entities.EnumerateArray(),e=>e.GetProperty("entityId").GetInt32()==own[0]);
@@ -107,7 +116,7 @@ public sealed class MatchTransportTests
         }
     }
 
-    private sealed class FixtureAdmission(Guid match):IMatchAdmissionClient
+    private sealed class FixtureAdmission(Guid match,string mode="deathmatch"):IMatchAdmissionClient
     {
         private readonly ConcurrentDictionary<int,byte> consumed=new();
         private readonly DateTimeOffset expiry=DateTimeOffset.UtcNow.AddMinutes(15);
@@ -123,7 +132,7 @@ public sealed class MatchTransportTests
             if(matchId!=match)return Task.FromResult<HarnessAdmission?>(null);
             for(int i=1;i<=4;i++)
                 if(ticket==Token(i)&&consumed.TryAdd(i,0))
-                    return Task.FromResult<HarnessAdmission?>(new(match,Guid.NewGuid(),i,4,"deathmatch","alpha-v1",DateTimeOffset.UtcNow.AddMinutes(15)));
+                    return Task.FromResult<HarnessAdmission?>(new(match,Guid.NewGuid(),i,4,mode,"alpha-v1",expiry));
             return Task.FromResult<HarnessAdmission?>(null);
         }
     }
