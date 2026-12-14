@@ -213,3 +213,5 @@ Deferred terminal regressions cover active pending Poison, Reveal, smoke, queued
 Deferred native line regression sources cover clear paths, self-to-point checks, unknown/hidden endpoints, nonfinite and degenerate geometry, triggers versus solid blockers, dense blockers and reopening after removal. Additional portable respawn test covers nearly equal cardinal coordinates. No Unity execution or profiler evidence (#74 #71).
 
 Deferred machine HTTP regressions cover unauthorized malformed/oversized bodies, authorized malformed and known/unknown-length oversized bodies, Origin rejection, no-store, no port invocation and existing valid contracts. No execution (#75).
+
+Deferred WebSocket sources cover duplicate/unknown and missing hello fields with ticket reuse, valid fragmented hello, and duplicate or missing input fields causing existing disconnect/abort behavior. Further binary, oversize and fragment-limit regressions accompany this boundary. No execution (#76).

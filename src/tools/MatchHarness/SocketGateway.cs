@@ -11,8 +11,10 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
     private static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
     {
         IncludeFields=true,PropertyNameCaseInsensitive=false,
-        UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8
+        UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,MaxDepth=8,
+        RespectRequiredConstructorParameters=true,AllowDuplicateProperties=false
     };
+    private const int MessageLimit=2048,FragmentLimit=32;
     private sealed record Hello(int Version,string? Ticket);
     private sealed record Input(int Version,int Sequence,float X,float Z,bool Strike,int Ability=0);
 
@@ -37,13 +39,14 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
             using var linked=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             (ISocketRoom Room,MatchPeer Peer)? attached=null;
             Task? read=null,write=null;
+            var receiveBuffer=new byte[MessageLimit];
             try
             {
                 using(var handshake=CancellationTokenSource.CreateLinkedTokenSource(linked.Token))
                 {
                     handshake.CancelAfter(TimeSpan.FromSeconds(10));
-                    var message=await Receive(socket,handshake.Token);
-                    var hello=message is null?null:JsonSerializer.Deserialize<Hello>(message,Wire);
+                    var length=await Receive(socket,receiveBuffer,handshake.Token);
+                    var hello=length is null?null:JsonSerializer.Deserialize<Hello>(receiveBuffer.AsSpan(0,length.Value),Wire);
                     if(hello?.Version==1&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit))
                         attached=await attach(matchId,token,handshake.Token);
                 }
@@ -52,7 +55,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
                     await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"admission rejected",linked.Token);
                     return;
                 }
-                read=ReadInputs(socket,pair.Room,pair.Peer,linked.Token);
+                read=ReadInputs(socket,pair.Room,pair.Peer,receiveBuffer,linked.Token);
                 write=WriteFrames(socket,pair.Peer,linked.Token);
                 var first=await Task.WhenAny(read,write);
                 if(first==read)
@@ -102,17 +105,17 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         catch(Exception error) when(error is OperationCanceledException or WebSocketException or IOException){socket.Abort();}
     }
 
-    private static async Task ReadInputs(WebSocket socket,ISocketRoom room,MatchPeer peer,CancellationToken ct)
+    private static async Task ReadInputs(WebSocket socket,ISocketRoom room,MatchPeer peer,byte[] buffer,CancellationToken ct)
     {
         var window=System.Diagnostics.Stopwatch.StartNew();
         int count=0;
         while(!ct.IsCancellationRequested)
         {
-            var data=await Receive(socket,ct);
-            if(data is null)return;
+            var length=await Receive(socket,buffer,ct);
+            if(length is null)return;
             if(window.ElapsedMilliseconds>=1000){window.Restart();count=0;}
             if(++count>90)throw new InvalidDataException("Input rate exceeded.");
-            var input=JsonSerializer.Deserialize<Input>(data,Wire);
+            var input=JsonSerializer.Deserialize<Input>(buffer.AsSpan(0,length.Value),Wire);
             if(input is null||input.Version!=1)throw new InvalidDataException("Invalid input protocol.");
             room.Submit(peer,new ArenaInput(input.Sequence,input.X,input.Z,input.Strike,input.Ability));
         }
@@ -130,18 +133,35 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         }
     }
 
-    private static async Task<byte[]?> Receive(WebSocket socket,CancellationToken ct)
+    private static async Task<int?> Receive(WebSocket socket,byte[] buffer,CancellationToken ct)
     {
-        var buffer=new byte[2048];
-        int used=0;
-        while(true)
+        int used=0,fragments=0;
+        CancellationTokenSource? deadline=null;
+        try
         {
-            if(used==buffer.Length)throw new InvalidDataException("Frame too large.");
-            var result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer,used,buffer.Length-used),ct);
-            if(result.MessageType==WebSocketMessageType.Close)return null;
-            if(result.MessageType!=WebSocketMessageType.Text)throw new InvalidDataException("Text frames required.");
-            used+=result.Count;
-            if(result.EndOfMessage)return buffer[..used];
+            while(true)
+            {
+                if(used==buffer.Length||fragments>=FragmentLimit)
+                    throw new InvalidDataException("Message limit exceeded.");
+                var result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer,used,buffer.Length-used),deadline?.Token??ct);
+                fragments++;
+                if(result.MessageType==WebSocketMessageType.Close)return null;
+                if(result.MessageType!=WebSocketMessageType.Text)throw new InvalidDataException("Text frames required.");
+                used+=result.Count;
+                if(result.EndOfMessage)
+                {
+                    if(used==0)throw new InvalidDataException("Empty message.");
+                    return used;
+                }
+                // Idle connections may wait for a new message. Once a partial
+                // message arrives, bound completion time including empty fragments.
+                if(deadline is null)
+                {
+                    deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    deadline.CancelAfter(TimeSpan.FromSeconds(2));
+                }
+            }
         }
+        finally{deadline?.Dispose();}
     }
 }

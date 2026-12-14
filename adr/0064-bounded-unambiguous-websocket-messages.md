@@ -1,0 +1,3 @@
+# ADR 0064 — Bounded unambiguous WebSocket messages
+
+Require existing essential constructor fields, disallow duplicate/unknown JSON properties and retain optional ability=0. One per-connection 2048-byte receive buffer; reject empty/binary messages, cap receive operations per message at 32 and enforce a two-second deadline once an incomplete message arrives. Preserve ten-second admission deadline, 90 complete input messages per second, role-neutral payload and existing detach semantics. Idle connections may await new messages. No public wire version or scoring change. Source regressions precede implementation, execution deferred. See #76 #16 #38 #48 #30.
