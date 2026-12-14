@@ -218,18 +218,24 @@ namespace Maskyr.Rules
             // ordinary pedestrians, without adding any role to the public wire.
             foreach(var decoy in decoys.Values)
                 if(decoy.Visible)TickCrowd(decoy);
-            foreach(var slot in roster)
+            int first=ArenaInitiative.FirstIndex(matchSeed,Tick,roster.Length);
+            // Defensive effects are established before targeted casts. Within
+            // each phase rotate priority instead of always favoring slot one.
+            for(int phase=0;phase<2;phase++)
+            for(int i=0;i<roster.Length;i++)
             {
+                int slot=roster[(first+i)%roster.Length];
                 var state=inputs[slot];
-                int ability=state.Ability;state.Ability=0;
-                if(ability!=0&&players[slot].Visible&&match.IsAlive(slot)&&Tick-state.ReceivedTick<=InputLifetimeTicks)
-                {
+                int ability=state.Ability;
+                if(ability==0||(phase==0)!=(ability==2||ability==7))continue;
+                state.Ability=0;
+                if(players[slot].Visible&&match.IsAlive(slot)&&Tick-state.ReceivedTick<=InputLifetimeTicks)
                     ActivateSkill(players[slot],ability);
-                }
             }
-            ResolvePoisons();
-            foreach(var slot in roster)
+            ResolvePoisons(first);
+            for(int i=0;i<roster.Length;i++)
             {
+                int slot=roster[(first+i)%roster.Length];
                 var state=inputs[slot];
                 bool strike=state.Strike&&Tick-state.ReceivedTick<=InputLifetimeTicks;
                 state.Strike=false;
@@ -335,16 +341,17 @@ namespace Maskyr.Rules
             decoy.Visible=true;decoy.DecoyUntil=ElapsedMs+6000;
             world.SetVisible(decoy.Id,true);
         }
-        private void ResolvePoisons()
+        private void ResolvePoisons(int first)
         {
-            foreach(var entry in poisons.ToArray())
+            for(int i=0;i<roster.Length;i++)
             {
-                if(!poisons.ContainsKey(entry.Key)||entry.Value.Due>ElapsedMs)continue;
-                poisons.Remove(entry.Key);
-                var actor=players[entry.Key];
-                var target=entities.Concat(decoys.Values).FirstOrDefault(e=>e.Id==entry.Value.VictimEntity);
+                int slot=roster[(first+i)%roster.Length];
+                if(!poisons.TryGetValue(slot,out var pending)||pending.Due>ElapsedMs)continue;
+                poisons.Remove(slot);
+                var actor=players[slot];
+                var target=entities.Concat(decoys.Values).FirstOrDefault(e=>e.Id==pending.VictimEntity);
                 if(target==null||!actor.Visible||!target.Visible||!match.IsAlive(actor.Slot)||
-                    match.TargetOf(actor.Slot)!=entry.Value.AssignedAtCast||(target.Slot!=0&&!match.IsAlive(target.Slot)))
+                    match.TargetOf(actor.Slot)!=pending.AssignedAtCast||(target.Slot!=0&&!match.IsAlive(target.Slot)))
                     continue;
                 var result=match.Strike(actor.Slot,target.Slot,true,false);
                 if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);

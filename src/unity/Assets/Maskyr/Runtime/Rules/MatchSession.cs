@@ -4,6 +4,17 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
+    // Server-owned, deterministic initiative. Every slot starts exactly once
+    // per roster-sized cycle; a match seed offsets the first cycle.
+    public static class ArenaInitiative
+    {
+        public static int FirstIndex(int seed,int tick,int count)
+        {
+            if(tick<1||count<2||count>8)throw new ArgumentOutOfRangeException(nameof(tick));
+            return (int)((unchecked((uint)seed)%(uint)count+(uint)(tick-1)%(uint)count)%(uint)count);
+        }
+    }
+
     public enum StrikeResult { Rejected, Hit, WrongTarget, Civilian }
 
     public interface IModeRules

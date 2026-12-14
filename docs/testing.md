@@ -193,3 +193,5 @@ Deferred lifecycle regression sources exercise active-window cancellation withou
 Deferred audio budget tests check 300 requests in forward/reverse order against a nearest-first reference, tie ordering, fixed capacity, invalid and distant requests, clearing, and a Unity source test for bounded pending requests/voice lifecycle. No suite or audio listening run (#64).
 
 Deferred market ambience sources cover visibility, radius and finite geometry, bounded gain and 30/120Hz smoothing equivalence, reset, unaffected water and one existing source per ambience component. No Unity listening or test run (#65).
+
+Deferred initiative regressions cover seeded rotation for 2/4/8 slots, same-tick opposed strikes under reversed input submission and smoke-before-Morph in both priority orders. No test/build execution (#66).
