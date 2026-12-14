@@ -14,6 +14,7 @@ public class HarnessProgram
         builder.Services.AddSingleton<IMatchAdmissionClient,LocalAdmissionClient>();
         builder.Services.AddSingleton<PracticeClosureQueue>();
         builder.Services.AddHostedService<PracticeClosureWorker>();
+        builder.Services.AddSingleton<RoomSimulationFactory>();
         builder.Services.AddSingleton<MatchDirectory>();
         builder.Services.AddHostedService<MatchDirectory>(services=>services.GetRequiredService<MatchDirectory>());
         builder.Services.AddSingleton<SocketGateway>();

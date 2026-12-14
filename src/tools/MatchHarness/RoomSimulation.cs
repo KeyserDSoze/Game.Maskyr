@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.MatchHarness;
+
+internal interface IRoomSimulation:IDisposable
+{
+    string Map{get;}
+    bool Ready{get;}
+    bool Failed{get;}
+    SceneBridgeFrame? Frame{get;}
+    void Submit(int slot,ArenaInput input);
+    void Step();
+}
+
+internal sealed class FlatRoomSimulation(int seed,int crowd):IRoomSimulation
+{
+    private readonly AuthoritativeArena arena=new(new[]{1,2,3,4},crowd,seed,480);
+    public string Map=>ArenaLayout.Flat;
+    public bool Ready=>true;
+    public bool Failed=>false;
+    public SceneBridgeFrame Frame=>SceneBridgeFrame.Capture(arena);
+    public void Submit(int slot,ArenaInput input)=>arena.Submit(slot,input);
+    public void Step()=>arena.Step();
+    public void Dispose(){}
+}
+
+internal sealed class RoomSimulationFactory
+{
+    private readonly string? executable;
+    private readonly int crowd;
+    public RoomSimulationFactory(IConfiguration configuration)
+    {
+        executable=configuration["Harness:SceneExecutable"];
+        if(!string.IsNullOrWhiteSpace(executable))
+        {
+            executable=Path.GetFullPath(executable);
+            if(!File.Exists(executable))throw new InvalidOperationException("Configured Unity scene executable is missing.");
+        }
+        crowd=configuration.GetValue("Harness:Crowd",24);
+        if(crowd<0||crowd>SceneBridgeCodec.MaxCrowd)
+            throw new InvalidOperationException("Invalid configured crowd.");
+    }
+    public IRoomSimulation Create(int seed)=>string.IsNullOrEmpty(executable)?
+        new FlatRoomSimulation(seed,crowd):new UnityRoomSimulation(executable,seed,crowd);
+}
+
+// One process per room. Only one bounded exchange outstanding; never block the gateway tick.
+// No fallback to flat rules if the explicitly configured Unity worker fails.
+internal sealed class UnityRoomSimulation:IRoomSimulation
+{
+    private readonly CancellationTokenSource stop=new();
+    private readonly Task<WorkerConnection> starting;
+    private readonly Dictionary<int,ArenaInput> pending=new();
+    private readonly int[] accepted=new int[4];
+    private WorkerConnection? worker;
+    private Task<SceneBridgeFrame>? exchange;
+    private SceneBridgeFrame? frame;
+    private bool failed,disposed;
+    public string Map=>ArenaLayout.Courtyard;
+    public bool Ready=>frame is not null&&!failed;
+    public bool Failed=>failed;
+    public SceneBridgeFrame? Frame=>frame;
+
+    public UnityRoomSimulation(string executable,int seed,int crowd)
+    {
+        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,stop.Token));
+    }
+
+    public void Submit(int slot,ArenaInput input)
+    {
+        if(disposed||failed||!Ready||slot<1||slot>4||input.Sequence<=accepted[slot-1]||
+            (long)input.Sequence-accepted[slot-1]>1024||!(input.X>=-1&&input.X<=1)||
+            !(input.Z>=-1&&input.Z<=1)||input.Ability<0||input.Ability>2)return;
+        accepted[slot-1]=input.Sequence;
+        if(pending.TryGetValue(slot,out var old))
+            input=new ArenaInput(input.Sequence,input.X,input.Z,input.Strike||old.Strike,old.Ability!=0?old.Ability:input.Ability);
+        pending[slot]=input;
+    }
+
+    public void Step()
+    {
+        if(disposed||failed)return;
+        try
+        {
+            if(worker is null)
+            {
+                if(!starting.IsCompleted)return;
+                worker=starting.GetAwaiter().GetResult();
+                frame=worker.Initial;
+            }
+            if(exchange is not null)
+            {
+                if(!exchange.IsCompleted)return;
+                var next=exchange.GetAwaiter().GetResult();
+                if(frame is null||next.Tick!=frame.Tick+1)throw new InvalidDataException("Worker tick out of order.");
+                frame=next;exchange=null;
+            }
+            if(frame is null||frame.RemainingMs==0)return;
+            var inputs=pending.Select(p=>new SceneInput(p.Key,p.Value)).ToArray();
+            pending.Clear();
+            exchange=worker.ExchangeAsync(inputs,stop.Token);
+        }
+        catch(Exception){failed=true;Dispose();}
+    }
+
+    public void Dispose()
+    {
+        if(disposed)return;
+        disposed=true;stop.Cancel();
+        worker?.Dispose();
+        // Startup can complete just after cancellation; always observe and dispose its result.
+        _=starting.ContinueWith(task=>
+        {
+            if(task.Status==TaskStatus.RanToCompletion)task.Result.Dispose();
+            else _=task.Exception;
+            stop.Dispose();
+        },TaskScheduler.Default);
+        if(exchange is not null)_=exchange.ContinueWith(task=>{_=task.Exception;},TaskScheduler.Default);
+    }
+
+    private sealed class WorkerConnection:IDisposable
+    {
+        private readonly Process process;
+        private readonly TcpClient socket;
+        private readonly NetworkStream stream;
+        private int closed;
+        public SceneBridgeFrame Initial{get;}
+        private WorkerConnection(Process process,TcpClient socket,SceneBridgeFrame initial)
+        {this.process=process;this.socket=socket;stream=socket.GetStream();Initial=initial;}
+
+        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,CancellationToken ct)
+        {
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(60));
+            var token=timeout.Token;
+            var listener=new TcpListener(IPAddress.Loopback,0);
+            Process? process=null;TcpClient? socket=null;
+            try
+            {
+                listener.Start(1);
+                int port=((IPEndPoint)listener.LocalEndpoint).Port;
+                string secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true};
+                info.ArgumentList.Add("-batchmode");info.ArgumentList.Add("-nographics");
+                info.ArgumentList.Add("-logFile");
+                info.ArgumentList.Add(Path.Combine(Path.GetTempPath(),"maskyr-scene-"+Guid.NewGuid().ToString("N")+".log"));
+                info.Environment["MASKYR_SCENE_PORT"]=port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                info.Environment["MASKYR_SCENE_KEY"]=secret;
+                info.Environment.Remove("MatchServer__Key");info.Environment.Remove("MASKYR_MATCH_SERVER_KEY");
+                process=Process.Start(info)??throw new InvalidOperationException("Unity worker launch failed.");
+                socket=await listener.AcceptTcpClientAsync(token);
+                socket.NoDelay=true;
+                var stream=socket.GetStream();
+                var hello=await SceneBridgeCodec.ReadPacketAsync(stream,token);
+                if(!CryptographicOperations.FixedTimeEquals(hello,Encoding.ASCII.GetBytes(secret)))
+                    throw new InvalidDataException("Worker authentication failed.");
+                await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeStart(seed,crowd,480),token);
+                var initial=SceneBridgeCodec.DecodeSnapshot(await SceneBridgeCodec.ReadPacketAsync(stream,token));
+                if(initial.Tick!=0||initial.RemainingMs!=480000||initial.Entities.Length!=crowd+4)
+                    throw new InvalidDataException("Invalid worker initial state.");
+                return new WorkerConnection(process,socket,initial);
+            }
+            catch
+            {
+                socket?.Dispose();
+                StopProcess(process);
+                throw;
+            }
+            finally{listener.Stop();}
+        }
+
+        public async Task<SceneBridgeFrame> ExchangeAsync(SceneInput[] inputs,CancellationToken ct)
+        {
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            await SceneBridgeCodec.WritePacketAsync(stream,SceneBridgeCodec.EncodeInputs(inputs),timeout.Token);
+            return SceneBridgeCodec.DecodeSnapshot(await SceneBridgeCodec.ReadPacketAsync(stream,timeout.Token));
+        }
+
+        public void Dispose()
+        {
+            if(Interlocked.Exchange(ref closed,1)!=0)return;
+            socket.Dispose();StopProcess(process);
+        }
+        private static void StopProcess(Process? process)
+        {
+            if(process is null)return;
+            try{if(!process.HasExited)process.Kill(entireProcessTree:true);}
+            catch(InvalidOperationException){}
+            catch(System.ComponentModel.Win32Exception){}
+            finally{process.Dispose();}
+        }
+    }
+}

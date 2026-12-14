@@ -19,11 +19,13 @@ internal sealed class MatchRoom
     private readonly DateTimeOffset waitUntil;
     private readonly Action<string> onClosed;
     public DateTimeOffset ExpiresAt{get;}
-    private AuthoritativeArena? arena;
+    private IRoomSimulation? arena;
+    private readonly RoomSimulationFactory factory;
+    private int lastBroadcast=-1;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires,Action<string> onClosed)
+    public MatchRoom(DateTimeOffset expires,Action<string> onClosed,RoomSimulationFactory factory)
     {
-        this.onClosed=onClosed;
+        this.onClosed=onClosed;this.factory=factory;
         ExpiresAt=expires;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2)<expires?DateTimeOffset.UtcNow.AddMinutes(2):expires;
     }
@@ -36,9 +38,13 @@ internal sealed class MatchRoom
             var peer=new MatchPeer(slot);peers.Add(slot,peer);
             if(peers.Count==4)
             {
-                arena=new AuthoritativeArena(new[]{1,2,3,4},24,RandomNumberGenerator.GetInt32(int.MaxValue),480);
-                state="running";
-                Broadcast();
+                try
+                {
+                    arena=factory.Create(RandomNumberGenerator.GetInt32(int.MaxValue));
+                    state=arena.Ready?"running":"starting";
+                    Broadcast();
+                }
+                catch(Exception){Finish("aborted");}
             }
             else peer.Frames.Writer.TryWrite(new SnapshotFrame(1,"waiting",0,480000,[],null));
             return peer;
@@ -60,7 +66,7 @@ internal sealed class MatchRoom
         {
             if(!peers.TryGetValue(peer.Slot,out var actual)||actual!=peer)return;
             peers.Remove(peer.Slot);peer.Frames.Writer.TryComplete();
-            if(state=="waiting"||state=="running")Finish("aborted");
+            if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
         }
     }
 
@@ -69,34 +75,48 @@ internal sealed class MatchRoom
         lock(gate)
         {
             if(state=="waiting"&&now>=waitUntil){Finish("aborted");return;}
-            if(state!="running"||arena is null)return;
+            if((state!="running"&&state!="starting")||arena is null)return;
             if(now>=ExpiresAt){Finish("aborted");return;}
             arena.Step();
-            if(arena.Finished){Finish("finished");return;}
-            if(arena.Tick%3==0)Broadcast();
+            if(arena.Failed){Finish("aborted");return;}
+            if(!arena.Ready)return;
+            var frame=arena.Frame;
+            if(frame is null)return;
+            if(state=="starting"){state="running";Broadcast();}
+            if(frame.RemainingMs==0){Finish("finished");return;}
+            if(frame.Tick!=lastBroadcast&&frame.Tick%3==0)Broadcast();
         }
+    }
+
+    public void Abort()
+    {
+        lock(gate)
+            if(state=="waiting"||state=="starting"||state=="running")Finish("aborted");
     }
 
     private void Broadcast()
     {
-        var entities=arena?.PublicSnapshot()??[];
-        var winners=state=="finished"&&arena is not null?arena.Winners():Array.Empty<int>();
+        var frame=arena?.Frame;
+        var entities=frame?.Entities??[];
+        var winners=state=="finished"?frame?.Winners??[]:[];
+        lastBroadcast=frame?.Tick??0;
         foreach(var peer in peers.Values)
         {
             string? outcome=state!="finished"?null:winners.Contains(peer.Slot)?(winners.Length==1?"win":"draw"):"loss";
-            peer.Frames.Writer.TryWrite(new SnapshotFrame(1,state,arena?.Tick??0,arena?.RemainingMs??0,
-                entities,arena?.PrivateFor(peer.Slot),outcome,arena?.PublicSmoke()));
+            peer.Frames.Writer.TryWrite(new SnapshotFrame(1,state=="starting"?"waiting":state,frame?.Tick??0,frame?.RemainingMs??480000,
+                entities,frame is null?null:frame.Private[peer.Slot-1],outcome,frame?.Smoke,arena?.Map??ArenaLayout.Flat));
         }
     }
     private void Finish(string terminal)
     {
         state=terminal;Broadcast();
+        arena?.Dispose();
         foreach(var peer in peers.Values)peer.Frames.Writer.TryComplete();
         onClosed(terminal=="finished"?"completed":"aborted");
     }
 }
 
-internal sealed class MatchDirectory(PracticeClosureQueue closures) : BackgroundService
+internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulationFactory factory) : BackgroundService
 {
     private readonly object gate=new();
     private readonly Dictionary<Guid,MatchRoom> rooms=new();
@@ -109,12 +129,18 @@ internal sealed class MatchDirectory(PracticeClosureQueue closures) : Background
             if(!rooms.TryGetValue(admission.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)));
+                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)),factory);
                 rooms.Add(admission.MatchId,room);
             }
             var peer=room.Attach(admission.Slot);
             return peer is null?null:(room,peer);
         }
+    }
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        lock(gate)
+            foreach(var room in rooms.Values)room.Abort();
+        await base.StopAsync(cancellationToken);
     }
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
