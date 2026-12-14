@@ -26,6 +26,34 @@ namespace Maskyr.Tests
             Assert.DoesNotThrow(()=>SnapshotValidation.ValidateMatchState(frame,true));
         }
 
+        [Test] public void RankedTransitionKeepsOwnIdentityMaskAndFrozenTerminalScore()
+        {
+            SnapshotMessage Frame(string state,int tick,long remaining,int score=40,int entity=12,int mask=2)=>
+                new SnapshotMessage{state=state,tick=tick,remainingMs=remaining,self=new PrivateMessage
+                {entityId=entity,equippedMask=mask,score=score}};
+            var running=Frame("running",14397,100);
+            var settling=Frame("settling",14400,0);
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedTransition(running,settling));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTransition(running,Frame("settling",14400,0,40,13)));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTransition(running,Frame("settling",14400,0,40,12,1)));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTransition(settling,running));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedTransition(settling,Frame("finished",14400,0,50)));
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedTransition(settling,Frame("finished",14400,0)));
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedTransition(running,new SnapshotMessage{state="aborted"}));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateMatchState(Frame("running",14397,101),true));
+        }
+
+        [Test] public void RankedInviteAndReceiptLabelsAreAvailableInBothLanguages()
+        {
+            foreach(string key in new[]{"ranked-local-start","profile-ranked-save","network-ranked-invite",
+                "ranked-invite-rejected","ranked-running","network-settling","network-unconfirmed",
+                "ranked-earned-xp","ranked-total-xp","ranked-new-unlocks","ranked-not-equipped"})
+            {
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"en"));
+                Assert.AreNotEqual("["+key+"]",Maskyr.Localization.LocalText.Get(key,"it"));
+            }
+        }
+
         [Test] public void ExactRankedReceiptRejectsWrongMatchPracticeAndFabricatedReward()
         {
             var id=System.Guid.NewGuid();
