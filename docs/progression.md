@@ -52,3 +52,6 @@ A separate Development-only machine API is registered only with `RankedWorker:En
 
 ## Local ranked room orchestration
 The opt-in harness now owns allocation grants, ticket issuance, four admitted restricted slots, start and terminal acknowledgement. Separate operator-only routes and ranked WebSocket path do not activate a public queue. Disconnect before terminal aborts without reward; after terminal, settlement proceeds independently of sockets. Unconfirmed settlement may already be durable; consult the existing private match history rather than attempting an abort. Native Unity ranked client/real-time tests and production safeguards remain pending. See ADR 0037.
+
+## Own exact match receipt and local ranked invitation
+Authenticated `GET /api/players/me/matches/{matchId}` returns the same closed admitted own history projection without a recent-page cutoff (404 for absent, other-player, or open match). `hasTotalXpAfter` distinguishes recorded totals from draw/abort/practice nulls. No participant IDs or write authority. A Development-only ranked opt-in POST `/api/players/me/ranked-invitation` checks the caller's exact live unconsumed operator-issued ticket without rotating or consuming it. The socket remains bearer-ticket admission; the preflight prevents accidental account mismatch, not stolen-ticket impersonation. No public ranked queue.

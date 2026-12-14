@@ -15,6 +15,7 @@ namespace Maskyr.Networking
         private string character;
         private readonly MatchHistoryItem[] history;
         private int page;
+        private readonly bool ranked;
         private readonly RankedSeasonMessage season;
         private readonly RankedSeasonMessage[] seasonHistory;
         private Vector2 seasonHistoryScroll;
@@ -23,8 +24,9 @@ namespace Maskyr.Networking
         private Vector2 historyScroll;
         public bool Confirmed {get;private set;}
         public LoadoutMessage Selection=>new LoadoutMessage{characterId=character,skills=skills.ToArray()};
-        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null)
+        public ProfilePanel(ProgressionMessage profile,LoadoutMessage saved,MatchHistoryMessage recent=null,PlayerStatisticsMessage stats=null,RankedSeasonMessage rankedSeason=null,RankedSeasonHistoryMessage archivedSeasons=null,bool ranked=false)
         {
+            this.ranked=ranked;
             if(rankedSeason!=null)SnapshotValidation.ValidateSeason(rankedSeason);
             season=rankedSeason;
             if(archivedSeasons!=null)SnapshotValidation.ValidateSeasonHistory(archivedSeasons);
@@ -76,9 +78,9 @@ namespace Maskyr.Networking
             }
             bool original=GUI.enabled;
             GUI.enabled=original&&!Confirmed&&skills.Count>=1&&skills.Count<=2;
-            if(GUI.Button(new Rect(35,392,390,28),LocalText.Get("profile-save",locale)))Confirmed=true;
+            if(GUI.Button(new Rect(35,392,390,28),LocalText.Get(ranked?"profile-ranked-save":"profile-save",locale)))Confirmed=true;
             GUI.enabled=original;
-            GUI.Label(new Rect(35,422,390,28),LocalText.Get("profile-practice",locale));
+            GUI.Label(new Rect(35,422,390,28),LocalText.Get(ranked?"profile-ranked-note":"profile-practice",locale));
         }
         private void DrawSeason(string locale)
         {

@@ -83,6 +83,58 @@ namespace Maskyr.Networking
             }
         }
 
+        public static bool ValidRankedInvitation(string matchId,string ticket)
+        {
+            if(!System.Guid.TryParseExact(matchId,"D",out var id)||id==System.Guid.Empty||ticket==null||ticket.Length!=64)return false;
+            foreach(char c in ticket)if(!System.Uri.IsHexDigit(c))return false;
+            return true;
+        }
+
+        public static void ValidateMatchState(SnapshotMessage frame,bool ranked)
+        {
+            if(frame==null||frame.tick<0||frame.remainingMs<0)
+                throw new InvalidDataException("Invalid match state.");
+            if(frame.state!="waiting"&&frame.state!="running"&&frame.state!="finished"&&frame.state!="aborted"&&
+                !(ranked&&(frame.state=="settling"||frame.state=="unconfirmed")))
+                throw new InvalidDataException("Unexpected match state.");
+            if(!ranked)return;
+            bool terminal=frame.state=="settling"||frame.state=="finished"||frame.state=="unconfirmed";
+            if(frame.tick>14400||frame.remainingMs>480000||
+                (terminal&&(frame.tick!=14400||frame.remainingMs!=0))||
+                (frame.state=="running"&&(frame.tick>=14400||frame.remainingMs==0))||
+                ((terminal||frame.state=="running")&&(frame.self==null||frame.self.equippedMask==255||
+                    !ArenaLoadout.ValidPrivateMask(frame.self.equippedMask)))||
+                (frame.state=="finished"?frame.outcome!="win"&&frame.outcome!="loss"&&frame.outcome!="draw":
+                    !string.IsNullOrEmpty(frame.outcome)))
+                throw new InvalidDataException("Invalid ranked match state.");
+        }
+
+        public static void ValidateRankedReceipt(MatchHistoryItem receipt,System.Guid match)
+        {
+            if(receipt==null||match==System.Guid.Empty||!System.Guid.TryParse(receipt.matchId,out var id)||id!=match||
+                receipt.kind!="ranked"||receipt.mode!=PracticeModeCatalog.Deathmatch||
+                !System.DateTimeOffset.TryParse(receipt.closedAt,System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,out _))
+                throw new InvalidDataException("Invalid ranked receipt identity.");
+            if(receipt.state=="aborted")
+            {
+                if(receipt.hasScore||!string.IsNullOrEmpty(receipt.outcome)||receipt.awardedXp!=0||
+                    receipt.hasTotalXpAfter||receipt.totalXpAfter!=0)
+                    throw new InvalidDataException("Aborted match cannot award XP.");
+                return;
+            }
+            if(receipt.state!="completed"||!receipt.hasScore||receipt.score< -48000||receipt.score>72000)
+                throw new InvalidDataException("Invalid ranked receipt score.");
+            if(receipt.outcome=="Draw")
+            {
+                if(receipt.awardedXp!=0||receipt.hasTotalXpAfter||receipt.totalXpAfter!=0)
+                    throw new InvalidDataException("Draw receipt cannot award XP.");
+            }
+            else if((receipt.outcome!="Victory"&&receipt.outcome!="Defeat")||receipt.awardedXp<=0||
+                !receipt.hasTotalXpAfter||receipt.totalXpAfter<receipt.awardedXp)
+                throw new InvalidDataException("Invalid ranked XP receipt.");
+        }
+
         public static void ValidateLobby(LobbyMessage lobby)
         {
             if(lobby==null||!System.Guid.TryParse(lobby.lobbyId,out var id)||id==System.Guid.Empty||

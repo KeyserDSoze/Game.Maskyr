@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading;
@@ -43,7 +45,11 @@ namespace Maskyr.Networking
         private ProfilePanel profilePanel;
         private LobbyPanel lobbyPanel;
         private ClientSettingsPanel preferences;
-        private bool showSettings;
+        private bool showSettings,rankedOptIn,rankedSession,inviteSubmitted;
+        private string invitePlayer="",inviteMatch="",inviteTicket="",inviteError="";
+        private MatchHistoryItem rankedReceipt;
+        private ProgressionMessage refreshedProfile;
+        private string[] newUnlocks=Array.Empty<string>();
         private float hudScale=1;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
@@ -56,6 +62,7 @@ namespace Maskyr.Networking
         {
             // Four local desktop windows must continue receiving snapshots while unfocused.
             Application.runInBackground=true;
+            rankedOptIn=(Application.isEditor||Debug.isDebugBuild)&&Array.IndexOf(Environment.GetCommandLineArgs(),"-maskyr-ranked-local")>=0;
             effects=gameObject.AddComponent<NetworkEffects>();
             footsteps=gameObject.AddComponent<SpatialFootsteps>();
             effects.Configure(courtyardArt,flatFloor,smokeMaterial);
@@ -64,9 +71,12 @@ namespace Maskyr.Networking
             locale=preferences.Value.Locale;
         }
 
-        private void Begin()
+        private void Begin(bool ranked=false)
         {
-            if(active!=null)return;
+            if(active!=null||ranked&&!rankedOptIn)return;
+            rankedSession=ranked;
+            rankedReceipt=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
+            invitePlayer=inviteMatch=inviteTicket=inviteError="";inviteSubmitted=false;
             showSettings=false;
             ClearActors();
             latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
@@ -88,17 +98,24 @@ namespace Maskyr.Networking
                 state="network-login";
                 token=await control.SignInAsync(Application.OpenURL,ct);
                 ct.ThrowIfCancellationRequested();
+                var playerId=await control.PlayerIdAsync(token,ct);
                 var saved=await control.LoadoutAsync(token,ct);
                 var profile=await control.ProgressionAsync(token,ct);
                 var history=await control.HistoryAsync(token,ct);
                 var statistics=await control.StatisticsAsync(token,ct);
                 var season=await control.SeasonAsync(token,ct);
                 var seasons=await control.SeasonHistoryAsync(token,ct);
-                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons);
+                profilePanel=new ProfilePanel(profile,saved,history,statistics,season,seasons,rankedSession);
                 state="network-profile";
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
                 profilePanel=null;
+                if(rankedSession)
+                {
+                    assigned=true; // Never touch the practice queue/lobby in the ranked path.
+                    await RunRanked(control,token,playerId,profile,ct);
+                    return;
+                }
                 var view=await ChooseLobbyOrQueue(control,token,requestedMode,ct);
                 if(view.state=="busy"){state="network-busy";return;}
                 if(view.state!="assigned")state="network-queued";
@@ -165,7 +182,8 @@ namespace Maskyr.Networking
             {
                 socket=null;
                 profilePanel=null;lobbyPanel=null;
-                if(!disposed&&!assigned&&control!=null&&token!=null)
+                inviteTicket=inviteMatch=invitePlayer=inviteError="";inviteSubmitted=false;
+                if(!disposed&&!rankedSession&&!assigned&&control!=null&&token!=null)
                 {
                     using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
                         try{await control.LeaveLobbyAsync(token,leave.Token);await control.CancelQueueAsync(token,leave.Token);}catch(Exception){ }
@@ -176,7 +194,68 @@ namespace Maskyr.Networking
             }
         }
 
-        private async Task RunConnection(Guid match,string ticket,CancellationToken ct)
+        private async Task RunRanked(LocalControlPlane control,string token,string playerId,ProgressionMessage before,CancellationToken ct)
+        {
+            assignedMode=PracticeModeCatalog.Deathmatch;
+            invitePlayer=playerId;
+            state="network-ranked-invite";
+            Guid match=Guid.Empty;
+            string ticket=null;
+            while(true)
+            {
+                while(!inviteSubmitted)await Task.Delay(100,ct);
+                ct.ThrowIfCancellationRequested();
+                inviteSubmitted=false;
+                string requestedMatch=inviteMatch.Trim();
+                ticket=inviteTicket.Trim();inviteTicket="";
+                if(!SnapshotValidation.ValidRankedInvitation(requestedMatch,ticket))
+                {inviteError="ranked-invite-invalid";ticket=null;continue;}
+                match=Guid.ParseExact(requestedMatch,"D");
+                state="network-ranked-checking";
+                if(await control.CheckRankedInvitationAsync(token,match,ticket,ct))break;
+                ticket=null;inviteError="ranked-invite-rejected";state="network-ranked-invite";
+            }
+            inviteMatch=invitePlayer=inviteError="";
+            state="network-connecting";
+            try{await RunConnection(match,ticket,ct,true);}
+            catch(Exception error) when(!ct.IsCancellationRequested&&
+                (error is WebSocketException||error is IOException||error is OperationCanceledException))
+            {
+                // A missing terminal frame does not prove that the backend failed to settle.
+                if(state!="network-aborted")state="network-unconfirmed";
+            }
+            finally{ticket=null;}
+            ct.ThrowIfCancellationRequested();
+            bool aborted=state=="network-aborted";
+            if(!aborted)state="network-ranked-receipt";
+            for(int attempt=0;attempt<3;attempt++)
+            {
+                try{rankedReceipt=await control.RankedReceiptAsync(token,match,ct);}
+                catch(HttpRequestException){ }
+                if(rankedReceipt!=null)break;
+                if(attempt<2)await Task.Delay(750*(attempt+1),ct);
+            }
+            if(rankedReceipt==null)
+            {
+                state=aborted?"network-aborted":"network-unconfirmed";return;
+            }
+            state=rankedReceipt.state=="completed"?"network-finished":"network-aborted";
+            try
+            {
+                var current=await control.ProgressionAsync(token,ct);
+                if(current!=null&&current.level>=1&&current.totalXp>=0&&
+                    current.unlockedCharacters!=null&&current.unlockedSkills!=null)
+                {
+                    refreshedProfile=current;
+                    var previous=(before.unlockedCharacters??Array.Empty<string>()).Concat(before.unlockedSkills??Array.Empty<string>());
+                    newUnlocks=current.unlockedCharacters.Concat(current.unlockedSkills)
+                        .Except(previous,StringComparer.Ordinal).Where(id=>!string.IsNullOrEmpty(id)).Take(12).ToArray();
+                }
+            }
+            catch(HttpRequestException){ /* Durable receipt still valid if profile refresh is unavailable. */ }
+        }
+
+        private async Task RunConnection(Guid match,string ticket,CancellationToken ct,bool ranked=false)
         {
             using(var connection=new ClientWebSocket())
             using(var session=CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -185,7 +264,8 @@ namespace Maskyr.Networking
                 using(var connect=CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     connect.CancelAfter(TimeSpan.FromSeconds(5));
-                    await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+"/match/"+match),connect.Token);
+                    if(harnessPort<1||harnessPort>65535)throw new InvalidDataException("Invalid local harness port.");
+                    await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+(ranked?"/ranked/match/":"/match/")+match),connect.Token);
                     await Send(connection,new HelloMessage{ticket=ticket},connect.Token);
                 }
                 var read=Read(connection,session.Token);
@@ -281,14 +361,15 @@ namespace Maskyr.Networking
                     throw new InvalidDataException("Invalid protocol.");
                 SnapshotValidation.ValidateEffects(frame);
                 SnapshotValidation.ValidateMode(frame,assignedMode);
-                if(frame.tick<lastTick)continue;
-                lastTick=frame.tick;
+                SnapshotValidation.ValidateMatchState(frame,rankedSession);
+                // Ranked aborts deliberately carry no private frame and tick zero.
+                if(frame.tick<lastTick&&!(rankedSession&&frame.state=="aborted"))continue;
+                lastTick=Math.Max(lastTick,frame.tick);
                 if(frame.state=="waiting"){state="network-waiting";continue;}
-                if(frame.state!="running"&&frame.state!="finished"&&frame.state!="aborted")
-                    throw new InvalidDataException("Invalid state.");
                 if(frame.entities!=null&&frame.entities.Length>0)Apply(frame);
+                else if(rankedSession&&frame.state!="aborted")throw new InvalidDataException("Missing ranked private frame.");
                 state="network-"+frame.state;
-                if(frame.state!="running")return;
+                if(frame.state!="running"&&frame.state!="settling")return;
             }
         }
 
@@ -314,6 +395,7 @@ namespace Maskyr.Networking
                 bool strike=pendingStrike&&!runner;pendingStrike=false;
                 int ability=pendingAbility;pendingAbility=0;
                 if(runner&&ability==6)ability=0;
+                if(rankedSession&&ability!=0&&(latest?.self==null||!ArenaLoadout.Allows(latest.self.equippedMask,ability)))ability=0;
                 await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike,ability=ability},ct);
             }
         }
@@ -419,7 +501,7 @@ namespace Maskyr.Networking
             {
                 if(preferences.Value.HighContrast)
                 {
-                    GUI.DrawTexture(new Rect(12,12,660,showSettings?425:380),Texture2D.blackTexture);
+                    GUI.DrawTexture(new Rect(12,12,660,showSettings?425:450),Texture2D.blackTexture);
                     GUI.color=Color.white;GUI.backgroundColor=Color.white;
                 }
                 DrawHud();
@@ -429,16 +511,21 @@ namespace Maskyr.Networking
         private void DrawHud()
         {
             GUI.Label(new Rect(20,20,650,25),"MASKYR — "+LocalText.Get("network-title",locale));
-            GUI.Label(new Rect(20,48,650,25),LocalText.Get(state,locale));
+            string displayState=rankedSession&&(state=="network-running"||state=="network-finished"||state=="network-aborted"||state=="network-idle")
+                ?"ranked-"+state.Substring("network-".Length):state;
+            GUI.Label(new Rect(20,48,650,25),LocalText.Get(displayState,locale));
             if(active==null)
-            {if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-start",locale)))Begin();}
+            {
+                if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-start",locale)))Begin();
+                if(rankedOptIn&&latest==null&&rankedReceipt==null&&!(rankedSession&&(state=="network-aborted"||state=="network-unconfirmed"||state=="network-finished"))&&GUI.Button(new Rect(20,218,360,32),LocalText.Get("ranked-local-start",locale)))Begin(true);
+            }
             else if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-cancel",locale)))active.Cancel();
             if(GUI.Button(new Rect(290,78,50,32),"EN")){preferences.SetLocale("en");locale=preferences.Value.Locale;}
             if(GUI.Button(new Rect(346,78,50,32),"IT")){preferences.SetLocale("it");locale=preferences.Value.Locale;}
             if(GUI.Button(new Rect(402,78,148,32),LocalText.Get(showSettings?"settings-close":"settings-title",locale)))
                 showSettings=!showSettings;
             if(showSettings){preferences.Draw();return;}
-            if(active==null&&latest==null)
+            if(active==null&&latest==null&&rankedReceipt==null&&!(rankedSession&&(state=="network-aborted"||state=="network-unconfirmed"||state=="network-finished")))
             {
                 GUI.Label(new Rect(20,120,650,24),LocalText.Get("mode-select",locale));
                 var modes=new[]{PracticeModeCatalog.Deathmatch,PracticeModeCatalog.Wanted,PracticeModeCatalog.Assassinate,PracticeModeCatalog.Manhunt};
@@ -449,6 +536,9 @@ namespace Maskyr.Networking
                 }
                 GUI.Label(new Rect(20,188,650,28),LocalText.Get("mode-info-"+selectedMode,locale));
             }
+            if(state=="network-ranked-invite"){DrawRankedInvitation();return;}
+            if(rankedSession&&(state=="network-finished"||state=="network-aborted"||state=="network-unconfirmed"||state=="network-ranked-receipt"))
+            {DrawRankedResult();return;}
             if(state=="network-profile"&&profilePanel!=null)profilePanel.Draw(locale);
             if(state=="network-lobby"&&lobbyPanel!=null)lobbyPanel.Draw(locale,selectedMode);
             if(latest!=null&&latest.self!=null)
@@ -470,10 +560,57 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(20,148,650,25),LocalText.Get("mode-"+assignedMode,locale)+" | "+target+renewal);
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
                 DrawAbilities(latest.self);
-                if(!string.IsNullOrEmpty(latest.outcome))
+                if(!rankedSession&&!string.IsNullOrEmpty(latest.outcome))
                     GUI.Label(new Rect(20,352,650,25),LocalText.Get("match-"+latest.outcome,locale));
                 if(active==null&&GUI.Button(new Rect(20,385,260,32),LocalText.Get("mode-return",locale)))
                 {latest=null;ClearActors();effects.Clear();footsteps.Clear();state="network-idle";}
+            }
+        }
+
+        private void DrawRankedInvitation()
+        {
+            GUI.Box(new Rect(20,120,640,300),LocalText.Get("ranked-invite-title",locale));
+            GUI.Label(new Rect(35,150,610,25),LocalText.Get("ranked-player-id",locale));
+            GUI.Label(new Rect(35,176,410,25),invitePlayer);
+            if(GUI.Button(new Rect(450,176,190,25),LocalText.Get("ranked-copy-id",locale)))
+                GUIUtility.systemCopyBuffer=invitePlayer;
+            GUI.Label(new Rect(35,210,610,25),LocalText.Get("ranked-match-id",locale));
+            inviteMatch=GUI.TextField(new Rect(35,238,605,28),inviteMatch,36);
+            GUI.Label(new Rect(35,272,610,25),LocalText.Get("ranked-ticket",locale));
+            inviteTicket=GUI.PasswordField(new Rect(35,300,605,28),inviteTicket,'*',64);
+            bool enabled=GUI.enabled;GUI.enabled=enabled&&!inviteSubmitted&&SnapshotValidation.ValidRankedInvitation(inviteMatch.Trim(),inviteTicket.Trim());
+            if(GUI.Button(new Rect(35,338,605,32),LocalText.Get("ranked-invite-join",locale)))inviteSubmitted=true;
+            GUI.enabled=enabled;
+            GUI.Label(new Rect(35,376,610,25),LocalText.Get(string.IsNullOrEmpty(inviteError)?"ranked-invite-note":inviteError,locale));
+        }
+
+        private void DrawRankedResult()
+        {
+            GUI.Box(new Rect(20,120,640,338),LocalText.Get("ranked-result-title",locale));
+            if(rankedReceipt==null)
+                GUI.Label(new Rect(35,155,610,28),LocalText.Get(state=="network-ranked-receipt"?"ranked-receipt-loading":
+                    state=="network-aborted"?"ranked-abort-no-receipt":"ranked-receipt-missing",locale));
+            else
+            {
+                var receipt=rankedReceipt;
+                string result=receipt.state=="aborted"?"history-aborted":"history-"+receipt.outcome.ToLowerInvariant();
+                GUI.Label(new Rect(35,155,610,28),LocalText.Get(result,locale)+
+                    (receipt.hasScore?" | "+LocalText.Get("match-score",locale)+": "+receipt.score:""));
+                GUI.Label(new Rect(35,190,610,28),LocalText.Get("ranked-earned-xp",locale)+": "+receipt.awardedXp);
+                if(receipt.hasTotalXpAfter)GUI.Label(new Rect(35,220,610,28),LocalText.Get("ranked-total-xp",locale)+": "+receipt.totalXpAfter);
+                if(refreshedProfile!=null)
+                {
+                    GUI.Label(new Rect(35,252,610,28),LocalText.Get("profile-level",locale)+": "+refreshedProfile.level+" | XP: "+refreshedProfile.totalXp);
+                    GUI.Label(new Rect(35,282,610,25),LocalText.Get("ranked-new-unlocks",locale));
+                    for(int i=0;i<Math.Min(12,newUnlocks.Length);i++)
+                        GUI.Label(new Rect(35+(i%3)*200,308+(i/3)*22,198,22),LocalText.Get(newUnlocks[i],locale));
+                    if(newUnlocks.Length==0)GUI.Label(new Rect(35,308,610,25),LocalText.Get("ranked-no-unlocks",locale));
+                }
+            }
+            if(active==null&&GUI.Button(new Rect(35,414,605,32),LocalText.Get("mode-return",locale)))
+            {
+                latest=null;rankedReceipt=null;refreshedProfile=null;newUnlocks=Array.Empty<string>();
+                rankedSession=false;ClearActors();effects.Clear();footsteps.Clear();state="network-idle";
             }
         }
 
@@ -486,7 +623,9 @@ namespace Maskyr.Networking
             for(int i=0;i<ArenaSkillCatalog.Count;i++)
             {
                 var rect=new Rect(20+(i%2)*210,204+(i/2)*28,205,26);
-                GUI.Label(rect,(i+1)+"  "+LocalText.Get(ArenaSkillCatalog.Id(i+1),locale)+"  "+Cooldown(times[i]));
+                bool equipped=!rankedSession||ArenaLoadout.Allows(self.equippedMask,i+1);
+                GUI.Label(rect,(i+1)+"  "+LocalText.Get(ArenaSkillCatalog.Id(i+1),locale)+"  "+
+                    (equipped?Cooldown(times[i]):LocalText.Get("ranked-not-equipped",locale)));
             }
             if(skills==null)return;
             if(skills.silenced)GUI.Label(new Rect(20,318,210,25),LocalText.Get("silence-active",locale));

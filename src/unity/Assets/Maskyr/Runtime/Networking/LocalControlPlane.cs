@@ -137,6 +137,37 @@ namespace Maskyr.Networking
         }
         private static string UrlToken(byte[] bytes)=>Convert.ToBase64String(bytes).TrimEnd('=').Replace('+','-').Replace('/','_');
 
+        public async Task<string> PlayerIdAsync(string token,CancellationToken ct)
+        {
+            var player=await Request<PlayerProfileMessage>(HttpMethod.Post,"/api/players/me",token,ct);
+            if(!Guid.TryParse(player.id,out var id)||id==Guid.Empty)throw new InvalidOperationException("Invalid player identity.");
+            return id.ToString("D");
+        }
+
+        public async Task<bool> CheckRankedInvitationAsync(string token,Guid match,string ticket,CancellationToken ct)
+        {
+            if(!SnapshotValidation.ValidRankedInvitation(match.ToString("D"),ticket))return false;
+            using(var request=ApiRequest(HttpMethod.Post,"/api/players/me/ranked-invitation",await FreshToken(token,ct)))
+            {
+                request.Content=new StringContent(JsonUtility.ToJson(new RankedInvitationRequest{matchId=match.ToString("D"),ticket=ticket}),
+                    Encoding.UTF8,"application/json");
+                using(var response=await http.SendAsync(request,ct))
+                {
+                    if(response.StatusCode==HttpStatusCode.Conflict||response.StatusCode==HttpStatusCode.NotFound)return false;
+                    response.EnsureSuccessStatusCode();
+                    return response.StatusCode==HttpStatusCode.NoContent;
+                }
+            }
+        }
+
+        public async Task<MatchHistoryItem> RankedReceiptAsync(string token,Guid match,CancellationToken ct)
+        {
+            var receipt=await Request<MatchHistoryItem>(HttpMethod.Get,"/api/players/me/matches/"+match.ToString("D"),
+                token,ct,null,false,true);
+            if(receipt!=null)SnapshotValidation.ValidateRankedReceipt(receipt,match);
+            return receipt;
+        }
+
         public Task<ProgressionMessage> ProgressionAsync(string token,CancellationToken ct)=>
             Request<ProgressionMessage>(HttpMethod.Get,"/api/players/me/progression",token,ct);
         public async Task<RankedSeasonMessage> SeasonAsync(string token,CancellationToken ct)

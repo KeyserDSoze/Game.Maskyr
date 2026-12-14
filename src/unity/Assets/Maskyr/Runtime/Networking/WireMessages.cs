@@ -13,6 +13,8 @@ namespace Maskyr.Networking
     {
         public RankedSeasonMessage[] items;
     }
+    [Serializable] public sealed class PlayerProfileMessage { public string id; }
+    [Serializable] public sealed class RankedInvitationRequest { public string matchId,ticket; }
     [Serializable] public sealed class ProgressionMessage
     {
         public string policyVersion;
@@ -43,8 +45,9 @@ namespace Maskyr.Networking
     [Serializable] public sealed class MatchHistoryItem
     {
         public string matchId,mode,kind,state,closedAt,outcome;
-        public bool hasScore;
+        public bool hasScore,hasTotalXpAfter;
         public int score,awardedXp;
+        public long totalXpAfter;
     }
     [Serializable] public sealed class LobbyMessage
     {
