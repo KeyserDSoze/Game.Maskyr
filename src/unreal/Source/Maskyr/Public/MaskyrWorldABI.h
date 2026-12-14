@@ -1,0 +1,19 @@
+#pragma once
+#include <stdint.h>
+
+// No C++/UE types, pointers to engine objects or memory ownership cross the ABI.
+// Protocol X/Z metres map to UE X/Y centimetres, UE Z up. All calls on game thread.
+#if defined(_WIN32)
+#define MASKYR_EXPORT extern "C" __declspec(dllexport)
+#else
+#define MASKYR_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
+MASKYR_EXPORT int32_t Maskyr_ABI();
+MASKYR_EXPORT int32_t Maskyr_Begin();
+MASKYR_EXPORT int32_t Maskyr_End();
+MASKYR_EXPORT int32_t Maskyr_AddBox(float x,float z,float width,float depth,float height);
+MASKYR_EXPORT int32_t Maskyr_Register(int32_t id,float x,float z);
+MASKYR_EXPORT int32_t Maskyr_Move(int32_t id,float x,float z,float dx,float dz,float* ax,float* az);
+MASKYR_EXPORT int32_t Maskyr_Place(int32_t id,float x,float z);
+MASKYR_EXPORT int32_t Maskyr_Visible(int32_t id,int32_t visible);
+MASKYR_EXPORT int32_t Maskyr_Line(int32_t actor,int32_t victim,float x,float z,float tx,float tz);
