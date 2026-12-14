@@ -32,7 +32,8 @@ namespace Maskyr.Networking
         private CancellationTokenSource active;
         private ClientWebSocket socket;
         private bool disposed,pendingStrike;
-        private int lastTick=-1,sequence;
+        private int lastTick=-1,sequence,pendingAbility;
+        private NetworkEffects effects;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
         public void Configure(FollowCamera camera)=>follow=camera;
@@ -40,6 +41,7 @@ namespace Maskyr.Networking
         {
             // Four local desktop windows must continue receiving snapshots while unfocused.
             Application.runInBackground=true;
+            effects=gameObject.AddComponent<NetworkEffects>();
             locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
         }
 
@@ -47,7 +49,8 @@ namespace Maskyr.Networking
         {
             if(active!=null)return;
             ClearActors();
-            latest=null;lastTick=-1;sequence=0;pendingStrike=false;
+            latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
+            effects.Clear();
             active=new CancellationTokenSource();
             _=Run(active);
         }
@@ -170,8 +173,10 @@ namespace Maskyr.Networking
                 }
                 if(Gamepad.current!=null&&Gamepad.current.leftStick.ReadValue().sqrMagnitude>axis.sqrMagnitude)
                     axis=Gamepad.current.leftStick.ReadValue();
+                if(!Application.isFocused){axis=Vector2.zero;pendingStrike=false;pendingAbility=0;}
                 bool strike=pendingStrike;pendingStrike=false;
-                await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike},ct);
+                int ability=pendingAbility;pendingAbility=0;
+                await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike,ability=ability},ct);
             }
         }
         private static Task Send(ClientWebSocket connection,object message,CancellationToken ct)
@@ -221,14 +226,24 @@ namespace Maskyr.Networking
             var removed=new List<int>();
             foreach(var pair in remotes)if(!seen.Contains(pair.Key)){Destroy(pair.Value.Actor);removed.Add(pair.Key);}
             foreach(int id in removed)remotes.Remove(id);
+            effects.SetMap(frame.map==ArenaLayout.Courtyard?ArenaLayout.Courtyard:ArenaLayout.Flat);
+            effects.Apply(frame.smoke);
             latest=frame;
         }
 
         private void Update()
         {
-            if(state=="network-running")
+            if(state=="network-running"&&Application.isFocused)
+            {
+                var keyboard=Keyboard.current;
+                if(pendingAbility==0&&keyboard!=null)
+                {
+                    if(keyboard.qKey.wasPressedThisFrame)pendingAbility=1;
+                    else if(keyboard.fKey.wasPressedThisFrame)pendingAbility=2;
+                }
                 pendingStrike|=(Keyboard.current!=null&&Keyboard.current.eKey.wasPressedThisFrame)||
                     (Gamepad.current!=null&&Gamepad.current.buttonWest.wasPressedThisFrame);
+            }
             float factor=SnapshotInterpolation.Factor(Time.deltaTime,12);
             foreach(var remote in remotes.Values)
             {
@@ -255,10 +270,13 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(20,148,650,25),LocalText.Get("match-target",locale)+": "+
                     LocalText.Get(AvatarCatalog.At(latest.self.targetAppearance).Id,locale));
                 GUI.Label(new Rect(20,176,650,25),LocalText.Get("network-controls",locale));
+                GUI.Label(new Rect(20,204,650,25),"Q: "+LocalText.Get("disguise",locale)+" "+Cooldown(latest.self.disguiseCooldownMs)+" | F: "+LocalText.Get("smoke",locale)+" "+Cooldown(latest.self.smokeCooldownMs));
                 if(!string.IsNullOrEmpty(latest.outcome))
-                    GUI.Label(new Rect(20,204,650,25),LocalText.Get("match-"+latest.outcome,locale));
+                    GUI.Label(new Rect(20,232,650,25),LocalText.Get("match-"+latest.outcome,locale));
             }
         }
+
+        private string Cooldown(long ms)=>ms>0?((ms+999)/1000)+"s":LocalText.Get("ready",locale);
 
         private void ClearActors()
         {

@@ -18,7 +18,7 @@ namespace Maskyr.Networking
     }
     [Serializable] public sealed class InputMessage
     {
-        public int version=1,sequence;
+        public int version=1,sequence,ability;
         public float x,z;
         public bool strike;
     }
@@ -33,13 +33,21 @@ namespace Maskyr.Networking
         public int entityId,targetAppearance,score,acknowledgedSequence;
         public float x,z;
         public bool alive;
+        public long disguiseCooldownMs,smokeCooldownMs;
+    }
+    [Serializable] public sealed class SmokeMessage
+    {
+        public int effectId;
+        public float x,z,radius;
+        public long endsAtMs;
     }
     [Serializable] public sealed class SnapshotMessage
     {
         public int version,tick;
         public long remainingMs;
-        public string state,outcome;
+        public string state,outcome,map;
         public EntityMessage[] entities;
         public PrivateMessage self;
+        public SmokeMessage[] smoke;
     }
 }

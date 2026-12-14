@@ -31,7 +31,7 @@ namespace Maskyr.Editor
             Directory.CreateDirectory(folder);
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes=new[]{scene},target=target,locationPathName=Path.Combine(folder,file),
+                scenes=new[]{scene},target=target,subtarget=(int)StandaloneBuildSubtarget.Player,locationPathName=Path.Combine(folder,file),
                 options=BuildOptions.Development
             });
             if(report.summary.result!=BuildResult.Succeeded)

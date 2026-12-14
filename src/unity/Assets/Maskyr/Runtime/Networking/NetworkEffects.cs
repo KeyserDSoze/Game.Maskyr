@@ -1,0 +1,61 @@
+using System.Collections.Generic;
+using Maskyr.Rules;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Maskyr.Networking
+{
+    // Provisional ownerless smoke visualization. Collision/visibility remains server-owned.
+    public sealed class NetworkEffects : MonoBehaviour
+    {
+        private readonly Dictionary<int,GameObject> effects=new();
+        private Material material;
+        private GameObject environment;
+        private string currentMap;
+        public void SetMap(string map)
+        {
+            if(map==currentMap)return;
+            if(environment){environment.SetActive(false);Destroy(environment);}
+            currentMap=map;
+            if(map==ArenaLayout.Courtyard)environment=CourtyardBlockout.Build(transform,true);
+            else environment=null; // scene already includes the flat floor
+        }
+        public void Apply(SmokeMessage[] smoke)
+        {
+            var seen=new HashSet<int>();
+            if(smoke!=null)
+                foreach(var effect in smoke)
+                {
+                    if(effect==null||effect.effectId<=0||!seen.Add(effect.effectId)||
+                        !(effect.radius>0&&effect.radius<=3)||float.IsNaN(effect.x)||float.IsInfinity(effect.x)||
+                        float.IsNaN(effect.z)||float.IsInfinity(effect.z))continue;
+                    if(!effects.TryGetValue(effect.effectId,out var item))
+                    {
+                        if(!material)
+                        {
+                            var pipeline=GraphicsSettings.currentRenderPipeline;
+                            var shader=Shader.Find(pipeline&&pipeline.GetType().Name.Contains("HDRenderPipeline")?"HDRP/Lit":"Standard");
+                            if(shader)
+                            {
+                                material=new Material(shader){name="Smoke volume preview"};
+                                if(material.HasProperty("_Color"))material.SetColor("_Color",new Color(.44f,.44f,.44f));
+                                if(material.HasProperty("_BaseColor"))material.SetColor("_BaseColor",new Color(.44f,.44f,.44f));
+                            }
+                        }
+                        item=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                        item.name="Smoke volume preview";item.transform.SetParent(transform,false);
+                        var collider=item.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
+                        if(material)item.GetComponent<Renderer>().sharedMaterial=material;
+                        effects.Add(effect.effectId,item);
+                    }
+                    item.transform.position=new Vector3(effect.x,1,effect.z);
+                    item.transform.localScale=new Vector3(effect.radius*2,2.4f,effect.radius*2);
+                }
+            var removed=new List<int>();
+            foreach(var pair in effects)if(!seen.Contains(pair.Key)){pair.Value.SetActive(false);Destroy(pair.Value);removed.Add(pair.Key);}
+            foreach(int id in removed)effects.Remove(id);
+        }
+        public void Clear(){Apply(null);SetMap(ArenaLayout.Flat);}
+        private void OnDestroy(){if(material)Destroy(material);}
+    }
+}

@@ -21,6 +21,8 @@ jobs:
         run: bash scripts/unity-test.sh
       - name: Build native Linux preview
         run: bash scripts/unity-network-client.sh StandaloneLinux64
+      - name: Build native Linux dedicated worker
+        run: bash scripts/unity-server.sh StandaloneLinux64
       - name: Upload Unity verification reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -9,7 +9,7 @@ namespace Maskyr.Networking
         {
             var root=new GameObject("Hollow City collision study");
             root.transform.SetParent(parent,false);
-            Create(root.transform,new Vector3(0,-.25f,0),new Vector3(24,.5f,20),rendered);
+            if(!rendered)Create(root.transform,new Vector3(0,-.25f,0),new Vector3(24,.5f,20),false); // rendered client already has a floor
             foreach(var o in ArenaLayout.Obstacles)
                 Create(root.transform,new Vector3(o.X,o.Height/2,o.Z),new Vector3(o.Width,o.Height,o.Depth),rendered);
             return root;
