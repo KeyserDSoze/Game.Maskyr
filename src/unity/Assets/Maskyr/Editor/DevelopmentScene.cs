@@ -51,6 +51,7 @@ namespace Maskyr.Editor
             new GameObject("Localized prototype overlay").AddComponent<PrototypeOverlay>();
             AddCrowd();
             AddPracticeAbilities();
+            AddDeathmatch();
             EditorSceneManager.SaveScene(scene,path);
             EditorBuildSettings.scenes=new[]{new EditorBuildSettingsScene(path,true)};
             AssetDatabase.SaveAssets();
@@ -93,6 +94,28 @@ namespace Maskyr.Editor
             var abilities = player.GetComponent<PracticeAbilities>();
             if (!abilities) abilities = player.gameObject.AddComponent<PracticeAbilities>();
             overlay.SetAbilities(abilities);
+            EditorUtility.SetDirty(overlay);
+            EditorSceneManager.MarkSceneDirty(scene);
+        }
+
+        [MenuItem("Maskyr/Add offline Deathmatch to current courtyard")]
+        public static void AddDeathmatch()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (scene.name != "DevelopmentCourtyard" && !string.IsNullOrEmpty(scene.path)) return;
+            var player = Object.FindFirstObjectByType<LocalInput>();
+            var overlay = Object.FindFirstObjectByType<PrototypeOverlay>();
+            var crowd = Object.FindFirstObjectByType<CrowdDirector>();
+            if (!player || !overlay || !crowd)
+            {
+                Debug.LogWarning("Development courtyard with crowd is required.");
+                return;
+            }
+            var match = Object.FindFirstObjectByType<PracticeDeathmatch>();
+            if (!match) match = new GameObject("Offline Deathmatch").AddComponent<PracticeDeathmatch>();
+            match.Configure(player,crowd);
+            overlay.SetMatch(match);
+            EditorUtility.SetDirty(match);
             EditorUtility.SetDirty(overlay);
             EditorSceneManager.MarkSceneDirty(scene);
         }

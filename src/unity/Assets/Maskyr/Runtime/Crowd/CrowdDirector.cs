@@ -48,6 +48,7 @@ namespace Maskyr.Crowd
                 controller.radius = 0.4f;
                 actor.AddComponent<PlayerMotor>();
                 PlaceholderAvatar.AddTo(actor);
+                PlaceholderAvatar.SetAppearance(actor, agents.Count % 4);
                 var agent = actor.AddComponent<CrowdAgent>();
                 agent.Initialize(routes[spawn.RouteIndex], spawn);
                 agents.Add(agent);

@@ -6,6 +6,8 @@ namespace Maskyr.Localization
     public sealed class PrototypeOverlay : MonoBehaviour
     {
         private string locale;
+        [SerializeField] private PracticeDeathmatch match;
+        public void SetMatch(PracticeDeathmatch value) => match = value;
         [SerializeField] private PracticeAbilities abilities;
         public void SetAbilities(PracticeAbilities value) => abilities = value;
         [SerializeField] private PlayerBlend blend;
@@ -22,6 +24,16 @@ namespace Maskyr.Localization
                 GUI.Label(new Rect(20,180,600,25), LocalText.Get("ability-demo", locale));
                 GUI.Label(new Rect(20,208,600,25), "Q: " + AbilityLabel("disguise"));
                 GUI.Label(new Rect(20,236,600,25), "F: " + AbilityLabel("smoke"));
+            }
+            if (match && match.Ready)
+            {
+                var seconds = (match.RemainingMs + 999) / 1000;
+                GUI.Label(new Rect(20,268,600,25), LocalText.Get("match-controls", locale));
+                GUI.Label(new Rect(20,296,600,25), LocalText.Get("match-score",locale) + ": " + match.Score +
+                    "  |  " + LocalText.Get("match-time",locale) + ": " + (seconds/60) + ":" + (seconds%60).ToString("00"));
+                GUI.Label(new Rect(20,324,600,25), LocalText.Get("match-target",locale) + ": " +
+                    LocalText.Get("color-" + match.Target,locale));
+                GUI.Label(new Rect(20,352,600,25), LocalText.Get(match.Running ? match.Feedback : match.Result,locale));
             }
             if (GUI.Button(new Rect(20,108,60,30),"EN")) locale = "en";
             if (GUI.Button(new Rect(86,108,60,30),"IT")) locale = "it";

@@ -1,0 +1,3 @@
+# ADR 0009 — Offline Deathmatch scene adapter
+
+Keep MatchSession rules portable. PracticeDeathmatch owns only the offline scene adapter and synthetic bot opponents. Resolve selection from role-agnostic observed geometry, then pass the classified victim to the rules. Render a provisional target color shared with civilian avatars; do not expose network role metadata. Hide eliminated avatars and disable collision and input until a clear spawn point is available. The scene adapter is not authoritative online and must not submit XP. Later implement navigation, fair AI perception, server validation, networking and the final character presentation. See docs/deathmatch-practice.md.

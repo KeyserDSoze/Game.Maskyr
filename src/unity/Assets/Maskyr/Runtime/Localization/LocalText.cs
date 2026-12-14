@@ -14,7 +14,25 @@ namespace Maskyr.Localization
             ["disguise"] = new[] { "Disguise", "Travestimento" },
             ["smoke"] = new[] { "Smoke", "Fumogeno" },
             ["active"] = new[] { "Active", "Attiva" },
-            ["ready"] = new[] { "Ready", "Pronta" }
+            ["ready"] = new[] { "Ready", "Pronta" },
+            ["match-score"] = new[] { "Score", "Punteggio" },
+            ["match-target"] = new[] { "Target color", "Colore bersaglio" },
+            ["match-time"] = new[] { "Time", "Tempo" },
+            ["match-find"] = new[] { "Find your target", "Trova il bersaglio" },
+            ["match-hit"] = new[] { "Target eliminated", "Bersaglio eliminato" },
+            ["match-wrong"] = new[] { "Wrong rival", "Avversario sbagliato" },
+            ["match-civilian"] = new[] { "Civilian penalty", "Penalità civile" },
+            ["match-miss"] = new[] { "No visible target in range", "Nessun bersaglio visibile a portata" },
+            ["match-rejected"] = new[] { "Strike unavailable", "Attacco non disponibile" },
+            ["match-eliminated"] = new[] { "Eliminated — waiting to respawn", "Eliminato — in attesa di rientro" },
+            ["match-win"] = new[] { "Practice victory", "Vittoria allenamento" },
+            ["match-loss"] = new[] { "Practice defeat", "Sconfitta allenamento" },
+            ["match-draw"] = new[] { "Practice draw", "Pareggio allenamento" },
+            ["match-controls"] = new[] { "E / west button: strike (offline practice)", "E / pulsante ovest: attacca (allenamento offline)" },
+            ["color-1"] = new[] { "Red", "Rosso" },
+            ["color-2"] = new[] { "Blue", "Blu" },
+            ["color-3"] = new[] { "Green", "Verde" },
+            ["color-4"] = new[] { "Ochre", "Ocra" }
         };
         public static string Get(string key, string locale)
         {

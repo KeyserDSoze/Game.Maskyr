@@ -43,3 +43,5 @@ Open `src/unity` in Unity Hub with editor 6000.0.62f1. See [Unity setup](src/uni
 The development courtyard now includes a configurable seeded offline crowd and a local proximity/pace blending indicator. See [Crowd simulation](docs/crowd-simulation.md). Unity execution is not yet verified.
 
 Portable Deathmatch score/target/timing rules and starter skill cooldowns are implemented; see [match rules](docs/match-rules.md). Offline practice HUD exercises timers only; no full match or real ability effects yet.
+
+Offline Deathmatch practice scene adapter: one local player, three simple bots, role-agnostic strike selection, target-color hint, score, timer and respawn. See [practice](docs/deathmatch-practice.md). No playable build has been verified in Unity yet.

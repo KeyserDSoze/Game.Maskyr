@@ -9,6 +9,7 @@ namespace Maskyr.Gameplay
         private float vertical;
         public float Speed => speed;
         public float PlanarSpeed { get; private set; }
+        public void ResetMotion() { vertical = 0; PlanarSpeed = 0; }
         public void Step(Vector2 input, Vector3 forward, float dt)
         {
             if (dt <= 0) return;

@@ -38,3 +38,6 @@ Backend run 49178175865 succeeded including Keycloak PKCE smoke and all 63 xUnit
 
 ## Portable game rules increment
 Run 49179557226 succeeded. Added 12 xUnit cases compiling the same C# rule files used by Unity, raising fast test minimum to 65, plus two Unity EditMode smoke cases (22 EditMode + 2 PlayMode total). New execution pending CI; Unity remains unverified.
+
+## Offline Deathmatch increment
+Run 49180870692 succeeded (75 .NET cases). Added five xUnit selection cases and two Unity PlayMode cases; minimum fast .NET 70 + 10 PostgreSQL, Unity 22 EditMode + 4 PlayMode. Same shared selection code compiled by .NET tests. Unity import/execution and complete gameplay verification remain pending. Test source commit precedes implementation; red execution not verified.
