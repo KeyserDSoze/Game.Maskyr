@@ -119,6 +119,19 @@ namespace Maskyr.Networking
             Request<LoadoutMessage>(HttpMethod.Get,"/api/players/me/loadout",token,ct);
         public Task<LoadoutMessage> SaveLoadoutAsync(string token,LoadoutMessage selection,CancellationToken ct)=>
             Request<LoadoutMessage>(HttpMethod.Put,"/api/players/me/loadout",token,ct,selection);
+        public Task<LobbyStatusMessage> LobbyAsync(string token,CancellationToken ct)=>
+            Request<LobbyStatusMessage>(HttpMethod.Get,"/api/lobbies/me",token,ct);
+        public Task<CreatedLobbyMessage> CreateLobbyAsync(string token,string mode,CancellationToken ct)=>
+            Request<CreatedLobbyMessage>(HttpMethod.Post,"/api/lobbies",token,ct,new CreateLobbyRequest{mode=mode},true);
+        public Task<LobbyMessage> JoinLobbyAsync(string token,string invite,CancellationToken ct)=>
+            Request<LobbyMessage>(HttpMethod.Post,"/api/lobbies/join",token,ct,new JoinLobbyRequest{inviteCode=invite},true);
+        public Task<QueueMessage> StartLobbyAsync(string token,CancellationToken ct)=>
+            Request<QueueMessage>(HttpMethod.Post,"/api/lobbies/start",token,ct,null,true);
+        public async Task LeaveLobbyAsync(string token,CancellationToken ct)
+        {
+            using(var request=ApiRequest(HttpMethod.Delete,"/api/lobbies/me",token))
+            using(var response=await http.SendAsync(request,ct))response.EnsureSuccessStatusCode();
+        }
         public Task<QueueMessage> JoinAsync(string token,CancellationToken ct,string mode=Maskyr.Rules.PracticeModeCatalog.Deathmatch)=>
             Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join?mode="+Uri.EscapeDataString(mode),token,ct);
         public Task<QueueMessage> ViewAsync(string token,CancellationToken ct)=>
@@ -137,13 +150,14 @@ namespace Maskyr.Networking
             request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             return request;
         }
-        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct,object body=null) where T:class
+        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct,object body=null,bool allowConflict=false) where T:class
         {
             using(var request=ApiRequest(method,path,token))
             {
                 if(body!=null)request.Content=new StringContent(JsonUtility.ToJson(body),Encoding.UTF8,"application/json");
                 using(var response=await http.SendAsync(request,ct))
                 {
+                    if(allowConflict&&response.StatusCode==System.Net.HttpStatusCode.Conflict)return null;
                     response.EnsureSuccessStatusCode();
                     var result=JsonUtility.FromJson<T>(await response.Content.ReadAsStringAsync());
                     if(result==null)throw new InvalidOperationException("Empty API response.");

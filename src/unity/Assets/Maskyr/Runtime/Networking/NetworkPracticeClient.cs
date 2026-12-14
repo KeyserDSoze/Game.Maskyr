@@ -41,6 +41,7 @@ namespace Maskyr.Networking
         private NetworkEffects effects;
         private SpatialFootsteps footsteps;
         private ProfilePanel profilePanel;
+        private LobbyPanel lobbyPanel;
         private ClientSettingsPanel preferences;
         private bool showSettings;
         private float hudScale=1;
@@ -96,8 +97,8 @@ namespace Maskyr.Networking
                 while(!profilePanel.Confirmed)await Task.Delay(100,ct);
                 await control.SaveLoadoutAsync(token,profilePanel.Selection,ct);
                 profilePanel=null;
-                state="network-queued";
-                var view=await control.JoinAsync(token,ct,requestedMode);
+                var view=await ChooseLobbyOrQueue(control,token,requestedMode,ct);
+                if(view.state!="assigned")state="network-queued";
                 var heartbeat=DateTime.UtcNow;
                 while(view.state!="assigned")
                 {
@@ -145,15 +146,71 @@ namespace Maskyr.Networking
             finally
             {
                 socket=null;
-                profilePanel=null;
+                profilePanel=null;lobbyPanel=null;
                 if(!disposed&&!assigned&&control!=null&&token!=null)
                 {
                     using(var leave=new CancellationTokenSource(TimeSpan.FromSeconds(3)))
-                        try{await control.CancelQueueAsync(token,leave.Token);}catch(Exception){ }
+                        try{await control.LeaveLobbyAsync(token,leave.Token);await control.CancelQueueAsync(token,leave.Token);}catch(Exception){ }
                 }
                 control?.Dispose();
                 operation.Dispose();
                 if(active==operation)active=null;
+            }
+        }
+
+        private async Task<QueueMessage> ChooseLobbyOrQueue(LocalControlPlane control,string token,string mode,CancellationToken ct)
+        {
+            var queue=await control.ViewAsync(token,ct);
+            if(queue.state=="assigned")return queue;
+            if(queue.state=="queued")return await control.JoinAsync(token,ct,mode);
+            lobbyPanel=new LobbyPanel();
+            state="network-lobby";
+            var lastPoll=DateTime.MinValue;
+            while(true)
+            {
+                ct.ThrowIfCancellationRequested();
+                if(DateTime.UtcNow-lastPoll>=TimeSpan.FromSeconds(1))
+                {
+                    // Read lobby first: allocation deletes it atomically; then observe queue assignment.
+                    var status=await control.LobbyAsync(token,ct);
+                    lobbyPanel.SetLobby(status.lobby);
+                    queue=await control.ViewAsync(token,ct);
+                    if(queue.state=="assigned"){lobbyPanel=null;return queue;}
+                    lastPoll=DateTime.UtcNow;
+                }
+                var action=lobbyPanel.TakeAction();
+                if(action!=LobbyAction.None)
+                {
+                    lobbyPanel.Busy=true;
+                    switch(action)
+                    {
+                        case LobbyAction.PublicQueue:
+                            queue=await control.JoinAsync(token,ct,mode);
+                            lobbyPanel=null;return queue;
+                        case LobbyAction.Create:
+                            var created=await control.CreateLobbyAsync(token,mode,ct);
+                            if(created==null)lobbyPanel.SetError("lobby-unavailable");
+                            else lobbyPanel.SetLobby(created.lobby,created.inviteCode);
+                            break;
+                        case LobbyAction.Join:
+                            var joined=await control.JoinLobbyAsync(token,lobbyPanel.Input,ct);
+                            if(joined==null)lobbyPanel.SetError("lobby-unavailable");
+                            else lobbyPanel.SetLobby(joined);
+                            break;
+                        case LobbyAction.Start:
+                            queue=await control.StartLobbyAsync(token,ct);
+                            if(queue!=null&&queue.state=="assigned"){lobbyPanel=null;return queue;}
+                            lobbyPanel.SetError("lobby-not-ready");
+                            break;
+                        case LobbyAction.Leave:
+                            await control.LeaveLobbyAsync(token,ct);
+                            lobbyPanel.SetLobby(null);
+                            break;
+                    }
+                    lobbyPanel.Busy=false;
+                    lastPoll=DateTime.MinValue;
+                }
+                await Task.Delay(100,ct);
             }
         }
 
@@ -346,6 +403,7 @@ namespace Maskyr.Networking
                 GUI.Label(new Rect(20,188,650,28),LocalText.Get("mode-info-"+selectedMode,locale));
             }
             if(state=="network-profile"&&profilePanel!=null)profilePanel.Draw(locale);
+            if(state=="network-lobby"&&lobbyPanel!=null)lobbyPanel.Draw(locale,selectedMode);
             if(latest!=null&&latest.self!=null)
             {
                 var seconds=(latest.remainingMs+999)/1000;

@@ -36,6 +36,24 @@ namespace Maskyr.Networking
         public bool hasScore;
         public int score,awardedXp;
     }
+    [Serializable] public sealed class LobbyMessage
+    {
+        public string lobbyId,mode,expiresAt;
+        public int memberCount;
+        public bool isOwner;
+    }
+    [Serializable] public sealed class LobbyStatusMessage
+    {
+        public string state;
+        public LobbyMessage lobby;
+    }
+    [Serializable] public sealed class CreatedLobbyMessage
+    {
+        public LobbyMessage lobby;
+        public string inviteCode;
+    }
+    [Serializable] public sealed class CreateLobbyRequest { public string mode; }
+    [Serializable] public sealed class JoinLobbyRequest { public string inviteCode; }
     [Serializable] public sealed class QueueMessage
     {
         public string state,matchId,mode,expiresAt;

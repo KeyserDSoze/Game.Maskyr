@@ -63,8 +63,32 @@ def main():
     dll = ROOT / "src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll"
     matches = set()
     for mode in ("deathmatch", "wanted", "assassinate", "manhunt"):
-        for token in tokens:
-            call(token, "/api/matchmaking/join?mode=" + mode, "POST")
+        if mode == "manhunt":
+            created = call(tokens[0], "/api/lobbies", "POST", {"mode": mode})
+            code = created["inviteCode"]
+            login.require(len(code) == 32 and created["lobby"]["isOwner"], "Private lobby creation failed.")
+            try:
+                call(tokens[0], "/api/matchmaking/join?mode=deathmatch", "POST")
+                raise RuntimeError("Lobby owner entered public queue.")
+            except urllib.error.HTTPError as error:
+                login.require(error.code == 409, "Public queue exclusion missing.")
+            for token in tokens[1:]:
+                member = call(token, "/api/lobbies/join", "POST", {"inviteCode": code})
+                login.require(member["lobbyId"] == created["lobby"]["lobbyId"] and not member["isOwner"],
+                              "Private lobby membership invalid.")
+            try:
+                call(tokens[1], "/api/lobbies/start", "POST")
+                raise RuntimeError("Non-owner started lobby.")
+            except urllib.error.HTTPError as error:
+                login.require(error.code == 409, "Owner-only start not enforced.")
+            login.require(call(tokens[0], "/api/lobbies/me")["lobby"]["memberCount"] == 4, "Lobby not full.")
+            login.require(call(tokens[0], "/api/lobbies/start", "POST")["state"] == "assigned", "Lobby allocation failed.")
+            login.require(all(call(token, "/api/lobbies/me")["state"] == "idle" for token in tokens),
+                          "Lobby not released after allocation.")
+            print("Private invite lobby verified.")
+        else:
+            for token in tokens:
+                call(token, "/api/matchmaking/join?mode=" + mode, "POST")
         views = [call(token, "/api/matchmaking/me") for token in tokens]
         login.require(all(v["state"] == "assigned" and v["mode"] == mode for v in views),
                       "Queue did not assign all four players in selected mode.")
@@ -101,7 +125,7 @@ def main():
                           "Private mode statistics missing or invalid.")
     after = [call(token, "/api/players/me/progression")["totalXp"] for token in tokens]
     login.require(after == xp, "An aborted practice match must not award XP.")
-    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four modes with four WebSockets each, private history, ownerless smoke, no XP.")
+    print("Full local multiplayer smoke passed: real OIDC, loadout validation, PostgreSQL queue, tickets, four modes with four WebSockets each (private Manhunt lobby), private history and statistics, ownerless smoke, no XP.")
 
 if __name__ == "__main__":
     main()
