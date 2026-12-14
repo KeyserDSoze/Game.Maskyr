@@ -11,6 +11,7 @@ namespace Maskyr.Rules
         private readonly ArenaObstacle[] obstacles=ArenaLayout.Obstacles;
         private readonly Dictionary<ArenaPoint,ArenaPoint[]> graph=new();
         private readonly ArenaPoint[] spawnCells;
+        private readonly ArenaPoint[] clearCells;
         private readonly ArenaPoint[] landmarks={new(0,3),new(0,-3),new(-4,-5),new(4,5),new(-6,0),new(6,0)};
         private readonly Dictionary<ArenaPoint,int>[] landmarkDistances;
         public int LandmarkCount=>landmarks.Length;
@@ -32,8 +33,8 @@ namespace Maskyr.Rules
             }
             // The four-slot worker is the supported network roster. Other roster sizes use the
             // same grid and may need a lower population if more cells are reserved.
-            spawnCells=graph.Keys.Where(p=>graph[p].Length>0&&
-                ArenaLayout.Spawns.All(s=>DistanceSquared(p,s)>=1.21f)).OrderBy(p=>p.X).ThenBy(p=>p.Z).ToArray();
+            clearCells=graph.Keys.Where(p=>graph[p].Length>0).OrderBy(p=>p.X).ThenBy(p=>p.Z).ToArray();
+            spawnCells=clearCells.Where(p=>ArenaLayout.Spawns.All(s=>DistanceSquared(p,s)>=1.21f)).ToArray();
             landmarkDistances=landmarks.Select(BuildDistances).ToArray();
         }
         // Reverse breadth-first distance maps are built once; runtime decisions
@@ -70,13 +71,20 @@ namespace Maskyr.Rules
             int distance=DistanceToLandmark(point,index);
             if(distance<0)throw new ArgumentException("Point cannot reach landmark.",nameof(point));
             if(distance==0)return point;
-            var options=graph[point].Where(p=>DistanceToLandmark(p,index)==distance-1).ToArray();
-            if(occupancy is not null&&options.Length>1)
+            var options=graph[point];
+            int least=int.MaxValue,count=0;
+            foreach(var next in options)
             {
-                int least=options.Min(occupancy.Count);
-                options=options.Where(p=>occupancy.Count(p)==least).ToArray();
+                if(DistanceToLandmark(next,index)!=distance-1)continue;
+                int density=occupancy?.Count(next)??0;
+                if(density<least){least=density;count=1;}
+                else if(density==least)count++;
             }
-            return options[random.Next(options.Length)];
+            if(count==0)throw new InvalidOperationException("Missing shortest-progress edge.");
+            int choice=random.Next(count);
+            foreach(var next in options)
+                if(DistanceToLandmark(next,index)==distance-1&&(occupancy?.Count(next)??0)==least&&choice--==0)return next;
+            throw new InvalidOperationException("Route selection changed during decision.");
         }
 #nullable restore
 
@@ -97,10 +105,8 @@ namespace Maskyr.Rules
             foreach(var next in options)
             {
                 double cost=Exposure(point,next,smoke,nowMs);
-                if(cost<best-1e-8||(cost>0&&Math.Abs(cost-best)<=1e-8&&
-                    !selected.Equals(preferred)&&selected.Equals(previous)&&!next.Equals(previous)))
-                {selected=next;best=cost;}
-                else if(best==0&&cost==0&&!selected.Equals(preferred)&&selected.Equals(previous)&&!next.Equals(previous))
+                if(cost<best-1e-8){selected=next;best=cost;}
+                else if(Math.Abs(cost-best)<=1e-8&&!selected.Equals(preferred)&&selected.Equals(previous)&&!next.Equals(previous))
                     selected=next;
             }
             return selected;
@@ -141,12 +147,18 @@ namespace Maskyr.Rules
             (ArenaPoint[])options.Clone():Array.Empty<ArenaPoint>();
         public ArenaPoint Nearest(ArenaPoint point)
         {
-            var best=new ArenaPoint(0,-5);
-            float distance=float.MaxValue;
-            foreach(var cell in graph.Keys)
+            if(float.IsNaN(point.X)||float.IsNaN(point.Z)||float.IsInfinity(point.X)||float.IsInfinity(point.Z))
+                throw new ArgumentOutOfRangeException(nameof(point));
+            // Round ties down to preserve the x/z ordering of the clear cells.
+            var rounded=new ArenaPoint((float)Math.Max(-11,Math.Min(11,Math.Ceiling((double)point.X-.5))),
+                (float)Math.Max(-9,Math.Min(9,Math.Ceiling((double)point.Z-.5))));
+            if(graph.TryGetValue(rounded,out var adjacent)&&adjacent.Length>0)return rounded;
+            var best=clearCells[0];
+            double distance=double.MaxValue;
+            foreach(var cell in clearCells)
             {
-                if(graph[cell].Length==0)continue;
-                float d=DistanceSquared(point,cell);
+                double dx=(double)point.X-cell.X,dz=(double)point.Z-cell.Z;
+                double d=dx*dx+dz*dz;
                 if(d<distance){distance=d;best=cell;}
             }
             return best;

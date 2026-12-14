@@ -2,10 +2,15 @@ using System;
 
 namespace Maskyr.Rules
 {
-    public readonly struct ArenaPoint
+    public readonly struct ArenaPoint:IEquatable<ArenaPoint>
     {
         public readonly float X,Z;
         public ArenaPoint(float x,float z){X=x;Z=z;}
+        public bool Equals(ArenaPoint other)=>X.Equals(other.X)&&Z.Equals(other.Z);
+#nullable enable
+        public override bool Equals(object? other)=>other is ArenaPoint point&&Equals(point);
+#nullable restore
+        public override int GetHashCode()=>unchecked(X.GetHashCode()*397^Z.GetHashCode());
     }
     public readonly struct ArenaObstacle
     {

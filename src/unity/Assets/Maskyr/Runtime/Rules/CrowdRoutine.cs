@@ -7,19 +7,18 @@ namespace Maskyr.Rules
     // positions enter the map; appearance, owner, slot and identity do not.
     public sealed class CrowdCongestion
     {
-        private readonly Dictionary<(int X,int Z),int> counts=new();
+        private const int Width=25,Depth=21;
+        private readonly int[] counts=new int[Width*Depth];
         private static bool Valid(ArenaPoint point)=>point.X>=-12&&point.X<=12&&point.Z>=-10&&point.Z<=10;
-        private static (int X,int Z) Cell(ArenaPoint point)=>((int)Math.Floor(point.X+.5f),(int)Math.Floor(point.Z+.5f));
-        public void Clear()=>counts.Clear();
+        private static int Cell(ArenaPoint point)=>((int)Math.Floor(point.X+.5f)+12)*Depth+(int)Math.Floor(point.Z+.5f)+10;
+        public void Clear()=>Array.Clear(counts,0,counts.Length);
         public void Add(ArenaEntity entity)=>Add(new ArenaPoint(entity.X,entity.Z),entity.Visible);
         public void Add(ArenaPoint point,bool visible)
         {
             if(!visible||!Valid(point))return;
-            var cell=Cell(point);
-            counts.TryGetValue(cell,out int count);
-            counts[cell]=count+1;
+            counts[Cell(point)]++;
         }
-        public int Count(ArenaPoint point)=>Valid(point)&&counts.TryGetValue(Cell(point),out int count)?count:0;
+        public int Count(ArenaPoint point)=>Valid(point)?counts[Cell(point)]:0;
         public int Ahead(ArenaPoint from,ArenaPoint toward)
         {
             int count=Count(toward);
@@ -78,10 +77,17 @@ namespace Maskyr.Rules
             if(DestinationIndex<0||grid.DistanceToLandmark(point,DestinationIndex)<=0)
             {
                 // Pick only reachable destinations different from the current cell.
-                var candidates=new int[grid.LandmarkCount];int count=0;
+                int count=0;
                 for(int i=0;i<grid.LandmarkCount;i++)
-                    if(grid.DistanceToLandmark(point,i)>0)candidates[count++]=i;
-                DestinationIndex=count==0?-1:candidates[routeRandom.Next(count)];
+                    if(grid.DistanceToLandmark(point,i)>0)count++;
+                DestinationIndex=-1;
+                if(count>0)
+                {
+                    int choice=routeRandom.Next(count);
+                    for(int i=0;i<grid.LandmarkCount;i++)
+                        if(grid.DistanceToLandmark(point,i)>0&&choice--==0)
+                        {DestinationIndex=i;break;}
+                }
             }
             return DestinationIndex<0?grid.Next(point,previous,routeRandom):
                 grid.NextToward(point,DestinationIndex,routeRandom,occupancy);

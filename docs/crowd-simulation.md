@@ -26,3 +26,6 @@ At ordinary grid arrivals, the routine evaluates the intended edge against live 
 
 ## Moving decoys
 A successfully placed decoy now receives a private seeded pedestrian routine and approaches a nearby graph cell using ordinary world collision, then follows the same landmark, density and smoke-aware movement as civilians. It retains its original copied appearance and entity ID while active. New casts reset motion and routine; hidden/expired decoys do not tick. Lifetime remains six seconds, cooldown twenty seconds, and normal decoy strike/poison outcomes remain unchanged. No new public role/owner fields, forced owner motion or reward authority. Dynamic obstacles may prevent motion; native deception and collision acceptance pending (#56).
+
+## Bounded navigation hot paths
+Occupancy uses a reusable 25×21 array (525 cells) instead of a hash map. Junction choice and new landmark choice count eligible options and select by a seeded index without intermediate arrays, preserving the previous option order and random draws. ArenaPoint uses explicit value equality and hashing. Nearest-cell recovery first tries the rounded clear cell with ties down, then searches preordered clear cells when that cell is blocked. World motion and all visibility rules remain unchanged. No measured allocation or throughput improvement claimed yet (#57).
