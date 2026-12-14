@@ -28,6 +28,7 @@ public sealed class RankedWorkerTests
             b.ConfigureTestServices(s=>
             {
                 s.RemoveAll<IRankedAllocator>();s.AddSingleton<IRankedAllocator>(ports);
+                s.RemoveAll<IRankedCandidateAllocator>();s.AddSingleton<IRankedCandidateAllocator>(ports);
                 s.RemoveAll<IRankedRunStore>();s.AddSingleton<IRankedRunStore>(ports);
                 s.RemoveAll<IRankedRunSettlement>();s.AddSingleton<IRankedRunSettlement>(ports);
             });
@@ -49,6 +50,7 @@ public sealed class RankedWorkerTests
 
     [Theory]
     [InlineData("allocate")]
+    [InlineData("allocate-next")]
     [InlineData("ticket")]
     [InlineData("admit")]
     [InlineData("start")]
@@ -62,7 +64,7 @@ public sealed class RankedWorkerTests
         client.DefaultRequestHeaders.Add("X-Maskyr-Server-Key",PracticeKey);
         client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",PracticeKey);
         using var response=await client.PostAsJsonAsync(Prefix+route,new{matchId=ports.Match,playerId=ports.Players[0],
-            players=ports.Players,runToken=RunToken,ticket=Ticket,terminalTick=14400,scores=Scores()});
+            players=ports.Players,candidates=ports.Players,runToken=RunToken,ticket=Ticket,terminalTick=14400,scores=Scores()});
         Assert.Equal(HttpStatusCode.Unauthorized,response.StatusCode);
         Assert.Equal(0,ports.Calls);
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -102,6 +104,25 @@ public sealed class RankedWorkerTests
     }
 
     [Fact]
+    public async Task CandidateAllocatorUsesMachineBoundaryAndRejectsMalformedPools()
+    {
+        var ports=new Ports();
+        using var factory=Factory(ports);
+        using var client=factory.CreateClient();
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",Key);
+        using var invalid=await client.PostAsJsonAsync(Prefix+"allocate-next",new{candidates=Enumerable.Repeat(ports.Players[0],4)});
+        Assert.Equal(HttpStatusCode.BadRequest,invalid.StatusCode);
+        Assert.Equal(0,ports.Calls);
+        var candidates=new[]{Guid.NewGuid()}.Concat(ports.Players).ToArray();
+        using var next=await client.PostAsJsonAsync(Prefix+"allocate-next",new{candidates});
+        next.EnsureSuccessStatusCode();
+        Assert.True(next.Headers.CacheControl?.NoStore);
+        var allocation=Assert.IsType<RankedAllocation>(await next.Content.ReadFromJsonAsync<RankedAllocation>());
+        Assert.Equal(ports.Players,allocation.Loadouts.Select(p=>p.PlayerId));
+        Assert.Equal(1,ports.Calls);
+    }
+
+    [Fact]
     public void RestrictedFrameAdapterRejectsPracticeAndNonterminalFrames()
     {
         var players=Enumerable.Range(1,4).Select(_=>Guid.NewGuid()).ToArray();
@@ -137,7 +158,7 @@ public sealed class RankedWorkerTests
     }
 
     private static RankedScore[] Scores()=>[new(1,100),new(2,50),new(3,0),new(4,-100)];
-    private sealed class Ports:IRankedAllocator,IRankedRunStore,IRankedRunSettlement
+    private sealed class Ports:IRankedAllocator,IRankedCandidateAllocator,IRankedRunStore,IRankedRunSettlement
     {
         public readonly Guid Match=Guid.NewGuid();
         public readonly Guid[] Players=Enumerable.Range(1,4).Select(_=>Guid.NewGuid()).ToArray();
@@ -145,6 +166,8 @@ public sealed class RankedWorkerTests
         private RankedLoadout Pin(int i)=>new(i+1,Players[i],"alpha-v1","noble",["smoke"]);
         public Task<RankedAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)
         {Calls++;return Task.FromResult<RankedAllocation?>(new(new(Match,RunToken,DateTimeOffset.UtcNow.AddMinutes(15)),Enumerable.Range(0,4).Select(Pin).ToArray()));}
+        public Task<RankedAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
+            AllocateAsync(candidates,ct);
         public Task<AdmissionTicket?> IssueTicketAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct)
         {Calls++;return Task.FromResult<AdmissionTicket?>(matchId==Match&&runToken==RunToken?new(Match,Ticket,DateTimeOffset.UtcNow.AddSeconds(45)):null);}
         public Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct)

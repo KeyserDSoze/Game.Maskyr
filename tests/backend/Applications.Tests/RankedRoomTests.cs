@@ -235,6 +235,39 @@ public sealed class RankedRoomTests
         finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
     }
 
+    [Fact]
+    public async Task OperatorCandidateRoomReturnsSelectedIdsWithoutRunProof()
+    {
+        var clock=new Clock();
+        var worker=new Worker(clock);
+        using var factory=new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Development");
+            b.UseSetting("RankedWorker:Enabled","true");
+            b.UseSetting("RankedWorker:Key",new string('A',64));
+            b.UseSetting("MatchServer:Key",new string('B',64));
+            b.ConfigureTestServices(s=>
+            {
+                s.RemoveAll<IRankedWorkerClient>();s.AddSingleton<IRankedWorkerClient>(worker);
+                s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(new Practice());
+            });
+        });
+        using var client=factory.CreateClient();
+        var candidates=new[]{Guid.NewGuid()}.Concat(worker.Allocation.Loadouts.Select(p=>p.PlayerId)).ToArray();
+        using var denied=await client.PostAsJsonAsync("/internal/ranked/rooms/next",new{candidates});
+        Assert.Equal(HttpStatusCode.Unauthorized,denied.StatusCode);
+        client.DefaultRequestHeaders.Add("X-Maskyr-Ranked-Key",new string('A',64));
+        using var response=await client.PostAsJsonAsync("/internal/ranked/rooms/next",new{candidates});
+        response.EnsureSuccessStatusCode();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        string payload=await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(worker.Allocation.Grant.Token,payload);
+        Assert.DoesNotContain("loadouts",payload);
+        using var json=JsonDocument.Parse(payload);
+        Assert.Equal(worker.Allocation.Loadouts.Select(p=>p.PlayerId),
+            json.RootElement.GetProperty("players").EnumerateArray().Select(p=>p.GetGuid()));
+    }
+
     private static List<SnapshotFrame> Drain(MatchPeer peer)
     {
         var frames=new List<SnapshotFrame>();
@@ -280,6 +313,8 @@ public sealed class RankedRoomTests
         public readonly System.Collections.Concurrent.ConcurrentQueue<SceneBridgeFrame> SubmittedFrames=new();
         private readonly System.Collections.Concurrent.ConcurrentDictionary<string,WorkerLoadout> tickets=new();
         public Task<WorkerAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)=>Task.FromResult<WorkerAllocation?>(Allocation);
+        public Task<WorkerAllocation?> AllocateNextAsync(IReadOnlyList<Guid> candidates,CancellationToken ct)=>
+            AllocateAsync(candidates,ct);
         public Task<WorkerTicket?> IssueTicketAsync(WorkerRunGrant grant,Guid playerId,CancellationToken ct)
         {
             var pin=Allocation.Loadouts.Single(p=>p.PlayerId==playerId);

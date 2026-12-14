@@ -513,6 +513,87 @@ public sealed class RankedSettlementTests
         Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[1],other.Token,Ct));
     }
 
+    [Fact]
+    public async Task RankedExposureCapsIncludeAbortsAndRotatedPairsAndExpireAtExactBoundary()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2044,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var players=await NewPlayers(db,8);
+        var first=players.Take(4).ToArray();
+        for(int i=0;i<RankedRosterRules.PairLimit-1;i++)
+        {
+            var grant=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(first,Ct)).Grant;
+            Assert.True(await runs.AbortAsync(grant.MatchId,grant.Token,Ct));
+        }
+        var competing=await Task.WhenAll(allocator.AllocateAsync(first,Ct),allocator.AllocateAsync(first.Reverse().ToArray(),Ct));
+        var last=Assert.IsType<RankedAllocation>(Assert.Single(competing,a=>a!=null)).Grant;
+        Assert.True(await runs.AbortAsync(last.MatchId,last.Token,Ct));
+        Assert.Null(await allocator.AllocateAsync(first,Ct));
+        Assert.Null(await allocator.AllocateAsync(new[]{players[1],players[0],players[4],players[5]},Ct));
+        var legacy=await Fixture(db,"ranked",first);
+        await PrepareRun(db,legacy.Id,clock,Policy());
+        Assert.Null(await runs.IssueAsync(legacy.Id,Ct));
+        // Release the unscoped fixture from ordinary allocation eligibility.
+        await using(var c=await db.OpenAsync(Ct))
+        await using(var cmd=c.CreateCommand())
+        {
+            cmd.CommandText="UPDATE maskyr_matches SET state='aborted',closed_at=@now WHERE id=@match";
+            cmd.Parameters.AddWithValue("now",clock.Now);cmd.Parameters.AddWithValue("match",legacy.Id);
+            await cmd.ExecuteNonQueryAsync(Ct);
+        }
+        var next=Assert.IsType<RankedAllocation>(await allocator.AllocateNextAsync(players,Ct));
+        Assert.Equal(new[]{players[0],players[4],players[5],players[6]},next.Loadouts.Select(p=>p.PlayerId));
+        Assert.True(await runs.AbortAsync(next.Grant.MatchId,next.Grant.Token,Ct));
+        clock.Now=clock.Now.AddHours(1).AddTicks(-10);
+        Assert.Null(await allocator.AllocateAsync(first,Ct));
+        clock.Now=clock.Now.AddTicks(10);
+        var allowed=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(first,Ct));
+        Assert.Equal(first,allowed.Loadouts.Select(p=>p.PlayerId));
+        Assert.Equal(0L,await LedgerCount(db,allowed.Grant.MatchId));
+        Assert.True(await runs.AbortAsync(allowed.Grant.MatchId,allowed.Grant.Token,Ct));
+    }
+
+    [Fact]
+    public async Task RankedExposurePerPlayerCapAndCandidateSelectionSkipIneligiblePlayers()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2045,1,1,12,0,0,TimeSpan.Zero)};
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var runs=new PostgresRankedRunStore(db,clock);
+        var players=await NewPlayers(db,1+RankedRosterRules.PlayerLimit*3+8);
+        for(int i=0;i<RankedRosterRules.PlayerLimit;i++)
+        {
+            var roster=new[]{players[0]}.Concat(players.Skip(1+i*3).Take(3)).ToArray();
+            var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(roster,Ct));
+            Assert.True(await runs.AbortAsync(allocation.Grant.MatchId,allocation.Grant.Token,Ct));
+        }
+        var fresh=players.TakeLast(8).ToArray();
+        Assert.Null(await allocator.AllocateAsync(new[]{players[0],fresh[0],fresh[1],fresh[2]},Ct));
+        var busy=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(fresh.Take(4).ToArray(),Ct));
+        var candidates=new[]{players[0],Guid.NewGuid()}.Concat(fresh).ToArray();
+        var next=Assert.IsType<RankedAllocation>(await allocator.AllocateNextAsync(candidates,Ct));
+        Assert.Equal(fresh.Skip(4),next.Loadouts.Select(p=>p.PlayerId));
+        Assert.Null(await allocator.AllocateNextAsync(candidates,Ct));
+        Assert.Null(await allocator.AllocateNextAsync(new[]{fresh[0],fresh[0],fresh[1],fresh[2]},Ct));
+        Assert.Null(await allocator.AllocateNextAsync(Enumerable.Range(0,17).Select(_=>Guid.NewGuid()).ToArray(),Ct));
+        Assert.True(await runs.AbortAsync(busy.Grant.MatchId,busy.Grant.Token,Ct));
+        Assert.True(await runs.AbortAsync(next.Grant.MatchId,next.Grant.Token,Ct));
+    }
+
+    private static async Task<Guid[]> NewPlayers(PostgresConnection db,int count)
+    {
+        await new SchemaMigrator(db).MigrateAsync(Ct);
+        var players=new Guid[count];
+        for(int i=0;i<count;i++)
+        {
+            Assert.True(ExternalIdentity.TryCreate("https://ranked-roster.test",Guid.NewGuid().ToString("N"),out var identity));
+            players[i]=(await new PostgresPlayerStore(db).FindOrCreateAsync(identity!,Ct)).Id;
+        }
+        return players;
+    }
+
     private static async Task<string> MatchState(PostgresConnection db,Guid match)
     {
         await using var c=await db.OpenAsync(Ct);
