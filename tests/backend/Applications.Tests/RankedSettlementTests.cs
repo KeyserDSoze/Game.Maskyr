@@ -31,6 +31,8 @@ public sealed class RankedSettlementTests
         var own=Assert.Single((await new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchHistory(db).GetAsync(match.Players[0],20,Ct)).Items);
         Assert.Equal("ranked",own.Kind);Assert.Equal(150,own.Score);Assert.Equal("Victory",own.Outcome);
         Assert.Equal(100,own.AwardedXp);Assert.Equal(100L,own.TotalXpAfter);
+        var stats=Assert.Single((await new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchHistory(db).GetStatisticsAsync(match.Players[0],Ct)).Modes);
+        Assert.Equal("ranked",stats.Kind);Assert.Equal(1L,stats.Victories);Assert.Equal(100L,stats.AwardedXp);
         var replay=await new PostgresRankedSettlement(db,Policy("next"),TimeProvider.System).SettleAsync(match.Id,scores,Ct);
         Assert.Equal(results[0].ToArray(),replay.ToArray());
         await Assert.ThrowsAsync<InvalidOperationException>(()=>store.SettleAsync(match.Id,

@@ -238,6 +238,45 @@ public sealed class PostgresMatchmakingTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>history.GetAsync(ids[0],51,Ct));
     }
 
+    [Fact]
+    public async Task PrivateStatisticsGroupResultsByModeAndExcludeOtherPlayersAndUnknownScores()
+    {
+        using var db=Database();
+        var ids=await Players(db,5);
+        var store=new PostgresMatchmakingStore(db,TimeProvider.System);
+        var stats=new PostgresMatchHistory(db);
+        foreach(var mode in new[]{"wanted","wanted","manhunt","deathmatch"})
+        {
+            foreach(var id in ids.Take(4))await store.JoinAsync(id,Ct,mode);
+            var view=await store.GetAsync(ids[0],Ct);
+            var match=view.MatchId!.Value;
+            foreach(var id in ids.Take(4))
+            {
+                var ticket=Assert.IsType<AdmissionTicket>(await store.IssueAsync(id,Ct));
+                Assert.NotNull(await store.ConsumeAsync(match,ticket.Token,Ct));
+            }
+            if(mode=="manhunt")Assert.True(await store.ClosePracticeAsync(match,"aborted",Ct));
+            else if(mode=="deathmatch")Assert.True(await store.ClosePracticeAsync(match,"completed",Ct));
+            else
+            {
+                var scores=Enumerable.Range(1,4).Select(slot=>new PracticeScore(slot,slot==view.Slot?100:50)).ToArray();
+                Assert.True(await store.ClosePracticeAsync(match,"completed",Ct,scores));
+            }
+        }
+        var result=await stats.GetStatisticsAsync(ids[0],Ct);
+        Assert.Equal(3,result.Modes.Count);
+        var wanted=Assert.Single(result.Modes,m=>m.Mode=="wanted");
+        Assert.Equal("practice",wanted.Kind);Assert.Equal(2L,wanted.Completed);
+        Assert.Equal(2L,wanted.Victories);Assert.Equal(2L,wanted.Scored);
+        Assert.Equal(200L,wanted.TotalScore);Assert.Equal(100,wanted.BestScore);
+        Assert.Equal(0L,wanted.AwardedXp);
+        var manhunt=Assert.Single(result.Modes,m=>m.Mode=="manhunt");
+        Assert.Equal(1L,manhunt.Aborted);Assert.Null(manhunt.BestScore);
+        var legacy=Assert.Single(result.Modes,m=>m.Mode=="deathmatch");
+        Assert.Equal(1L,legacy.Completed);Assert.Equal(0L,legacy.Scored);Assert.Null(legacy.BestScore);
+        Assert.Empty((await stats.GetStatisticsAsync(ids[4],Ct)).Modes);
+    }
+
     private sealed class ManualClock : TimeProvider
     {
         public DateTimeOffset Now {get;set;}=DateTimeOffset.UtcNow;
