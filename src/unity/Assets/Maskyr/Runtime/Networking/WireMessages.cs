@@ -57,7 +57,9 @@ namespace Maskyr.Networking
     [Serializable] public sealed class QueueMessage
     {
         public string state,matchId,mode,expiresAt;
+        public bool admitted;
     }
+    [Serializable] public sealed class ResumeRequest { public string matchId; }
     [Serializable] public sealed class TicketMessage
     {
         public string matchId,token,expiresAt;

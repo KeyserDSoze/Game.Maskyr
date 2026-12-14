@@ -68,7 +68,8 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
 
     public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)
     {
-        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,stop.Token));
+        var pins=ArenaLoadout.Validate(loadouts??Array.Empty<ArenaLoadout>(),mode);
+        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,pins,stop.Token));
     }
 
     public void Submit(int slot,ArenaInput input)

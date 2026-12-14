@@ -19,7 +19,9 @@ namespace Maskyr.Networking
         private readonly string api,issuer;
         private readonly HttpClient http=new HttpClient(new HttpClientHandler
             {AllowAutoRedirect=false,UseProxy=false}) {Timeout=TimeSpan.FromSeconds(15)};
-        [Serializable] private sealed class TokenReply {public string access_token;}
+        [Serializable] private sealed class TokenReply {public string access_token,refresh_token;public int expires_in;}
+        private string accessToken,refreshToken;
+        private DateTimeOffset accessUntil;
 
         public LocalControlPlane(int apiPort,int identityPort)
         {
@@ -97,7 +99,33 @@ namespace Maskyr.Networking
                 response.EnsureSuccessStatusCode();
                 var result=JsonUtility.FromJson<TokenReply>(await response.Content.ReadAsStringAsync());
                 if(result==null||string.IsNullOrEmpty(result.access_token))throw new InvalidOperationException("No access token.");
-                return result.access_token;
+                AcceptToken(result);
+                return accessToken;
+            }
+        }
+
+        private void AcceptToken(TokenReply result)
+        {
+            if(result==null||string.IsNullOrEmpty(result.access_token))throw new InvalidOperationException("No access token.");
+            accessToken=result.access_token;
+            if(!string.IsNullOrEmpty(result.refresh_token))refreshToken=result.refresh_token;
+            accessUntil=DateTimeOffset.UtcNow.AddSeconds(Math.Max(0,Math.Min(3600,result.expires_in)));
+        }
+
+        // All control-plane calls are sequential within one game session. No tokens on disk or in logs.
+        private async Task<string> FreshToken(string initial,CancellationToken ct)
+        {
+            if(string.IsNullOrEmpty(accessToken))return initial;
+            if(DateTimeOffset.UtcNow.AddSeconds(30)<accessUntil||string.IsNullOrEmpty(refreshToken))return accessToken;
+            using(var form=new FormUrlEncodedContent(new Dictionary<string,string>
+            {
+                ["grant_type"]="refresh_token",["client_id"]=ClientId,["refresh_token"]=refreshToken
+            }))
+            using(var response=await http.PostAsync(issuer+"/protocol/openid-connect/token",form,ct))
+            {
+                response.EnsureSuccessStatusCode();
+                AcceptToken(JsonUtility.FromJson<TokenReply>(await response.Content.ReadAsStringAsync()));
+                return accessToken;
             }
         }
 
@@ -129,19 +157,21 @@ namespace Maskyr.Networking
             Request<QueueMessage>(HttpMethod.Post,"/api/lobbies/start",token,ct,null,true);
         public async Task LeaveLobbyAsync(string token,CancellationToken ct)
         {
-            using(var request=ApiRequest(HttpMethod.Delete,"/api/lobbies/me",token))
+            using(var request=ApiRequest(HttpMethod.Delete,"/api/lobbies/me",await FreshToken(token,ct)))
             using(var response=await http.SendAsync(request,ct))response.EnsureSuccessStatusCode();
         }
         public Task<QueueMessage> JoinAsync(string token,CancellationToken ct,string mode=Maskyr.Rules.PracticeModeCatalog.Deathmatch)=>
             Request<QueueMessage>(HttpMethod.Post,"/api/matchmaking/join?mode="+Uri.EscapeDataString(mode),token,ct);
         public Task<QueueMessage> ViewAsync(string token,CancellationToken ct)=>
             Request<QueueMessage>(HttpMethod.Get,"/api/matchmaking/me",token,ct);
+        public Task<TicketMessage> ResumeAsync(string token,string matchId,CancellationToken ct)=>
+            Request<TicketMessage>(HttpMethod.Post,"/api/matchmaking/resume",token,ct,new ResumeRequest{matchId=matchId},true,true);
         public Task<TicketMessage> TicketAsync(string token,CancellationToken ct)=>
             Request<TicketMessage>(HttpMethod.Post,"/api/matchmaking/ticket",token,ct);
 
         public async Task CancelQueueAsync(string token,CancellationToken ct)
         {
-            using(var request=ApiRequest(HttpMethod.Delete,"/api/matchmaking/me",token))
+            using(var request=ApiRequest(HttpMethod.Delete,"/api/matchmaking/me",await FreshToken(token,ct)))
             using(var response=await http.SendAsync(request,ct)) { }
         }
         private HttpRequestMessage ApiRequest(HttpMethod method,string path,string token)
@@ -150,14 +180,14 @@ namespace Maskyr.Networking
             request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
             return request;
         }
-        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct,object body=null,bool allowConflict=false) where T:class
+        private async Task<T> Request<T>(HttpMethod method,string path,string token,CancellationToken ct,object body=null,bool allowConflict=false,bool allowMissing=false) where T:class
         {
-            using(var request=ApiRequest(method,path,token))
+            using(var request=ApiRequest(method,path,await FreshToken(token,ct)))
             {
                 if(body!=null)request.Content=new StringContent(JsonUtility.ToJson(body),Encoding.UTF8,"application/json");
                 using(var response=await http.SendAsync(request,ct))
                 {
-                    if(allowConflict&&response.StatusCode==System.Net.HttpStatusCode.Conflict)return null;
+                    if((allowConflict&&response.StatusCode==HttpStatusCode.Conflict)||(allowMissing&&response.StatusCode==HttpStatusCode.NotFound))return null;
                     response.EnsureSuccessStatusCode();
                     var result=JsonUtility.FromJson<T>(await response.Content.ReadAsStringAsync());
                     if(result==null)throw new InvalidOperationException("Empty API response.");
@@ -165,6 +195,6 @@ namespace Maskyr.Networking
                 }
             }
         }
-        public void Dispose()=>http.Dispose();
+        public void Dispose(){accessToken=null;refreshToken=null;http.Dispose();}
     }
 }

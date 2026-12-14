@@ -5,6 +5,11 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 compose=(docker compose -p maskyr-local-multiplayer -f compose.yaml -f compose.identity.yaml)
 case "${1:-}" in
   start)
+    reconnect="${MASKYR_RECONNECT_SECONDS:-0}"
+    if [[ ! "$reconnect" =~ ^([0-9]|[12][0-9]|30)$ ]]; then echo "Reconnect grace must be 0–30 seconds." >&2; exit 2; fi
+    export MASKYR_RECONNECT_ENABLED=false
+    if (( reconnect > 0 )); then export MASKYR_RECONNECT_ENABLED=true; fi
+    export Harness__ReconnectSeconds="$reconnect"
     export MASKYR_MATCH_SERVER_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
     "${compose[@]}" up -d --build --wait --wait-timeout 240
     export MatchServer__Key="$MASKYR_MATCH_SERVER_KEY"

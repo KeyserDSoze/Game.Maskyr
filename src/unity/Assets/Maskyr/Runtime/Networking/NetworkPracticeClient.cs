@@ -110,35 +110,49 @@ namespace Maskyr.Networking
                 }
                 assigned=true;
                 assignedMode=SnapshotValidation.Mode(view.mode);
-                var ticket=await control.TicketAsync(token,ct);
-                if(!Guid.TryParse(view.matchId,out var match)||!Guid.TryParse(ticket.matchId,out var ticketMatch)||
-                    match!=ticketMatch||string.IsNullOrEmpty(ticket.token)||ticket.token.Length!=64||
-                    harnessPort<1||harnessPort>65535)throw new InvalidDataException("Invalid match ticket.");
-                state="network-connecting";
-                using(var connection=new ClientWebSocket())
-                using(var session=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                if(!Guid.TryParse(view.matchId,out var match)||harnessPort<1||harnessPort>65535)
+                    throw new InvalidDataException("Invalid match allocation.");
+                var ticket=view.admitted?await control.ResumeAsync(token,view.matchId,ct):await control.TicketAsync(token,ct);
+                if(ticket==null){state="network-aborted";return;}
+                state=view.admitted?"network-reconnecting":"network-connecting";
+                bool mayResume=view.admitted;
+                while(true)
                 {
-                    socket=connection;
-                    connection.Options.Proxy=null;
-                    using(var connect=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                    if(!Guid.TryParse(ticket.matchId,out var ticketMatch)||match!=ticketMatch||
+                        string.IsNullOrEmpty(ticket.token)||ticket.token.Length!=64)
+                        throw new InvalidDataException("Invalid match ticket.");
+                    try{await RunConnection(match,ticket.token,ct);}
+                    catch(Exception error) when(!ct.IsCancellationRequested&&
+                        (error is WebSocketException||error is IOException&&!(error is InvalidDataException)||error is OperationCanceledException))
                     {
-                        connect.CancelAfter(TimeSpan.FromSeconds(10));
-                        await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+"/match/"+match),connect.Token);
-                        await Send(connection,new HelloMessage{ticket=ticket.token},connect.Token);
+                        // Only recover a previously running room. Never retry protocol violations.
+                        if(latest==null&&!mayResume)throw;
                     }
-                    var read=Read(connection,session.Token);
-                    var write=Write(connection,session.Token);
-                    var completed=await Task.WhenAny(read,write);
-                    session.Cancel();
-                    // Propagate the first real fault, but cancellation of the other half is expected.
-                    try {await completed;}
-                    finally
+                    if(state=="network-finished"||state=="network-aborted"||ct.IsCancellationRequested)break;
+                    mayResume=mayResume||latest?.state=="running";
+                    if(!mayResume){state="network-aborted";break;}
+                    state="network-reconnecting";pendingStrike=false;pendingAbility=0;
+                    using(var resume=CancellationTokenSource.CreateLinkedTokenSource(ct))
                     {
-                        try {await Task.WhenAll(read,write);}
-                        catch(OperationCanceledException) when(session.IsCancellationRequested) { }
+                        resume.CancelAfter(TimeSpan.FromSeconds(10));
+                        try
+                        {
+                            await Task.Delay(350,resume.Token);
+                            ticket=await control.ResumeAsync(token,view.matchId,resume.Token);
+                            if(ticket==null){state="network-aborted";break;}
+                        }
+                        catch(OperationCanceledException) when(!ct.IsCancellationRequested)
+                        {state="network-aborted";break;}
                     }
+                    // One bounded reconnection attempt per disconnect; if handshake fails before
+                    // a fresh running snapshot, do not renew tickets in an unbounded loop.
+                    if(!Guid.TryParse(ticket.matchId,out var resumedMatch)||resumedMatch!=match||
+                        string.IsNullOrEmpty(ticket.token)||ticket.token.Length!=64)
+                        throw new InvalidDataException("Invalid resume ticket.");
+                    await RunConnection(match,ticket.token,ct);
                     if(state!="network-finished"&&state!="network-aborted")
                         state=ct.IsCancellationRequested?"network-cancelled":"network-aborted";
+                    break;
                 }
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested){state="network-cancelled";}
@@ -155,6 +169,32 @@ namespace Maskyr.Networking
                 control?.Dispose();
                 operation.Dispose();
                 if(active==operation)active=null;
+            }
+        }
+
+        private async Task RunConnection(Guid match,string ticket,CancellationToken ct)
+        {
+            using(var connection=new ClientWebSocket())
+            using(var session=CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                socket=connection;connection.Options.Proxy=null;
+                using(var connect=CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    connect.CancelAfter(TimeSpan.FromSeconds(5));
+                    await connection.ConnectAsync(new Uri("ws://127.0.0.1:"+harnessPort+"/match/"+match),connect.Token);
+                    await Send(connection,new HelloMessage{ticket=ticket},connect.Token);
+                }
+                var read=Read(connection,session.Token);
+                var write=Write(connection,session.Token);
+                var completed=await Task.WhenAny(read,write);
+                session.Cancel();
+                try{await completed;}
+                finally
+                {
+                    try{await Task.WhenAll(read,write);}
+                    catch(OperationCanceledException) when(session.IsCancellationRequested){}
+                    socket=null;
+                }
             }
         }
 
@@ -294,7 +334,8 @@ namespace Maskyr.Networking
                     !Finite(e.facingX)||!Finite(e.facingZ)||!Finite(e.speed)||e.speed<0||e.speed>10)
                     throw new InvalidDataException("Invalid entity.");
             }
-            if(!seen.Contains(frame.self.entityId))throw new InvalidDataException("Own entity absent.");
+            if(!seen.Contains(frame.self.entityId)||frame.self.acknowledgedSequence<0)throw new InvalidDataException("Invalid own entity or acknowledgement.");
+            sequence=Math.Max(sequence,frame.self.acknowledgedSequence);
             foreach(var e in frame.entities)
             {
                 var point=new Vector3(e.x,1,e.z);
