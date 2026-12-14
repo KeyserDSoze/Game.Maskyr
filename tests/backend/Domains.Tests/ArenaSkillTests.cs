@@ -65,6 +65,71 @@ public sealed class ArenaSkillTests
     }
 
     [Fact]
+    public void RevealShowsOnlyTheOwnAssignedTargetUntilExpiry()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int target=Enumerable.Range(2,3).Single(slot=>
+            arena.PublicSnapshot().Single(e=>e.EntityId==arena.PrivateFor(slot).EntityId).Appearance==
+            arena.PrivateFor(1).TargetAppearance);
+        arena.Submit(1,new ArenaInput(1,0,0,false,5));arena.Step();
+        Assert.Equal(arena.PrivateFor(target).EntityId,arena.PrivateFor(1).Skills.RevealedEntityId);
+        Assert.All(Enumerable.Range(2,3),slot=>Assert.Equal(0,arena.PrivateFor(slot).Skills.RevealedEntityId));
+        for(int i=0;i<91;i++)arena.Step();
+        Assert.Equal(0,arena.PrivateFor(1).Skills.RevealedEntityId);
+    }
+
+    [Fact]
+    public void PoisonResolvesDelayedStrikeThroughNormalMatchRules()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int target=Enumerable.Range(2,3).Single(slot=>
+            arena.PublicSnapshot().Single(e=>e.EntityId==arena.PrivateFor(slot).EntityId).Appearance==
+            arena.PrivateFor(1).TargetAppearance);
+        int sequence=Approach(arena,target);
+        Assert.True(arena.Submit(1,new ArenaInput(++sequence,0,0,false,6)));
+        arena.Step();
+        Assert.True(arena.PrivateFor(target).Skills.Poisoned);
+        Assert.True(arena.PrivateFor(target).Alive);
+        Assert.Equal(0,arena.PrivateFor(1).Score);
+        for(int i=0;i<30;i++)arena.Step();
+        Assert.True(arena.PrivateFor(target).Alive);
+        for(int i=0;i<31;i++)arena.Step();
+        Assert.False(arena.PrivateFor(target).Alive);
+        Assert.Equal(100,arena.PrivateFor(1).Score);
+        Assert.False(arena.PrivateFor(target).Skills.Poisoned);
+    }
+
+    [Fact]
+    public void PoisonOnWrongCandidateConsumesCooldownAndUsesWrongTargetPenalty()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int wrong=Enumerable.Range(2,3).First(slot=>
+            arena.PublicSnapshot().Single(e=>e.EntityId==arena.PrivateFor(slot).EntityId).Appearance!=
+            arena.PrivateFor(1).TargetAppearance);
+        int sequence=Approach(arena,wrong);
+        arena.Submit(1,new ArenaInput(++sequence,0,0,false,6));arena.Step();
+        Assert.True(arena.PrivateFor(1).Skills.PoisonCooldownMs>0);
+        for(int i=0;i<61;i++)arena.Step();
+        Assert.Equal(-50,arena.PrivateFor(1).Score);
+        Assert.True(arena.PrivateFor(wrong).Alive);
+    }
+
+    private static int Approach(AuthoritativeArena arena,int target)
+    {
+        int sequence=0;
+        for(int i=0;i<350;i++)
+        {
+            var a=arena.PrivateFor(1);var b=arena.PrivateFor(target);
+            float dx=b.X-a.X,dz=b.Z-a.Z;
+            float distance=MathF.Sqrt(dx*dx+dz*dz);
+            if(distance<=1.5f)return sequence;
+            Assert.True(arena.Submit(1,new ArenaInput(++sequence,dx/distance,dz/distance,false)));
+            arena.Step();
+        }
+        throw new InvalidOperationException("Failed to approach candidate.");
+    }
+
+    [Fact]
     public void MorphWithoutNearbyCivilianDoesNotConsumeCooldown()
     {
         var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);

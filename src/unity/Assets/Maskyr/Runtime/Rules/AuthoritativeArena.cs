@@ -70,7 +70,7 @@ namespace Maskyr.Rules
         private readonly Random crowdRandom;
         private readonly AbilityRuntime abilities=ArenaSkillCatalog.CreatePractice();
         private readonly Dictionary<int,Entity> decoys=new();
-        private readonly Dictionary<int,(int Target,long Due)> poisons=new();
+        private readonly Dictionary<int,(int VictimEntity,int AssignedAtCast,long Due)> poisons=new();
         private readonly Dictionary<int,int> decoyIds=new();
         private readonly List<ArenaSmoke> smoke=new();
         private int effectId;
@@ -196,18 +196,27 @@ namespace Maskyr.Rules
             return world.ClearLine(actor.Id,target.Id,from,to)&&!smoke.Any(s=>
                 ArenaLayout.SegmentTouchesCircle(from,to,new ArenaPoint(s.X,s.Z),s.Radius));
         }
-        private bool CanPoison(Entity actor,Entity target)
+        #nullable enable
+        private Entity? SelectStrikeCandidate(Entity actor)
         {
-            if(!target.Visible||!match.IsAlive(target.Slot))return false;
-            float dx=target.X-actor.X,dz=target.Z-actor.Z;
-            float d=(float)Math.Sqrt(dx*dx+dz*dz);
-            return d>.001f&&d<=2&&(dx*actor.FacingX+dz*actor.FacingZ)/d>=.5f&&Clear(actor,target);
+            var candidates=new List<StrikeCandidate>();
+            foreach(var e in entities.Concat(decoys.Values))
+            {
+                if(e==actor||!e.Visible)continue;
+                float dx=e.X-actor.X,dz=e.Z-actor.Z;
+                float d=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d<.001f||d>2)continue;
+                float alignment=Clamp((dx*actor.FacingX+dz*actor.FacingZ)/d,-1,1);
+                candidates.Add(new StrikeCandidate(e.Id,d,alignment,Clear(actor,e)));
+            }
+            var key=StrikeSelection.Choose(candidates,2,.5f);
+            return key.HasValue?entities.Concat(decoys.Values).First(e=>e.Id==key.Value):null;
         }
+        #nullable restore
         private void ActivateSkill(Entity actor,int code)
         {
             string id=ArenaSkillCatalog.Id(code);
             if(abilities.RemainingCooldown(actor.Slot,id,ElapsedMs)>0)return;
-            Entity target=players[match.TargetOf(actor.Slot)];
             switch(code)
             {
                 case 1:
@@ -232,8 +241,9 @@ namespace Maskyr.Rules
                     abilities.Activate(actor.Slot,id,ElapsedMs);
                     break;
                 case 6:
-                    if(CanPoison(actor,target)&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
-                        poisons[actor.Slot]=(target.Slot,ElapsedMs+2000);
+                    var victim=SelectStrikeCandidate(actor);
+                    if(victim!=null&&abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
+                        poisons[actor.Slot]=(victim.Id,match.TargetOf(actor.Slot),ElapsedMs+2000);
                     break;
                 case 8:
                     var from=Point(actor);
@@ -242,9 +252,8 @@ namespace Maskyr.Rules
                     if(!world.ClearLine(actor.Id,actor.Id,from,desired))return;
                     var actual=world.Move(actor.Id,from,desired);
                     float dx=actual.X-from.X,dz=actual.Z-from.Z;
-                    if(dx*dx+dz*dz<.0025f)return;
-                    if(abilities.Activate(actor.Slot,id,ElapsedMs)==ActivationResult.Applied)
-                    {actor.X=actual.X;actor.Z=actual.Z;actor.Speed=0;}
+                    actor.X=actual.X;actor.Z=actual.Z;actor.Speed=0;
+                    if(dx*dx+dz*dz>=.0025f)abilities.Activate(actor.Slot,id,ElapsedMs);
                     break;
             }
         }
@@ -273,10 +282,13 @@ namespace Maskyr.Rules
             {
                 if(entry.Value.Due>ElapsedMs)continue;
                 poisons.Remove(entry.Key);
-                var actor=players[entry.Key];var target=players[entry.Value.Target];
-                if(actor.Visible&&target.Visible&&match.IsAlive(actor.Slot)&&match.IsAlive(target.Slot)&&
-                    match.TargetOf(actor.Slot)==target.Slot&&match.Strike(actor.Slot,target.Slot,true,false)==StrikeResult.Hit)
-                    Hide(target);
+                var actor=players[entry.Key];
+                var target=entities.Concat(decoys.Values).FirstOrDefault(e=>e.Id==entry.Value.VictimEntity);
+                if(target==null||!actor.Visible||!target.Visible||!match.IsAlive(actor.Slot)||
+                    match.TargetOf(actor.Slot)!=entry.Value.AssignedAtCast||(target.Slot!=0&&!match.IsAlive(target.Slot)))
+                    continue;
+                var result=match.Strike(actor.Slot,target.Slot,true,false);
+                if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
             }
         }
         private void Hide(Entity target)
@@ -287,7 +299,7 @@ namespace Maskyr.Rules
             bool silenced=abilities.IsActive(slot,"silence",ElapsedMs);
             int reveal=actor.Visible&&target.Visible&&abilities.IsActive(slot,"reveal",ElapsedMs)&&
                 !abilities.IsActive(target.Slot,"silence",ElapsedMs)&&DistanceSquared(actor,target)<=144&&Clear(actor,target)?target.Id:0;
-            bool poisoned=poisons.Values.Any(p=>p.Target==slot);
+            bool poisoned=poisons.Values.Any(p=>p.VictimEntity==actor.Id);
             return new ArenaSkillView(abilities.RemainingCooldown(slot,"decoy",ElapsedMs),
                 abilities.RemainingCooldown(slot,"morph",ElapsedMs),abilities.RemainingCooldown(slot,"reveal",ElapsedMs),
                 abilities.RemainingCooldown(slot,"poison",ElapsedMs),abilities.RemainingCooldown(slot,"silence",ElapsedMs),
@@ -338,22 +350,9 @@ namespace Maskyr.Rules
 
         private void Strike(Entity actor)
         {
-            var candidates=new List<StrikeCandidate>();
-            int nearby=0;
-            foreach(var e in entities.Concat(decoys.Values))
-            {
-                if(e==actor||!e.Visible)continue;
-                float dx=e.X-actor.X,dz=e.Z-actor.Z;
-                float distance=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(e.Slot==0&&e.DecoyUntil==0&&distance<=2.8f)nearby++;
-                if(distance<0.001f||distance>2)continue;
-                float alignment=Clamp((dx*actor.FacingX+dz*actor.FacingZ)/distance,-1,1);
-                bool clear=Clear(actor,e);
-                candidates.Add(new StrikeCandidate(e.Id,distance,alignment,clear));
-            }
-            var key=StrikeSelection.Choose(candidates,2,0.5f);
-            if(!key.HasValue)return;
-            var target=entities.Concat(decoys.Values).First(e=>e.Id==key.Value);
+            var target=SelectStrikeCandidate(actor);
+            if(target==null)return;
+            int nearby=entities.Count(e=>e.Slot==0&&e.Visible&&DistanceSquared(actor,e)<=2.8f*2.8f);
             var result=match.Strike(actor.Slot,target.Slot,true,nearby>=2&&actor.Speed<=2);
             if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
         }
