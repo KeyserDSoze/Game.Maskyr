@@ -37,3 +37,6 @@ Online arenas opt into explicit placement confirmation in MatchSession. Eliminat
 
 ### Bounded online respawn placement (#71)
 The preferred spawn and four authored alternatives are deduplicated and ranked outside live smoke first, then by nearest visible body distance capped at two metres, with original order breaking ties. All visible roles are treated alike. Try each distinct point until the world confirms collision-free placement; even crowded or smoke-covered candidates remain eligible as fallbacks. If none succeeds, wait six ticks (200ms) before retrying. Simultaneously ready actors use rotating initiative order; ordinary movement order is unchanged. No invulnerability, no forced positioning or guarantee against spawn camping; native balance and collision review pending.
+
+### Contract-scoped ability lifetime (#72)
+Reveal and pending outgoing Poison are invalidated immediately when the assigned target changes (Wanted rotation or a Deathmatch hit). Their original cooldowns remain; other personal and public effects are unaffected. Modes without assigned targets keep existing behavior, including the separate Manhunt round reset. Decoy expiry also invalidates pending marks on that body. No new fields, owner data or score values. A Reveal never automatically transfers to the next contract without a fresh eligible cast.

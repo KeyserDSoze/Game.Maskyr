@@ -50,7 +50,7 @@ namespace Maskyr.Rules
         private const int InputLifetimeTicks=8;
         private sealed class Entity
         {
-            public int Id,Appearance,Slot;
+            public int Id,Appearance,Slot,AssignedTarget;
             public float X,Z,FacingX,FacingZ=1,Speed,SpawnX,SpawnZ;
             public ArenaPoint Waypoint,Previous;
             public int StuckTicks,PauseUntilTick,NextRespawnTick;
@@ -118,7 +118,7 @@ namespace Maskyr.Rules
                 double angle=2*Math.PI*i/roster.Length;
                 var e=new Entity {Id=ids[i],Appearance=pins.Length==0?i%AvatarCatalog.Count:pins[i].Appearance,Slot=roster[i],
                     X=(float)Math.Sin(angle)*5,Z=(float)Math.Cos(angle)*5};
-                e.SpawnX=e.X;e.SpawnZ=e.Z;
+                e.SpawnX=e.X;e.SpawnZ=e.Z;e.AssignedTarget=match.TargetOf(e.Slot);
                 entities[i]=e;players.Add(e.Slot,e);inputs.Add(e.Slot,new InputState());
                 world.Register(e.Id,new ArenaPoint(e.X,e.Z));
                 int mask=pins.Length==0?255:pins[i].EquippedMask;
@@ -176,9 +176,10 @@ namespace Maskyr.Rules
                 }
             }
             if(Finished)return;
+            foreach(var slot in roster)SyncContract(players[slot]);
             smoke.RemoveAll(s=>s.EndsAtMs<=ElapsedMs);
             foreach(var decoy in decoys.Values)
-                if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs){decoy.Visible=false;world.SetVisible(decoy.Id,false);}
+                if(decoy.Visible&&decoy.DecoyUntil<=ElapsedMs)Hide(decoy);
             int first=ArenaInitiative.FirstIndex(matchSeed,Tick,roster.Length);
             for(int i=0;i<roster.Length;i++)
             {
@@ -374,8 +375,18 @@ namespace Maskyr.Rules
                     continue;
                 var result=match.Strike(actor.Slot,target.Slot,true,false);
                 if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
+                SyncContract(actor);
             }
         }
+        private void SyncContract(Entity actor)
+        {
+            int target=match.TargetOf(actor.Slot);
+            if(target==actor.AssignedTarget)return;
+            actor.AssignedTarget=target;
+            abilities.CancelActive(actor.Slot,"reveal",ElapsedMs);
+            poisons.Remove(actor.Slot);
+        }
+
         private void ClearPersonalEffects(Entity actor)
         {
             actor.AppearanceOverride=-1;actor.AppearanceUntil=0;
@@ -388,10 +399,9 @@ namespace Maskyr.Rules
             target.Visible=false;target.Speed=0;target.AppearanceOverride=-1;
             world.SetVisible(target.Id,false);
             if(target.Slot!=0)ClearPersonalEffects(target);
-            // Remove pending marks on the hidden entity immediately. A later
-            // iteration over a captured poison list must skip removed entries.
-            foreach(var entry in poisons.ToArray())
-                if(entry.Value.VictimEntity==target.Id)poisons.Remove(entry.Key);
+            // Elimination or decoy expiry invalidates marks on that body.
+            foreach(int slot in roster)
+                if(poisons.TryGetValue(slot,out var pending)&&pending.VictimEntity==target.Id)poisons.Remove(slot);
         }
         private ArenaSkillView SkillView(int slot)
         {
@@ -495,6 +505,7 @@ namespace Maskyr.Rules
             if(target==null)return;
             var result=match.Strike(actor.Slot,target.Slot,true,HasSocialBlend(actor));
             if(result==StrikeResult.Hit||(result==StrikeResult.Civilian&&target.DecoyUntil>0))Hide(target);
+            SyncContract(actor);
         }
 
         private ArenaEntity PublicBody(Entity e)=>new ArenaEntity(e.Id,Appearance(e),e.X,e.Z,e.FacingX,e.FacingZ,e.Speed,e.Visible);

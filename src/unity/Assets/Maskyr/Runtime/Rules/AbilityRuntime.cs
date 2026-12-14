@@ -90,6 +90,16 @@ namespace Maskyr.Rules
                     windows[(actor,id)]=(window.Ready,window.Start,window.Start);
         }
 
+        public void CancelActive(int actor,string id,long timeMs)
+        {
+            if(actor<=0)throw new ArgumentOutOfRangeException(nameof(actor));
+            if(!catalog.ContainsKey(id))throw new ArgumentException("Unknown ability.",nameof(id));
+            if(timeMs<lastActivationTime)throw new ArgumentOutOfRangeException(nameof(timeMs));
+            lastActivationTime=timeMs;
+            if(windows.TryGetValue((actor,id),out var window)&&window.End>timeMs)
+                windows[(actor,id)]=(window.Ready,window.Start,window.Start);
+        }
+
         public static AbilityRuntime CreateAlpha()
         {
             var runtime = new AbilityRuntime();

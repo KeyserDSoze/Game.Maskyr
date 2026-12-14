@@ -205,3 +205,5 @@ Deferred Manhunt source regressions exercise respawn inside an interval, exact s
 Deferred confirmed-respawn regression sources cover minimum delay, blocked physical placement across Manhunt checkpoints, exact confirmation time, repeated/unknown/terminal confirmation rejection and command rejection while hidden. No execution (#70).
 
 Deferred placement sources cover deduplication, smoke and crowd ranking, stable authored ties, hidden bodies, bounded retry frequency and eventual successful placement without accepting commands while blocked. No performance or native execution (#71).
+
+Deferred contract-effect regressions cover Wanted rotation with active Reveal and Poison, preserved cooldowns and Disguise, no later stale damage, and a Deathmatch hit that changes target while Reveal is active. No suite execution (#72).
