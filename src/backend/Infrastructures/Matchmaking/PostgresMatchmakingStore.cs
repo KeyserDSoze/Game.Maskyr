@@ -126,9 +126,16 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
             return await reader.ReadAsync(ct) ? new AdmissionTicket(match,token,reader.GetFieldValue<DateTimeOffset>(0)) : null;
         },ct);
 
-    public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+    public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<PracticeScore>? scores=null)
     {
-        if(matchId==Guid.Empty||(state!="completed"&&state!="aborted"))return Task.FromResult(false);
+        if(matchId==Guid.Empty||(state!="completed"&&state!="aborted")||(state=="aborted"&&scores is not null))
+            return Task.FromResult(false);
+        PracticeResult[]? results=null;
+        if(scores is not null)
+        {
+            try{results=PracticeResultRules.Resolve(scores);}
+            catch(ArgumentException){return Task.FromResult(false);}
+        }
         return Transaction(async(c,tx,now)=>
         {
             await using(var update=Cmd(c,tx,"""
@@ -139,11 +146,28 @@ public sealed class PostgresMatchmakingStore(PostgresConnection db,TimeProvider 
             {
                 if(await update.ExecuteNonQueryAsync(ct)==0)
                 {
-                    await using var replay=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_matches WHERE id=@match AND kind='practice' AND state=@state)",
-                        ("match",matchId),("state",state));
-                    return await replay.ExecuteScalarAsync(ct) is true;
+                    await using(var replay=Cmd(c,tx,"SELECT EXISTS(SELECT 1 FROM maskyr_matches WHERE id=@match AND kind='practice' AND state=@state)",
+                        ("match",matchId),("state",state)))
+                        if(await replay.ExecuteScalarAsync(ct) is not true)return false;
+                    await using var existing=Cmd(c,tx,"SELECT slot,score,outcome FROM maskyr_practice_results WHERE match_id=@match ORDER BY slot",
+                        ("match",matchId));
+                    await using var reader=await existing.ExecuteReaderAsync(ct);
+                    var historical=new List<PracticeResult>();
+                    while(await reader.ReadAsync(ct))historical.Add(new PracticeResult(reader.GetInt32(0),reader.GetInt32(1),reader.GetString(2)));
+                    return results is null?historical.Count==0:historical.SequenceEqual(results);
                 }
             }
+            if(results is not null)
+                foreach(var result in results)
+                {
+                    await using var insert=Cmd(c,tx,"""
+                        INSERT INTO maskyr_practice_results(match_id,player_id,slot,score,outcome)
+                        SELECT match_id,player_id,slot,@score,@outcome FROM maskyr_match_members
+                        WHERE match_id=@match AND slot=@slot AND admitted_at IS NOT NULL
+                        """,("match",matchId),("slot",result.Slot),("score",result.Score),("outcome",result.Outcome));
+                    if(await insert.ExecuteNonQueryAsync(ct)!=1)
+                        throw new InvalidOperationException("Practice result roster mismatch.");
+                }
             await using var revoke=Cmd(c,tx,"UPDATE maskyr_match_members SET ticket_hash=NULL,ticket_until=NULL WHERE match_id=@match",
                 ("match",matchId));
             await revoke.ExecuteNonQueryAsync(ct);

@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 namespace Game.Maskyr.MatchHarness;
 
-internal sealed record PracticeClosure(Guid MatchId,string State);
+internal sealed record PracticeClosure(Guid MatchId,string State,HarnessScore[]? Scores=null);
 internal sealed class PracticeClosureQueue
 {
     // At most 32 rooms, each emits one terminal event. No network work in simulation ticks.
@@ -19,7 +19,7 @@ internal sealed class PracticeClosureWorker(PracticeClosureQueue queue,IMatchAdm
             bool reported=false;
             for(int attempt=0;attempt<3&&!reported;attempt++)
             {
-                try{reported=await client.ClosePracticeAsync(item.MatchId,item.State,stoppingToken);}
+                try{reported=await client.ClosePracticeAsync(item.MatchId,item.State,stoppingToken,item.Scores);}
                 catch(Exception error) when(error is HttpRequestException or TaskCanceledException)
                 {
                     if(stoppingToken.IsCancellationRequested)return;

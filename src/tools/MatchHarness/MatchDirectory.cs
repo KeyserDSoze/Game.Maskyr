@@ -17,7 +17,7 @@ internal sealed class MatchRoom
     private readonly object gate=new();
     private readonly Dictionary<int,MatchPeer> peers=new();
     private readonly DateTimeOffset waitUntil;
-    private readonly Action<string> onClosed;
+    private readonly Action<string,HarnessScore[]?> onClosed;
     public DateTimeOffset ExpiresAt{get;}
     public string Mode{get;}
     private IRoomSimulation? arena;
@@ -111,9 +111,11 @@ internal sealed class MatchRoom
     private void Finish(string terminal)
     {
         state=terminal;Broadcast();
+        HarnessScore[]? scores=terminal=="finished"&&arena?.Frame is { } final?
+            final.Private.Select((view,index)=>new HarnessScore(index+1,view.Score)).ToArray():null;
         arena?.Dispose();
         foreach(var peer in peers.Values)peer.Frames.Writer.TryComplete();
-        onClosed(terminal=="finished"?"completed":"aborted");
+        onClosed(terminal=="finished"?"completed":"aborted",scores);
     }
 }
 
@@ -130,7 +132,7 @@ internal sealed class MatchDirectory(PracticeClosureQueue closures,RoomSimulatio
             if(!rooms.TryGetValue(admission.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new MatchRoom(admission.MatchExpiresAt,state=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state)),factory,admission.Mode);
+                room=new MatchRoom(admission.MatchExpiresAt,(state,scores)=>closures.Items.Writer.TryWrite(new PracticeClosure(admission.MatchId,state,scores)),factory,admission.Mode);
                 rooms.Add(admission.MatchId,room);
             }
             if(room.Mode!=admission.Mode||room.ExpiresAt!=admission.MatchExpiresAt)return null;

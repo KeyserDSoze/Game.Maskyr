@@ -9,7 +9,7 @@ namespace Game.Maskyr.Applications.Matchmaking;
 internal static class MatchmakingEndpoints
 {
     private sealed record AdmitRequest(Guid MatchId,string Ticket);
-    private sealed record CloseRequest(Guid MatchId,string State);
+    private sealed record CloseRequest(Guid MatchId,string State,PracticeScore[]? Scores=null);
 
     public static void MapMatchmaking(this WebApplication app)
     {
@@ -60,7 +60,7 @@ internal static class MatchmakingEndpoints
         {
             if(!app.Environment.IsDevelopment()||!credential.Accepts(context.Request.Headers["X-Maskyr-Server-Key"].ToString()))
                 return Results.Unauthorized();
-            return await store.ClosePracticeAsync(request.MatchId,request.State,ct)?Results.NoContent():Results.Conflict();
+            return await store.ClosePracticeAsync(request.MatchId,request.State,ct,request.Scores)?Results.NoContent():Results.Conflict();
         });
     }
 }

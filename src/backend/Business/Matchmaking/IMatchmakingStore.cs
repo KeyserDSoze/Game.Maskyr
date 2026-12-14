@@ -8,6 +8,6 @@ public interface IMatchmakingStore
     Task<QueueView> GetAsync(Guid playerId,CancellationToken ct);
     Task<bool> LeaveAsync(Guid playerId,CancellationToken ct);
     Task<AdmissionTicket?> IssueAsync(Guid playerId,CancellationToken ct);
-    Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct);
+    Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<PracticeScore>? scores=null);
     Task<MatchAdmission?> ConsumeAsync(Guid matchId,string token,CancellationToken ct);
 }

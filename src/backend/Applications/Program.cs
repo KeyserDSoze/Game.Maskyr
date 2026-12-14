@@ -29,6 +29,7 @@ builder.Services.AddSingleton<IPlayerStore, PostgresPlayerStore>();
 builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMatchmakingStore,PostgresMatchmakingStore>();
+builder.Services.AddSingleton<IMatchHistory,PostgresMatchHistory>();
 builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuration["MatchServer:Key"]));
 
 builder.Services.AddHealthChecks()
@@ -105,6 +106,7 @@ app.MapPlayers();
 app.MapProgression();
 app.MapLoadout();
 app.MapMatchmaking();
+app.MapMatchHistory();
 
 await app.RunAsync();
 

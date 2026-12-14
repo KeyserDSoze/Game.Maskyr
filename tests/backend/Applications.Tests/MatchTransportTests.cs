@@ -121,7 +121,7 @@ public sealed class MatchTransportTests
         private readonly ConcurrentDictionary<int,byte> consumed=new();
         private readonly DateTimeOffset expiry=DateTimeOffset.UtcNow.AddMinutes(15);
         public TaskCompletionSource<string> Closed {get;}=new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+        public Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null)
         {
             if(matchId!=match)return Task.FromResult(false);
             Closed.TrySetResult(state);return Task.FromResult(true);

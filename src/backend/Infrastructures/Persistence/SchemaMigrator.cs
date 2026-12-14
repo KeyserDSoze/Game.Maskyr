@@ -115,6 +115,18 @@ public sealed class SchemaMigrator(PostgresConnection database)
             ALTER TABLE maskyr_match_queue ADD COLUMN mode text NOT NULL DEFAULT 'deathmatch'
                 CHECK(mode IN ('deathmatch','wanted','assassinate'));
             CREATE INDEX maskyr_match_queue_mode_order_idx ON maskyr_match_queue(mode,joined_at,player_id);
+            """),
+        (8, """
+            CREATE TABLE maskyr_practice_results (
+                match_id uuid NOT NULL,
+                player_id uuid NOT NULL,
+                slot integer NOT NULL CHECK(slot BETWEEN 1 AND 4),
+                score integer NOT NULL CHECK(score BETWEEN -48000 AND 72000),
+                outcome text NOT NULL CHECK(outcome IN ('Victory','Defeat','Draw')),
+                PRIMARY KEY(match_id,player_id),
+                UNIQUE(match_id,slot),
+                FOREIGN KEY(match_id,player_id,slot) REFERENCES maskyr_match_members(match_id,player_id,slot)
+            );
             """)
     ];
 
