@@ -130,11 +130,66 @@ public sealed class ArenaSkillTests
     }
 
     [Fact]
-    public void MorphWithoutNearbyCivilianDoesNotConsumeCooldown()
+    public void MorphWithoutNearbyBodyDoesNotConsumeCooldown()
     {
         var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
         arena.Submit(1,new ArenaInput(1,0,0,false,4));arena.Step();
         Assert.Equal(0,arena.PrivateFor(1).Skills.MorphCooldownMs);
+    }
+
+    [Fact]
+    public void MorphCopiesCurrentPublicAppearanceOfNearbyPlayerWithoutCivilian()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int sequence=Approach(arena,2);
+        int ownId=arena.PrivateFor(1).EntityId,targetId=arena.PrivateFor(2).EntityId;
+        int original=arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance;
+        Assert.True(arena.Submit(2,new ArenaInput(1,0,0,false,1)));
+        arena.Step();
+        int expected=arena.PublicSnapshot().Single(e=>e.EntityId==targetId).Appearance;
+        Assert.NotEqual(original,expected);
+        Assert.True(arena.Submit(1,new ArenaInput(++sequence,0,0,false,4)));
+        arena.Step();
+        Assert.Equal(expected,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+        Assert.True(arena.PrivateFor(1).Skills.MorphCooldownMs>0);
+        Assert.Equal(0,arena.PrivateFor(1).Score);
+        for(int i=0;i<181;i++)arena.Step();
+        Assert.Equal(original,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+    }
+
+    [Fact]
+    public void MorphCanCopyDecoyAndDoesNotRequireDifferentAppearanceOrHiddenRole()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30);
+        int ownId=arena.PrivateFor(1).EntityId;
+        int original=arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance;
+        arena.Submit(1,new ArenaInput(1,0,0,false,3));arena.Step();
+        arena.Submit(1,new ArenaInput(2,0,0,false,1));arena.Step();
+        Assert.NotEqual(original,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+        arena.Submit(1,new ArenaInput(3,0,0,false,4));arena.Step();
+        Assert.Equal(original,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+        Assert.True(arena.PrivateFor(1).Skills.MorphCooldownMs>0);
+    }
+
+    [Fact]
+    public void MorphRespectsWorldOcclusionEvenWhenBodyIsInRange()
+    {
+        var arena=new AuthoritativeArena(new[]{1,2,3,4},0,7,30,new OccludedWorld());
+        int sequence=Approach(arena,2);
+        int ownId=arena.PrivateFor(1).EntityId;
+        int before=arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance;
+        arena.Submit(1,new ArenaInput(++sequence,0,0,false,4));arena.Step();
+        Assert.Equal(0,arena.PrivateFor(1).Skills.MorphCooldownMs);
+        Assert.Equal(before,arena.PublicSnapshot().Single(e=>e.EntityId==ownId).Appearance);
+    }
+
+    private sealed class OccludedWorld:IArenaWorld
+    {
+        public void Register(int id,ArenaPoint point){}
+        public ArenaPoint Move(int id,ArenaPoint from,ArenaPoint desired)=>desired;
+        public bool TryPlace(int id,ArenaPoint point)=>true;
+        public void SetVisible(int id,bool visible){}
+        public bool ClearLine(int actor,int victim,ArenaPoint from,ArenaPoint to)=>false;
     }
 
     [Fact]
