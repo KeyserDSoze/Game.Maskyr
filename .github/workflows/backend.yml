@@ -46,8 +46,8 @@ jobs:
           files = list(pathlib.Path("TestResults/Postgres").rglob("*.trx"))
           total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
           print(f"Executed PostgreSQL tests: {total}")
-          if total < 35:
-              raise SystemExit("Expected at least thirty-five executed PostgreSQL integration tests.")
+          if total < 36:
+              raise SystemExit("Expected at least thirty-six executed PostgreSQL integration tests.")
           PY
       - name: Local login helper unit test
         run: python3 scripts/test-local-login.py

@@ -26,8 +26,12 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
     public Task<RankedRunGrant?> IssueAsync(Guid matchId,CancellationToken ct)
     {
         if(matchId==Guid.Empty)return Task.FromResult<RankedRunGrant?>(null);
-        return Transaction<RankedRunGrant?>(async(c,tx,now)=>
-        {
+        return Transaction((c,tx,now)=>IssueWithinAsync(c,tx,now,matchId,ct),ct);
+    }
+
+    internal static async Task<RankedRunGrant?> IssueWithinAsync(NpgsqlConnection c,NpgsqlTransaction tx,
+        DateTimeOffset now,Guid matchId,CancellationToken ct)
+    {
             string token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             await using var insert=Cmd(c,tx,"""
                 INSERT INTO maskyr_ranked_runs(match_id,token_hash,issued_at,expires_at,season_key)
@@ -41,7 +45,6 @@ public sealed class PostgresRankedRunStore(PostgresConnection db,TimeProvider cl
                 """,("hash",TokenHash(token)!),("now",now),("match",matchId),("finish",now.AddSeconds(RankedRunRules.DurationSeconds)));
             await using var reader=await insert.ExecuteReaderAsync(ct);
             return await reader.ReadAsync(ct)?new RankedRunGrant(matchId,token,reader.GetFieldValue<DateTimeOffset>(0)):null;
-        },ct);
     }
 
     public Task<bool> StartAsync(Guid matchId,string token,CancellationToken ct)

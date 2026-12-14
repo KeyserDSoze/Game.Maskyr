@@ -1,0 +1,104 @@
+using System.Security.Cryptography;
+using Game.Maskyr.Business.Progression;
+using Game.Maskyr.Domains.Matchmaking;
+using Game.Maskyr.Domains.Progression;
+using Game.Maskyr.Infrastructures.Persistence;
+using Npgsql;
+using static Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore;
+
+namespace Game.Maskyr.Infrastructures.Progression;
+
+public sealed class PostgresRankedAllocator(PostgresConnection db,ProgressionPolicy policy,TimeProvider clock):IRankedAllocator
+{
+    private async Task<T> Transaction<T>(Func<NpgsqlConnection,NpgsqlTransaction,DateTimeOffset,Task<T>> action,CancellationToken ct)
+    {
+        await using var c=await db.OpenAsync(ct);
+        await using var tx=await c.BeginTransactionAsync(ct);
+        await using(var gate=Cmd(c,tx,"SELECT pg_advisory_xact_lock(128019,3)"))
+            await gate.ExecuteNonQueryAsync(ct);
+        var result=await action(c,tx,clock.GetUtcNow());
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    public Task<RankedAllocation?> AllocateAsync(IReadOnlyList<Guid> players,CancellationToken ct)
+    {
+        if(players is null||players.Count!=4)return Task.FromResult<RankedAllocation?>(null);
+        var roster=players.ToArray();
+        if(roster.Length!=4||roster.Any(p=>p==Guid.Empty)||roster.Distinct().Count()!=4)
+            return Task.FromResult<RankedAllocation?>(null);
+        return Transaction<RankedAllocation?>(async(c,tx,now)=>
+        {
+            foreach(var player in roster)
+            {
+                if((await View(c,tx,player,now,ct)).State!="idle")return null;
+                await using var eligible=Cmd(c,tx,"""
+                    SELECT EXISTS(SELECT 1 FROM maskyr_players WHERE id=@player)
+                    AND NOT EXISTS(SELECT 1 FROM maskyr_practice_lobby_members p
+                        JOIN maskyr_practice_lobbies l ON l.id=p.lobby_id WHERE p.player_id=@player AND l.expires_at>@now)
+                    """,("player",player),("now",now));
+                if(await eligible.ExecuteScalarAsync(ct) is not true)return null;
+            }
+            var match=Guid.NewGuid();
+            await using(var create=Cmd(c,tx,"""
+                INSERT INTO maskyr_matches(id,mode,kind,policy_version,created_at,admission_until,expires_at)
+                VALUES(@match,'deathmatch','ranked',@version,@now,@admit,@expiry)
+                """,("match",match),("version",policy.Version),("now",now),("admit",now.AddMinutes(2)),("expiry",now.AddMinutes(15))))
+                await create.ExecuteNonQueryAsync(ct);
+            for(int i=0;i<roster.Length;i++)
+            {
+                await using var member=Cmd(c,tx,"INSERT INTO maskyr_match_members(match_id,player_id,slot) VALUES(@match,@player,@slot)",
+                    ("match",match),("player",roster[i]),("slot",i+1));
+                await member.ExecuteNonQueryAsync(ct);
+            }
+            var pins=await PostgresRankedLoadoutPinning.PinWithinAsync(c,tx,policy,match,now,ct);
+            var grant=await PostgresRankedRunStore.IssueWithinAsync(c,tx,now,match,ct)
+                ??throw new InvalidOperationException("Ranked grant could not be issued.");
+            return new RankedAllocation(grant,pins);
+        },ct);
+    }
+
+    public Task<AdmissionTicket?> IssueTicketAsync(Guid matchId,Guid playerId,string runToken,CancellationToken ct)
+    {
+        var hash=PostgresRankedRunStore.TokenHash(runToken);
+        if(hash is null||matchId==Guid.Empty||playerId==Guid.Empty)return Task.FromResult<AdmissionTicket?>(null);
+        return Transaction<AdmissionTicket?>(async(c,tx,now)=>
+        {
+            var token=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            await using var update=Cmd(c,tx,"""
+                UPDATE maskyr_match_members p SET ticket_hash=@ticket,ticket_until=LEAST(@until,m.admission_until)
+                FROM maskyr_matches m,maskyr_ranked_runs run,maskyr_ranked_loadouts pin
+                WHERE m.id=@match AND p.match_id=m.id AND p.player_id=@player
+                AND run.match_id=m.id AND run.token_hash=@run AND run.revoked_at IS NULL AND run.started_at IS NULL AND run.expires_at>@now
+                AND pin.match_id=p.match_id AND pin.player_id=p.player_id AND pin.slot=p.slot AND pin.policy_version=m.policy_version
+                AND p.admitted_at IS NULL AND m.state='allocated' AND m.kind='ranked' AND m.admission_until>@now
+                RETURNING p.ticket_until
+                """,("ticket",PostgresRankedRunStore.TokenHash(token)!),("until",now.AddSeconds(45)),("match",matchId),
+                ("player",playerId),("run",hash),("now",now));
+            await using var reader=await update.ExecuteReaderAsync(ct);
+            return await reader.ReadAsync(ct)?new AdmissionTicket(matchId,token,reader.GetFieldValue<DateTimeOffset>(0)):null;
+        },ct);
+    }
+
+    public Task<RankedLoadout?> AdmitAsync(Guid matchId,string ticket,string runToken,CancellationToken ct)
+    {
+        var hash=PostgresRankedRunStore.TokenHash(runToken);
+        var ticketHash=PostgresRankedRunStore.TokenHash(ticket);
+        if(hash is null||ticketHash is null||matchId==Guid.Empty)return Task.FromResult<RankedLoadout?>(null);
+        return Transaction<RankedLoadout?>(async(c,tx,now)=>
+        {
+            await using var update=Cmd(c,tx,"""
+                UPDATE maskyr_match_members p SET admitted_at=@now,ticket_hash=NULL,ticket_until=NULL
+                FROM maskyr_matches m,maskyr_ranked_runs run,maskyr_ranked_loadouts pin
+                WHERE m.id=@match AND p.match_id=m.id AND p.ticket_hash=@ticket AND p.ticket_until>@now
+                AND run.match_id=m.id AND run.token_hash=@run AND run.revoked_at IS NULL AND run.started_at IS NULL AND run.expires_at>@now
+                AND pin.match_id=p.match_id AND pin.player_id=p.player_id AND pin.slot=p.slot AND pin.policy_version=m.policy_version
+                AND p.admitted_at IS NULL AND m.state='allocated' AND m.kind='ranked' AND m.admission_until>@now
+                RETURNING pin.slot,pin.player_id,pin.policy_version,pin.character_id,pin.skill_ids
+                """,("match",matchId),("ticket",ticketHash),("run",hash),("now",now));
+            await using var reader=await update.ExecuteReaderAsync(ct);
+            return await reader.ReadAsync(ct)?new RankedLoadout(reader.GetInt32(0),reader.GetGuid(1),reader.GetString(2),
+                reader.GetString(3),Array.AsReadOnly(reader.GetFieldValue<string[]>(4))):null;
+        },ct);
+    }
+}

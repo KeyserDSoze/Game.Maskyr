@@ -15,6 +15,14 @@ public sealed class PostgresRankedLoadoutPinning(PostgresConnection db,Progressi
         await using var tx=await c.BeginTransactionAsync(ct);
         await using(var gate=new NpgsqlCommand("SELECT pg_advisory_xact_lock(128019,3)",c,tx))
             await gate.ExecuteNonQueryAsync(ct);
+        var result=await PinWithinAsync(c,tx,policy,matchId,clock.GetUtcNow(),ct);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    internal static async Task<IReadOnlyList<RankedLoadout>> PinWithinAsync(NpgsqlConnection c,NpgsqlTransaction tx,
+        ProgressionPolicy policy,Guid matchId,DateTimeOffset now,CancellationToken ct)
+    {
         string version;
         DateTimeOffset admissionUntil;
         await using(var lookup=new NpgsqlCommand("""
@@ -52,10 +60,9 @@ public sealed class PostgresRankedLoadoutPinning(PostgresConnection db,Progressi
         {
             if(existing.Count!=4||existing.Any(p=>p.PolicyVersion!=version||!members.Any(m=>m.Slot==p.Slot&&m.Player==p.PlayerId)))
                 throw new InvalidOperationException("Incomplete or inconsistent historical loadouts.");
-            await tx.CommitAsync(ct);
             return existing.AsReadOnly();
         }
-        if(version!=policy.Version||clock.GetUtcNow()>=admissionUntil||members.Any(m=>m.Admitted))
+        if(version!=policy.Version||now>=admissionUntil||members.Any(m=>m.Admitted))
             throw new InvalidOperationException("Ranked loadouts must be pinned before admission with current policy.");
         var pins=new List<RankedLoadout>();
         // Members are in database UUID order, matching ranked settlement lock order.
@@ -73,7 +80,6 @@ public sealed class PostgresRankedLoadoutPinning(PostgresConnection db,Progressi
             await insert.ExecuteNonQueryAsync(ct);
             pins.Add(new RankedLoadout(member.Slot,member.Player,version,selection.CharacterId,Array.AsReadOnly(selection.Skills)));
         }
-        await tx.CommitAsync(ct);
         return pins.OrderBy(p=>p.Slot).ToArray();
     }
 }

@@ -53,6 +53,7 @@ builder.Services.AddSingleton<PostgresRankedSettlement>();
 builder.Services.AddSingleton<IRankedMatchSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
 builder.Services.AddSingleton<IRankedRunSettlement>(services=>services.GetRequiredService<PostgresRankedSettlement>());
 builder.Services.AddSingleton<IRankedRunStore,PostgresRankedRunStore>();
+builder.Services.AddSingleton<IRankedAllocator,PostgresRankedAllocator>();
 builder.Services.AddSingleton<IRankedSeasonStore,PostgresRankedSeasonStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();

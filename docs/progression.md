@@ -37,3 +37,6 @@ docker compose -p maskyr-local-multiplayer -f scripts/compose.yaml -f scripts/co
 This explicit local Development CLI does not start the API or activate ranked. No HTTP season creation. The profile includes a bilingual current-season panel; no fabricated rank when no recorded result. Native Unity remains unverified.
 
 Competitive client validation checks the season key, bounded window, nonnegative totals, exact outcome sum, provisional points formula and rank/participant consistency before rendering. An active unranked player sees an explicit localized unranked label and the aggregate participant count. No new public endpoints or authority changes.
+
+## Internal ranked allocation
+The internal allocator creates a four-player idle roster, exact pinned loadouts and scoped grant atomically. Only the matching grant authorizes issuance and consumption of one-use ranked player tickets. The same grant controls start and terminal settlement. Practice cannot consume ranked tickets. No public queue, native gateway or result submission route is registered; the current client remains practice-only. See ADR 0034.
