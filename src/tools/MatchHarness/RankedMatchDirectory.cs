@@ -18,6 +18,8 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
             lock(gate)if(stopping||rooms.Count>=8)return null;
             var allocation=await client.AllocateAsync(players,ct);
             if(allocation is null)return null;
+            // Do not revoke an already retained grant if a malfunctioning transport repeats a match ID.
+            lock(gate)if(rooms.ContainsKey(allocation.Grant.MatchId))return null;
             RankedMatchRoom? room=null;
             try
             {
@@ -64,7 +66,7 @@ internal sealed class RankedMatchDirectory(IRankedWorkerClient client,RoomSimula
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/Maskyr.Rules.AuthoritativeArena.TickRate));
+        using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/global::Maskyr.Rules.AuthoritativeArena.TickRate));
         while(await timer.WaitForNextTickAsync(stoppingToken))
         {
             RankedMatchRoom[] snapshot;

@@ -93,6 +93,9 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
         {
             if(state is "aborted" or "finished" or "unconfirmed")return;
             var now=clock.GetUtcNow();
+            // The durable reply remains authoritative even if it is observed at the lease boundary.
+            if(state=="settling"&&settlement is {IsCompletedSuccessfully:true}&&settlement.Result)
+            {Finish("finished");return;}
             if(now>=ExpiresAt)
             {
                 if(state=="settling"){Finish("unconfirmed");return;}
@@ -109,8 +112,7 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
                         if(simulation.Failed){AbortCore();return;}
                         if(!simulation.Ready)return;
                         var initial=simulation.Frame;
-                        if(initial is null||initial.Tick!=0||initial.RemainingMs!=480000||initial.Private.Length!=4||
-                            initial.Private.Where((view,i)=>view.EquippedMask!=pins[i].EquippedMask).Any())
+                        if(initial is null||!ValidInitial(initial))
                         {AbortCore();return;}
                         state="authorizing";
                         start=Call(()=>client.StartAsync(allocation.Grant,CancellationToken.None));
@@ -156,6 +158,22 @@ internal sealed class RankedMatchRoom:ISocketRoom,IDisposable
                 else AbortCore();
             }
         }
+    }
+
+    private bool ValidInitial(SceneBridgeFrame frame)
+    {
+        if(frame.Tick!=0||frame.RemainingMs!=480000||frame.Private is not {Length:4}||
+            frame.Entities is null||frame.Entities.Length<4||frame.Entities.Length>SceneBridgeCodec.MaxCrowd+4||
+            frame.Private.Select(p=>p.EntityId).Distinct().Count()!=4||
+            frame.Entities.Select(e=>e.EntityId).Distinct().Count()!=frame.Entities.Length||
+            frame.Winners is not {Length:0})return false;
+        for(int i=0;i<4;i++)
+        {
+            var view=frame.Private[i];
+            if(view.EntityId<=0||view.EquippedMask!=pins[i].EquippedMask||view.Score!=0||view.AcknowledgedSequence!=0||
+                !frame.Entities.Any(e=>e.EntityId==view.EntityId&&e.Appearance==pins[i].Appearance))return false;
+        }
+        return true;
     }
 
     private static Task<bool> Call(Func<Task<bool>> action)

@@ -98,3 +98,5 @@ Additional regression sources exercise the complete opt-in HTTP flow with the re
 
 ## Ranked room orchestration
 Previous CI 49284480993 failed compilation on two xUnit2031 assertions; corrected in d414de9 without weakening analyzers. New test-first room cases cover delayed start/settlement acknowledgement, monotonic minimum elapsed time, pin rejection, duplicate admission, disconnect abort, ambiguous settlement without abort, and separate opt-in four-socket admission with private masks. The deterministic unit simulation advances directly to a terminal frame to test orchestration, not gameplay. The socket case uses a flat real arena and fake control-plane port, not a native timed four-player match. Execution pending (#38).
+
+Ranked room CI 49294006046 failed build on namespace resolution (CS0234); corrected with explicit global namespace, without changing analyzer policy. Additional regression sources check a transient settlement retry with the identical frame, durable acknowledgement observed at expiry, startup appearance validation and missing opt-in routes. Previous analyzer correction CI 49293218224 completed successfully.
