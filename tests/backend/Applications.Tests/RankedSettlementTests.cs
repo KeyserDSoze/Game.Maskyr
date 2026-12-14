@@ -472,6 +472,45 @@ public sealed class RankedSettlementTests
         Assert.Equal("Victory",winner.Outcome);Assert.Equal(100,winner.AwardedXp);
         var loser=Assert.Single((await history.GetAsync(fixture.Players[1],20,Ct)).Items,x=>x.Kind=="ranked");
         Assert.Equal("Defeat",loser.Outcome);Assert.Equal(40,loser.AwardedXp);
+        var exact=await history.GetMatchAsync(fixture.Players[0],matchId,Ct);
+        Assert.Equal(winner,exact);
+        Assert.True(exact!.HasTotalXpAfter);
+        Assert.Equal(100L,exact.TotalXpAfter);
+        Assert.Null(await history.GetMatchAsync(Guid.NewGuid(),matchId,Ct));
+        Assert.Null(await history.GetMatchAsync(fixture.Players[0],Guid.NewGuid(),Ct));
+        Assert.Equal(loser,await history.GetMatchAsync(fixture.Players[1],matchId,Ct));
+    }
+
+    [Fact]
+    public async Task RankedInvitationPreflightIsReadOnlyAndBoundToOwnLiveTicketAndMatch()
+    {
+        using var db=Database();
+        var fixture=await Fixture(db,"practice");
+        var clock=new RunClock();
+        var practice=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,clock);
+        await practice.ClosePracticeAsync(fixture.Id,"aborted",Ct);
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        var allocation=Assert.IsType<RankedAllocation>(await allocator.AllocateAsync(fixture.Players,Ct));
+        var match=allocation.Grant.MatchId;var grant=allocation.Grant.Token;
+        var ticket=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(
+            await allocator.IssueTicketAsync(match,fixture.Players[0],grant,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[1],ticket.Token,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(Guid.NewGuid(),fixture.Players[0],ticket.Token,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[0],grant,Ct));
+        Assert.True(await allocator.CheckInvitationAsync(match,fixture.Players[0],ticket.Token,Ct));
+        Assert.True(await allocator.CheckInvitationAsync(match,fixture.Players[0],ticket.Token,Ct));
+        var rotated=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(
+            await allocator.IssueTicketAsync(match,fixture.Players[0],grant,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[0],ticket.Token,Ct));
+        Assert.True(await allocator.CheckInvitationAsync(match,fixture.Players[0],rotated.Token,Ct));
+        Assert.NotNull(await allocator.AdmitAsync(match,rotated.Token,grant,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[0],rotated.Token,Ct));
+        var other=Assert.IsType<Game.Maskyr.Domains.Matchmaking.AdmissionTicket>(
+            await allocator.IssueTicketAsync(match,fixture.Players[1],grant,Ct));
+        clock.Now=other.ExpiresAt;
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[1],other.Token,Ct));
+        Assert.True(await new PostgresRankedRunStore(db,clock).AbortAsync(match,grant,Ct));
+        Assert.False(await allocator.CheckInvitationAsync(match,fixture.Players[1],other.Token,Ct));
     }
 
     private static async Task<string> MatchState(PostgresConnection db,Guid match)

@@ -6,6 +6,44 @@ namespace Maskyr.Tests
 {
     public sealed class ProfileWireTests
     {
+        [Test] public void RankedInvitationAndFrameStatesAreExplicit()
+        {
+            var id=System.Guid.NewGuid();
+            Assert.IsTrue(SnapshotValidation.ValidRankedInvitation(id.ToString(),new string('A',64)));
+            Assert.IsFalse(SnapshotValidation.ValidRankedInvitation(id.ToString(),new string('Z',64)));
+            Assert.IsFalse(SnapshotValidation.ValidRankedInvitation(System.Guid.Empty.ToString(),new string('A',64)));
+            var frame=new SnapshotMessage{state="settling",tick=14400,remainingMs=0,
+                self=new PrivateMessage{equippedMask=2}};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateMatchState(frame,true));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateMatchState(frame,false));
+            frame.state="finished";frame.outcome="draw";
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateMatchState(frame,true));
+            frame.self.equippedMask=255;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateMatchState(frame,true));
+            frame.self.equippedMask=2;frame.tick=14399;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateMatchState(frame,true));
+            frame.state="aborted";frame.tick=0;frame.outcome=null;frame.self=null;
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateMatchState(frame,true));
+        }
+
+        [Test] public void ExactRankedReceiptRejectsWrongMatchPracticeAndFabricatedReward()
+        {
+            var id=System.Guid.NewGuid();
+            var receipt=new MatchHistoryItem{matchId=id.ToString(),kind="ranked",mode="deathmatch",state="completed",
+                closedAt="2026-12-14T12:00:00Z",hasScore=true,score=0,outcome="Draw"};
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedReceipt(receipt,id));
+            receipt.awardedXp=100;
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedReceipt(receipt,id));
+            receipt.outcome="Victory";receipt.hasTotalXpAfter=true;receipt.totalXpAfter=100;
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedReceipt(receipt,id));
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedReceipt(receipt,System.Guid.NewGuid()));
+            receipt.kind="practice";
+            Assert.Throws<System.IO.InvalidDataException>(()=>SnapshotValidation.ValidateRankedReceipt(receipt,id));
+            receipt.kind="ranked";receipt.state="aborted";receipt.hasScore=false;receipt.outcome=null;
+            receipt.awardedXp=0;receipt.hasTotalXpAfter=false;receipt.totalXpAfter=0;
+            Assert.DoesNotThrow(()=>SnapshotValidation.ValidateRankedReceipt(receipt,id));
+        }
+
         [Test] public void MatchHistoryWireDistinguishesZeroScoreFromMissingScore()
         {
             var page=JsonUtility.FromJson<MatchHistoryMessage>("{\"items\":[{\"mode\":\"wanted\",\"state\":\"completed\",\"hasScore\":true,\"score\":0,\"outcome\":\"Draw\",\"awardedXp\":0},{\"mode\":\"deathmatch\",\"state\":\"aborted\",\"hasScore\":false,\"awardedXp\":0}]}");
