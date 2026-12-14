@@ -16,3 +16,6 @@ Audio: spatial footsteps, crowds, environments, ability cues, original/licensed 
 
 ## Online practice expansion
 Deathmatch, Wanted (30-second contract rotation), Assassinate (no assigned target) share the same practice arena, ability sandbox and four-player admission. Practice results and recent history do not award XP. Ranked immutable loadout pinning is implemented internally; public ranked queue, independent worker authorization and result ingress remain disabled/unimplemented. Manhunt now adds 2v2 teams, two four-minute rounds, role reversal, hunter eliminations and runner survival points. Team result is persisted without practice XP. Values provisional. See ADR 0023–0028.
+
+## Manhunt survival refinement
+Survival points now require uninterrupted logical life during a full 15-second interval, rather than only being alive at the checkpoint. The existing reward and round schedule remain provisional; blocked physical respawn placement is a separate acceptance concern (#69).

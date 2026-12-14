@@ -28,3 +28,6 @@ The online simulation rotates first action priority over the server-ordered rost
 
 ### Online social blend bonus
 The existing +100 normal/+150 blended hit values are retained. The direct-strike bonus now derives from at least two other visible figures with matching current appearance and comparable walking speed within 2.8m, using the same pure predicate as the practice cue. Players, NPCs and decoys are eligible without role classification. The authority evaluates actual strike-time state; no client-supplied bonus, geometry or score. This intentionally changes bonus eligibility in online practice and ranked preview; offline practice and delayed Poison scoring are unchanged. See ADR 0057 (#67).
+
+### Manhunt uninterrupted survival intervals
+A runner earns the existing +50 only after an entire 15-second logical life interval without elimination. Its scheduled respawn time must be at or before the interval start; respawning partway through does not qualify even if alive at the checkpoint. At exact halftime the checkpoint still belongs to the preceding round. Team totals, interval length, penalties and winner semantics are unchanged. This counts logical life; delayed world placement when all respawn positions are blocked is not yet incorporated into survival eligibility. Shared practice rules only; ranked remains Deathmatch. See ADR 0058 (#69).

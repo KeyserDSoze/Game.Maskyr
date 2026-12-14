@@ -134,7 +134,9 @@ namespace Maskyr.Rules
                 long interval=teams.SurvivalIntervalMs;
                 for(long at=(NowMs/interval+1)*interval;at<=Math.Min(timeMs,duration);at+=interval)
                     foreach(var player in players)
-                        if(!teams.IsHunter(player.Key,at-1,duration)&&player.Value.RespawnAt<=at)
+                        // A completed interval must be uninterrupted logical life; a respawn
+                        // inside the interval cannot earn its survival reward.
+                        if(!teams.IsHunter(player.Key,at-1,duration)&&player.Value.RespawnAt<=at-interval)
                             player.Value.Score=checked(player.Value.Score+teams.SurvivalScore);
             }
             NowMs = timeMs;
