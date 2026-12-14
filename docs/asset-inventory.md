@@ -18,3 +18,8 @@ For every future imported asset record source URL, author, license/version, redi
 | Shared avatar joints and palette | AvatarPresentation / ArticulatedGait | Original rigid geometry and motion | Prototype |
 | Stone step and water/wind/market rustle | FootstepSound / SoundscapeSound | Original synthesis; market bed has no vocals | Prototype |
 | Smoke puff alpha texture | SmokePuffShape / NetworkSurfaceLibrary | Original procedural alpha map | Particle preview |
+
+| Unreal V2 courtyard and avatar studies | MaskyrArtStudy / MaskyrStudyStage original geometry using engine primitives | Project-authored transforms, no imported third-party assets | Procedural prototype |
+| Unreal generated material graphs | generate_materials.py | Original project-authored parameters; no external texture samples | Material study |
+| Unreal synthetic PCM | scripts/unreal-audio.py / generate_audio.py | Original deterministic synthesis; no samples, speech or music | Audio study |
+| Unreal smoke wisps | MaskyrStudyStage generated translucent material | Original geometry/material study | Prototype |

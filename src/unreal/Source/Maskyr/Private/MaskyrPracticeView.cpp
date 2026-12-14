@@ -230,7 +230,9 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
         const FVector Before=V.Position;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
-        if(bAnimate&&V.bVisible&&V.Cadence.Advance(FVector::Dist(Before,V.Position)))
+        const double Distance=FVector::Dist(Before,V.Position);
+        V.Speed=Dt>0?static_cast<float>(FMath::Clamp(Distance/(100.0*Dt),0.0,3.2)):0;
+        if(bAnimate&&V.bVisible&&V.Cadence.Advance(Distance))
             Steps.Add({Pair.Key,V.Position-FVector(0,0,95)});
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
     }

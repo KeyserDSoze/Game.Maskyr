@@ -14,3 +14,6 @@ Four role-independent articulated avatar prototypes and distance-driven gait are
 
 ## Network courtyard and sound study 02
 The network presentation is generated from shared authoritative geometry: facades, market counters, fountain, batched paving and distant scenery, renderer-specific procedural material maps and an opt-in HDRP global volume. Four avatars share a richer rigid hierarchy and palette. Water, wind and non-vocal market rustle are original synthetic spatial loops; footsteps use a shared 12-voice pool and observed locomotion only. No final art/audio or role-cue review. See ADR 0021/0022.
+
+## Unreal art study V2
+Unreal is the active engine direction; Unity remains a reference. New live/review stage groups original primitive geometry into instanced shape/material batches, with four articulated rigid avatars, distance gait, idle gestures, two detail levels, 480 paving slabs, layered fountain, facades, decorative arches and market counters. Generated color/roughness/metallic study materials, warm directional/sky lighting and bounded translucent smoke. Original synthesized footsteps and water/wind/market beds. These are first art studies, not final skeletal meshes, photorealistic textures, mocap, Lumen performance measurements or a visually approved game. See docs/unreal-presentation.md.
