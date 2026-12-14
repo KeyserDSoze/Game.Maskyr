@@ -8,11 +8,25 @@ public sealed record RankedRatingChange(Guid MatchId,string PolicyVersion,int Be
     public int Delta=>After-Before;
 }
 
+public sealed record RankedRatingHistoryItem(Guid MatchId,string PolicyVersion,int Before,int After,long PlayedAfter,DateTimeOffset ClosedAt)
+{
+    public int Delta=>After-Before;
+}
+public sealed record RankedRatingHistory(IReadOnlyList<RankedRatingHistoryItem> Items,long? NextBeforePlayed)
+{
+    public bool HasMore=>NextBeforePlayed.HasValue;
+}
+public sealed record RankedRatingStanding(string PolicyVersion,int Rating,long Played,string Tier,int PeakRating,long? Position,long Participants)
+{
+    public bool HasPosition=>Position.HasValue;
+}
+
 // Versioned, provisional four-player Elo. Scores establish order only, not magnitude.
 public static class RankedRatingRules
 {
     public const string Version="elo-v1";
     public const int Initial=1000,Minimum=100,Maximum=3000,K=32,PlacementMatches=10;
+    public const int HistoryDefault=20,HistoryLimit=50;
 
     public static bool Valid(int rating)=>rating>=Minimum&&rating<=Maximum;
 
