@@ -1,0 +1,119 @@
+using System.Collections.Concurrent;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using Game.Maskyr.MatchHarness;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Xunit;
+
+namespace Game.Maskyr.Applications.Tests;
+
+public sealed class MatchTransportTests
+{
+    [Fact]
+    public async Task FourSocketsStartOneMatchAndReceivePrivateState()
+    {
+        var match=Guid.NewGuid();
+        var admission=new FixtureAdmission(match);
+        using var factory=Factory(admission);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct=timeout.Token;
+        var sockets=new List<WebSocket>();
+        try
+        {
+            for(int i=1;i<=4;i++)
+            {
+                var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/match/{match}"),ct);
+                sockets.Add(socket);
+                await Send(socket,new {version=1,ticket=FixtureAdmission.Token(i)},ct);
+            }
+            var frames=await Task.WhenAll(sockets.Select(s=>Until(s,e=>e.GetProperty("state").GetString()=="running",ct)));
+            var own=frames.Select(f=>f.GetProperty("self").GetProperty("entityId").GetInt32()).ToArray();
+            Assert.Equal(4,own.Distinct().Count());
+            foreach(var frame in frames)
+            {
+                var entities=frame.GetProperty("entities");
+                Assert.Equal(28,entities.GetArrayLength());
+                Assert.Contains(entities.EnumerateArray(),e=>e.GetProperty("entityId").GetInt32()==own[0]);
+                foreach(var e in entities.EnumerateArray())
+                {
+                    Assert.False(e.TryGetProperty("slot",out _));
+                    Assert.False(e.TryGetProperty("playerId",out _));
+                    Assert.False(e.TryGetProperty("targetAppearance",out _));
+                    Assert.False(e.TryGetProperty("role",out _));
+                }
+            }
+
+            var x=frames[0].GetProperty("self").GetProperty("x").GetSingle();
+            await Send(sockets[0],new {version=1,sequence=1,x=1,z=0,strike=false},ct);
+            var moved=await Until(sockets[0],e=>e.TryGetProperty("self",out var self)&&self.ValueKind==JsonValueKind.Object&&
+                self.GetProperty("acknowledgedSequence").GetInt32()==1&&self.GetProperty("x").GetSingle()>x,ct);
+            Assert.Equal(own[0],moved.GetProperty("self").GetProperty("entityId").GetInt32());
+
+            // Disconnect aborts this dev match; it never submits a result or XP.
+            await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            var aborted=await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct);
+            Assert.Equal("aborted",aborted.GetProperty("state").GetString());
+        }
+        finally { foreach(var socket in sockets){socket.Abort();socket.Dispose();} }
+    }
+
+    [Fact]
+    public async Task InvalidTicketOrProtocolCannotEnterRoom()
+    {
+        var match=Guid.NewGuid();
+        using var factory=Factory(new FixtureAdmission(match));
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct=timeout.Token;
+        using var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/match/{match}"),ct);
+        await Send(socket,new {version=99,ticket=FixtureAdmission.Token(1)},ct);
+        var result=await socket.ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct);
+        Assert.Equal(WebSocketMessageType.Close,result.MessageType);
+    }
+
+    private static WebApplicationFactory<HarnessProgram> Factory(FixtureAdmission admission)=>
+        new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
+        {
+            b.UseEnvironment("Testing");
+            b.ConfigureTestServices(s=>{s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(admission);});
+        });
+
+    private static Task Send(WebSocket socket,object message,CancellationToken ct)=>
+        socket.SendAsync(new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(message)),WebSocketMessageType.Text,true,ct);
+
+    private static async Task<JsonElement> Until(WebSocket socket,Func<JsonElement,bool> predicate,CancellationToken ct)
+    {
+        var buffer=new byte[4096];
+        while(true)
+        {
+            using var memory=new MemoryStream();
+            WebSocketReceiveResult result;
+            do
+            {
+                result=await socket.ReceiveAsync(new ArraySegment<byte>(buffer),ct);
+                if(result.MessageType==WebSocketMessageType.Close)throw new InvalidOperationException("Unexpected socket closure.");
+                memory.Write(buffer,0,result.Count);
+            }while(!result.EndOfMessage);
+            using var document=JsonDocument.Parse(memory.ToArray());
+            if(predicate(document.RootElement))return document.RootElement.Clone();
+        }
+    }
+
+    private sealed class FixtureAdmission(Guid match):IMatchAdmissionClient
+    {
+        private readonly ConcurrentDictionary<int,byte> consumed=new();
+        public static string Token(int slot)=>slot.ToString("X64");
+        public Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)
+        {
+            if(matchId!=match)return Task.FromResult<HarnessAdmission?>(null);
+            for(int i=1;i<=4;i++)
+                if(ticket==Token(i)&&consumed.TryAdd(i,0))
+                    return Task.FromResult<HarnessAdmission?>(new(match,Guid.NewGuid(),i,4,"deathmatch","alpha-v1",DateTimeOffset.UtcNow.AddMinutes(15)));
+            return Task.FromResult<HarnessAdmission?>(null);
+        }
+    }
+}
