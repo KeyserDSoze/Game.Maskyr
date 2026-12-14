@@ -41,6 +41,9 @@ namespace Maskyr.Networking
         private NetworkEffects effects;
         private SpatialFootsteps footsteps;
         private ProfilePanel profilePanel;
+        private ClientSettingsPanel preferences;
+        private bool showSettings;
+        private float hudScale=1;
         private SnapshotMessage latest;
         private string locale,state="network-idle";
         public void Configure(FollowCamera camera)=>follow=camera;
@@ -55,12 +58,14 @@ namespace Maskyr.Networking
             footsteps=gameObject.AddComponent<SpatialFootsteps>();
             effects.Configure(courtyardArt,flatFloor,smokeMaterial);
             effects.SetMap(ArenaLayout.Flat);
-            locale=Application.systemLanguage==SystemLanguage.Italian?"it":"en";
+            preferences=new ClientSettingsPanel(Application.systemLanguage==SystemLanguage.Italian?"it":"en");
+            locale=preferences.Value.Locale;
         }
 
         private void Begin()
         {
             if(active!=null)return;
+            showSettings=false;
             ClearActors();
             latest=null;lastTick=-1;sequence=0;pendingStrike=false;pendingAbility=0;
             effects.Clear();footsteps.Clear();
@@ -194,7 +199,7 @@ namespace Maskyr.Networking
                 }
                 if(Gamepad.current!=null&&Gamepad.current.leftStick.ReadValue().sqrMagnitude>axis.sqrMagnitude)
                     axis=Gamepad.current.leftStick.ReadValue();
-                if(!Application.isFocused){axis=Vector2.zero;pendingStrike=false;pendingAbility=0;}
+                if(!Application.isFocused||showSettings){axis=Vector2.zero;pendingStrike=false;pendingAbility=0;}
                 bool strike=pendingStrike;pendingStrike=false;
                 int ability=pendingAbility;pendingAbility=0;
                 await Send(connection,new InputMessage{sequence=++sequence,x=axis.x,z=axis.y,strike=strike,ability=ability},ct);
@@ -257,7 +262,7 @@ namespace Maskyr.Networking
 
         private void Update()
         {
-            if(state=="network-running"&&Application.isFocused)
+            if(state=="network-running"&&Application.isFocused&&!showSettings)
             {
                 var keyboard=Keyboard.current;
                 if(pendingAbility==0&&keyboard!=null)
@@ -292,13 +297,34 @@ namespace Maskyr.Networking
 
         private void OnGUI()
         {
+            if(preferences==null)return;
+            var previous=GUI.matrix;var previousColor=GUI.color;var previousBackground=GUI.backgroundColor;
+            hudScale=Mathf.Max(.1f,Mathf.Min(Mathf.Clamp(Screen.height/720f,.5f,1.5f)*preferences.Value.UiScale,
+                Screen.width/680f,Screen.height/520f));
+            GUI.matrix=Matrix4x4.Scale(new Vector3(hudScale,hudScale,1));
+            try
+            {
+                if(preferences.Value.HighContrast)
+                {
+                    GUI.DrawTexture(new Rect(12,12,660,showSettings?425:380),Texture2D.blackTexture);
+                    GUI.color=Color.white;GUI.backgroundColor=Color.white;
+                }
+                DrawHud();
+            }
+            finally{GUI.matrix=previous;GUI.color=previousColor;GUI.backgroundColor=previousBackground;}
+        }
+        private void DrawHud()
+        {
             GUI.Label(new Rect(20,20,650,25),"MASKYR — "+LocalText.Get("network-title",locale));
             GUI.Label(new Rect(20,48,650,25),LocalText.Get(state,locale));
             if(active==null)
             {if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-start",locale)))Begin();}
             else if(GUI.Button(new Rect(20,78,260,32),LocalText.Get("network-cancel",locale)))active.Cancel();
-            if(GUI.Button(new Rect(290,78,50,32),"EN"))locale="en";
-            if(GUI.Button(new Rect(346,78,50,32),"IT"))locale="it";
+            if(GUI.Button(new Rect(290,78,50,32),"EN")){preferences.SetLocale("en");locale=preferences.Value.Locale;}
+            if(GUI.Button(new Rect(346,78,50,32),"IT")){preferences.SetLocale("it");locale=preferences.Value.Locale;}
+            if(GUI.Button(new Rect(402,78,148,32),LocalText.Get(showSettings?"settings-close":"settings-title",locale)))
+                showSettings=!showSettings;
+            if(showSettings){preferences.Draw();return;}
             if(state=="network-profile"&&profilePanel!=null)profilePanel.Draw(locale);
             if(latest!=null&&latest.self!=null)
             {
@@ -334,7 +360,7 @@ namespace Maskyr.Networking
             if(!camera)return;
             var screen=camera.WorldToScreenPoint(target.Actor.transform.position+Vector3.up*1.25f);
             if(screen.z>0&&screen.x>=0&&screen.x<=Screen.width&&screen.y>=0&&screen.y<=Screen.height)
-                GUI.Box(new Rect(screen.x-60,Screen.height-screen.y-28,120,28),LocalText.Get("revealed-target",locale));
+                GUI.Box(new Rect(screen.x/hudScale-60,(Screen.height-screen.y)/hudScale-28,120,28),LocalText.Get("revealed-target",locale));
         }
 
         private string Cooldown(long ms)=>ms>0?((ms+999)/1000)+"s":LocalText.Get("ready",locale);

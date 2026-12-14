@@ -1,11 +1,12 @@
 using System.Collections.Generic;
 using Maskyr.Rules;
+using Maskyr.Art;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Maskyr.Networking
 {
-    // Provisional ownerless smoke visualization. Collision/visibility remains server-owned.
+    // Ownerless smoke visualization. Collision/visibility remains server-owned.
     public sealed class NetworkEffects : MonoBehaviour
     {
         private readonly Dictionary<int,GameObject> effects=new();
@@ -48,14 +49,24 @@ namespace Maskyr.Networking
                                 if(material.HasProperty("_BaseColor"))material.SetColor("_BaseColor",new Color(.44f,.44f,.44f));
                             }
                         }
-                        item=GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                        item.name="Smoke volume preview";item.transform.SetParent(transform,false);
-                        var collider=item.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
-                        if(material)item.GetComponent<Renderer>().sharedMaterial=material;
+                        if(material&&material.renderQueue>=3000)
+                        {
+                            item=new GameObject("Smoke particles");
+                            item.transform.SetParent(transform,false);
+                            item.AddComponent<SmokeCloud>().Configure(material,effect.radius,effect.effectId);
+                        }
+                        else
+                        {
+                            // Existing legacy scenes may still reference the old opaque placeholder.
+                            item=GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                            item.name="Smoke volume preview";item.transform.SetParent(transform,false);
+                            var collider=item.GetComponent<Collider>();collider.enabled=false;Destroy(collider);
+                            if(material)item.GetComponent<Renderer>().sharedMaterial=material;
+                        }
                         effects.Add(effect.effectId,item);
                     }
                     item.transform.position=new Vector3(effect.x,1,effect.z);
-                    item.transform.localScale=new Vector3(effect.radius*2,2.4f,effect.radius*2);
+                    if(!item.GetComponent<SmokeCloud>())item.transform.localScale=new Vector3(effect.radius*2,2.4f,effect.radius*2);
                 }
             var removed=new List<int>();
             foreach(var pair in effects)if(!seen.Contains(pair.Key)){pair.Value.SetActive(false);Destroy(pair.Value);removed.Add(pair.Key);}

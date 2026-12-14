@@ -17,3 +17,4 @@ For every future imported asset record source URL, author, license/version, redi
 | Albedo, tangent normals, AO/smoothness mask | SurfaceRelief / NetworkSurfaceLibrary | Original procedural maps | PBR-style material study |
 | Shared avatar joints and palette | AvatarPresentation / ArticulatedGait | Original rigid geometry and motion | Prototype |
 | Stone step and water/wind/market rustle | FootstepSound / SoundscapeSound | Original synthesis; market bed has no vocals | Prototype |
+| Smoke puff alpha texture | SmokePuffShape / NetworkSurfaceLibrary | Original procedural alpha map | Particle preview |

@@ -101,6 +101,39 @@ namespace Maskyr.Editor
             }
             AssetDatabase.CreateAsset(material,path);return material;
         }
+        public Material SmokeMaterial()
+        {
+            string path=Folder+"/Smoke billboard.mat";
+            var material=AssetDatabase.LoadAssetAtPath<Material>(path);
+            if(material)return material;
+            string texturePath=Folder+"/Smoke puff.asset";
+            var texture=AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            if(!texture)
+            {
+                const int size=128;
+                texture=new Texture2D(size,size,TextureFormat.RGBA32,true,false){name="Original smoke puff",
+                    wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+                var pixels=new Color32[size*size];
+                for(int y=0;y<size;y++)
+                for(int x=0;x<size;x++)
+                    pixels[y*size+x]=new Color32(153,150,144,Byte(SmokePuffShape.Alpha(x/(size-1d),y/(size-1d),73)*.55));
+                texture.SetPixels32(pixels);texture.Apply(true,false);
+                AssetDatabase.CreateAsset(texture,texturePath);
+            }
+            var shader=Shader.Find(Hdrp?"HDRP/Unlit":"Unlit/Transparent");
+            if(!shader)throw new InvalidOperationException("Smoke billboard shader unavailable.");
+            material=new Material(shader){name="Smoke billboard"};
+            if(Hdrp)
+            {
+                material.SetColor("_UnlitColor",Color.white);
+                material.SetTexture("_UnlitColorMap",texture);
+                UnityEngine.Rendering.HighDefinition.HDMaterial.SetSurfaceType(material,true);
+                if(!UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(material))
+                    throw new InvalidOperationException("HDRP smoke material could not be validated.");
+            }
+            else material.SetTexture("_MainTex",texture);
+            AssetDatabase.CreateAsset(material,path);return material;
+        }
         public Maskyr.Art.AvatarMaterialPalette AvatarPalette()
         {
             string path=Folder+"/AvatarPalette.asset";
