@@ -29,8 +29,9 @@ namespace Maskyr.Networking
         {
             public GameObject Actor;
             public AvatarPresentation Avatar;
-            public Vector3 Target;
-            public Quaternion Rotation;
+            public Vector3 Start,Target;
+            public Quaternion StartRotation,Rotation;
+            public SnapshotPoseInterval Interval;
             public bool Visible;
             public float Speed;
             public readonly StepCadence Cadence=new();
@@ -485,7 +486,12 @@ namespace Maskyr.Networking
                 SnapshotValidation.ValidateMode(frame,assignedMode);
                 var seen=SnapshotValidation.ValidateObservation(latest,frame,rankedSession,sequence,allowInitialAcknowledgement);
                 if(frame.state=="waiting"){state="network-waiting";continue;}
-                if(seen.Count>0)Apply(frame,seen);
+                if(seen.Count>0)
+                {
+                    Apply(frame,seen,allowInitialAcknowledgement);
+                    allowInitialAcknowledgement=false;
+                }
+                else if(frame.state=="aborted")FreezeActors();
                 state=rankedSession&&(frame.state=="finished"||frame.state=="unconfirmed")?
                     "network-ranked-receipt":"network-"+frame.state;
                 if(frame.state!="running"&&frame.state!="settling")return;
@@ -531,17 +537,19 @@ namespace Maskyr.Networking
             return connection.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,ct);
         }
 
-        private void Apply(SnapshotMessage frame,HashSet<int> seen)
+        private void Apply(SnapshotMessage frame,HashSet<int> seen,bool resetPose)
         {
             if(disposed)return;
             sequence=Math.Max(sequence,frame.self.acknowledgedSequence);
             if(!frame.self.alive){pendingStrike=false;pendingAbility=0;}
+            int gap=latest==null?0:frame.tick-latest.tick;
             foreach(var e in frame.entities)
             {
                 var point=new Vector3(e.x,1,e.z);
                 var facing=new Vector3(e.facingX,0,e.facingZ);
                 var rotation=facing.sqrMagnitude>.0001f?Quaternion.LookRotation(facing):Quaternion.identity;
-                if(!remotes.TryGetValue(e.entityId,out var remote))
+                bool initial=!remotes.TryGetValue(e.entityId,out var remote);
+                if(initial)
                 {
                     var actor=new GameObject("Network avatar");
                     actor.transform.SetParent(transform,false);
@@ -555,10 +563,21 @@ namespace Maskyr.Networking
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }
-                bool discontinuity=remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f;
+                bool discontinuity=SnapshotPoseInterval.ShouldSnap(gap,(remote.Target-point).sqrMagnitude,
+                    initial||resetPose||frame.state!="running"||remote.Visible!=e.visible);
+                var pose=remote.Actor.transform;
                 if(discontinuity)
-                {remote.Actor.transform.SetPositionAndRotation(point,rotation);remote.Cadence.Reset();}
-                remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;remote.Speed=e.speed;
+                {
+                    pose.SetPositionAndRotation(point,rotation);
+                    remote.Start=remote.Target=point;remote.StartRotation=remote.Rotation=rotation;
+                    remote.Interval.Snap();remote.Cadence.Reset();
+                }
+                else if(gap>0)
+                {
+                    remote.Start=pose.position;remote.StartRotation=pose.rotation;
+                    remote.Target=point;remote.Rotation=rotation;remote.Interval.Begin(gap);
+                }
+                remote.Visible=e.visible;remote.Speed=e.speed;
                 remote.Avatar.SetArchetype(e.appearance);
                 remote.Avatar.SetReplicatedState(e.speed,e.visible);
                 if(discontinuity)remote.Avatar.ResetVisualMotion();
@@ -596,15 +615,16 @@ namespace Maskyr.Networking
                 pendingStrike|=(Keyboard.current!=null&&Keyboard.current.eKey.wasPressedThisFrame)||
                     (Gamepad.current!=null&&Gamepad.current.buttonWest.wasPressedThisFrame);
             }
-            float factor=SnapshotInterpolation.Factor(Time.deltaTime,12);
+            float dt=Time.unscaledDeltaTime;
             var listener=follow?follow.transform:null;
             foreach(var pair in remotes)
             {
                 var remote=pair.Value;
                 var t=remote.Actor.transform;
                 var before=t.position;
-                t.position=Vector3.Lerp(t.position,remote.Target,factor);
-                t.rotation=Quaternion.Slerp(t.rotation,remote.Rotation,factor);
+                float factor=remote.Interval.Advance(dt);
+                t.position=Vector3.Lerp(remote.Start,remote.Target,factor);
+                t.rotation=Quaternion.Slerp(remote.StartRotation,remote.Rotation,factor);
                 bool audible=remote.Visible&&state=="network-running"&&remote.Speed>.05f;
                 if(remote.Cadence.Advance(Vector3.Distance(before,t.position),audible)&&listener)
                     footsteps.Request(t.position-Vector3.up*.85f,listener.position,remote.Speed,pair.Key);
@@ -777,6 +797,20 @@ namespace Maskyr.Networking
         }
 
         private string Cooldown(long ms)=>ms>0?((ms+999)/1000)+"s":LocalText.Get("ready",locale);
+
+        private void FreezeActors()
+        {
+            foreach(var remote in remotes.Values)
+            {
+                var pose=remote.Actor.transform;
+                remote.Start=remote.Target=pose.position;
+                remote.StartRotation=remote.Rotation=pose.rotation;
+                remote.Interval.Snap();remote.Cadence.Reset();remote.Speed=0;
+                remote.Avatar.SetReplicatedState(0,remote.Visible);
+                remote.Avatar.ResetVisualMotion();
+            }
+            socialBlend=SocialBlendHint.Unavailable;
+        }
 
         private void ClearActors()
         {

@@ -78,3 +78,6 @@ Before creating or moving actors, both practice and ranked clients validate the 
 
 ## Client acknowledgement-relative input window (#82)
 The Unity sender never advances more than 1024 beyond its latest validated own acknowledgement. At saturation it drops action intents and retries only a neutral command at the existing last sequence. A server that already accepted it ignores the duplicate; a server that discarded it may accept the neutral command and acknowledge it. When acknowledgement advances the normal sender resumes; no sequence rewind, fabricated acknowledgement, stale-action replay or new wire fields. This is a bounded recovery mechanism, not latency compensation.
+
+## Bounded avatar pose interpolation (#83)
+Online avatars use a finite render interval of one to six authoritative ticks, starting at their current rendered pose and ending at the newest validated position/rotation. Unscaled render time advances the interval, clamped to its endpoint; no extrapolation. Duplicate running ticks do not restart the interval. Initial, visibility, teleport (distance >1.5m), reconnect, terminal and >6-tick discontinuities snap and reset cadence; redacted abort freezes the last rendered pose. Same path for own, rival, civilian and decoy presentation. No wire or gameplay authority changes; this is not collision prediction or measured latency compensation.

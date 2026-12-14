@@ -227,3 +227,5 @@ Deferred practice grace regressions independently move UTC forward/backward by t
 Deferred Unity EditMode observation cases cover practice/ranked projection mismatch, nonfinite geometry, duplicate entities, dropped and repeated ticks, clock/identity/map/ack regressions, explicit resume baseline and empty/terminal state shapes. No test/build execution (#81).
 
 Deferred client input window source tests cover the last legal increment, neutral duplicate at saturation, progression after a real acknowledgement, out-of-window refusal and integer limit. No native or network latency measurement; no test/build execution (#82).
+
+Deferred portable pose interval regression sources check one-to-six-tick duration, exact clamping, 30/120Hz equivalence, distance/gap discontinuities and invalid time. Native visual review and jitter measurements pending (#83).
