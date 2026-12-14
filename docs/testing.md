@@ -181,3 +181,5 @@ Deferred navigation optimization cases cover fixed occupancy boundaries/clear/se
 Deferred social-pair source regressions check bounded/disjoint assignments, distinct reachable adjacent anchors, strict path progress, arrival/wait/cancel/deadline boundaries and deterministic 100-civilian public frames. No test execution or native validation (#58).
 
 Deferred idle animation regressions check deterministic identity-seeded samples, distinct phase variation, bounded rotations, walking fade and invalid values, plus native source checks for a shared head pivot. No actual Unity execution (#59).
+
+Deferred locomotion filter sources cover equivalent 30/120Hz one-second response, no overshoot, exact zero-time behavior, idle snap and invalid values. Unity PlayMode source covers shared head pivot, equal seeded setup, hide/show speed reset and unchanged collider radius. No build or test run (#59 #60).

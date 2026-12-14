@@ -14,3 +14,6 @@ All four share a two-joint limb hierarchy (hips/knees, shoulders/elbows), bounde
 
 ## Role-neutral idle gesture variation
 All avatars use the same portable idle curve: seeded head yaw up to ±18°, body roll up to ±2.5°, shoulder pitch up to ±5°, smoothly fading to zero by 1.5m/s. Public entity ID decorrelates network actors, with no role or target inputs; offline actors use a local instance identity. The shared head pivot carries the head and archetype-specific cap/hood while preserving the original neutral dimensions. No collision, visibility, gameplay or protocol changes. This is procedural idle motion, not facial animation, skinning, mocap or measured visual indistinguishability (#59).
+
+## Smooth locomotion transitions
+A common exponential presentation filter (12/s response, idle snap below 0.015m/s) approaches actual speed continuously and drives the shared gait/gesture curves. It is not authoritative movement or a change to footsteps, collision or input. Visibility changes and position discontinuities reset visual speed/phase directly, preventing a hidden or teleported actor carrying stale gait. Network visibility, snapshots and role schema are unchanged. Native smoothness and frame-rate review pending (#60).

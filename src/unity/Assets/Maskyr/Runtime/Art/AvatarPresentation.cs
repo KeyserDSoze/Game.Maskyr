@@ -28,6 +28,12 @@ namespace Maskyr.Art
         private double phase;
         private bool replicated,replicatedVisible=true;
         private float replicatedSpeed;
+        public float VisualSpeed {get;private set;}
+        public void ResetVisualMotion()
+        {
+            VisualSpeed=replicated?(replicatedVisible?replicatedSpeed:0):(motor?motor.PlanarSpeed:0);
+            phase=0;
+        }
         private int builtIndex=-1;
         public string ArchetypeId=>AvatarCatalog.At(archetype).Id;
 
@@ -53,8 +59,11 @@ namespace Maskyr.Art
             if(float.IsNaN(speed)||float.IsInfinity(speed)||speed<0)throw new System.ArgumentOutOfRangeException(nameof(speed));
             bool changed=!replicated||replicatedVisible!=visible;
             replicated=true;replicatedSpeed=speed;replicatedVisible=visible;
-            if(changed&&visual)
-                foreach(var renderer in cachedRenderers) renderer.enabled=visible;
+            if(changed)
+            {
+                ResetVisualMotion();
+                if(visual)foreach(var renderer in cachedRenderers) renderer.enabled=visible;
+            }
         }
 
         private void Start()
@@ -178,8 +187,10 @@ namespace Maskyr.Art
 
         private void LateUpdate()
         {
-            if(!visual || !motor) return;
-            float speed=replicated?replicatedSpeed:motor.PlanarSpeed;
+            if(!visual || !motor || (replicated&&!replicatedVisible)) return;
+            float targetSpeed=replicated?replicatedSpeed:motor.PlanarSpeed;
+            VisualSpeed=VisualSpeedRules.Approach(VisualSpeed,targetSpeed,Time.deltaTime);
+            float speed=VisualSpeed;
             phase=GaitRules.Advance(phase,speed,Time.deltaTime);
             var pose=GaitRules.Sample(speed,phase);
             animationTime+=Time.deltaTime;

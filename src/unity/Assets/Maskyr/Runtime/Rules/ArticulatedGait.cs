@@ -39,6 +39,20 @@ namespace Maskyr.Rules
         }
     }
 
+    // Presentation only; never feed this value back into movement or scoring.
+    public static class VisualSpeedRules
+    {
+        public static float Approach(float current,float target,double dt)
+        {
+            if(!(current>=0&&current<=100)||!(target>=0&&target<=100)||
+                double.IsNaN(dt)||double.IsInfinity(dt)||dt<0)
+                throw new ArgumentOutOfRangeException(nameof(dt));
+            if(dt==0)return current;
+            double next=target+((double)current-target)*Math.Exp(-12*dt);
+            return target==0&&next<.015?0:(float)next;
+        }
+    }
+
     // Same speed/phase curves for all visible actors. No role-aware animation branch.
     public static class ArticulatedGait
     {

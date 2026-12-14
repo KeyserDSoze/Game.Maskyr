@@ -569,11 +569,13 @@ namespace Maskyr.Networking
                     remote=new Remote{Actor=actor,Avatar=avatar,Visible=e.visible};
                     remotes.Add(e.entityId,remote);
                 }
-                if(remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f)
+                bool discontinuity=remote.Visible!=e.visible||(remote.Target-point).sqrMagnitude>2.25f;
+                if(discontinuity)
                 {remote.Actor.transform.SetPositionAndRotation(point,rotation);remote.Cadence.Reset();}
                 remote.Target=point;remote.Rotation=rotation;remote.Visible=e.visible;remote.Speed=e.speed;
                 remote.Avatar.SetArchetype(e.appearance);
                 remote.Avatar.SetReplicatedState(e.speed,e.visible);
+                if(discontinuity)remote.Avatar.ResetVisualMotion();
                 if(e.entityId==frame.self.entityId&&follow)follow.SetTarget(remote.Actor.transform);
             }
             var removed=new List<int>();
