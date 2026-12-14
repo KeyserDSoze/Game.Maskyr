@@ -103,7 +103,7 @@ namespace Maskyr.Networking
                     if(view.state!="queued"&&view.state!="idle")throw new InvalidDataException("Unexpected queue state.");
                     await Task.Delay(1000,ct);
                     if(view.state=="idle"||DateTime.UtcNow-heartbeat>=TimeSpan.FromSeconds(30))
-                    {view=await control.JoinAsync(token,ct);heartbeat=DateTime.UtcNow;}
+                    {view=await control.JoinAsync(token,ct,requestedMode);heartbeat=DateTime.UtcNow;}
                     else view=await control.ViewAsync(token,ct);
                 }
                 assigned=true;

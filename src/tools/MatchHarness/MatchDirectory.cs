@@ -24,7 +24,7 @@ internal sealed class MatchRoom
     private readonly RoomSimulationFactory factory;
     private int lastBroadcast=-1;
     private string state="waiting";
-    public MatchRoom(DateTimeOffset expires,Action<string> onClosed,RoomSimulationFactory factory,string mode)
+    public MatchRoom(DateTimeOffset expires,Action<string,HarnessScore[]?> onClosed,RoomSimulationFactory factory,string mode)
     {
         this.onClosed=onClosed;this.factory=factory;Mode=mode;
         ExpiresAt=expires;

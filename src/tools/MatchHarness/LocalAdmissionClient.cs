@@ -40,7 +40,7 @@ internal sealed class LocalAdmissionClient : IMatchAdmissionClient,IDisposable
         if(!response.IsSuccessStatusCode)return null;
         return await response.Content.ReadFromJsonAsync<HarnessAdmission>(cancellationToken:ct);
     }
-    public async Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct)
+    public async Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null)
     {
         using var request=new HttpRequestMessage(HttpMethod.Post,"/internal/matches/practice-close");
         request.Headers.Add("X-Maskyr-Server-Key",key);
