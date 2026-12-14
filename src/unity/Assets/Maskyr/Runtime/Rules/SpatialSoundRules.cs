@@ -16,6 +16,58 @@ namespace Maskyr.Rules
         }
     }
 
+    // Client-local request: only observed geometry, speed and public identity.
+    public readonly struct FootstepRequest
+    {
+        public readonly int EntityId;
+        public readonly ArenaPoint Position;
+        public readonly float DistanceSquared,Speed,Y;
+        public FootstepRequest(int entityId,ArenaPoint position,float distanceSquared,float speed,float y=0)
+        {EntityId=entityId;Position=position;DistanceSquared=distanceSquared;Speed=speed;Y=y;}
+    }
+
+    // Sorted fixed-capacity buffer retaining the closest requests regardless
+    // of arrival order. At most capacity comparisons/shifts per request.
+    public sealed class FootstepBudget
+    {
+        private readonly FootstepRequest[] requests;
+        public int Count {get;private set;}
+        public FootstepBudget(int capacity)
+        {
+            if(capacity<1||capacity>64)throw new ArgumentOutOfRangeException(nameof(capacity));
+            requests=new FootstepRequest[capacity];
+        }
+        private static bool Finite(float value)=>!float.IsNaN(value)&&!float.IsInfinity(value);
+        private static int Compare(FootstepRequest a,FootstepRequest b)
+        {
+            int order=a.DistanceSquared.CompareTo(b.DistanceSquared);
+            if(order!=0)return order;
+            order=a.EntityId.CompareTo(b.EntityId);
+            if(order!=0)return order;
+            order=a.Position.X.CompareTo(b.Position.X);
+            if(order!=0)return order;
+            order=a.Position.Z.CompareTo(b.Position.Z);
+            if(order!=0)return order;
+            order=a.Y.CompareTo(b.Y);
+            return order!=0?order:a.Speed.CompareTo(b.Speed);
+        }
+        public bool Add(FootstepRequest request)
+        {
+            if(request.EntityId<0||!Finite(request.Position.X)||!Finite(request.Position.Z)||!Finite(request.Y)||
+                !(request.DistanceSquared>=0&&request.DistanceSquared<=196)||!(request.Speed>.05f&&request.Speed<=10))return false;
+            int index=0;
+            while(index<Count&&Compare(requests[index],request)<=0)index++;
+            if(index>=requests.Length)return false;
+            int end=Math.Min(Count,requests.Length-1);
+            for(int i=end;i>index;i--)requests[i]=requests[i-1];
+            requests[index]=request;
+            if(Count<requests.Length)Count++;
+            return true;
+        }
+        public FootstepRequest At(int index)=>index>=0&&index<Count?requests[index]:throw new ArgumentOutOfRangeException(nameof(index));
+        public void Clear()=>Count=0;
+    }
+
     public static class FootstepSound
     {
         public static float[] Generate(int rate,int seed)

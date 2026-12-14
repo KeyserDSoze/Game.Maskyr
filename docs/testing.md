@@ -189,3 +189,5 @@ Deferred Morph privacy regressions cover a player-only scene, copying current di
 Deferred smoke/dwell regressions cover inclusive boundary, exact expiry, invalid geometry, live segment occlusion, interruption and deterministic dwell random draws. No execution (#62).
 
 Deferred lifecycle regression sources exercise active-window cancellation without cooldown refund or cross-actor changes, immediate death/respawn clearing of Silence and poison, and Manhunt role-swap clearing of disguise/Silence while public smoke persists. No build or test run (#63).
+
+Deferred audio budget tests check 300 requests in forward/reverse order against a nearest-first reference, tie ordering, fixed capacity, invalid and distant requests, clearing, and a Unity source test for bounded pending requests/voice lifecycle. No suite or audio listening run (#64).

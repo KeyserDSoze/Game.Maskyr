@@ -611,15 +611,16 @@ namespace Maskyr.Networking
             }
             float factor=SnapshotInterpolation.Factor(Time.deltaTime,12);
             var listener=follow?follow.transform:null;
-            foreach(var remote in remotes.Values)
+            foreach(var pair in remotes)
             {
+                var remote=pair.Value;
                 var t=remote.Actor.transform;
                 var before=t.position;
                 t.position=Vector3.Lerp(t.position,remote.Target,factor);
                 t.rotation=Quaternion.Slerp(t.rotation,remote.Rotation,factor);
                 bool audible=remote.Visible&&state=="network-running"&&remote.Speed>.05f;
                 if(remote.Cadence.Advance(Vector3.Distance(before,t.position),audible)&&listener)
-                    footsteps.Request(t.position-Vector3.up*.85f,listener.position,remote.Speed);
+                    footsteps.Request(t.position-Vector3.up*.85f,listener.position,remote.Speed,pair.Key);
             }
             footsteps.Flush();
         }

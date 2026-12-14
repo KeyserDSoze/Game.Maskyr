@@ -15,3 +15,6 @@ Record renderer, Unity version, GPU/driver, resolution (start at 1920x1080), qua
 No captures, GPU numbers or art approval yet. Current geometry and sounds are procedural study assets, not final AAA or Brotherhood/Revelations quality. See #7 #23 #24 #28 #30.
 
 Latest network scene generator version: V6; art review scene V2. The review scene serializes the shared palette and the editor explicitly validates generated HDRP materials. Earlier generated scenes remain untouched. Re-run the audit after any manual material migration.
+
+## Bounded spatial footstep requests
+The existing twelve spatial voices now receive at most twelve pending requests per frame, selected by nearest squared listener distance and public entity ID (geometry/speed tie-break only). Nonfinite, out-of-range or invalid-speed requests are discarded. Already playing sources are not interrupted, and no new voice is created for dense crowds. Gain, distance cadence, volume preferences and original synthesized variants remain; no role-specific branch. Listen with 100/200/300-agent scenes and check source prioritization, voice dropouts and settings; no measured audio/performance approval (#64).

@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Maskyr.Rules;
 using UnityEngine;
 
@@ -10,15 +9,11 @@ namespace Maskyr.Art
         private const int Voices=12,Variants=4;
         private readonly AudioSource[] sources=new AudioSource[Voices];
         private readonly AudioClip[] clips=new AudioClip[Variants];
-        private readonly List<Step> pending=new List<Step>(64);
+        private readonly FootstepBudget pending=new FootstepBudget(Voices);
         private bool initialized;
         private int variation;
-        private struct Step
-        {
-            public Vector3 Position;
-            public float Distance,Gain;
-        }
         public int VoiceCapacity=>Voices;
+        public int PendingCount=>pending.Count;
         public void Initialize()
         {
             if(initialized)return;
@@ -41,26 +36,26 @@ namespace Maskyr.Art
                 sources[i]=source;
             }
         }
-        public void Request(Vector3 position,Vector3 listener,float speed)
+        public void Request(Vector3 position,Vector3 listener,float speed,int entityId=0)
         {
             float distance=(position-listener).sqrMagnitude;
-            if(distance>196||!(speed>.05f&&speed<=10)||pending.Count>=512)return;
-            pending.Add(new Step{Position=position,Distance=distance,Gain=Mathf.Lerp(.16f,.48f,Mathf.Clamp01(speed/3.2f))});
+            pending.Add(new FootstepRequest(entityId,new ArenaPoint(position.x,position.z),distance,speed,position.y));
         }
         public void Flush()
         {
             if(pending.Count==0)return;
             Initialize();
-            pending.Sort((a,b)=>a.Distance.CompareTo(b.Distance));
             int index=0;
-            foreach(var step in pending)
+            for(int i=0;i<pending.Count;i++)
             {
                 while(index<Voices&&sources[index].isPlaying)index++;
                 if(index==Voices)break;
+                var step=pending.At(i);
                 var source=sources[index++];
-                source.transform.position=step.Position;
-                source.clip=clips[variation++%Variants];
-                source.volume=step.Gain*PresentationAudio.Footsteps;
+                source.transform.position=new Vector3(step.Position.X,step.Y,step.Position.Z);
+                source.clip=clips[variation];
+                variation=(variation+1)%Variants;
+                source.volume=Mathf.Lerp(.16f,.48f,Mathf.Clamp01(step.Speed/3.2f))*PresentationAudio.Footsteps;
                 source.pitch=1;source.Play();
             }
             pending.Clear();
