@@ -99,6 +99,16 @@ namespace Maskyr.Tests
             }
         }
 
+        [Test] public void BusyQueueWireDoesNotRequirePracticeAssignmentAndHasBilingualLabel()
+        {
+            var busy=JsonUtility.FromJson<QueueMessage>("{\"state\":\"busy\"}");
+            Assert.AreEqual("busy",busy.state);
+            Assert.IsTrue(string.IsNullOrEmpty(busy.matchId));
+            Assert.IsFalse(busy.admitted);
+            Assert.AreNotEqual("[network-busy]",Maskyr.Localization.LocalText.Get("network-busy","en"));
+            Assert.AreNotEqual("[network-busy]",Maskyr.Localization.LocalText.Get("network-busy","it"));
+        }
+
         [Test] public void QueueWireReportsOnlyOwnAdmission()
         {
             var view=JsonUtility.FromJson<QueueMessage>("{\"state\":\"assigned\",\"mode\":\"deathmatch\",\"admitted\":true}");

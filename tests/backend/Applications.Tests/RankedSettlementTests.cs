@@ -318,6 +318,110 @@ public sealed class RankedSettlementTests
         Assert.Equal(4L,await LedgerCount(db,grant.MatchId));
     }
 
+    [Fact]
+    public async Task ExpiredUnstartedRunReconcilesAndDoesNotLeakIntoPracticeQueue()
+    {
+        using var db=Database();
+        var match=await Fixture(db,"ranked");
+        var clock=new RunClock{Now=new DateTimeOffset(2042,1,1,12,0,0,TimeSpan.Zero)};
+        await PrepareRun(db,match.Id,clock,Policy());
+        var runs=new PostgresRankedRunStore(db,clock);
+        var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
+        var allocator=new PostgresRankedAllocator(db,Policy(),clock);
+        Assert.NotNull(await allocator.IssueTicketAsync(match.Id,match.Players[0],grant.Token,Ct));
+        var practice=new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchmakingStore(db,clock);
+        var busy=await practice.GetAsync(match.Players[0],Ct);
+        Assert.Equal("busy",busy.State);Assert.Null(busy.MatchId);Assert.Null(busy.Slot);Assert.Null(busy.Mode);
+        Assert.False(busy.Admitted);
+        Assert.Equal(busy,await practice.JoinAsync(match.Players[0],Ct));
+        Assert.Null(await practice.IssueAsync(match.Players[0],Ct));
+        Assert.Null(await allocator.AllocateAsync(match.Players,Ct));
+        // Even four admissions do not prolong an unstarted ranked allocation.
+        await AdmitRoster(db,match.Id,clock);
+        clock.Now=clock.Now.AddMinutes(2).AddTicks(-10);
+        Assert.Equal("busy",(await practice.GetAsync(match.Players[0],Ct)).State);
+        clock.Now=clock.Now.AddTicks(10);
+        Assert.Equal("idle",(await practice.GetAsync(match.Players[0],Ct)).State);
+        Assert.False(await runs.StartAsync(match.Id,grant.Token,Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>runs.ReconcileExpiredAsync(0,Ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(()=>runs.ReconcileExpiredAsync(101,Ct));
+        Assert.InRange(await runs.ReconcileExpiredAsync(1,Ct),0,1);
+        await runs.ReconcileExpiredAsync(100,Ct);
+        await AssertReconciled(db,match.Id);
+        Assert.Equal(0L,await LedgerCount(db,match.Id));
+        Assert.Equal(0,await runs.ReconcileExpiredAsync(100,Ct));
+        Assert.True(await runs.AbortAsync(match.Id,grant.Token,Ct));
+        Assert.Equal("aborted",Assert.Single((await new Game.Maskyr.Infrastructures.Matchmaking.PostgresMatchHistory(db)
+            .GetAsync(match.Players[0],20,Ct)).Items).State);
+    }
+
+    [Fact]
+    public async Task ReconciliationPreservesLiveStartedCompletedPracticeLegacyAndAnomalousRuns()
+    {
+        using var db=Database();
+        var clock=new RunClock{Now=new DateTimeOffset(2043,1,1,12,0,0,TimeSpan.Zero)};
+        var policy=Policy();
+        var runs=new PostgresRankedRunStore(db,clock);
+        async Task<RankedRunGrant> Issue(bool start)
+        {
+            var match=await Fixture(db,"ranked");
+            await PrepareRun(db,match.Id,clock,policy);
+            var grant=Assert.IsType<RankedRunGrant>(await runs.IssueAsync(match.Id,Ct));
+            if(start){await AdmitRoster(db,match.Id,clock);Assert.True(await runs.StartAsync(match.Id,grant.Token,Ct));}
+            return grant;
+        }
+        var started=await Issue(true);
+        var completed=await Issue(true);
+        var anomaly=await Fixture(db,"ranked");
+        await PrepareRun(db,anomaly.Id,clock,policy);
+        Assert.NotNull(await runs.IssueAsync(anomaly.Id,Ct));
+        await AdmitRoster(db,anomaly.Id,clock);
+        await new PostgresProgressionStore(db,policy).SettleAsync(anomaly.Id,anomaly.Players[0],MatchOutcome.Victory,Ct);
+        var practice=await Fixture(db,"practice");
+        var legacy=await Fixture(db,"ranked");
+        clock.Now=clock.Now.AddMinutes(8);
+        var scores=new RankedScore[]{new(1,100),new(2,50),new(3,0),new(4,-100)};
+        var settlement=new PostgresRankedSettlement(db,policy,clock);
+        var awards=await settlement.SettleRunAsync(completed.MatchId,completed.Token,14400,scores,Ct);
+        await runs.ReconcileExpiredAsync(100,Ct);
+        Assert.Equal("allocated",await MatchState(db,started.MatchId));
+        Assert.Equal("allocated",await MatchState(db,anomaly.Id));
+        clock.Now=started.ExpiresAt;
+        await runs.ReconcileExpiredAsync(100,Ct);
+        await AssertReconciled(db,started.MatchId);
+        Assert.Equal(0L,await LedgerCount(db,started.MatchId));
+        await Assert.ThrowsAsync<InvalidOperationException>(()=>settlement.SettleRunAsync(started.MatchId,started.Token,14400,scores,Ct));
+        Assert.Equal("completed",await MatchState(db,completed.MatchId));
+        Assert.Equal(awards.ToArray(),(await settlement.SettleRunAsync(completed.MatchId,completed.Token,14400,scores,Ct)).ToArray());
+        Assert.Equal("allocated",await MatchState(db,practice.Id));
+        Assert.Equal("allocated",await MatchState(db,legacy.Id));
+        Assert.Equal("allocated",await MatchState(db,anomaly.Id));
+        Assert.Equal(1L,await LedgerCount(db,anomaly.Id));
+    }
+
+    private static async Task<string> MatchState(PostgresConnection db,Guid match)
+    {
+        await using var c=await db.OpenAsync(Ct);
+        await using var cmd=c.CreateCommand();
+        cmd.CommandText="SELECT state FROM maskyr_matches WHERE id=@match";
+        cmd.Parameters.AddWithValue("match",match);
+        return Assert.IsType<string>(await cmd.ExecuteScalarAsync(Ct));
+    }
+
+    private static async Task AssertReconciled(PostgresConnection db,Guid match)
+    {
+        await using var c=await db.OpenAsync(Ct);
+        await using var cmd=c.CreateCommand();
+        cmd.CommandText="""
+            SELECT m.state='aborted' AND m.closed_at IS NOT NULL AND r.revoked_at IS NOT NULL
+              AND NOT EXISTS(SELECT 1 FROM maskyr_match_members p WHERE p.match_id=m.id
+                AND (p.ticket_hash IS NOT NULL OR p.ticket_until IS NOT NULL))
+            FROM maskyr_matches m JOIN maskyr_ranked_runs r ON r.match_id=m.id WHERE m.id=@match
+            """;
+        cmd.Parameters.AddWithValue("match",match);
+        Assert.True(Assert.IsType<bool>(await cmd.ExecuteScalarAsync(Ct)));
+    }
+
     private sealed class RunClock:TimeProvider
     {
         public DateTimeOffset Now=DateTimeOffset.UtcNow;
