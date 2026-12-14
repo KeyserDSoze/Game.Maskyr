@@ -255,18 +255,26 @@ namespace Maskyr.Rules
         #nullable enable
         private Entity? SelectStrikeCandidate(Entity actor)
         {
-            var candidates=new List<StrikeCandidate>();
-            foreach(var e in entities.Concat(decoys.Values))
-            {
-                if(e==actor||!e.Visible)continue;
-                float dx=e.X-actor.X,dz=e.Z-actor.Z;
-                float d=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(d<.001f||d>2)continue;
-                float alignment=Clamp((dx*actor.FacingX+dz*actor.FacingZ)/d,-1,1);
-                candidates.Add(new StrikeCandidate(e.Id,d,alignment,Clear(actor,e)));
-            }
-            var key=StrikeSelection.Choose(candidates,2,.5f);
-            return key.HasValue?entities.Concat(decoys.Values).First(e=>e.Id==key.Value):null;
+            Entity? selected=null;
+            StrikeCandidate? best=null;
+            foreach(var e in entities)ConsiderStrikeCandidate(actor,e,ref selected,ref best);
+            foreach(var e in decoys.Values)ConsiderStrikeCandidate(actor,e,ref selected,ref best);
+            return selected;
+        }
+
+        private void ConsiderStrikeCandidate(Entity actor,Entity candidate,ref Entity? selected,ref StrikeCandidate? best)
+        {
+            if(candidate==actor||!candidate.Visible)return;
+            float dx=candidate.X-actor.X,dz=candidate.Z-actor.Z;
+            float distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(!(distance>=.001f&&distance<=2))return;
+            float alignment=Clamp((dx*actor.FacingX+dz*actor.FacingZ)/distance,-1,1);
+            var observation=new StrikeCandidate(candidate.Id,distance,alignment,true);
+            // Occlusion is required only when this observation could replace
+            // the best already clear body. A blocked contender never wins.
+            if(!StrikeSelection.IsEligible(observation,2,.5f)||!StrikeSelection.IsBetter(observation,best)||
+                !Clear(actor,candidate))return;
+            selected=candidate;best=observation;
         }
         #nullable restore
         private void ActivateSkill(Entity actor,int code)

@@ -197,3 +197,5 @@ Deferred market ambience sources cover visibility, radius and finite geometry, b
 Deferred initiative regressions cover seeded rotation for 2/4/8 slots, same-tick opposed strikes under reversed input submission and smoke-before-Morph in both priority orders. No test/build execution (#66).
 
 Deferred shared-blend regressions exercise exact distance, pace, appearance, hidden/self/nonfinite exclusion and a synthetic world fixture with four matching restricted player appearances and no civilians; an ordinary authoritative hit receives the existing blended score. No execution (#67).
+
+Deferred streaming selection regression compares the portable incremental comparator with an ordered reference over mixed visibility, distance and alignment, including negative offline keys. Authoritative selection uses the same predicate before world occlusion, with no role input. Native and performance evidence pending (#68).

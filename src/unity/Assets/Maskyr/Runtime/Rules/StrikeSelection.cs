@@ -17,6 +17,15 @@ namespace Maskyr.Rules
     // Selection is independent of the candidate's role or assigned-target status.
     public static class StrikeSelection
     {
+        public static bool IsEligible(StrikeCandidate candidate,float range,float minimumAlignment)=>
+            candidate.Visible&&candidate.Distance>=0&&candidate.Distance<=range&&
+            candidate.Alignment>=minimumAlignment&&candidate.Alignment<=1;
+
+        public static bool IsBetter(StrikeCandidate candidate,StrikeCandidate? best)=>
+            !best.HasValue||candidate.Alignment>best.Value.Alignment||
+            (candidate.Alignment==best.Value.Alignment&&(candidate.Distance<best.Value.Distance||
+            (candidate.Distance==best.Value.Distance&&candidate.Key<best.Value.Key)));
+
         public static int? Choose(IEnumerable<StrikeCandidate> candidates, float range, float minimumAlignment)
         {
             if (!(range > 0) || float.IsInfinity(range)) throw new ArgumentOutOfRangeException(nameof(range));
@@ -25,12 +34,7 @@ namespace Maskyr.Rules
             StrikeCandidate? best = null;
             foreach (var c in candidates)
             {
-                if (!c.Visible || !(c.Distance >= 0 && c.Distance <= range) ||
-                    !(c.Alignment >= minimumAlignment && c.Alignment <= 1)) continue;
-                if (!best.HasValue || c.Alignment > best.Value.Alignment ||
-                    (c.Alignment == best.Value.Alignment && (c.Distance < best.Value.Distance ||
-                    (c.Distance == best.Value.Distance && c.Key < best.Value.Key))))
-                    best = c;
+                if(IsEligible(c,range,minimumAlignment)&&IsBetter(c,best))best=c;
             }
             return best.HasValue ? best.Value.Key : (int?)null;
         }
