@@ -33,17 +33,32 @@ internal sealed class FlatRoomSimulation(int seed,int crowd,string mode=Practice
     public void Dispose(){}
 }
 
+internal sealed record UnrealWorkerOptions(string Library,string Project);
+
 internal sealed class RoomSimulationFactory
 {
     private readonly string? executable;
+    private readonly UnrealWorkerOptions? unreal;
     private readonly int crowd;
     public RoomSimulationFactory(IConfiguration configuration)
     {
         executable=configuration["Harness:SceneExecutable"];
+        string? unrealExecutable=configuration["Harness:UnrealWorkerExecutable"];
+        if(!string.IsNullOrWhiteSpace(unrealExecutable))
+        {
+            if(!string.IsNullOrWhiteSpace(executable))throw new InvalidOperationException("Configure only one scene provider.");
+            if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)
+                throw new PlatformNotSupportedException("Embedded Unreal requires Win64.");
+            executable=Path.GetFullPath(unrealExecutable);
+            string library=Path.GetFullPath(configuration["Harness:UnrealLibrary"]??throw new InvalidOperationException("Missing Unreal library."));
+            string project=Path.GetFullPath(configuration["Harness:UnrealProject"]??throw new InvalidOperationException("Missing Unreal project."));
+            if(!File.Exists(library)||!File.Exists(project))throw new InvalidOperationException("Configured Unreal files missing.");
+            unreal=new UnrealWorkerOptions(library,project);
+        }
         if(!string.IsNullOrWhiteSpace(executable))
         {
             executable=Path.GetFullPath(executable);
-            if(!File.Exists(executable))throw new InvalidOperationException("Configured Unity scene executable is missing.");
+            if(!File.Exists(executable))throw new InvalidOperationException("Configured scene executable is missing.");
         }
         crowd=configuration.GetValue("Harness:Crowd",24);
         if(crowd<0||crowd>SceneBridgeCodec.MaxCrowd)
@@ -53,7 +68,7 @@ internal sealed class RoomSimulationFactory
     public IRoomSimulation CreateRanked(int seed,WorkerAllocation allocation)=>
         Create(seed,PracticeModeCatalog.Deathmatch,RankedWorkerFrames.Loadouts(allocation.Loadouts));
     public IRoomSimulation Create(int seed,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)=>string.IsNullOrEmpty(executable)?
-        new FlatRoomSimulation(seed,crowd,mode,loadouts):new UnityRoomSimulation(executable,seed,crowd,mode,loadouts);
+        new FlatRoomSimulation(seed,crowd,mode,loadouts):new UnityRoomSimulation(executable,seed,crowd,mode,loadouts,unreal);
 }
 
 // One unsent command per slot, coalesced against the worker's actual
@@ -130,10 +145,10 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
     public bool Failed=>failed;
     public SceneBridgeFrame? Frame=>frame;
 
-    public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null)
+    public UnityRoomSimulation(string executable,int seed,int crowd,string mode=PracticeModeCatalog.Deathmatch,ArenaLoadout[]? loadouts=null,UnrealWorkerOptions? unreal=null)
     {
         var pins=ArenaLoadout.Validate(loadouts??Array.Empty<ArenaLoadout>(),mode);
-        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,pins,stop.Token));
+        starting=Task.Run(()=>WorkerConnection.StartAsync(executable,seed,crowd,mode,pins,stop.Token,unreal));
     }
 
     public void Submit(int slot,ArenaInput input)
@@ -202,7 +217,7 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
         private WorkerConnection(Process process,TcpClient socket,SceneBridgeFrame initial)
         {this.process=process;this.socket=socket;stream=socket.GetStream();Initial=initial;}
 
-        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,string mode,ArenaLoadout[] loadouts,CancellationToken ct)
+        public static async Task<WorkerConnection> StartAsync(string executable,int seed,int crowd,string mode,ArenaLoadout[] loadouts,CancellationToken ct,UnrealWorkerOptions? unreal)
         {
             using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(60));
@@ -215,15 +230,23 @@ internal sealed class UnityRoomSimulation:IRoomSimulation
                 int port=((IPEndPoint)listener.LocalEndpoint).Port;
                 string secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 var info=new ProcessStartInfo(executable){UseShellExecute=false,CreateNoWindow=true};
-                info.ArgumentList.Add("-batchmode");info.ArgumentList.Add("-nographics");
-                info.ArgumentList.Add("-logFile");
-                info.ArgumentList.Add(Path.Combine(Path.GetTempPath(),"maskyr-scene-"+Guid.NewGuid().ToString("N")+".log"));
+                if(unreal is null)
+                {
+                    info.ArgumentList.Add("-batchmode");info.ArgumentList.Add("-nographics");
+                    info.ArgumentList.Add("-logFile");
+                    info.ArgumentList.Add(Path.Combine(Path.GetTempPath(),"maskyr-scene-"+Guid.NewGuid().ToString("N")+".log"));
+                }
+                else
+                {
+                    info.Environment["MASKYR_UNREAL_LIBRARY"]=unreal.Library;
+                    info.Environment["MASKYR_UNREAL_PROJECT"]=unreal.Project;
+                }
                 info.Environment["MASKYR_SCENE_PORT"]=port.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 info.Environment["MASKYR_SCENE_KEY"]=secret;
                 info.Environment.Remove("MatchServer__Key");info.Environment.Remove("MASKYR_MATCH_SERVER_KEY");
                 info.Environment.Remove("RankedWorker__Key");info.Environment.Remove("RankedWorker:Key");
                 info.Environment.Remove("MASKYR_RANKED_WORKER_KEY");
-                process=Process.Start(info)??throw new InvalidOperationException("Unity worker launch failed.");
+                process=Process.Start(info)??throw new InvalidOperationException("Scene worker launch failed.");
                 socket=await listener.AcceptTcpClientAsync(token);
                 socket.NoDelay=true;
                 var stream=socket.GetStream();
