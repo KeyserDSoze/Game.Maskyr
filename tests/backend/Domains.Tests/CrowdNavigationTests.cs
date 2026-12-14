@@ -55,5 +55,40 @@ public sealed class CrowdNavigationTests
                 Assert.True(Distance(new ArenaPoint(all[i].X,all[i].Z),new ArenaPoint(all[j].X,all[j].Z))>=.8);
     }
 
+    [Fact]
+    public void LandmarkRoutesUseOnlyClearEdgesAndStrictlyReduceRemainingDistance()
+    {
+        var grid=new CrowdNavigationGrid();
+        Assert.InRange(grid.LandmarkCount,4,12);
+        foreach(var start in grid.PlanSpawns(300,42))
+        for(int goal=0;goal<grid.LandmarkCount;goal++)
+        {
+            var point=start;var random=new Random(goal);
+            int remaining=grid.DistanceToLandmark(point,goal);
+            Assert.InRange(remaining,0,100);
+            int steps=0;
+            while(remaining>0)
+            {
+                var next=grid.NextToward(point,goal,random);
+                Assert.Contains(next,grid.Neighbours(point));
+                Assert.Equal(remaining-1,grid.DistanceToLandmark(next,goal));
+                point=next;remaining--;steps++;
+                Assert.InRange(steps,1,100);
+            }
+            Assert.Equal(grid.Landmark(goal),point);
+            Assert.Equal(point,grid.NextToward(point,goal,random));
+        }
+    }
+
+    [Fact]
+    public void InvalidLandmarkIndicesAndUnreachableCellsAreExplicit()
+    {
+        var grid=new CrowdNavigationGrid();
+        Assert.Throws<ArgumentOutOfRangeException>(()=>grid.Landmark(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>grid.DistanceToLandmark(new ArenaPoint(0,3),grid.LandmarkCount));
+        Assert.Equal(-1,grid.DistanceToLandmark(new ArenaPoint(0,0),0));
+        Assert.Throws<ArgumentException>(()=>grid.NextToward(new ArenaPoint(0,0),0,new Random(1)));
+    }
+
     private static double Distance(ArenaPoint a,ArenaPoint b)=>Math.Sqrt(Math.Pow(a.X-b.X,2)+Math.Pow(a.Z-b.Z,2));
 }

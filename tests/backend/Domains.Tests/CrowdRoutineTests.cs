@@ -53,4 +53,40 @@ public sealed class CrowdRoutineTests
         Assert.True(moving&&stopped&&resumed);
         Assert.DoesNotContain(typeof(ArenaEntity).GetFields(),f=>f.Name.Contains("routine",StringComparison.OrdinalIgnoreCase)||f.Name.Contains("pause",StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void IndividualJourneysRemainDeterministicDespiteOtherAgentsAndDwellDraws()
+    {
+        var grid=new CrowdNavigationGrid();
+        var a=new CrowdRoutine(42,8);var b=new CrowdRoutine(42,8);var unrelated=new CrowdRoutine(42,9);
+        var point=grid.PlanSpawns(1,11)[0];var previous=point;
+        var destinations=new HashSet<int>();
+        for(int i=0;i<200;i++)
+        {
+            unrelated.NextWaypoint(grid,point,previous);
+            if(i%2==0)a.ArrivalPauseTicks(point);
+            var next=a.NextWaypoint(grid,point,previous);
+            Assert.Equal(next,b.NextWaypoint(grid,point,previous));
+            Assert.Equal(a.DestinationIndex,b.DestinationIndex);
+            Assert.Contains(next,grid.Neighbours(point));
+            destinations.Add(a.DestinationIndex);
+            previous=point;point=next;
+        }
+        Assert.True(destinations.Count>1);
+    }
+
+    [Fact]
+    public void BlockedWaypointRecoveryAvoidsBlockedEdgeAndReplans()
+    {
+        var grid=new CrowdNavigationGrid();var routine=new CrowdRoutine(19,1);
+        var point=new ArenaPoint(0,-5);
+        var blocked=routine.NextWaypoint(grid,point,point);
+        var alternate=routine.RecoverWaypoint(grid,point,blocked);
+        Assert.Contains(alternate,grid.Neighbours(point));
+        Assert.NotEqual(blocked,alternate);
+        Assert.Equal(-1,routine.DestinationIndex);
+        Assert.Contains(routine.NextWaypoint(grid,alternate,point),grid.Neighbours(alternate));
+        Assert.InRange(routine.DestinationIndex,0,grid.LandmarkCount-1);
+    }
+
 }
