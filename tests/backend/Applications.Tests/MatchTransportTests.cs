@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Game.Maskyr.MatchHarness;
+using Maskyr.Rules;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -244,6 +245,79 @@ public sealed class MatchTransportTests
             Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
         }
         finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
+    }
+
+
+    [Fact]
+    public void NativeMailboxCoalescesOnlyWithinActualAcknowledgementWindow()
+    {
+        var mailbox=new NativeInputMailbox();
+        var frame=SceneBridgeFrame.Capture(new AuthoritativeArena(new[]{1,2,3,4},0,7,480));
+        Assert.False(mailbox.Offer(frame,1,new ArenaInput(1025,0,0,false)));
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(1,1,0,true,2)));
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(1024,0,1,false,3)));
+        Assert.False(mailbox.Offer(frame,1,new ArenaInput(1025,0,0,false)));
+        Assert.False(mailbox.Offer(frame,1,new ArenaInput(1024,0,0,false)));
+        var merged=Assert.Single(mailbox.TakeBatch());
+        Assert.Equal(1,merged.Slot);
+        Assert.Equal(1024,merged.Input.Sequence);Assert.Equal(0f,merged.Input.X);Assert.Equal(1f,merged.Input.Z);
+        Assert.True(merged.Input.Strike);Assert.Equal(2,merged.Input.Ability);
+        Assert.Equal(1024,mailbox.HighestSent[0]);Assert.Empty(mailbox.TakeBatch());
+        Assert.False(mailbox.Offer(frame,1,new ArenaInput(1025,0,0,false)));
+        var next=WithOwnState(frame,1024,true);
+        mailbox.Observe(next);
+        Assert.True(mailbox.Offer(next,1,new ArenaInput(1025,0,0,false)));
+    }
+
+    [Fact]
+    public void NativeMailboxDiscardsUnsentActionsOnDeathAndAllowsLaterLiveInput()
+    {
+        var mailbox=new NativeInputMailbox();
+        var frame=SceneBridgeFrame.Capture(new AuthoritativeArena(new[]{1,2,3,4},0,7,480));
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(1,1,0,true,2)));
+        Assert.Single(mailbox.TakeBatch());
+        Assert.True(mailbox.Offer(frame,1,new ArenaInput(2,1,0,true,3)));
+        Assert.True(mailbox.Offer(frame,2,new ArenaInput(1,0,0,false)));
+        var dead=WithOwnState(frame,1,false);
+        mailbox.Observe(dead);
+        var remaining=Assert.Single(mailbox.TakeBatch());
+        Assert.Equal(2,remaining.Slot);
+        Assert.False(mailbox.Offer(dead,1,new ArenaInput(3,1,0,true,2)));
+        var live=WithOwnState(dead,1,true);
+        mailbox.Observe(live);
+        Assert.False(mailbox.Offer(live,1,new ArenaInput(1,0,0,false)));
+        Assert.True(mailbox.Offer(live,1,new ArenaInput(3,0,0,false)));
+        var recovered=Assert.Single(mailbox.TakeBatch());
+        Assert.False(recovered.Input.Strike);Assert.Equal(0,recovered.Input.Ability);
+        Assert.Equal(3,mailbox.HighestSent[0]);
+    }
+
+    private static SceneBridgeFrame WithOwnState(SceneBridgeFrame frame,int ack,bool alive)
+    {
+        var own=frame.Private.ToArray();var p=own[0];
+        own[0]=new ArenaPrivate(p.EntityId,p.TargetAppearance,p.Score,ack,p.X,p.Z,alive,equippedMask:p.EquippedMask);
+        return new SceneBridgeFrame(frame.Tick,frame.RemainingMs,frame.Entities,own,frame.Smoke,frame.Winners);
+    }
+
+    [Theory]
+    [InlineData(WebSocketMessageType.Binary,32)]
+    [InlineData(WebSocketMessageType.Text,2049)]
+    [InlineData(WebSocketMessageType.Text,0)]
+    public async Task InvalidMessageShapeCannotConsumeTicket(WebSocketMessageType type,int size)
+    {
+        var match=Guid.NewGuid();var admission=new FixtureAdmission(match);
+        using var factory=Factory(admission);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct=timeout.Token;var uri=new Uri($"ws://localhost/match/{match}");
+        using(var invalid=await factory.Server.CreateWebSocketClient().ConnectAsync(uri,ct))
+        {
+            await invalid.SendAsync(new ArraySegment<byte>(Enumerable.Repeat((byte)'x',size).ToArray()),type,true,ct);
+            Assert.Equal(WebSocketMessageType.Close,(await invalid.ReceiveAsync(new ArraySegment<byte>(new byte[4096]),ct)).MessageType);
+        }
+        using var valid=await factory.Server.CreateWebSocketClient().ConnectAsync(uri,ct);
+        await Send(valid,new{version=1,ticket=FixtureAdmission.Token(1)},ct);
+        await Until(valid,e=>e.GetProperty("state").GetString()=="waiting",ct);
+        valid.Abort();
     }
 
 }

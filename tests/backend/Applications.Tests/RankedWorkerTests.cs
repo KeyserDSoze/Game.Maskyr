@@ -212,7 +212,7 @@ public sealed class RankedWorkerTests
     [InlineData(false,false,HttpStatusCode.Unauthorized)]
     [InlineData(false,true,HttpStatusCode.Unauthorized)]
     [InlineData(true,false,HttpStatusCode.BadRequest)]
-    [InlineData(true,true,HttpStatusCode.RequestEntityTooLarge)]
+    [InlineData(true,true,(HttpStatusCode)413)]
     public async Task MachineAuthenticationPrecedesBodyBindingAndSizeChecks(bool authorized,bool oversized,HttpStatusCode expected)
     {
         var ports=new Ports();
@@ -236,7 +236,7 @@ public sealed class RankedWorkerTests
         using var request=new HttpRequestMessage(HttpMethod.Post,Prefix+"allocate-queued");
         request.Content=new StreamingBody(4097);
         using var response=await client.SendAsync(request);
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge,response.StatusCode);
+        Assert.Equal((HttpStatusCode)413,response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoStore);
         Assert.Equal(0,ports.Calls);
     }
