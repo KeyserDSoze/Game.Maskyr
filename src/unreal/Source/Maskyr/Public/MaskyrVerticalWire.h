@@ -14,7 +14,7 @@ struct FMaskyrVerticalObservation
 {
     FString Mode,State;
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0,IncomingUntil=0,StunnedUntil=0,TargetAppearance=-1,Round=0;
-    bool bAlive=false,bHunter=false;
+    bool bAlive=false,bHunter=false,bSocial=false;
     TArray<FMaskyrVerticalBody> Bodies;
 };
 // Experimental offline v2 contract; never reinterpret an accepted v1 frame.

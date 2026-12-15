@@ -33,7 +33,7 @@ internal static class VerticalStudyExport
                 speed=b.Speed,visible=b.Visible,motion=b.Motion.ToString().ToLowerInvariant(),windup=b.Windup,staggered=b.Staggered}),
             self=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
                 alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
-                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter}
+                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
         });
     }
     internal static byte[] Fixtures()

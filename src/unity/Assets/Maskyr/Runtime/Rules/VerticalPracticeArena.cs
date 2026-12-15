@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -14,8 +14,8 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Parry&&
-            (Action==VerticalAction.Strike?Target>=0:Target==0)&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Social&&
+            (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
             (Action==VerticalAction.Traverse?Link>0:Link==0);
     }
     public readonly struct SpatialSpawn
@@ -39,9 +39,9 @@ namespace Maskyr.Rules
     {
         public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round;
         public readonly SpatialPoint Position;
-        public readonly bool Alive,Hunter;
-        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter)
-        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;}
+        public readonly bool Alive,Hunter,Social;
+        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false)
+        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;}
     }
 
     // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
@@ -75,13 +75,17 @@ namespace Maskyr.Rules
         private readonly string mode;
         private readonly MatchSession match;
         private readonly ContextualCombat combat;
+        private readonly SocialGroups social=new();
+        private readonly Random socialRandom;
+        private readonly bool movingCrowd;
+        private readonly List<Body> civilianBodies=new();
         private readonly Dictionary<int,Body> bodies=new(),players=new();
         private readonly Dictionary<int,Input> inputs=new();
         public int Tick=>combat.Tick;
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
@@ -91,6 +95,11 @@ namespace Maskyr.Rules
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
+            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));
+            // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
+            var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
+            if(selected.Length!=4)throw new ArgumentException("Four selected appearances required.");
+            var palette=CrowdPalette.Create(selected,AvatarCatalog.Count,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)
@@ -98,11 +107,75 @@ namespace Maskyr.Rules
                 var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[i-roster.Length]);
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
-                var body=new Body(ids[i],spawn,i%AvatarCatalog.Count,new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
+                var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
                 if(body.Slot==0&&movingCrowd)body.Route=new VerticalCivilianRoute(district,spawn.Position,i-roster.Length);
                 bodies.Add(body.Id,body);
+                if(body.Slot==0)civilianBodies.Add(body);
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
+            if(movingCrowd)SeedGroups();
+        }
+        private void SeedGroups()
+        {
+            // Keep the first and thirteenth civilians free for the authored building circuits.
+            var free=civilianBodies.Where((b,i)=>i!=0&&i!=12&&b.Motion.SurfaceId==1).ToList();
+            int group=0;
+            while(free.Count>=4&&group<5)
+            {
+                var leader=free[0];free.RemoveAt(0);
+                int size=group%2==0?4:2;
+                var others=free.OrderBy(b=>b.Motion.Position.Distance(leader.Motion.Position)).ThenBy(b=>b.Id).Take(size-1).ToArray();
+                if(others.Length!=size-1)break;
+                var members=new[]{leader}.Concat(others).ToArray();
+                var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
+                if(social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0))foreach(var b in others)free.Remove(b);
+                group++;
+            }
+        }
+        private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)));
+        private bool SocialLine(int actor,int target)
+        {
+            var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
+            return world.ClearLine(actor,target,new SpatialPoint(a.X,a.Z,a.Height+1.2f),new SpatialPoint(b.X,b.Z,b.Height+1.2f));
+        }
+        private void SocialStep()
+        {
+            if(!movingCrowd)return;
+            var presence=SocialBodies();social.Advance(Tick,presence);
+            foreach(int slot in OrderedSlots())
+            {
+                var input=inputs[slot];var b=players[slot];
+                if(input.Action==VerticalAction.Social&&Tick-input.ActionReceived<=8&&Available(b))
+                    social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
+            }
+            // Ambient exchanges use exactly the same range, support and occlusion policy.
+            if(Tick%120!=0)return;
+            var actors=civilianBodies.Where(b=>Available(b)&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
+            if(actors.Length==0)return;
+            int first=socialRandom.Next(actors.Length);
+            for(int i=0;i<actors.Length;i++)
+            {
+                var actor=actors[(first+i)%actors.Length];
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&social.Contains(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
+                if(candidates.Length==0)continue;
+                var target=candidates[socialRandom.Next(candidates.Length)];
+                if(social.Toggle(actor.Id,target.Id,presence,SocialLine,Tick))break;
+            }
+        }
+        private bool FollowGroup(Body b)
+        {
+            if(!social.TryGoal(b.Id,Tick,out var goal))return false;
+            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f)return false;
+            float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
+            float length=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(length>.06f)
+            {
+                float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
+                b.Motion.TryWalk(dx*scale,dz*scale,false);
+            }
+            else if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
+            return true;
         }
         public bool Submit(int slot,VerticalIntent intent)
         {
@@ -115,7 +188,7 @@ namespace Maskyr.Rules
         }
         public void Detach(int slot)
         {
-            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);}
+            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);social.Remove(players[slot].Id);}
         }
         private bool Live(Body b)=>b.Visible&&(b.Slot==0||match.IsAlive(b.Slot));
         private SpatialFigure Figure(Body b)=>new SpatialFigure(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Live(b));
@@ -127,6 +200,7 @@ namespace Maskyr.Rules
         }
         private void Hide(Body b)
         {
+            social.Remove(b.Id);
             world.SetVisible(b.Id,false);b.Visible=false;b.Speed=0;combat.RemoveBody(b.Id);
             if(b.Slot>0)inputs[b.Slot].Clear();
             else b.CivilianRespawn=Tick+90;
@@ -147,16 +221,25 @@ namespace Maskyr.Rules
             if(match.Round!=round||match.Finished)
             {
                 combat.ResetRound();
+                social.Reset();if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
+            SocialStep();
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(b.Slot>0)
+                {
+                    var input=inputs[b.Slot];
+                    if(Tick-input.Received<=8&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Remove(b.Id);
+                }
+                if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;
                 if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
+                else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                     b.Motion.Step();
@@ -223,7 +306,7 @@ namespace Maskyr.Rules
         {
             var b=players[slot];int target=match.TargetOf(slot);
             return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
-                target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot));
+                target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id));
         }
     }
 }

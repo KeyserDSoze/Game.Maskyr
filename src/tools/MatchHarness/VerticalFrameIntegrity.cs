@@ -51,7 +51,8 @@ internal sealed class VerticalFrameIntegrity(string mode)
             }
             else if(common!=entities.GetRawText())throw new InvalidDataException("Public projection differs by recipient.");
             var self=root.GetProperty("self");
-            if(self.EnumerateObject().Count()!=12)throw new InvalidDataException("Invalid private schema.");
+            if(self.EnumerateObject().Count()!=13)throw new InvalidDataException("Invalid private schema.");
+            _ = self.GetProperty("social").GetBoolean();
             int owner=self.GetProperty("entityId").GetInt32(),ack=self.GetProperty("ack").GetInt32();
             nextOwners[slot]=owner;nextAcks[slot]=ack;
             int index=Array.IndexOf(nextIds,owner);

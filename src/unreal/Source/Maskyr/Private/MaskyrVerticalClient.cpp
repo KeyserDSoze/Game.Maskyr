@@ -132,13 +132,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else if(VerticalAction==TEXT("none"))
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
+                else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
     }
     else{LockedId=0;VerticalAction=TEXT("none");}
-    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||(VerticalAction==TEXT("strike")&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget))VerticalAction=TEXT("none");
+    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||((VerticalAction==TEXT("strike")||VerticalAction==TEXT("social"))&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget))VerticalAction=TEXT("none");
     FVector Origin=GetActorLocation();
     for(auto& Pair:Visuals)
     {
@@ -193,6 +194,6 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const FString Action=Active?VerticalAction:TEXT("none");
     const bool Run=Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
-        Action==TEXT("strike")?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
+        (Action==TEXT("strike")||Action==TEXT("social"))?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
     {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}
 }

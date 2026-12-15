@@ -56,13 +56,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     }
     if(F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running"))||(Prev&&F.Tick<Prev->Tick))return false;
     const FObject* Self=nullptr;FVector OwnPos;
-    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=12||
+    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=13||
        !Int(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||!Int(*Self,TEXT("ack"),0,HighestSent,F.Ack)||
        !Int(*Self,TEXT("score"),-48000,72000,F.Score)||!Pos(*Self,OwnPos)||!Bool(*Self,TEXT("alive"),F.bAlive)||
        !Int(*Self,TEXT("incomingUntilTick"),0,F.Tick+9,F.IncomingUntil)||
        !Int(*Self,TEXT("stunnedUntilTick"),0,F.Tick+150,F.StunnedUntil)||
        !Int(*Self,TEXT("targetAppearance"),-1,3,F.TargetAppearance)||!Int(*Self,TEXT("round"),0,2,F.Round)||
-       !Bool(*Self,TEXT("hunter"),F.bHunter))return false;
+       !Bool(*Self,TEXT("hunter"),F.bHunter)||!Bool(*Self,TEXT("social"),F.bSocial))return false;
     if((F.IncomingUntil!=0&&F.IncomingUntil<=F.Tick)||(F.StunnedUntil!=0&&F.StunnedUntil<=F.Tick)||
        (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
        (F.Mode==TEXT("manhunt")?(F.Round!=(F.Tick<7200?1:2)||F.TargetAppearance!=-1):(F.Round!=0||F.bHunter)))return false;
@@ -95,8 +95,8 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
        !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
-       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry"))||
-       (Action==TEXT("strike")?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social"))||
+       ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
     auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);
     O->SetStringField(TEXT("action"),Action);O->SetNumberField(TEXT("target"),Target);O->SetNumberField(TEXT("link"),Link);

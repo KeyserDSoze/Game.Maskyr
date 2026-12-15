@@ -12,6 +12,7 @@ namespace Maskyr.Rules
         public SocialPresence(int id,SpatialPoint position,int surface,bool available)
         {Id=id;Position=position;Surface=surface;Available=available;}
     }
+    #nullable enable
     public sealed class SocialGroups
     {
         public const float InteractionRange=2.4f,ReturnRange=.25f;
@@ -43,7 +44,7 @@ namespace Maskyr.Rules
             if(g.Members.Length==2)return new SpatialPoint(g.Origin.X+(seat==0?-.8f:.8f),g.Origin.Z+offset,g.Origin.Height);
             return new SpatialPoint(g.Origin.X+(seat%2==0?-.8f:.8f),g.Origin.Z+(seat<2?-.8f:.8f)+offset,g.Origin.Height);
         }
-        private Group Find(int id)=>groups.FirstOrDefault(g=>Array.IndexOf(g.Members,id)>=0);
+        private Group? Find(int id)=>groups.FirstOrDefault(g=>Array.IndexOf(g.Members,id)>=0);
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
             if(!bodies.TryGetValue(actor,out var a)||!a.Available)return false;
@@ -57,6 +58,8 @@ namespace Maskyr.Rules
                 var center=a.Position.Toward(b.Position,.5f);
                 return Create(new[]{actor,target},center,a.Surface,true,tick);
             }
+            int empty=Array.FindIndex(group.Members,x=>x==0);
+            if(empty>=0&&group.Displaced[empty]==0){group.Members[empty]=actor;return true;}
             int seat=Array.IndexOf(group.Members,target);
             if(group.Displaced[seat]!=0)return false; // identical eligibility regardless of role
             group.Displaced[seat]=target;group.Members[seat]=actor;return true;
