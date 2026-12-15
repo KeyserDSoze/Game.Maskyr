@@ -81,11 +81,12 @@ namespace Maskyr.Rules
         private readonly List<Body> civilianBodies=new();
         private readonly Dictionary<int,Body> bodies=new(),players=new();
         private readonly Dictionary<int,Input> inputs=new();
+        private readonly Dictionary<int,TrainingBot> trainingBots=new();
         public int Tick=>combat.Tick;
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
@@ -118,6 +119,7 @@ namespace Maskyr.Rules
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
             if(movingCrowd)SeedGroups();
+            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot));
         }
         private void SeedGroups()
         {
@@ -203,7 +205,8 @@ namespace Maskyr.Rules
             }
             return true;
         }
-        public bool Submit(int slot,VerticalIntent intent)
+        public bool Submit(int slot,VerticalIntent intent)=>!trainingBots.ContainsKey(slot)&&SubmitCore(slot,intent);
+        private bool SubmitCore(int slot,VerticalIntent intent)
         {
             if(Finished||!intent.Valid||!inputs.TryGetValue(slot,out var input)||!players[slot].Visible||
                intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
@@ -239,9 +242,22 @@ namespace Maskyr.Rules
             b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position);
             b.Visible=true;b.FacingX=0;b.FacingZ=1;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
         }
+        private void StepTrainingBots()
+        {
+            if(trainingBots.Count==0)return;
+            var snapshot=PublicSnapshot();
+            foreach(var entry in trainingBots)
+            {
+                var own=PrivateFor(entry.Key);
+                var perceived=snapshot.Where(b=>b.EntityId==own.EntityId||b.Visible&&own.Alive&&
+                    own.Position.Distance(b.Position)<=16f&&SocialLine(own.EntityId,b.EntityId)).ToArray();
+                SubmitCore(entry.Key,entry.Value.Decide(Tick,own,perceived));
+            }
+        }
         public void Step()
         {
             if(Finished)return;
+            StepTrainingBots();
             int round=match.Round;
             match.AdvanceTo((long)(Tick+1)*1000/AuthoritativeArena.TickRate);
             if(match.Round!=round||match.Finished)
