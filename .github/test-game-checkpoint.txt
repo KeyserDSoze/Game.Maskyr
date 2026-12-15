@@ -1,1 +1,1 @@
-2026-12-15 #136 expert public traversal and nine-match difficulty benchmark; final #135 smoke
+2026-12-15 #135 #136 #137 calibrated expert traversal, native loopback and isolated Docker transport, capture script syntax
