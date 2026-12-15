@@ -1,2 +1,2 @@
-build-checkpoint-20261215-vertical-live-room-crowd-client-113-116
-Feature revision: eb5812717393ede8a6ee9b45a71f675502832d71
+build-checkpoint-20261215-vertical-live-room-crowd-client-113-116-retry-1
+Fix provider name collision on 8107b31b2c8c3a4f4f308c19d3da4a7805ad1cb9
