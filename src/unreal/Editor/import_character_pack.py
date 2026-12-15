@@ -69,5 +69,5 @@ for name in clips:
     if asset.get_editor_property("skeleton").get_path_name()!=skeleton.get_path_name() or not 0<asset.get_play_length()<=30:
         raise RuntimeError("Invalid animation: "+name)
     manifest["animations"][name]=record(asset)
-report.write_text(json.dumps({"manifest":manifest,"fbxSha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}},indent=2),encoding="utf-8")
+report.write_text(json.dumps({"manifest":manifest,"artRevision":2,"fbxSha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}},indent=2),encoding="utf-8")
 unreal.log("MASKYR_CHARACTER_PACK_IMPORTED")

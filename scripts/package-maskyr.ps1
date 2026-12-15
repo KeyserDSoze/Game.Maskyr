@@ -43,6 +43,7 @@ if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or
 RunDev @('dress-vertical')
 $meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocial'
 $animations=Join-Path $content 'Maskyr/Animations/GeneratedSocial'
+if((Test-Path $meshes) -xor (Test-Path $animations)){throw 'Incomplete GeneratedSocialV2 pack; preserve it and use a clean generated workspace'}
 if(!(Test-Path $meshes) -and !(Test-Path $animations)){
     if(!$Blender){throw 'Set MASKYR_BLENDER to Blender executable to import the social pack'}
     & $dev import-character-pack -EngineRoot $EngineRoot -Blender $Blender -SocialCatalog

@@ -88,7 +88,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
-    const TCHAR* Pack=bExpanded?TEXT("GeneratedSocial"):TEXT("GeneratedAlpha");
+    const TCHAR* Pack=bExpanded?TEXT("GeneratedSocialV2"):TEXT("GeneratedAlpha");
     for(int32 I=0;I<(bExpanded?8:4);++I)
     {
         const TCHAR* Name=Names[I];

@@ -43,3 +43,6 @@ coverage/
 /src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap
 /src/unreal/Content/Maskyr/Training/district.json
 /dist/
+
+/src/unreal/Content/Maskyr/Characters/GeneratedSocialV2/
+/src/unreal/Content/Maskyr/Animations/GeneratedSocialV2/
