@@ -20,19 +20,21 @@ internal sealed class SoloTrainingSession
     internal Guid MatchId{get;}
     internal string Character{get;}
     internal int AppearanceLimit{get;}
-    internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit)
+    internal TrainingDifficulty Difficulty{get;}
+    internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit,TrainingDifficulty difficulty=TrainingDifficulty.Standard)
     {
         if(matchId==Guid.Empty||!ValidKey(key)||appearanceLimit is not (4 or 6 or 8))
             throw new ArgumentException("Invalid solo training configuration.");
         int appearance=VerticalAvatarCatalog.Resolve(8,"social-v2",character,null);
         if(appearance<0)throw new ArgumentException("Unknown training character.");
-        MatchId=matchId;this.key=key;Character=character;AppearanceLimit=appearanceLimit;
+        _ = TrainingBotPolicy.For(difficulty);
+        MatchId=matchId;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
         var random=new Random(unchecked(seed^0x39B7));
         choices=new[]{appearance,random.Next(8),random.Next(8),random.Next(8)};
         var d=VerticalDistrict.Create();
         arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,VerticalStudyRoster.Spawns(),
             VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:choices,
-            appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true);
+            appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true,trainingDifficulty:difficulty);
     }
     private static bool ValidKey(string? value)=>value is {Length:64}&&value.All(Uri.IsHexDigit);
     private bool Authorized(string? value)=>ValidKey(value)&&CryptographicOperations.FixedTimeEquals(
@@ -63,7 +65,7 @@ internal sealed class SoloTrainingSession
     {
         lock(gate)
         {
-            if(!Authorized(value)||!arena.Finished)return null;
+            if(!claimed||!Authorized(value)||!arena.Finished)return null;
             var scores=Enumerable.Range(1,4).Select(s=>new SoloScore(s,VerticalAvatarCatalog.IdAt(choices[s-1]),arena.PrivateFor(s).Score,s!=1)).ToArray();
             int best=scores.Max(s=>s.Score);
             return new SoloResult(scores,scores.Where(s=>s.Score==best).Select(s=>s.Slot).ToArray());

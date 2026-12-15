@@ -6,7 +6,7 @@ namespace Game.Maskyr.MatchHarness;
 // Dedicated local Compose service; no browser routes and no multiplayer admission bypass.
 internal static class NativeTrainingHost
 {
-    private sealed record Request(string Character,int Palette);
+    private sealed record Request(string Character,int Palette,string? Difficulty="standard");
     internal static async Task RunAsync(string[] args)
     {
         if(args.Length!=2||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
@@ -35,10 +35,16 @@ internal static class NativeTrainingHost
             {
                 var request=await JsonSerializer.DeserializeAsync<Request>(context.Request.Body,SoloTrainingHost.Wire,context.RequestAborted);
                 if(request is null||request.Character is null)return Results.BadRequest();
-                var result=directory.Create(request.Character,request.Palette);
+                var result=directory.Create(request.Character,request.Palette,request.Difficulty);
                 return result is null?Results.Conflict():Results.Ok(result);
             }
             catch(JsonException){return Results.BadRequest();}
+        });
+        app.MapGet("/training/result/{id:guid}",(HttpContext context,Guid id)=>
+        {
+            var auth=context.Request.Headers.Authorization.ToString();
+            var result=auth.StartsWith("Bearer ",StringComparison.Ordinal)?directory.Result(id,auth[7..]):null;
+            return result is null?Results.NotFound():Results.Ok(result);
         });
         app.MapGet("/vertical/match/{id:guid}",async(HttpContext context,Guid id)=>
         {

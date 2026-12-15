@@ -86,7 +86,7 @@ namespace Maskyr.Rules
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false,TrainingDifficulty trainingDifficulty=TrainingDifficulty.Standard)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
@@ -119,7 +119,7 @@ namespace Maskyr.Rules
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
             if(movingCrowd)SeedGroups();
-            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot));
+            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty));
         }
         private void SeedGroups()
         {

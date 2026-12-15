@@ -4,11 +4,45 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
+    public enum TrainingDifficulty { Standard, Beginner, Expert }
+
+    // Policy changes skill/timing, not information access, damage or movement authority.
+    public readonly struct TrainingBotPolicy
+    {
+        public readonly int ParryChance,ReactionMin,ReactionMax,StrikeMin,StrikeMax,RunPeriod;
+        public readonly float EvidenceWeight;
+        private TrainingBotPolicy(int chance,int reactionMin,int reactionMax,int strikeMin,int strikeMax,int runPeriod,float weight)
+        {ParryChance=chance;ReactionMin=reactionMin;ReactionMax=reactionMax;StrikeMin=strikeMin;StrikeMax=strikeMax;RunPeriod=runPeriod;EvidenceWeight=weight;}
+        public static TrainingBotPolicy For(TrainingDifficulty difficulty)=>difficulty switch
+        {
+            TrainingDifficulty.Beginner=>new TrainingBotPolicy(30,5,8,95,151,6,1.5f),
+            TrainingDifficulty.Standard=>new TrainingBotPolicy(65,3,8,65,121,4,2.5f),
+            TrainingDifficulty.Expert=>new TrainingBotPolicy(85,2,6,45,91,3,3.5f),
+            _=>throw new ArgumentOutOfRangeException(nameof(difficulty))
+        };
+        public static string Id(TrainingDifficulty difficulty)=>difficulty switch
+        {
+            TrainingDifficulty.Beginner=>"beginner", TrainingDifficulty.Standard=>"standard", TrainingDifficulty.Expert=>"expert",
+            _=>throw new ArgumentOutOfRangeException(nameof(difficulty))
+        };
+        public static bool TryParse(string? id,out TrainingDifficulty difficulty)
+        {
+            switch(id)
+            {
+                case "beginner": difficulty=TrainingDifficulty.Beginner; return true;
+                case "standard": difficulty=TrainingDifficulty.Standard; return true;
+                case "expert": difficulty=TrainingDifficulty.Expert; return true;
+                default: difficulty=TrainingDifficulty.Standard; return false;
+            }
+        }
+    }
+
     // A bot is a participant controller, not a civilian or a privileged match observer.
     // The adapter supplies the same own observation and locally visible public bodies.
     public sealed class TrainingBot
     {
         private readonly Random random;
+        private readonly TrainingBotPolicy policy;
         private readonly int slot;
         private int sequence,nextStrike,nextSocial,leaveSocial,parryAt,incomingSeen;
         private int lastProgress=-1,blockedUntil,patrol=-1,retreatUntil,pendingTarget,pendingScore,pendingUntil;
@@ -23,10 +57,10 @@ namespace Maskyr.Rules
             new SpatialPoint(12,-12,0),new SpatialPoint(22,-12,0),new SpatialPoint(22,12,0),
             new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
         };
-        public TrainingBot(int seed,int slot)
+        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard)
         {
             if(slot<2||slot>4)throw new ArgumentOutOfRangeException(nameof(slot));
-            this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
+            policy=TrainingBotPolicy.For(difficulty);this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
         }
         public VerticalIntent Decide(int tick,VerticalPrivateBody own,IReadOnlyList<VerticalPublicBody> perceived)
         {
@@ -58,7 +92,7 @@ namespace Maskyr.Rules
                 {
                     incomingSeen=own.IncomingUntil;
                     // Imperfect reaction: a missed opportunity stays missed for this windup.
-                    parryAt=random.Next(100)<65?tick+random.Next(3,8):int.MaxValue;
+                    parryAt=random.Next(100)<policy.ParryChance?tick+random.Next(policy.ReactionMin,policy.ReactionMax):int.MaxValue;
                 }
                 if(tick>=parryAt&&tick+1<own.IncomingUntil)
                 {parryAt=int.MaxValue;return Command(action:VerticalAction.Parry);}
@@ -73,7 +107,7 @@ namespace Maskyr.Rules
             // The target appearance is a clue, not an identity. Civilian doubles can fool the bot.
             var target=tick<retreatUntil?default:candidates.Where(p=>(own.TargetAppearance<0||p.body.Appearance==own.TargetAppearance)&&
                 (!avoidUntil.TryGetValue(p.body.EntityId,out var until)||until<=tick))
-                .OrderBy(p=>p.distance-(suspicion.TryGetValue(p.body.EntityId,out var seen)&&seen.Until>tick?seen.Weight*2.5f:0))
+                .OrderBy(p=>p.distance-(suspicion.TryGetValue(p.body.EntityId,out var seen)&&seen.Until>tick?seen.Weight*policy.EvidenceWeight:0))
                 .ThenBy(p=>p.body.EntityId).FirstOrDefault();
             if(target.body.EntityId>0&&target.distance<=1.95f&&tick>=nextStrike)
             {
@@ -81,7 +115,7 @@ namespace Maskyr.Rules
                 float alignment=(dx*me.FacingX+dz*me.FacingZ)/target.distance;
                 if(alignment>=.65f)
                 {
-                    nextStrike=tick+random.Next(65,121);leaveSocial=0;
+                    nextStrike=tick+random.Next(policy.StrikeMin,policy.StrikeMax);leaveSocial=0;
                     pendingTarget=target.body.EntityId;pendingScore=own.Score;pendingUntil=tick+24;retreatUntil=tick+60;
                     return Command(action:VerticalAction.Strike,target:target.body.EntityId);
                 }
@@ -131,7 +165,7 @@ namespace Maskyr.Rules
                 float old=x;x=.5f*x-.8660254f*z*detourSign;z=.5f*z+.8660254f*old*detourSign;
             }
             // Default walking pace matches the crowd; occasional long pursuit runs vary by slot.
-            bool run=target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%4==0);
+            bool run=target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%policy.RunPeriod==0);
             return Command(Math.Max(-1,Math.Min(1,x)),Math.Max(-1,Math.Min(1,z)),run);
         }
     }
