@@ -1,0 +1,53 @@
+#include "MaskyrVerticalWire.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "HAL/PlatformMisc.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrVerticalWireTest,"Maskyr.Native.VerticalWire",
+    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
+{
+    const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_WIRE_FIXTURES"));
+    FString Content;
+    if(!TestTrue(TEXT("Generated v2 fixtures required"),!Path.IsEmpty()&&FFileHelper::LoadFileToString(Content,*Path)))return false;
+    TArray<TSharedPtr<FJsonValue>> Cases;
+    if(!TestTrue(TEXT("Fixture array"),Content.Len()<4*1024*1024&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content),Cases)&&Cases.Num()==8))return false;
+    bool bSawParry=false,bSawStun=false,bSawAirborne=false;
+    for(const auto& Entry:Cases)
+    {
+        if(!Entry.IsValid()||Entry->Type!=EJson::Object)return false;
+        const auto C=Entry->AsObject();FString Mode;
+        const TArray<TSharedPtr<FJsonValue>>* Frames=nullptr;
+        if(!C->TryGetStringField(TEXT("mode"),Mode)||!C->TryGetArrayField(TEXT("frames"),Frames)||!Frames||Frames->Num()<4)return false;
+        FMaskyrVerticalObservation Previous;bool First=true;
+        for(const auto& Item:*Frames)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+            const auto Sample=Item->AsObject();FString Wire;double Sent=0;
+            if(!Sample->TryGetStringField(TEXT("json"),Wire)||!Sample->TryGetNumberField(TEXT("highestSent"),Sent)||Sent<0||Sent>MAX_int32||Sent!=static_cast<int32>(Sent))return false;
+            FMaskyrVerticalObservation Next;
+            if(!TestTrue(TEXT("Real C# study frame"),FMaskyrVerticalWire::Decode(Wire,Mode,First?nullptr:&Previous,static_cast<int32>(Sent),Next)))return false;
+            if(Next.IncomingUntil>Next.Tick)bSawParry=true;
+            if(Next.StunnedUntil>Next.Tick+100)bSawStun=true;
+            for(const auto& B:Next.Bodies)if(B.Motion==TEXT("airborne")&&B.Position.Z>0)bSawAirborne=true;
+            FMaskyrVerticalObservation Invalid;
+            TestFalse(TEXT("Unknown public metadata"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"windup\":"),TEXT("\"slot\":1,\"windup\":")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            TestFalse(TEXT("Wrong version"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"version\":2"),TEXT("\"version\":1")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            Previous=MoveTemp(Next);First=false;
+        }
+    }
+    TestTrue(TEXT("Incoming attack telegraph"),bSawParry);
+    TestTrue(TEXT("Escape stun"),bSawStun);
+    TestTrue(TEXT("Airborne public height"),bSawAirborne);
+    int32 Seq=0;FString Intent;
+    TestTrue(TEXT("Strike intent"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("strike"),42,0,Intent));
+    TestEqual(TEXT("Sequence increments"),Seq,1);
+    TestFalse(TEXT("Invalid target for jump"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("jump"),42,0,Intent));
+    TestEqual(TEXT("Invalid intent does not increment"),Seq,1);
+    return true;
+}
+#endif
