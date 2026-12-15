@@ -17,6 +17,15 @@ bool FMaskyrClientOptionsTest::RunTest(const FString& Parameters)
     O.CycleFrameLimit();TestEqual(TEXT("Unlimited to 30"),O.FrameLimit,30);
     O.Sensitivity=0;TestTrue(TEXT("Low sensitivity"),O.MouseScale()<1.);
     O.Sensitivity=2;TestTrue(TEXT("High sensitivity"),O.MouseScale()>1.);
+    FMaskyrTrainingPreferences Training;
+    TestEqual(TEXT("Default palette"),Training.Palette,6);
+    TestEqual(TEXT("Default difficulty"),Training.Difficulty,1);
+    Training.Choice=9;Training.Palette=7;Training.Difficulty=-1;Training.Normalize();
+    TestEqual(TEXT("Invalid look"),Training.Choice,0);
+    TestEqual(TEXT("Invalid palette"),Training.Palette,6);
+    TestEqual(TEXT("Invalid difficulty"),Training.Difficulty,1);
+    Training.Choice=7;Training.Palette=8;Training.Difficulty=2;Training.Normalize();
+    TestTrue(TEXT("All valid local choices are preserved"),Training.Choice==7&&Training.Palette==8&&Training.Difficulty==2);
     FMaskyrIncomingCue Cue;Cue.Observe(10,20,true);
     TestEqual(TEXT("New attack cue starts full"),Cue.Fraction(10),1.f);
     TestEqual(TEXT("Half window"),Cue.Fraction(15),.5f);
