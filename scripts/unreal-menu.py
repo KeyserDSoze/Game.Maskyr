@@ -1,0 +1,338 @@
+"""Local development companion: browser OIDC, own profile, queue and one-shot ticket handoff."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+
+ROOT=Path(__file__).resolve().parent.parent
+def load(name,file):
+    spec=importlib.util.spec_from_file_location(name,ROOT/"scripts"/file)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+local=load("local","unreal-local.py")
+login=local.login
+MODES=("deathmatch","wanted","assassinate","manhunt")
+CHARACTERS=("noble","alchemist","mercenary","phantom")
+SKILLS=("disguise","smoke","decoy","morph","reveal","poison","silence","blink")
+
+def require(condition):
+    if not condition:
+        raise ValueError("Invalid menu state or response")
+
+def catalog(values,allowed):
+    require(isinstance(values,list) and 0<len(values)<=len(allowed) and
+            all(isinstance(v,str) and v in allowed for v in values) and len(set(values))==len(values))
+    return list(values)
+
+def valid_match(value):
+    try:
+        return isinstance(value,str) and str(uuid.UUID(value))==value and uuid.UUID(value).int!=0
+    except (ValueError,AttributeError):
+        return False
+
+class PlayerApi:
+    def __init__(self):
+        self.access=None
+        self.refresh=None
+        self.until=0
+    def accept(self,reply):
+        require(isinstance(reply.get("access_token"),str) and bool(reply["access_token"]) and
+                type(reply.get("expires_in")) is int and reply["expires_in"]>0)
+        self.access=reply["access_token"]
+        self.refresh=reply.get("refresh_token") or self.refresh
+        self.until=time.monotonic()+min(3600,reply["expires_in"])
+    def login(self):
+        login.wait_provider()
+        self.accept(login.exchange(*login.authorize()))
+        profile=self.call("/api/players/me","POST")
+        require(valid_match(profile.get("id")))
+    def token(self):
+        require(bool(self.access))
+        if time.monotonic()+30>=self.until:
+            require(bool(self.refresh))
+            request=login.post_form(login.ISSUER+"/protocol/openid-connect/token",
+                {"grant_type":"refresh_token","client_id":login.CLIENT,"refresh_token":self.refresh})
+            with local.smoke.http.open(request,timeout=10) as response:
+                self.accept(json.loads(response.read(65537)))
+        return self.access
+    def call(self,path,method="GET",body=None):
+        data=b"" if method=="POST" else None
+        headers={"Authorization":"Bearer "+self.token()}
+        if body is not None:
+            data=json.dumps(body).encode()
+            headers["Content-Type"]="application/json"
+        request=urllib.request.Request(login.API+path,data=data,headers=headers,method=method)
+        with local.smoke.http.open(request,timeout=10) as response:
+            if response.status==204:
+                return None
+            raw=response.read(65537)
+            require(len(raw)<=65536)
+            return json.loads(raw)
+
+class Menu:
+    """Only one serialized command at a time; snapshots contain no OAuth token."""
+    def __init__(self,api,ranked=False,resume=False):
+        self.api=api
+        self.ranked_enabled=ranked
+        self.resume_enabled=resume
+        self.state="signed-out"
+        self.level=0
+        self.xp=0
+        self.characters=[]
+        self.skills=[]
+        self.character=""
+        self.equipped=[]
+        self.mode="deathmatch"
+        self.ranked=False
+        self.match=None
+        self.resumed=False
+        self.handoff=None
+        self.error=False
+
+    def snapshot(self):
+        view={"state":self.state,"busy":False,"error":self.error,"level":self.level,"xp":self.xp,
+              "characters":self.characters[:],"skills":self.skills[:],"character":self.character,
+              "equipped":self.equipped[:],"rankedEnabled":self.ranked_enabled,"resumeEnabled":self.resume_enabled}
+        if self.handoff:
+            view["handoff"]=self.handoff
+            self.handoff=None
+        return view
+
+    def profile(self):
+        p=self.api.call("/api/players/me/progression")
+        selection=self.api.call("/api/players/me/loadout")
+        characters=catalog(p["unlockedCharacters"],CHARACTERS)
+        skills=catalog(p["unlockedSkills"],SKILLS)
+        equipped=catalog(selection["skills"],skills)
+        require(type(p["level"]) is int and 1<=p["level"]<=10000 and
+                type(p["totalXp"]) is int and 0<=p["totalXp"]<=9007199254740991 and
+                selection["characterId"] in characters and len(equipped)<=2)
+        self.level,self.xp=p["level"],p["totalXp"]
+        self.characters,self.skills=characters,skills
+        self.character,self.equipped=selection["characterId"],equipped
+
+    def ticket(self,value,expected=None):
+        match=value.get("matchId")
+        token=value.get("token")
+        require(valid_match(match) and (expected is None or match==expected) and
+                isinstance(token,str) and re.fullmatch(r"[a-fA-F0-9]{64}",token))
+        self.match=match
+        self.handoff={"matchId":match,"token":token,"mode":self.mode,"ranked":self.ranked}
+        self.state="match"
+
+    def poll(self):
+        if self.state!="queued":
+            return
+        if self.ranked:
+            status=self.api.call("/api/players/me/ranked-queue")
+            require(status.get("state") in ("queued","reserved","idle","busy","limited","full"))
+            if status["state"] in ("queued","reserved","busy","idle"):
+                try:
+                    self.ticket(self.api.call("/api/players/me/ranked-ticket","POST"))
+                    return
+                except urllib.error.HTTPError as error:
+                    if error.code!=409:
+                        raise
+            if status["state"] in ("idle","limited","full"):
+                self.state="ready"
+        else:
+            status=self.api.call("/api/matchmaking/me")
+            if status.get("state")=="assigned":
+                require(status.get("mode")==self.mode and status.get("admitted") is False and valid_match(status.get("matchId")))
+                self.ticket(self.api.call("/api/matchmaking/ticket","POST"),status["matchId"])
+            elif status.get("state")=="idle":
+                self.state="ready"
+            else:
+                require(status.get("state")=="queued" and status.get("mode")==self.mode)
+
+    def execute(self,command):
+        require(isinstance(command,dict))
+        action=command.get("action")
+        shapes={"login":{"action"},"poll":{"action"},"save":{"action","character","skills"},
+                "join":{"action","mode"},"ranked":{"action"},"leave":{"action"},
+                "resume":{"action"},"return":{"action"}}
+        require(isinstance(action,str) and action in shapes and set(command)==shapes[action])
+        self.error=False
+        if action=="login":
+            require(self.state=="signed-out")
+            self.api.login()
+            self.profile()
+            self.state="ready"
+        elif action=="save":
+            require(self.state=="ready" and command["character"] in self.characters)
+            equipped=catalog(command["skills"],self.skills)
+            require(len(equipped)<=2)
+            value={"characterId":command["character"],"skills":equipped}
+            require(self.api.call("/api/players/me/loadout","PUT",value)==value)
+            self.character,self.equipped=value["characterId"],equipped
+        elif action in ("join","ranked"):
+            require(self.state=="ready")
+            ranked=action=="ranked"
+            require(not ranked or self.ranked_enabled)
+            mode="deathmatch" if ranked else command["mode"]
+            require(mode in MODES)
+            if ranked:
+                view=self.api.call("/api/players/me/ranked-queue","POST")
+                require(view.get("state") in ("queued","reserved"))
+            else:
+                view=self.api.call("/api/matchmaking/join?mode="+mode,"POST")
+                require(view.get("state") in ("queued","assigned") and view.get("mode")==mode)
+            self.mode,self.ranked=mode,ranked
+            self.match,self.resumed=None,False
+            self.state="queued"
+        elif action=="poll":
+            self.poll()
+        elif action=="leave":
+            require(self.state=="queued")
+            path="/api/players/me/ranked-queue" if self.ranked else "/api/matchmaking/me"
+            self.api.call(path,"DELETE")
+            self.state="ready"
+        elif action=="resume":
+            require(self.resume_enabled and self.state=="match" and not self.resumed and valid_match(self.match))
+            self.resumed=True
+            path="/api/players/me/ranked-resume" if self.ranked else "/api/matchmaking/resume"
+            self.ticket(self.api.call(path,"POST",{"matchId":self.match}),self.match)
+        elif action=="return":
+            require(self.state=="match")
+            self.profile()
+            self.state="ready"
+            self.match=self.handoff=None
+
+class Controller:
+    """Serialize potentially slow browser/API operations away from the polling handler."""
+    def __init__(self,menu):
+        self.menu=menu
+        self.pool=ThreadPoolExecutor(max_workers=1)
+        self.future=None
+        self.lock=threading.Lock()
+        self.last=menu.snapshot()
+    def request(self,command):
+        with self.lock:
+            if self.future is not None and self.future.done():
+                try:
+                    self.future.result()
+                except Exception:
+                    self.menu.error=True
+                self.future=None
+                self.last=self.menu.snapshot()
+            if self.future is not None:
+                # A non-poll operation cannot be silently discarded.
+                if command!={"action":"poll"}:
+                    raise RuntimeError("Menu busy")
+                return dict(self.last,busy=True)
+            result=dict(self.last)
+            self.last.pop("handoff",None)
+            if command!={"action":"poll"} or self.menu.state=="queued":
+                self.future=self.pool.submit(self.menu.execute,command)
+                result["busy"]=True
+            return result
+    def close(self):
+        self.pool.shutdown(wait=True,cancel_futures=True)
+        if self.menu.state=="queued":
+            try:
+                self.menu.execute({"action":"leave"})
+            except Exception:
+                pass
+
+@contextmanager
+def serve(controller,key):
+    class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(4)
+        def log_message(self,*args):
+            pass
+        def reply(self,status,data=None):
+            raw=json.dumps(data,separators=(",",":")).encode() if data is not None else b""
+            self.send_response(status)
+            self.send_header("Content-Type","application/json")
+            self.send_header("Content-Length",str(len(raw)))
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Connection","close")
+            self.end_headers()
+            if raw:
+                self.wfile.write(raw)
+        def do_GET(self):
+            self.reply(405)
+        def do_POST(self):
+            auth=self.headers.get_all("Authorization",[])
+            if self.path!="/menu" or self.headers.get("Origin") or len(auth)!=1 or not secrets.compare_digest(auth[0],"Bearer "+key):
+                self.reply(403)
+                return
+            try:
+                lengths=self.headers.get_all("Content-Length",[])
+                require(len(lengths)==1 and not self.headers.get("Transfer-Encoding"))
+                length=int(lengths[0])
+                require(0<length<=2048)
+                raw=self.rfile.read(length)
+                require(len(raw)==length)
+                command=json.loads(raw)
+                require(isinstance(command,dict))
+                self.reply(200,controller.request(command))
+            except RuntimeError:
+                self.reply(409)
+            except (ValueError,TypeError):
+                self.reply(400)
+    class Server(ThreadingHTTPServer):
+        daemon_threads=True
+        request_queue_size=8
+        def handle_error(self,request,address):
+            pass
+    with Server(("127.0.0.1",0),Handler) as server:
+        thread=threading.Thread(target=server.serve_forever,daemon=True)
+        thread.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--editor",required=True,type=Path)
+    parser.add_argument("--ranked",action="store_true")
+    parser.add_argument("--resume",action="store_true")
+    args=parser.parse_args()
+    editor=args.editor.resolve()
+    require(editor.is_file() and editor.name.lower()=="unrealeditor.exe")
+    port=int(os.environ.get("MASKYR_HARNESS_PORT","8090"))
+    require(1<=port<=65535)
+    key=secrets.token_hex(32)
+    controller=Controller(Menu(PlayerApi(),args.ranked,args.resume))
+    children=[]
+    try:
+        with serve(controller,key) as broker:
+            env=local.sanitized_environment(os.environ)
+            env.update(MASKYR_MENU_KEY=key,MASKYR_MENU_PORT=str(broker),MASKYR_CLIENT_PORT=str(port))
+            project=ROOT/"src/unreal/Maskyr.uproject"
+            children.append(subprocess.Popen([str(editor),str(project),
+                "/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
+                "-game","-MaskyrLocalPractice","-MaskyrMenu","-windowed","-ResX=1280","-ResY=720","-NoSplash"],
+                env=env,cwd=project.parent))
+            while children[0].poll() is None:
+                time.sleep(.5)
+    finally:
+        local.stop_children(children)
+        controller.close()
+
+if __name__=="__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception:
+        raise SystemExit("Local menu launcher failed; verify local stack and editor.")
