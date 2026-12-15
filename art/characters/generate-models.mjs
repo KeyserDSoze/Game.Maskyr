@@ -136,6 +136,36 @@ export function buildCharacter(name,social=false){
         ell(2,[0,1.50,.13],.038,.052,.025,chest,10);
         ell(5,[-.18,.88,-.08],.095,.13,.074,pelvis);
     }
+    // Art revision 2: tailored construction, restrained facial anatomy and garment-specific hardware.
+    // These are appearance assets, not per-player variations. Rig and gameplay envelope stay fixed.
+    const facial={
+        noble:[.034,.010,.018],alchemist:[.039,.016,.027],mercenary:[.042,.019,.034],
+        phantom:[.033,.008,.014],merchant:[.041,.014,.026],scholar:[.032,.012,.022],
+        artisan:[.037,.018,.030],pilgrim:[.040,.015,.029]
+    }[name];
+    const [jaw,beard,cheek]=facial;
+    // Lower cheeks, bridge and lip line remain inside the shared head envelope.
+    for(const side of [-1,1]){
+        ell(3,[side*.056,1.687,.071],cheek,.043,.031,head,12);
+        ell(3,[side*.035,1.752,.092],.025,.006,.010,head,12);
+        ell(4,[side*.035,1.756,.096],.025,.003,.006,head,10);
+        ell(3,[side*.016,1.701,.104],.014,.016,.014,head,10);
+        ell(4,[side*.031,1.654,.092],jaw*.6,beard,.012,head,12);
+        const b=limbs[side];
+        // Cuff rings and folded knee/boot seams, attached to the same joints for every role.
+        for(const y of [.028,.055]){
+            profile(7,absolute[b.wrist],[side*-.05,1,-.005],[[y,.051,.047,b.wrist],[y+.009,.052,.048,b.wrist]],12);
+        }
+        profile(5,absolute[b.ankle],[0,1,0],[[.16,.061,.061,b.knee,b.ankle,.5],[.18,.065,.064,b.knee,b.ankle,.5],[.20,.06,.06,b.knee,b.ankle,.5]],12);
+        for(let i=0;i<3;i++)ell(2,[side*.115,.13+i*.027,.109],.023,.008,.012,b.ankle,8);
+        // Long, narrow ornamental seam on the fitted bodice.
+        profile(2,[side*.097,0,.123],[0,1,0],[[1.10,.009,.007,spine],[1.23,.009,.007,spine,chest,.5],[1.40,.009,.007,chest]],8);
+    }
+    ell(3,[0,1.738,.089],.014,.047,.021,head,12);
+    ell(4,[0,1.665,.102],.027,.004,.006,head,12);
+    // Double-stitched hem and belt edge; each look uses its own existing palette.
+    for(const y of [.795,.815,.965,1.001])
+        profile(y<.9?2:5,[0,0,0],[0,1,0],[[y,.205,.138,pelvis],[y+.008,.206,.139,pelvis]],20);
     const chunks=[],views=[],accessors=[];let offset=0;
     function accessor(values,type,component,components,target,minmax=false){
         const size=component===5123?2:4;const bytes=new Uint8Array(values.length*size),dv=new DataView(bytes.buffer);
@@ -159,16 +189,18 @@ export function buildCharacter(name,social=false){
     function quat(x,y,z){const [a,b,c]=[x,y,z].map(v=>radians(v)/2);return [Math.sin(a)*Math.cos(b)*Math.cos(c)-Math.cos(a)*Math.sin(b)*Math.sin(c),Math.cos(a)*Math.sin(b)*Math.cos(c)+Math.sin(a)*Math.cos(b)*Math.sin(c),Math.cos(a)*Math.cos(b)*Math.sin(c)-Math.sin(a)*Math.sin(b)*Math.cos(c),Math.cos(a)*Math.cos(b)*Math.cos(c)+Math.sin(a)*Math.sin(b)*Math.sin(c)];}
     for(const clip of activeClips){
         const dur={idle:3,walk:1.1,run:.7,strike:.65,hit:.4,down:1.2,respawn:1.1,parry:.4,climb:1.3,jump:.95,stun:1.5,talk_idle:3.2,talk_walk:1.1}[clip];
-        const times=[0,dur*.25,dur*.5,dur*.75,dur],input=accessor(times,"SCALAR",5126,1,0,true),anim={name:clip,samplers:[],channels:[]};
-        function track(j,fn){const values=times.flatMap((_,k)=>quat(...fn(k/4)));const output=accessor(values,"VEC4",5126,4);anim.channels.push({sampler:anim.samplers.length,target:{node:j,path:"rotation"}});anim.samplers.push({input,output,interpolation:"LINEAR"});}
+        const times=Array.from({length:31},(_,k)=>dur*k/30),input=accessor(times,"SCALAR",5126,1,0,true),anim={name:clip,samplers:[],channels:[]};
+        function track(j,fn){const values=times.flatMap((_,k)=>quat(...fn(k/30)));const output=accessor(values,"VEC4",5126,4);anim.channels.push({sampler:anim.samplers.length,target:{node:j,path:"rotation"}});anim.samplers.push({input,output,interpolation:"LINEAR"});}
         const wave=t=>Math.sin(t*2*Math.PI),pulse=t=>Math.sin(t*Math.PI);
+        const strike=t=>t<.32?-0.25*Math.sin(t/.32*Math.PI):Math.sin(Math.PI*(t-.32)/.68);
+        const breath=t=>Math.sin(2*Math.PI*t);
         track(pelvis,t=>[clip==="down"?70*t:clip==="respawn"?70*(1-t):clip==="run"?9:clip==="stun"?5*pulse(t):0,0,0]);
-        track(chest,t=>[clip==="hit"?-20*pulse(t):clip==="strike"?12*pulse(t):clip==="parry"?-10*pulse(t):clip==="climb"?-12:clip==="talk_idle"?3*wave(t):0,(clip==="walk"||clip==="talk_walk")?5*wave(t):clip==="run"?9*wave(t):clip==="strike"?-32*pulse(t):0,clip==="stun"?9*wave(t):clip==="talk_idle"?3*wave(t):0]);
-        track(head,t=>[clip==="idle"?2*wave(t):clip==="hit"?-12*pulse(t):clip==="talk_idle"?6*wave(t):clip==="talk_walk"?3*wave(t):0,clip==="idle"?8*wave(t):clip==="talk_idle"?13*wave(t):clip==="talk_walk"?8*wave(t):0,0]);
+        track(chest,t=>[clip==="hit"?-20*pulse(t):clip==="strike"?16*strike(t):clip==="parry"?-10*pulse(t):clip==="climb"?-12:clip==="talk_idle"?3*wave(t):0,(clip==="walk"||clip==="talk_walk")?5*wave(t):clip==="run"?9*wave(t):clip==="strike"?-38*strike(t):0,clip==="stun"?9*wave(t):clip==="talk_idle"?3*wave(t):0]);
+        track(head,t=>[clip==="idle"?3*breath(t):clip==="hit"?-12*pulse(t):clip==="talk_idle"?6*wave(t):clip==="talk_walk"?3*wave(t):0,clip==="idle"?8*wave(t):clip==="talk_idle"?13*wave(t):clip==="talk_walk"?8*wave(t):0,0]);
         for(const side of [-1,1]){
             const b=limbs[side],gait=clip==="walk"||clip==="run"||clip==="talk_walk",amp=clip==="run"?42:24;
-            track(b.shoulder,t=>[clip==="talk_idle"&&side===1?-32*pulse(t):clip==="talk_walk"&&side===1?-18-13*wave(t):gait?-side*amp*wave(t):clip==="strike"&&side===1?-100*pulse(t):clip==="parry"?-75*pulse(t):clip==="climb"?-105+side*25*wave(t):clip==="jump"?-40*pulse(t):clip==="stun"?-20:0,0,clip==="parry"?side*25*pulse(t):clip==="talk_idle"&&side===1?10*pulse(t):clip==="talk_walk"&&side===1?7*pulse(t):0]);
-            track(b.elbow,t=>[clip==="talk_idle"&&side===1?-52*pulse(t):clip==="talk_walk"&&side===1?-35-12*wave(t):gait?-15-20*Math.max(0,side*wave(t)):clip==="strike"&&side===1?-50*pulse(t):clip==="parry"?-80*pulse(t):clip==="climb"?-60-20*side*wave(t):0,0,0]);
+            track(b.shoulder,t=>[clip==="talk_idle"&&side===1?-32*pulse(t):clip==="talk_walk"&&side===1?-18-13*wave(t):gait?-side*amp*wave(t):clip==="strike"&&side===1?-105*strike(t):clip==="parry"?-75*pulse(t):clip==="climb"?-105+side*25*wave(t):clip==="jump"?-40*pulse(t):clip==="stun"?-20:0,0,clip==="parry"?side*25*pulse(t):clip==="talk_idle"&&side===1?10*pulse(t):clip==="talk_walk"&&side===1?7*pulse(t):0]);
+            track(b.elbow,t=>[clip==="talk_idle"&&side===1?-52*pulse(t):clip==="talk_walk"&&side===1?-35-12*wave(t):gait?-15-20*Math.max(0,side*wave(t)):clip==="strike"&&side===1?-58*strike(t):clip==="parry"?-80*pulse(t):clip==="climb"?-60-20*side*wave(t):0,0,0]);
             track(b.hip,t=>[gait?side*amp*wave(t):clip==="climb"?-25+side*35*wave(t):clip==="jump"?-45*pulse(t):clip==="down"?-10*t:0,0,0]);
             track(b.knee,t=>[gait?Math.max(0,-side*wave(t))*45:clip==="jump"?65*pulse(t):clip==="climb"?30+side*20*wave(t):0,0,0]);
             track(b.ankle,t=>[gait?side*9*wave(t):clip==="jump"?-18*pulse(t):0,0,0]);
@@ -179,5 +211,5 @@ export function buildCharacter(name,social=false){
     const buffer=new Uint8Array(offset);let cursor=0;for(const c of chunks){buffer.set(c,cursor);cursor+=c.length;}
     const alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";let encoded="";
     for(let i=0;i<buffer.length;i+=3){const v=(buffer[i]<<16)|((buffer[i+1]||0)<<8)|(buffer[i+2]||0);encoded+=alphabet[v>>18]+alphabet[(v>>12)&63]+(i+1<buffer.length?alphabet[(v>>6)&63]:"=")+(i+2<buffer.length?alphabet[v&63]:"=");}
-    return {asset:{version:"2.0",generator:"Maskyr original character generator v1",extras:{source:"Project-authored procedural alpha geometry; metres, Y up, no external assets"}},scene:0,scenes:[{nodes:[pelvis,meshNode]}],nodes,skins:[{name:"MaskyrHumanoid",skeleton:pelvis,joints,inverseBindMatrices:inverse}],meshes:[{name:"SK_"+name,primitives}],materials,animations,accessors,bufferViews:views,buffers:[{byteLength:buffer.length,uri:"data:application/octet-stream;base64,"+encoded}]};
+    return {asset:{version:"2.0",generator:"Maskyr original character generator v2",extras:{artRevision:2,source:"Project-authored procedural alpha geometry; metres, Y up, no external assets"}},scene:0,scenes:[{nodes:[pelvis,meshNode]}],nodes,skins:[{name:"MaskyrHumanoid",skeleton:pelvis,joints,inverseBindMatrices:inverse}],meshes:[{name:"SK_"+name,primitives}],materials,animations,accessors,bufferViews:views,buffers:[{byteLength:buffer.length,uri:"data:application/octet-stream;base64,"+encoded}]};
 }
