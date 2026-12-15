@@ -84,6 +84,21 @@ void AMaskyrPracticeHUD::DrawHUD()
             Ready?Gold:FLinearColor::White,X+4*S,CY+21*S,nullptr,S*.8f,false);
         DrawRect(Gold,X+2*S,CY+CardH-5*S,(CardW-4*S)*(1.f-FMath::Clamp(Ms/static_cast<float>(Duration[I]),0.f,1.f)),2*S);
     }
+    float FeedbackY=78*S;
+    for(const auto& Event:View->PrivateFeedback())
+    {
+        FString Message;
+        switch(Event.Kind)
+        {
+            case EMaskyrFeedbackKind::Score:Message=FString::Printf(TEXT("%s %+d"),*Local(TEXT("Score"),TEXT("Punti")),Event.Value);break;
+            case EMaskyrFeedbackKind::AbilityCooldown:if(Event.Value>=1&&Event.Value<=8)Message=Local(EnNames[Event.Value-1],ItNames[Event.Value-1])+Local(TEXT(" — cooldown started"),TEXT(" — ricarica iniziata"));break;
+            case EMaskyrFeedbackKind::Down:Message=Local(TEXT("Down"),TEXT("A terra"));break;
+            case EMaskyrFeedbackKind::Respawn:Message=Local(TEXT("Respawn"),TEXT("Rinascita"));break;
+            case EMaskyrFeedbackKind::Poison:Message=Local(TEXT("Poisoned"),TEXT("Avvelenato"));break;
+            case EMaskyrFeedbackKind::Silence:Message=Local(TEXT("Silenced"),TEXT("Silenziato"));break;
+        }
+        if(!Message.IsEmpty()&&FeedbackY+22*S<Y){DrawText(Message,Gold,20,FeedbackY,nullptr,S,false);FeedbackY+=22*S;}
+    }
     FString Effect;
     if(!Frame->bAlive)Effect=Local(TEXT("Waiting for respawn"),TEXT("In attesa di rinascita"));
     else

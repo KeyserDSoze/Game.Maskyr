@@ -7,6 +7,7 @@
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
 #include "MaskyrMenuState.h"
+#include "MaskyrPrivateFeedback.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
@@ -30,6 +31,7 @@ public:
     bool HasMainMenu() const{return bMenuMode;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
     const FString& SelectedMode() const{return MenuMode;}
+    const TArray<FMaskyrFeedbackEvent>& PrivateFeedback() const{return Feedback;}
     bool IsLocalMenuOpen() const{return Controls.bMenu;}
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
     FString Diagnostics() const;
@@ -69,7 +71,8 @@ private:
     FString Ticket,Mode,Status;
     FString BuiltMap;
     FMaskyrViewControls Controls;
-    double FrameMs=0,PresentationMs=0;
+    double FrameMs=0,PresentationMs=0,FeedbackUntil=0;
+    TArray<FMaskyrFeedbackEvent> Feedback;
     double LastReceive=0,NextInput=0,ConnectedAt=0;
     int32 HighestSent=0,PendingAbility=0;
     bool bPendingStrike=false,bFailed=false,bConnected=false,bTerminal=false;

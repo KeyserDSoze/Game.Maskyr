@@ -232,7 +232,7 @@ void AMaskyrPracticeView::TransportLost()
     {
         bResumeAttempted=true;bResumePending=true;bResuming=true;bConnected=false;
         ResumeDeadline=FPlatformTime::Seconds()+10;PendingAbility=0;bPendingStrike=false;
-        Freeze();
+        Freeze();Feedback.Reset();
         if(IsValid(Audio))Audio->Stop();
         Status=Local(TEXT("Reconnecting to retained match"),TEXT("Riconnessione alla partita"));
         return;
@@ -241,7 +241,7 @@ void AMaskyrPracticeView::TransportLost()
 }
 void AMaskyrPracticeView::ReturnToMenu()
 {
-    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();
+    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
@@ -307,7 +307,7 @@ void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
 {check(IsInGameThread());bConnected=false;if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::Fail()
 {
-    CancelReady();CancelMenu();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
+    CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
     Freeze();
 }
@@ -319,6 +319,12 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
     if(!FMaskyrPracticeWire::Decode(Message,Mode,Latest.IsSet()?&Latest.GetValue():nullptr,HighestSent,Frame,bRanked))
     {Fail();return;}
     if(!Apply(Frame)){Fail();return;}
+    if(!bResuming&&Latest.IsSet())
+    {
+        auto New=FMaskyrPrivateFeedback::Between(Latest.GetValue(),Frame);
+        if(!New.IsEmpty()){Feedback=MoveTemp(New);FeedbackUntil=FPlatformTime::Seconds()+1.8;}
+    }
+    if(Frame.State!=TEXT("running")||bResuming)Feedback.Reset();
     bResuming=false;
     LastReceive=FPlatformTime::Seconds();
     Latest=MoveTemp(Frame);
@@ -479,6 +485,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
+    if(Now>=FeedbackUntil)Feedback.Reset();
     if(bInMenu){MenuTick(Now);return;}
     if(bMenuMode&&(bFailed||bTerminal))
     {
