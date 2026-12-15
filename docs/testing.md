@@ -269,3 +269,6 @@ New regression sources cover both house routes, walls/floors/boundary, role-neut
 
 ## Authenticated vertical study (#113–#116)
 Added regression sources for four-peer room lifecycle/private projection, real TestServer WebSockets in Deathmatch/Manhunt with authoritative jump and redacted abort, one civilian multilevel circuit, interrupted swept fall, redacted v2 waiting/abort decoder and launcher layout hash. The existing managed/native build gates remain opt-in. Full suites, actual native engine compile, map generation, four real client sessions and crowd/parry performance/latency acceptance not executed in this increment. Previous build 49594488316 on 067d025 passed managed and syntax checks; native 49509166265 still queued.
+
+## Vertical frame integrity and reactive defense (#117)
+All four recipient projections are checked before broadcast: tick/clock, canonical map and mode, stable ordered body IDs and appearances, identical public projection, distinct stable owners, monotonic ack, own pose and visibility. Regression sources reject repeated ticks and duplicate recipients. Parry supersedes a queued ordinary edge, while a later ordinary edge cannot replace it. The native client pins a strike target/traversal link at keypress and cancels if the selection changes before sending. No native execution or complete test suite claimed.
