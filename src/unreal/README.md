@@ -78,3 +78,34 @@ The embedded worker now requires ABI v2 with Maskyr_StaticClear. Before register
 The local launcher uses an ephemeral 127.0.0.1 HTTP readiness broker. Four separate 256-bit capabilities are placed in child environments, cleared on client receipt, and accepted only for one POST /ready endpoint. A 202 response indicates waiting; a 200 response delivers that process's own ticket exactly once; invalid/claimed capabilities fail closed. No auth tokens or server secrets in the response. Launcher waits up to 240s for readiness; clients have a 600s readiness deadline. After allocation the existing room lease remains authoritative; no fabricated abort. Direct-ticket development path remains for manual debugging. Native HTTP/game-thread callback and local broker interaction require real end-to-end testing.
 
 F3 displays local frame time, presentation CPU submission time, instance count and active component batches (not measured GPU draw calls). Tab is a local input-neutral menu only. HUD uses four columns on narrow windows. Native fixture suite generates 33 sequences from actual C# rules and the same UTF-8 serializer as the gateway (all modes/slots, redacted abort and 300-NPC dense first frame). `test-native` generates the file before Unreal tests and fails if missing. No production service or native acceptance claim.
+
+## Local main menu, ranked play and resume (#99–#100)
+With the ordinary local stack running, launch a single Unreal development client with a browser login:
+    
+    .\scripts\multiplayer.ps1 start
+    # In a second terminal:
+    .\scripts\unreal-dev.ps1 play-menu
+
+For explicitly enabled ranked plus reconnect:
+    
+    $env:MASKYR_RECONNECT_SECONDS='15'
+    .\scripts\multiplayer.ps1 start -Ranked -RankedReconnect
+    # In a second terminal:
+    .\scripts\unreal-dev.ps1 play-menu -Ranked -Resume
+
+Launch four independent menu processes, sign in one at a time (the existing OIDC callback is fixed at port 8765), using four distinct disposable local identities, then enter the same queue. The original automated four-window practice launcher remains available. The companion process invokes the existing browser authorization-code PKCE helper, keeps OAuth tokens and refresh state in memory, and exposes only a capability-authenticated loopback POST /menu command surface. No machine endpoint or server key in client, no tokens in argv or URLs. The menu exposes own level/XP, unlocked characters/skills and saved one/two-skill selection. Enter signs in, C cycles character, 1–8 toggle unlocked skills, S saves, F1–F4 choose practice mode, P joins practice, R joins ranked only when opted in, Esc leaves queue, Enter after terminal/error returns to refreshed profile. Rank eligibility, queue reservation, rating spread, exposure limits, loadout pins, score and XP remain server-owned. Ranked dispatcher runs only under explicit opt-in with a distinct random machine key. No real accounts or production endpoints. The menu is a keyboard/Canvas prototype, not final UX. Ranked receipts/history UI is not complete.
+    
+For a retained running connection the client may request one scoped resume after transport loss, never after invalid protocol, never after settlement, and only when opted in. It preserves the match/own identity/mask/ack continuity and snaps the first resumed observation, neutralizes pending input, clears private feedback and stops audio. A failed/expired resume is not a recreated room. A ranked settling/unconfirmed frame is not a confirmed result. Actual reconnect behavior and browser/native interaction need engine and integration validation.
+    
+## Presentation, textures, authored assets and NavMesh (#101–#103)
+    
+    .\scripts\unreal-dev.ps1 generate-materials
+    .\scripts\unreal-dev.ps1 benchmark-presentation
+    .\scripts\unreal-dev.ps1 validate-skeletal -AssetManifest '<local manifest.json>'
+    .\scripts\unreal-dev.ps1 test-navmesh -NavMap '/Game/Maskyr/Maps/HollowCourtyard'
+
+Original stdlib PNG generator produces periodic 128x128 RGB color, roughness and normal detail maps. The generated material V3 uses these maps with existing tone, roughness and metallic inputs; falls back to V2 study material if absent. This is not a final textured environment or reviewed art. Private score/cooldown/status notifications derive only from successive valid own running snapshots, at most four, for 1.8s; no inferred victim, strike hit or public role cue.
+    
+The presentation benchmark uses the actual instanced stage, 30 warmup and 180 measured submissions at 100/200/300 bodies, p50/p95/max CPU submission ms, instance/batch counts and count over 16.67ms. NullRHI, no measured GPU/frame timing or acceptance target. Required report is saved under TestResults/Unreal/presentation/cpu.json. Full native test gate now includes MenuState, PresentationBenchmark, PrivateFeedback and NavigationGeometry as well as previous tests. The authored NavMesh test is separately opt-in and requires a real /Game/Maskyr/ map with floor, courtyard obstacle footprints, built Recast nav data and capsule clearance. It tests six paths, rejects missing/partial/off-map/blocked paths. The current C# deterministic route policy and ABI v2 are unchanged; no NavMesh route substitution or native path measurements yet.
+    
+The skeletal manifest gate requires an actual shared Unreal Skeleton, four distinct SkeletalMesh objects and seven AnimSequence assets (idle, walk, run, strike, hit, down, respawn), with provenance metadata and matching skeleton. It validates existing assets, not licensing or artistic quality. See docs/unreal-authored-assets.md. No skeletal meshes, animation binaries or authored map were supplied/generated by this increment. Native engine installation, art assets, rendering, actual OIDC and ranked end-to-end, and authored Recast map remain acceptance blockers.

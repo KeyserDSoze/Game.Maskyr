@@ -1,0 +1,3 @@
+# ADR 0079 — Local Unreal menu and ranked connection
+
+Use a development-only loopback capability-scoped companion for browser OIDC PKCE, refresh tokens in memory, authenticated own profile/loadout, practice/ranked queue and one-shot ticket handoffs. No server credentials, no arbitrary backend proxy, no token in CLI/URL. Menu commands are serialized, selection uses server unlocks, queue lease renewed. Ranked explicitly enabled with separate machine credentials, restricted immutable private mask and settlement state. One same-match resume after transport failure only, preserve continuity and freeze, no protocol-error recovery or invented XP. Existing gateway and domain authority unchanged. Native and end-to-end acceptance pending. #99 #100.

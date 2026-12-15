@@ -1,2 +1,2 @@
-build-checkpoint-20261215-unreal-clearance-readiness-fixtures-95-98-retry-1
-Correct fixture UTF-8 conversion on 959ffcabfed96171b190f04bb5f99a8edf18b64f
+build-checkpoint-20261215-unreal-menu-ranked-art-nav-99-103
+Feature revision: 8b376616b3551d96b822e49bc9bdbc39d3740d19

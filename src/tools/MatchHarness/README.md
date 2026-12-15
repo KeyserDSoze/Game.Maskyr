@@ -33,3 +33,6 @@ Automatic queue claims now enforce provisional MMR spread (150 initially, 300 af
 
 ## Optional local ranked reconnection
 Set `RankedWorker__ReconnectEnabled=true` on both ranked-enabled Development API and harness. Launch the Editor/Development client with `-maskyr-ranked-local -maskyr-ranked-reconnect`. A running disconnect permits one same-slot reconnect within 15 seconds, with a separate own short-lived ticket (max 10s). The simulation does not pause or grant protection. Client polls for the ticket for at most 9s before one socket attempt. A second disconnect/expired grace aborts pre-terminal; terminal settlement is not revoked. Defaults remain disabled. No room recreation or process-restart recovery.
+
+## Unreal local menu convenience
+Windows: scripts/multiplayer.ps1 start -Ranked -RankedReconnect (only when desired); bash: MASKYR_RANKED_ENABLED=true MASKYR_RANKED_RECONNECT_ENABLED=true bash scripts/multiplayer.sh start. Both configure a distinct random ranked machine key in API and harness, enable auto dispatch, and default to disabled. The Unreal play-menu companion uses own authenticated player endpoints only; launch separate clients and sign in sequentially. Native verification pending. See src/unreal/README.md.

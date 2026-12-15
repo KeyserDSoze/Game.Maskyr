@@ -36,3 +36,6 @@ Authenticated retained-room detach clears the slot's unsent native mailbox comma
 
 ## Unreal static clearance contract v2 (#95)
 The per-room managed UnrealWorker loads ABI v2 and checks the conservative shared CrowdNavigationGrid cells and undirected edges against native static capsule queries before registering dynamic bodies. The engine is the physical clearance authority; any blocked expected edge or native failure stops startup. The C# route policy, crowd social routines and dynamic movement remain unchanged. This startup audit is not Recast/NavMesh generation or pathfinding; that requires an authored navigable world, native profiling and separate validation. See ADR 0077.
+
+## Authored NavMesh acceptance
+The separate Maskyr.Navigation.AuthoredMap automation checks six real Recast path queries and capsule-clearance segments against the courtyard footprint on an explicitly supplied authored map. It does not substitute paths into the C# simulation or alter ABI v2. No native map or executed audit yet. #103.

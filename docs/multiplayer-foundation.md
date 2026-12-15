@@ -87,3 +87,6 @@ The standalone game mode consumes the unchanged loopback practice protocol v1 us
 
 ## Unreal local readiness and cross-engine contract checks (#95–#98)
 Native embedded ABI v2 checks static C# navigation cells/edges before actor registration. Local four-client launcher waits for each process's scoped readiness capability before allocating the private lobby and issuing tickets; public v1 remains unchanged. Camera-relative input is converted to world axes, menu sends neutral intent, diagnostics are presentation-only. Native automation requires deterministic gateway-generated fixture sequences; all modes/own slots, redacted abort and dense 300-NPC first frame. No full native execution evidence yet.
+
+## Unreal menu and ranked consumer
+The additional development-only Unreal menu companion authenticates via browser OIDC PKCE and uses only own player endpoints, with access/refresh tokens in memory. Practice and explicitly enabled ranked queue polling, lease renewals, restricted loadout mask, server settlement transitions and one scoped retained-match resume are implemented in source. No machine secret crosses the client boundary; no XP/result estimate. Native decoder preserves identity/map/mask/tick/ack continuity. Reconnect freezes presentation and cancels pending action; no new room. Real native and E2E validation pending. #99 #100.

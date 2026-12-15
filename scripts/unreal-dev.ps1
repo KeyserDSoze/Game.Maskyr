@@ -113,7 +113,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',("-script="+(Join-Path $root 'src/unreal/Editor/validate_skeletal_assets.py')))
             if(!(Test-Path $result)){throw 'Editor asset validation report missing'}
             $evidence=Get-Content $result -Raw | ConvertFrom-Json
-            if($evidence.manifestSha256 -ne (Get-FileHash $manifest -Algorithm SHA256).Hash -or $evidence.characters -ne 4 -or $evidence.animations -ne 7 -or !$evidence.sharedSkeleton){
+            if($evidence.manifestSha256 -ine (Get-FileHash $manifest -Algorithm SHA256).Hash -or $evidence.characters -ne 4 -or $evidence.animations -ne 7 -or !$evidence.sharedSkeleton){
                 throw 'Skeletal evidence incomplete'
             }
         } finally {Remove-Item Env:MASKYR_SKELETAL_MANIFEST,Env:MASKYR_SKELETAL_REPORT -ErrorAction SilentlyContinue}

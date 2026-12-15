@@ -28,3 +28,14 @@ jobs:
 
       - name: Compile Python development and editor sources (syntax only)
         run: python3 -m compileall -q scripts src/unreal/Editor
+
+      - name: Parse local shell launchers (syntax only)
+        run: bash -n scripts/multiplayer.sh
+      - name: Parse local PowerShell launchers (syntax only)
+        shell: pwsh
+        run: |
+          foreach ($file in @('scripts/multiplayer.ps1','scripts/unreal-dev.ps1')) {
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count -ne 0){$errors | Write-Output; throw "PowerShell syntax failed: $file"}
+          }

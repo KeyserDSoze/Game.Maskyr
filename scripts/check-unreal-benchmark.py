@@ -14,7 +14,8 @@ def validate(data):
     for row,crowd in zip(rows,(100,200,300)):
         require(isinstance(row,dict) and row.get("crowd")==crowd and row.get("frames")==180)
         for key in ("instances","batches","overBudget"):
-            require(type(row.get(key)) is int)
+            value=row.get(key)
+            require(type(value) in (int,float) and math.isfinite(value) and value==int(value))
         require(crowd*5<=row["instances"]<=crowd*24 and 1<=row["batches"]<=90 and 0<=row["overBudget"]<=180)
         values=[row.get(k) for k in ("p50Ms","p95Ms","maxMs")]
         require(all(type(v) in (float,int) and math.isfinite(v) and v>=0 for v in values))
