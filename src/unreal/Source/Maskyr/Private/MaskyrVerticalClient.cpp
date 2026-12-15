@@ -115,6 +115,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
             int32(PC->IsInputKeyDown(EKeys::X))-int32(PC->IsInputKeyDown(EKeys::Z)),FMath::Clamp(static_cast<double>(Dt),0.0,.25));
         if(PC->WasInputKeyJustPressed(EKeys::Tab))Controls.bMenu=!Controls.bMenu;
+        if(bNativeGame&&!Controls.bMenu)
+        {
+            float MouseX=0,MouseY=0;PC->GetInputMouseDelta(MouseX,MouseY);
+            Controls.MouseOrbit(MouseX,-MouseY);
+            if(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))Controls.Adjust(0,-1,.18);
+            if(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))Controls.Adjust(0,1,.18);
+        }
     }
     if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
     {
@@ -180,22 +187,31 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             Origin=V->Position;FVector Aim=Origin+FVector(0,0,45);
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Aim,L->Position);}
-            FVector Desired=Controls.Camera(Origin);
+            const FVector Desired=Controls.Camera(Origin);
             FHitResult Hit;
-            // Keep camera on the near side of real map walls/ceilings.
+            // Keep the entire camera sphere on the near side of authoritative geometry.
+            const double Length=FVector::Dist(Aim,Desired);
+            double Clear=1.;
             if(GetWorld()->SweepSingleByChannel(Hit,Aim,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
-                Desired=Hit.Location+(Aim-Hit.Location).GetSafeNormal()*5;
-            if(FVector::DistSquared(Desired,Aim)<100)Desired=Origin+FVector(0,0,100);
-            SetActorLocationAndRotation(Desired,(Aim-Desired).Rotation());
+                Clear=Hit.bStartPenetrating?0.:FMath::Max(0.,static_cast<double>(Hit.Time)-5./FMath::Max(Length,1.));
+            const bool Snap=!bCameraOriginReady||FVector::DistSquared(Origin,PreviousCameraOrigin)>22500;
+            const FVector Safe=CameraMotion.Resolve(Aim,Desired,Clear,Dt,Snap);
+            PreviousCameraOrigin=Origin;bCameraOriginReady=true;
+            const FVector Look=Aim-Safe;
+            SetActorLocationAndRotation(Safe,Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation());
         }
-    TArray<FMaskyrStepRequest> TalkRequests;
+    TArray<FMaskyrStepRequest> TalkRequests,StepRequests;
     Stage->BeginBodies();
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
         {
             auto* V=Visuals.Find(B.Id);if(!V||!B.bVisible)continue;
             V->bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(Origin,V->Position),V->bDetailed);
-            V->Gait.Advance(Running&&B.Motion==TEXT("grounded")?FMath::Min(B.Speed,3.2f):0,Dt);
+            const bool Walking=Running&&B.Motion==TEXT("grounded")&&B.Speed>.08f;
+            V->Gait.Advance(Walking?FMath::Min(B.Speed,3.2f):0,Dt);
+            if(Walking&&V->Cadence.Advance(B.Speed*100.*FMath::Clamp(Dt,0.f,.1f))&&
+                FVector::DistSquared(Origin,V->Position)<=1600.*1600.)StepRequests.Add({B.Id,V->Position-FVector(0,0,95)});
+            else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
             const bool Social=Running&&V->bConversing&&FMaskyrSocialPresentation::Eligible(B);
             V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
@@ -227,7 +243,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     if(!Stage->EndBodies()){Fail();return;}
-    if(IsValid(Audio)){if(Running)Audio->PlayConversations(Origin,TalkRequests);else if(bTerminal||bFailed)Audio->Stop();}
+    if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);}else if(bTerminal||bFailed)Audio->Stop();}
     if(Running&&LockedId)
         if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);

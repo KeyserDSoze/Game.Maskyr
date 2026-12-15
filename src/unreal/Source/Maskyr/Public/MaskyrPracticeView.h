@@ -104,6 +104,9 @@ private:
     void OnVerticalMessage(const FString& Message);
     void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
+    FMaskyrCameraMotion CameraMotion;
+    FVector PreviousCameraOrigin=FVector::ZeroVector;
+    bool bCameraOriginReady=false;
     double FrameMs=0,PresentationMs=0,FeedbackUntil=0;
     TArray<FMaskyrFeedbackEvent> Feedback;
     double LastReceive=0,NextInput=0,ConnectedAt=0;

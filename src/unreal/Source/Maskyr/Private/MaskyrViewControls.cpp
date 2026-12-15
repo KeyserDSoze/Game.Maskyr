@@ -1,5 +1,21 @@
 #include "MaskyrViewControls.h"
 
+void FMaskyrViewControls::MouseOrbit(double X,double Y)
+{
+    if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-240.,240.)*.28);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-240.,240.)*.22,15.,65.);
+}
+FVector FMaskyrCameraMotion::Resolve(const FVector& Focus,const FVector& Desired,double ClearFraction,double Dt,bool bSnap)
+{
+    if(Focus.ContainsNaN()||Desired.ContainsNaN())return FVector::ZeroVector;
+    const double Clear=FMath::IsFinite(ClearFraction)?FMath::Clamp(ClearFraction,0.,1.):0.;
+    const double Step=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.1):0.;
+    if(!bReady||bSnap||Clear<Fraction)Fraction=Clear;
+    else Fraction=FMath::Min(Clear,FMath::Lerp(Fraction,Clear,1.-FMath::Exp(-5.*Step)));
+    bReady=true;
+    return FMath::Lerp(Focus,Desired,Fraction);
+}
 void FMaskyrViewControls::Adjust(double Orbit,double Zoom,double Seconds)
 {
     if(!FMath::IsFinite(Orbit)||!FMath::IsFinite(Zoom)||!FMath::IsFinite(Seconds)||Seconds<0||bMenu)return;
@@ -18,7 +34,7 @@ FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bo
 FVector FMaskyrViewControls::Camera(const FVector& Focus) const
 {
     const double A=FMath::DegreesToRadians(Yaw);
-    return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*.92);
+    return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*FMath::Tan(FMath::DegreesToRadians(Pitch)));
 }
 
 bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C)
