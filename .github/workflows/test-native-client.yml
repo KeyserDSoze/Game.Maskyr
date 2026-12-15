@@ -19,13 +19,14 @@ jobs:
       - name: Cook and package the actual game without release
         shell: pwsh
         run: ./scripts/package-maskyr.ps1 -Version 0.1.0-alpha.review -Output "$env:RUNNER_TEMP/MaskyrReview-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-      - name: Native packaged menu captures
+      - name: Native packaged menu and training captures
         shell: pwsh
         run: |
           $game=Get-ChildItem "$env:RUNNER_TEMP/MaskyrReview-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT" -Filter Maskyr.exe -Recurse -File | Where-Object {$_.Directory.Name -in @('Windows','WindowsNoEditor')} | Select-Object -First 1
           if(!$game){throw 'Packaged client missing'}
           ./scripts/capture-native-menu.ps1 -GameExe $game.FullName -Output TestResults/Unreal/native-menu -Resolution 1280x720
           ./scripts/capture-native-menu.ps1 -GameExe $game.FullName -Output TestResults/Unreal/native-menu -Resolution 1920x1080
+          ./scripts/capture-native-training.ps1 -GameExe $game.FullName -Output TestResults/Unreal/native-training
       - name: Upload native review evidence
         if: always()
         uses: actions/upload-artifact@v4

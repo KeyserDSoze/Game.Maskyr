@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import {once} from "node:events";
 import {setTimeout as delay} from "node:timers/promises";
-const base="http://127.0.0.1:8099";
+const port=process.env.MASKYR_TRAINING_SMOKE_PORT??"8099";
+assert.match(port,/^\d{4,5}$/);assert.ok(Number(port)>=1024&&Number(port)<=65535);
+const base="http://127.0.0.1:"+port;
 async function allocate(character,palette,headers={},difficulty){
  return fetch(base+"/training/session",{method:"POST",headers:{"Content-Type":"application/json","X-Maskyr-Local":"1",...headers},body:JSON.stringify({character,palette,...(difficulty===undefined?{}:{difficulty})})});
 }
@@ -18,7 +20,7 @@ assert.equal((await result(first.matchId,first.ticket)).status,404);
 assert.equal((await result(first.matchId,null)).status,404);
 assert.equal((await result(first.matchId,first.ticket,{Origin:"https://example.test"})).status,400);
 assert.equal((await allocate("noble",6)).status,409);
-const socket=new WebSocket("ws://127.0.0.1:8099/vertical/match/"+first.matchId);
+const socket=new WebSocket("ws://127.0.0.1:"+port+"/vertical/match/"+first.matchId);
 const frames=[];socket.addEventListener("message",e=>frames.push(JSON.parse(e.data)));
 await once(socket,"open");socket.send(JSON.stringify({version:2,ticket:first.ticket,catalog:"social-v2",character:"merchant"}));
 try{
@@ -37,4 +39,4 @@ for(let i=0;i<100;i++){const r=await allocate("noble",6);if(r.ok){second=await r
 assert.ok(second);assert.notEqual(first.matchId,second.matchId);
 assert.equal(second.difficulty,'standard');
 assert.equal((await result(first.matchId,first.ticket)).status,404);
-console.log("NATIVE_COMPOSE_TRAINING_OK allocated, connected, acknowledged, disconnected, restarted");
+console.log("NATIVE_TRAINING_TRANSPORT_OK allocated, connected, acknowledged, disconnected, restarted");
