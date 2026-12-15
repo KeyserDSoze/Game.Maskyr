@@ -9,7 +9,7 @@ import unittest
 
 GATE=Path(__file__).with_name("check-unreal-report.py")
 VISUAL=("Overview","Courtyard","Characters","Fountain","Facade","Crowd","Smoke")
-NATIVE=("WorldCollision","PracticeWire","ArtStudy","AudioStudy","ViewControls","GatewayFixtures","MenuState","PresentationBenchmark","PrivateFeedback")
+NATIVE=("WorldCollision","PracticeWire","ArtStudy","AudioStudy","ViewControls","GatewayFixtures","MenuState","PresentationBenchmark","PrivateFeedback","NavigationGeometry")
 
 def reports(names,prefix):
     return [{"fullTestPath":prefix+n,"state":"Success","errors":0,"warnings":0} for n in names]

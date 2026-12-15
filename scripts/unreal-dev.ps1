@@ -1,11 +1,13 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
     [switch]$Sound,
     [switch]$Ranked,
-    [switch]$Resume
+    [switch]$Resume,
+    [string]$AssetManifest,
+    [string]$NavMap
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -96,6 +98,69 @@ switch($Action){
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap')) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrCrowdReviewV2.umap'))){throw 'Review maps not generated'}
     }
     'play-review' {Start-Process $editor -ArgumentList ('"'+$project+'" /Game/Generated/MaskyrReviewV2')}
+    'validate-skeletal' {
+        if(!$AssetManifest -or !(Test-Path $AssetManifest)){throw 'Supply a local skeletal asset manifest'}
+        $manifest=(Resolve-Path $AssetManifest).Path
+        & python (Join-Path $root 'scripts/unreal-skeletal.py') $manifest
+        if($LASTEXITCODE -ne 0){throw 'Invalid skeletal manifest'}
+        $report=Join-Path $root 'TestResults/Unreal/art'
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $result=Join-Path $report 'skeletal.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_SKELETAL_MANIFEST=$manifest
+        $env:MASKYR_SKELETAL_REPORT=$result
+        try {
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',("-script="+(Join-Path $root 'src/unreal/Editor/validate_skeletal_assets.py')))
+            if(!(Test-Path $result)){throw 'Editor asset validation report missing'}
+            $evidence=Get-Content $result -Raw | ConvertFrom-Json
+            if($evidence.manifestSha256 -ne (Get-FileHash $manifest -Algorithm SHA256).Hash -or $evidence.characters -ne 4 -or $evidence.animations -ne 7 -or !$evidence.sharedSkeleton){
+                throw 'Skeletal evidence incomplete'
+            }
+        } finally {Remove-Item Env:MASKYR_SKELETAL_MANIFEST,Env:MASKYR_SKELETAL_REPORT -ErrorAction SilentlyContinue}
+    }
+    'test-navmesh' {
+        if($NavMap -notmatch '^/Game/Maskyr/[A-Za-z0-9_/]+
+        $report=Join-Path $root 'TestResults/Unreal/presentation'
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $result=Join-Path $report 'cpu.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_UNREAL_PRESENTATION_REPORT=$result
+        try {
+            Invoke-Checked $cmd @($project,'/Engine/Maps/Entry','-game','-unattended','-nop4','-nosound','-nullrhi',
+                '-ExecCmds=Automation RunTests Maskyr.Native.PresentationBenchmark','-TestExit=Automation Test Queue Empty')
+            & python (Join-Path $root 'scripts/check-unreal-benchmark.py') $result
+            if($LASTEXITCODE -ne 0){throw 'Presentation benchmark report gate failed'}
+        } finally {Remove-Item Env:MASKYR_UNREAL_PRESENTATION_REPORT -ErrorAction SilentlyContinue}
+    }
+    'test-native' {
+        $fixtureDir=Join-Path $root 'TestResults/Unreal/fixtures'
+        New-Item -ItemType Directory -Force $fixtureDir | Out-Null
+        $fixture=Join-Path $fixtureDir 'gateway-v1.json'
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --unreal-wire-fixtures $fixture
+        if($LASTEXITCODE -ne 0 -or !(Test-Path $fixture)){throw 'C# fixture generation failed'}
+        $env:MASKYR_UNREAL_WIRE_FIXTURES=$fixture
+        $report=Join-Path $root 'TestResults/Unreal/presentation'
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $result=Join-Path $report 'cpu.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_UNREAL_PRESENTATION_REPORT=$result
+        try {
+            Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')
+            & python (Join-Path $root 'scripts/check-unreal-benchmark.py') $result
+            if($LASTEXITCODE -ne 0){throw 'Presentation benchmark report gate failed'}
+        } finally {
+            Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES -ErrorAction SilentlyContinue
+            Remove-Item Env:MASKYR_UNREAL_PRESENTATION_REPORT -ErrorAction SilentlyContinue
+        }
+    }
+    'test-visual' {
+        if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap'))){throw 'Generate review map first'}
+        Run-Tests 'visual' 'MaskyrReview_' @('-RenderOffscreen','-ResX=1280','-ResY=720','-windowed')
+    }
+}
+){throw 'Supply an authored /Game/Maskyr/... map with built Recast NavMesh'}
+        Run-Tests 'navigation' 'Maskyr.Navigation.AuthoredMap' @($NavMap,'-game','-nullrhi')
+    }
     'benchmark-presentation' {
         $report=Join-Path $root 'TestResults/Unreal/presentation'
         New-Item -ItemType Directory -Force $report | Out-Null

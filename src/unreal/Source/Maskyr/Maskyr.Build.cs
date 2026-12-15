@@ -6,6 +6,6 @@ public class Maskyr:ModuleRules
     {
         PCHUsage=PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[]{"Core","CoreUObject","Engine"});
-        PrivateDependencyModuleNames.AddRange(new[]{"PhysicsCore","HTTP","WebSockets","Json","JsonUtilities","InputCore"});
+        PrivateDependencyModuleNames.AddRange(new[]{"PhysicsCore","HTTP","WebSockets","Json","JsonUtilities","InputCore","NavigationSystem"});
     }
 }
