@@ -114,18 +114,6 @@ namespace Maskyr.Rules
                 }
             groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
         }
-        public bool TryWanderGoal(int id,int tick,out SpatialPoint goal)
-        {
-            foreach(var g in groups)
-                for(int i=0;i<g.Members.Length;i++)if(g.Displaced[i]==id&&g.Members[i]!=0)
-                {
-                    var seat=Seat(g,i,tick);
-                    float phase=(tick%240)/240f;
-                    goal=new SpatialPoint(seat.X+(i%2==0?-1:1)*2.5f,seat.Z+(phase<.5f?phase:1-phase)*3,seat.Height);
-                    return true;
-                }
-            goal=default;return false;
-        }
         public bool TryGoal(int id,int tick,out SpatialPoint goal)
         {
             foreach(var g in groups)

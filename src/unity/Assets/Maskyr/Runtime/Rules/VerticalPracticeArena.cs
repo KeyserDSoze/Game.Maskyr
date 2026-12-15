@@ -184,7 +184,8 @@ namespace Maskyr.Rules
         }
         private bool FollowGroup(Body b)
         {
-            if(!social.TryGoal(b.Id,Tick,out var goal)&&!(b.Slot==0&&social.TryWanderGoal(b.Id,Tick,out goal)))return false;
+            // A displaced original resumes its independent authored route until its seat is free.
+            if(!social.TryGoal(b.Id,Tick,out var goal))return false;
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
             float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
