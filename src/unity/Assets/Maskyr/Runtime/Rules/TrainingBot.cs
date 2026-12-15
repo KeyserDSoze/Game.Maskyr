@@ -105,7 +105,7 @@ namespace Maskyr.Rules
             }
             // Default walking pace matches the crowd; occasional long pursuit runs vary by slot.
             bool run=target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%4==0);
-            return Command(x,z,run);
+            return Command(Math.Max(-1,Math.Min(1,x)),Math.Max(-1,Math.Min(1,z)),run);
         }
     }
 }

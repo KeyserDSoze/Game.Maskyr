@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../unity/Assets/Maskyr/Runtime/Rules/*.cs" Link="GameRules/%(Filename)%(Extension)" />
     <Compile Include="../../backend/Applications/Transport/MachineRequestGuard.cs" Link="Transport/MachineRequestGuard.cs" />
+    <EmbeddedResource Include="Training/*" LogicalName="Maskyr.Training.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
