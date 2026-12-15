@@ -9,16 +9,18 @@ internal static class NativeTrainingHost
     private sealed record Request(string Character,int Palette,string? Difficulty="standard");
     internal static async Task RunAsync(string[] args)
     {
-        if(args.Length!=2||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
-            throw new ArgumentException("Expected --native-training <port>.");
+        if(args.Length!=2||args[0] is not ("--native-training" or "--native-training-container")||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
+            throw new ArgumentException("Expected --native-training <port> (loopback) or explicit --native-training-container <port>.");
         var directory=new TrainingDirectory();
         using var capacity=new SemaphoreSlim(8,8);
         var builder=WebApplication.CreateBuilder(Array.Empty<string>());
-        builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Any,port));
+        bool container=args[0]=="--native-training-container";
+        builder.WebHost.ConfigureKestrel(o=>o.Listen(container?IPAddress.Any:IPAddress.Loopback,port));
         var app=builder.Build();
         app.Use(async(context,next)=>
         {
-            // Docker publishes only 127.0.0.1. Reject browser cross-origin and proxy headers.
+            // Container mode requires Docker loopback publication; ordinary host mode binds loopback.
+            // Reject browser cross-origin and proxy headers.
             if(context.Request.Host.Host!="127.0.0.1"||context.Request.Headers.ContainsKey("Origin")||
                context.Request.Headers.ContainsKey("Forwarded")||context.Request.Headers.ContainsKey("X-Forwarded-For"))
             {context.Response.StatusCode=400;return;}

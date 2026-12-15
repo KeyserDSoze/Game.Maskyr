@@ -9,7 +9,7 @@ public class HarnessProgram
     {
         if(args is ["--solo-training-probe"]){SoloTrainingSession.Probe();return;}
         if(args is ["--solo-training-benchmark"]){SoloTrainingSession.Benchmark();return;}
-        if(args.Length>0&&args[0]=="--native-training"){await NativeTrainingHost.RunAsync(args);return;}
+        if(args.Length>0&&(args[0] is "--native-training" or "--native-training-container")){await NativeTrainingHost.RunAsync(args);return;}
         if(args.Length>0&&args[0]=="--solo-training"){await SoloTrainingHost.RunAsync(args);return;}
         if(args is ["--vertical-wire-fixtures",var verticalFixtures]){VerticalStudyExport.WriteFixtures(verticalFixtures);return;}
         if(args is ["--vertical-layout",var vertical]){VerticalStudyExport.WriteLayout(vertical);return;}

@@ -11,6 +11,7 @@
 #include "HAL/PlatformTime.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
@@ -178,4 +179,34 @@ void AMaskyrPracticeView::OnTrainingResult(FHttpRequestPtr Request,FHttpResponse
        FMaskyrVerticalWire::DecodeTrainingResult(Response->GetContentAsString(),VerticalLatest->Score,TrainingChoice,Result))
     {SoloResult=MoveTemp(Result);ResultKey.Empty();}
     else if(ResultAttempts>=3)ResultKey.Empty();
+}
+
+void AMaskyrPracticeView::ReviewTrainingTick(double Now)
+{
+    if(ReviewCaptureStarted==0)ReviewCaptureStarted=Now;
+    if(Now-ReviewCaptureStarted>35.||bFailed){FPlatformMisc::RequestExit(false);return;}
+    if(bGameMenu&&!bReviewTrainingStarted)
+    {bReviewTrainingStarted=true;RequestTraining();return;}
+    if(!VerticalLatest.IsSet()||!IsValid(Stage))return;
+    const auto& F=VerticalLatest.GetValue();
+    const auto* Own=F.Bodies.FindByPredicate([&F](const FMaskyrVerticalBody& B){return B.Id==F.OwnId;});
+    if(!Own)return;
+    if(!bReviewOriginReady&&F.State==TEXT("running")&&F.Tick<30&&F.bAlive)
+    {ReviewOrigin=Own->Position;bReviewOriginReady=true;}
+    if(!bReviewCaptureRequested&&bReviewOriginReady&&FMaskyrPresentation::TrainingCaptureReady(F,TrainingChoice,TrainingPalette,Stage->HasSkinned(),ReviewOrigin))
+    {
+        auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("tick"),F.Tick);O->SetNumberField(TEXT("ack"),F.Ack);
+        O->SetNumberField(TEXT("bodies"),F.Bodies.Num());O->SetNumberField(TEXT("palette"),TrainingPalette);
+        O->SetStringField(TEXT("character"),VerticalCharacter);O->SetNumberField(TEXT("appearance"),Own->Appearance);
+        O->SetNumberField(TEXT("distanceMetres"),FVector::Dist(ReviewOrigin,Own->Position));O->SetBoolField(TEXT("skinned"),true);
+        if(!FJsonSerializer::Serialize(O,TJsonWriterFactory<>::Create(&ReviewEvidence))){FPlatformMisc::RequestExit(false);return;}
+        FScreenshotRequest::RequestScreenshot(ReviewCaptureFile,true,false);bReviewCaptureRequested=true;
+    }
+    else if(bReviewCaptureRequested&&FPaths::FileExists(ReviewCaptureFile))
+    {
+        // Evidence is generated only after a real rendered screenshot and acknowledged movement.
+        if(!FPaths::FileExists(ReviewCaptureFile+TEXT(".json")))
+            FFileHelper::SaveStringToFile(ReviewEvidence,*(ReviewCaptureFile+TEXT(".json")));
+        FPlatformMisc::RequestExit(false);
+    }
 }

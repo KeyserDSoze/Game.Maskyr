@@ -109,9 +109,19 @@ void AMaskyrPracticeView::BeginPlay()
         const int32 Choice=SocialCharacters.IndexOfByKey(VerticalCharacter);
         if(Choice!=INDEX_NONE)TrainingChoice=Choice;
         FString Requested;
-        if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"))&&FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)&&
+        const bool CaptureMenu=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"));
+        const bool CaptureTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureTraining"));
+        if(CaptureMenu!=CaptureTraining&&FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)&&
             !FPaths::IsRelative(Requested)&&Requested.EndsWith(TEXT(".png"))&&!FPaths::FileExists(Requested))
+        {
             ReviewCaptureFile=Requested;
+            if(CaptureTraining&&!FPaths::FileExists(Requested+TEXT(".json")))
+            {
+                bReviewTraining=true;
+                int32 Palette=6;
+                if(FParse::Value(FCommandLine::Get(),TEXT("MaskyrReviewPalette="),Palette)&&(Palette==4||Palette==6||Palette==8))TrainingPalette=Palette;
+            }
+        }
     }
     if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
@@ -641,7 +651,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
             FScreenshotRequest::RequestScreenshot(false);
     if(bNativeGame)
     {
-        if(bGameMenu){GameMenuTick();return;}
+        if(bGameMenu){if(bReviewTraining)ReviewTrainingTick(Now);else GameMenuTick();return;}
         auto* Owner=GetWorld()->GetFirstPlayerController();
         if(Owner&&FApp::HasFocus()&&((bTerminal||bFailed)&&Owner->WasInputKeyJustPressed(EKeys::Enter)||Owner->WasInputKeyJustPressed(EKeys::Escape)))
         {EnterGameMenu();return;}
@@ -674,7 +684,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     if(!bTerminal&&!bFailed&&(!bConnected?Now-ConnectedAt>10:
         (bVertical?(VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running")):(Latest.IsSet()&&(Latest->State==TEXT("running")||Latest->State==TEXT("settling"))))?Now-LastReceive>10:Now-ConnectedAt>130))TransportLost();
     if(bFailed&&Socket.IsValid())CloseSocket();
-    if(bVertical){VerticalTick(DeltaSeconds,Now);return;}
+    if(bVertical){VerticalTick(DeltaSeconds,Now);if(bReviewTraining)ReviewTrainingTick(Now);return;}
     if(bResumePending)return;
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool bFocused=FApp::HasFocus();

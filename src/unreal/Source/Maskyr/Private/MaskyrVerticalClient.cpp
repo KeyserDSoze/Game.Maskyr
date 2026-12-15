@@ -289,11 +289,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     if(!Running||!Own||!Own->bVisible||!Socket.IsValid()||Now<NextInput)return;
     NextInput=Now+1.0/30;
     const bool Active=Focused&&!Controls.bMenu&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick;
-    const auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
+    auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
         Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);
     FString Message;
-    const FString Action=Active?VerticalAction:TEXT("none");
-    const bool Run=Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
+    if(bReviewTraining)Axes=FVector2D(VerticalLatest->Tick<90?1:0,0);
+    const FString Action=Active&&!bReviewTraining?VerticalAction:TEXT("none");
+    const bool Run=Active&&!bReviewTraining&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
         (Action==TEXT("strike")||Action==TEXT("social"))?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
     {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}

@@ -51,6 +51,18 @@ public:
         if(Strike)return H::Strike;
         return Social?H::Social:H::Explore;
     }
+    static bool TrainingCaptureReady(const FMaskyrVerticalObservation& F,int32 Look,int32 Palette,bool bSkinned,const FVector& Start)
+    {
+        if(!bSkinned||F.State!=TEXT("running")||!F.bAlive||F.Tick<120||F.Tick>600||F.Ack<20||
+           F.Bodies.Num()!=28||Look<0||Look>7||(Palette!=4&&Palette!=6&&Palette!=8)||Start.ContainsNaN())return false;
+        const auto* Own=F.Bodies.FindByPredicate([&F](const FMaskyrVerticalBody& B){return B.Id==F.OwnId;});
+        if(!Own||!Own->bVisible||Own->Appearance!=Look||Own->Position.ContainsNaN())return false;
+        const double Distance=FVector::Dist(Start,Own->Position);
+        if(Distance<.3||Distance>15)return false;
+        TSet<int32> Looks;
+        for(const auto& B:F.Bodies){if(B.Appearance<0||B.Appearance>7)return false;Looks.Add(B.Appearance);}
+        return Looks.Num()==Palette;
+    }
     static FString Clock(int32 Ms)
     {
         const int32 Seconds=FMath::Clamp(Ms,0,480000)/1000+(Ms>0&&Ms<480000&&Ms%1000?1:0);

@@ -135,6 +135,10 @@ private:
     double ReviewCaptureStarted=0;
     bool bReviewCaptureRequested=false;
     bool ReviewCaptureTick(double Now);
+    bool bReviewTraining=false,bReviewTrainingStarted=false,bReviewOriginReady=false;
+    FVector ReviewOrigin=FVector::ZeroVector;
+    FString ReviewEvidence;
+    void ReviewTrainingTick(double Now);
     void LoadClientOptions();
     void ApplyClientOptions(bool bSave);
     FVector PreviousCameraOrigin=FVector::ZeroVector;

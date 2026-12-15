@@ -12,4 +12,4 @@ WORKDIR /app
 COPY --from=build /app/publish .
 USER $APP_UID
 EXPOSE 8099
-ENTRYPOINT ["dotnet","Game.Maskyr.MatchHarness.dll","--native-training","8099"]
+ENTRYPOINT ["dotnet","Game.Maskyr.MatchHarness.dll","--native-training-container","8099"]
