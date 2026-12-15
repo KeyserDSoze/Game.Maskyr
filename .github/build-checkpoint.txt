@@ -1,2 +1,2 @@
-build-checkpoint-20261215-social-lifecycle-candidate-pack-121-122
-Feature revision: 466d8edfed056baf16cc21036b1e9a4531ab4ac4
+build-checkpoint-20261215-expanded-social-practice-123-124
+Feature revision: 5f43e6417b0e7142a4dafe1f30983383b73a2819
