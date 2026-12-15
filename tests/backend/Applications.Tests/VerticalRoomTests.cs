@@ -53,4 +53,39 @@ public sealed class VerticalRoomTests
         room.Step(DateTimeOffset.UtcNow);
         Assert.True(room.Running);
     }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void ExpandedPracticePinsAllChoicesAndFillsRequestedPalette(int limit)
+    {
+        var selected=new[]{7,7,4,0};
+        using var sim=new ReferenceVerticalSimulation("deathmatch",19,selected,limit,8);
+        var integrity=new VerticalFrameIntegrity("deathmatch",8,limit);
+        integrity.Accept(sim.Initial);
+        var owners=sim.Initial.Frames.Select(f=>{using var doc=JsonDocument.Parse(f);return doc.RootElement.GetProperty("self").GetProperty("entityId").GetInt32();}).ToArray();
+        using var first=JsonDocument.Parse(sim.Initial.For(1));
+        var bodies=first.RootElement.GetProperty("entities").EnumerateArray().ToArray();
+        Assert.Equal(limit,bodies.Select(b=>b.GetProperty("appearance").GetInt32()).Distinct().Count());
+        for(int i=0;i<4;i++)
+        {
+            Assert.Equal(selected[i],bodies.Single(b=>b.GetProperty("entityId").GetInt32()==owners[i]).GetProperty("appearance").GetInt32());
+            Assert.Contains(bodies,b=>!owners.Contains(b.GetProperty("entityId").GetInt32())&&b.GetProperty("appearance").GetInt32()==selected[i]);
+        }
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(sim.Initial));
+    }
+
+    [Fact]
+    public void ExpandedChoiceIsExplicitAndOnlyAvailableInExpandedPractice()
+    {
+        Assert.Equal(0,VerticalAvatarCatalog.Resolve(4,null,null,"noble"));
+        Assert.Equal(-1,VerticalAvatarCatalog.Resolve(4,"social-v2","merchant","noble"));
+        Assert.Equal(-1,VerticalAvatarCatalog.Resolve(8,null,null,"noble"));
+        Assert.Equal(-1,VerticalAvatarCatalog.Resolve(8,"social-v2","unknown","noble"));
+        Assert.Equal(4,VerticalAvatarCatalog.Resolve(8,"social-v2","merchant","noble"));
+        Assert.Equal(7,VerticalAvatarCatalog.Resolve(8,"social-v2","pilgrim","noble"));
+        Assert.Equal(1,VerticalAvatarCatalog.Resolve(8,"social-v2",null,"alchemist"));
+        Assert.Equal(4,AvatarCatalog.Count);
+    }
 }
