@@ -45,6 +45,17 @@ int32 FMaskyrViewControls::ChooseLock(int32 Own,const FVector2D& Position,double
     }
     return Id;
 }
+int32 FMaskyrViewControls::ChooseSocial(int32 Own,const FVector2D& Position,double Yaw,int32 Locked,TArrayView<const FMaskyrLockCandidate> Candidates)
+{
+    TArray<FMaskyrLockCandidate> Nearby;
+    for(const auto& C:Candidates)
+        if(RetainLock(Own,Position,C)&&(C.Position-Position).SizeSquared()<=2.4*2.4)
+        {
+            if(Locked&&C.Id==Locked)return Locked;
+            Nearby.Add(C);
+        }
+    return Locked?0:ChooseLock(Own,Position,Yaw,Nearby);
+}
 FVector FMaskyrViewControls::LockFocus(const FVector& Own,const FVector& Target) const
 {
     if(Own.ContainsNaN()||Target.ContainsNaN())return Own;

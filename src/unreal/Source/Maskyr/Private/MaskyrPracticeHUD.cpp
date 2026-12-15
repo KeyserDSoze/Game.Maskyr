@@ -41,7 +41,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         if(F&&F->State==TEXT("running")&&F->bAlive)
         {
             if(F->bSocial)DrawText(Local(TEXT("G - Leave group"),TEXT("G - Lascia gruppo")),Gold,W*.38f,H*.64f,nullptr,S,false);
-            else if(View->HasTargetLock())DrawText(Local(TEXT("G - Walk and talk"),TEXT("G - Cammina e parla")),Gold,W*.38f,H*.64f,nullptr,S,false);
+            else if(View->HasSocialCandidate())DrawText(Local(TEXT("G - Walk and talk"),TEXT("G - Cammina e parla")),Gold,W*.38f,H*.64f,nullptr,S,false);
             if(View->NearbyTraversal()>0)DrawText(Local(TEXT("R - Traverse"),TEXT("R - Attraversa")),Gold,W*.42f,H*.72f,nullptr,S,false);
             if(F->IncomingUntil>F->Tick)DrawText(Local(TEXT("F - PARRY NOW"),TEXT("F - PARA ORA")),FLinearColor::Yellow,W*.36f,H*.55f,nullptr,S*1.4f,false);
             if(F->StunnedUntil>F->Tick)DrawText(Local(TEXT("Stunned"),TEXT("Stordito")),Gold,W*.43f,H*.6f,nullptr,S,false);

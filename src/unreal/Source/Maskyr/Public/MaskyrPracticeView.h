@@ -39,6 +39,7 @@ public:
     bool IsLocalMenuOpen() const{return Controls.bMenu;}
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
     bool HasTargetLock() const{return LockedId>0;}
+    bool HasSocialCandidate() const{return SocialCandidate>0;}
     bool HasStrikeHint() const{return bStrikeHint;}
     FString Diagnostics() const;
     const FMaskyrPracticeObservation* DisplayFrame() const{return !bFailed&&Latest.IsSet()?&Latest.GetValue():nullptr;}
@@ -80,7 +81,7 @@ private:
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
     TArray<FVerticalLink> VerticalLinks;
-    int32 NearbyLink=0;
+    int32 NearbyLink=0,SocialCandidate=0;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
     bool LoadVerticalLayout();

@@ -91,7 +91,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
-    NearbyLink=0;
+    NearbyLink=0;SocialCandidate=0;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -119,6 +119,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 LockedId=FMaskyrViewControls::ChooseLock(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,Candidates);
             }
         }
+        if(Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil==0)
+        {
+            TArray<FMaskyrLockCandidate> Nearby;
+            for(const auto& B:VerticalLatest->Bodies)
+                if(B.Motion==TEXT("grounded")&&!B.bStaggered&&!B.bWindup&&FVector::Dist(Own->Position,B.Position)<=2.4&&Line(B))
+                    Nearby.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
+            SocialCandidate=FMaskyrViewControls::ChooseSocial(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,LockedId,Nearby);
+        }
         double Nearest=.20;
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
@@ -132,14 +140,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else if(VerticalAction==TEXT("none"))
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
-                else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:LockedId;}
+                else if(PC->WasInputKeyJustPressed(EKeys::G)&&(VerticalLatest->bSocial||SocialCandidate)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
     }
     else{LockedId=0;VerticalAction=TEXT("none");}
-    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||((VerticalAction==TEXT("strike")||VerticalAction==TEXT("social"))&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget))VerticalAction=TEXT("none");
+    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||(VerticalAction==TEXT("strike")&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget)||(VerticalAction==TEXT("social")&&VerticalActionTarget!=0&&SocialCandidate!=VerticalActionTarget))VerticalAction=TEXT("none");
     FVector Origin=GetActorLocation();
     for(auto& Pair:Visuals)
     {
