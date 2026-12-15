@@ -1,2 +1,2 @@
-build-checkpoint-20261215-unreal-lobbies-receipts-nav-layout-104-106
-Feature revision: f791260ba0b8e7b90404adf5bb91fb9a59b953ee
+build-checkpoint-20261215-vertical-city-contextual-combat-lock-107-109
+Feature revision: 272427f91f196b0b4b09c67ace6fadd44773b841

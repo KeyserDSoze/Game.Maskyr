@@ -93,3 +93,6 @@ The additional development-only Unreal menu companion authenticates via browser 
 
 ## Private lobby and result menu
 The Unreal local companion now uses the existing own lobby create/join/me/start/delete endpoints, validates owner capability and membership count, then uses the existing practice ticket endpoint on assignment. Each admission remains own and one-shot. Exact closed receipts and own ranked rating changes are read after returning to menu; missing receipts remain unconfirmed, no client XP or rating calculation. Bounded five-entry history, no new public protocol. #104 #105.
+
+## Vertical city and contextual action migration
+The current v1 strike remains instantaneous; new portable traversal, floor-aware contact, jump trajectory and timed assassination/parry/stun references are not called by current rooms. Do not silently reinterpret v1 or introduce client positions. Future 3D worker and versioned transport require own telegraph and role-neutral public motion. See docs/vertical-city-and-assassination.md. #107 #108 #109.

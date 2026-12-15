@@ -71,3 +71,6 @@ Durable PostgreSQL matchmaking and one-time admission are implemented; separate 
 
 ## Unreal migration boundary (#86)
 Unreal 5.9 game, editor, dedicated server executable and experimental Win64 library targets coexist with the Unity reference. The public MatchHarness retains admission and private snapshot projection; it launches an isolated managed UnrealWorker that hosts the same C# AuthoritativeArena and directly invokes native C ABI world operations via IArenaWorld. Only geometry and collision are native; the engine does not score, authorize or persist matches. No per-query IPC, no C++ UObject handles crossing the ABI; private per-tick gateway bridge stays v5. Native loading is opt-in and fail closed. UELibrary startup/headless support, runtime staging, performance and native client remain unverified. See ADR 0074.
+
+## Vertical exploration and contextual combat direction (#107–#109)
+See [vertical city and assassination](vertical-city-and-assassination.md) and ADR 0083. Introduce independent height, bounded logical supports and traversal links, trusted swept 3D collision and floor-aware contact, server-owned windup/parry/stun in a separate versioned simulation. Portable reference rules now exist; live v1 arena, worker ABI and snapshots stay planar. Unreal v1 local lock and walk/run controls do not alter hit authority. Theft deferred #110.

@@ -124,3 +124,6 @@ The script compiles the editor, invokes MatchHarness --unreal-layout to export t
     .\scripts\unreal-dev.ps1 test-navmesh -NavMap '/Game/Maskyr/Maps/HollowCourtyard'
 
 If the spawned navigation volume has no valid brush, the geometry is preserved but generation fails without the success report; author bounds in the editor. No map, navigation bake, runtime audit or native C++ execution claimed until actually run. C# route policy and ABI v2 unchanged.
+
+## Exploration/combat direction and current controls (#107–#109)
+WASD now walks, Shift runs; E (or gamepad bottom face button) strikes, Q/right thumbstick toggles local role-neutral target lock. Lock uses public figures and conservative footprint/smoke checks, releases when target disappears or is beyond retention range, adjusts camera focus only; it does not change server strike selection. HUD strike-in-range is advisory. Z/X zoom and arrow orbit remain. New portable 3D traversal, floor-aware contact and assassination/parry/stun references require a new versioned simulation/ABI/transport before live use; see docs/vertical-city-and-assassination.md. No actual parkour/interior map or native compilation yet. #110 theft later.
