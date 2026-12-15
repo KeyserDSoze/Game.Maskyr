@@ -47,6 +47,16 @@ bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
     const auto& Layout=FMaskyrArtStudy::Obstacles();
     TestEqual(TEXT("Authored collision footprint"),Layout.Num(),11);
     TestEqual(TEXT("Fountain footprint"),Layout[0].Size,FVector(280,280,120));
+    FMaskyrDustField Dust;
+    Dust.Add(FVector(0,0,0),0,1.5f,1);
+    TestEqual(TEXT("Walking creates no sprint dust"),Dust.Pulses.Num(),0);
+    for(int32 I=0;I<40;++I)Dust.Add(FVector(I*10,0,0),0,3.2f,I+1);
+    TestEqual(TEXT("Bounded particle count"),Dust.Pulses.Num(),24);
+    const FVector Origin=FVector::ZeroVector;
+    const auto P=Dust.Sample(.2,Origin);
+    TestTrue(TEXT("Finite visible particles"),P.Num()>0&&P.Num()<=24&&!P[0].ContainsNaN());
+    Dust.Prune(.9);
+    TestEqual(TEXT("Expired dust removed"),Dust.Pulses.Num(),0);
     return true;
 }
 #endif
