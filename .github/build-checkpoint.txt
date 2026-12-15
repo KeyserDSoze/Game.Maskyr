@@ -1,2 +1,2 @@
-build-checkpoint-20261215-unreal-clearance-readiness-fixtures-95-98
-Feature revision: 55e5721ada73412f596bf1148602eb5590aefdec
+build-checkpoint-20261215-unreal-clearance-readiness-fixtures-95-98-retry-1
+Correct fixture UTF-8 conversion on 959ffcabfed96171b190f04bb5f99a8edf18b64f

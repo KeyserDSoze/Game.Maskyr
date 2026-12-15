@@ -39,7 +39,7 @@ internal static class UnrealWireFixtures
         return cases.ToArray();
     }
     private static UnrealWireSample Waiting(string mode)=>new(0,
-        SocketGateway.EncodeFrame(new SnapshotFrame(1,"waiting",0,480000,[],null,Mode:mode)));
+        Encode(new SnapshotFrame(1,"waiting",0,480000,[],null,Mode:mode)));
     private static void Append(AuthoritativeArena arena,string mode,List<UnrealWireSample>[] samples,int sent)
     {
         for(int i=0;i<4;i++)samples[i].Add(Sample(arena,mode,i+1,sent));
@@ -54,7 +54,7 @@ internal static class UnrealWireFixtures
         }
         var frame=new SnapshotFrame(1,arena.Finished?"finished":"running",arena.Tick,arena.RemainingMs,
             arena.PublicSnapshot(),arena.PrivateFor(slot),outcome,arena.PublicSmoke(),ArenaLayout.Flat,mode);
-        return new UnrealWireSample(sent,SocketGateway.EncodeFrame(frame));
+        return new UnrealWireSample(sent,Encode(frame));
     }
     private static string Encode(SnapshotFrame frame)=>System.Text.Encoding.UTF8.GetString(SocketGateway.EncodeFrame(frame));
     internal static byte[] Serialize(UnrealWireCase[] cases)=>JsonSerializer.SerializeToUtf8Bytes(cases,new JsonSerializerOptions(JsonSerializerDefaults.Web));
