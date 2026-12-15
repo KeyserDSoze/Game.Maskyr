@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -96,6 +96,19 @@ switch($Action){
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap')) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrCrowdReviewV2.umap'))){throw 'Review maps not generated'}
     }
     'play-review' {Start-Process $editor -ArgumentList ('"'+$project+'" /Game/Generated/MaskyrReviewV2')}
+    'benchmark-presentation' {
+        $report=Join-Path $root 'TestResults/Unreal/presentation'
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $result=Join-Path $report 'cpu.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_UNREAL_PRESENTATION_REPORT=$result
+        try {
+            Invoke-Checked $cmd @($project,'/Engine/Maps/Entry','-game','-unattended','-nop4','-nosound','-nullrhi',
+                '-ExecCmds=Automation RunTests Maskyr.Native.PresentationBenchmark','-TestExit=Automation Test Queue Empty')
+            & python (Join-Path $root 'scripts/check-unreal-benchmark.py') $result
+            if($LASTEXITCODE -ne 0){throw 'Presentation benchmark report gate failed'}
+        } finally {Remove-Item Env:MASKYR_UNREAL_PRESENTATION_REPORT -ErrorAction SilentlyContinue}
+    }
     'test-native' {
         $fixtureDir=Join-Path $root 'TestResults/Unreal/fixtures'
         New-Item -ItemType Directory -Force $fixtureDir | Out-Null
@@ -103,8 +116,19 @@ switch($Action){
         & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --unreal-wire-fixtures $fixture
         if($LASTEXITCODE -ne 0 -or !(Test-Path $fixture)){throw 'C# fixture generation failed'}
         $env:MASKYR_UNREAL_WIRE_FIXTURES=$fixture
-        try {Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')}
-        finally {Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES -ErrorAction SilentlyContinue}
+        $report=Join-Path $root 'TestResults/Unreal/presentation'
+        New-Item -ItemType Directory -Force $report | Out-Null
+        $result=Join-Path $report 'cpu.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_UNREAL_PRESENTATION_REPORT=$result
+        try {
+            Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')
+            & python (Join-Path $root 'scripts/check-unreal-benchmark.py') $result
+            if($LASTEXITCODE -ne 0){throw 'Presentation benchmark report gate failed'}
+        } finally {
+            Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES -ErrorAction SilentlyContinue
+            Remove-Item Env:MASKYR_UNREAL_PRESENTATION_REPORT -ErrorAction SilentlyContinue
+        }
     }
     'test-visual' {
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap'))){throw 'Generate review map first'}

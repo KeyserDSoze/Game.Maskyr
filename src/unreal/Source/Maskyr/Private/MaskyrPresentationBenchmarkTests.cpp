@@ -23,6 +23,6 @@ bool FMaskyrPresentationBenchmarkTest::RunTest(const FString& Parameters)
     FString Report;
     if(!TestTrue(TEXT("All three populations benchmarked"),FMaskyrPresentationBenchmark::Run(*Stage,Report)))return false;
     const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_UNREAL_PRESENTATION_REPORT"));
-    return TestTrue(TEXT("Actual benchmark report saved"),!Path.IsEmpty()&&FFileHelper::SaveStringToFile(Report,*Path));
+    return TestTrue(TEXT("Actual benchmark report saved"),!Path.IsEmpty()&&FFileHelper::SaveStringToFile(Report,*Path,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM));
 }
 #endif

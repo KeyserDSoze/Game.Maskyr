@@ -58,6 +58,10 @@ jobs:
         run: python3 scripts/test-unreal-report.py
       - name: Unreal procedural audio contract tests
         run: python3 scripts/test-unreal-audio.py
+      - name: Unreal surface map and benchmark report tests
+        run: |
+          python3 scripts/test-unreal-materials.py
+          python3 scripts/test-unreal-benchmark.py
       - name: Unreal menu contract tests
         run: python3 scripts/test-unreal-menu.py
       - name: Unreal local rendezvous contract tests

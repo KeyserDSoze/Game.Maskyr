@@ -58,7 +58,11 @@ jobs:
       - name: Generate graphical review (includes editor compilation)
         shell: pwsh
         run: ./scripts/unreal-dev.ps1 generate-review
+      - name: CPU presentation benchmark (independent of embedded DLL)
+        shell: pwsh
+        run: ./scripts/unreal-dev.ps1 benchmark-presentation
       - name: Screenshot comparisons
+        if: success() || failure()
         shell: pwsh
         run: ./scripts/unreal-dev.ps1 test-visual
       - name: Upload graphical evidence
