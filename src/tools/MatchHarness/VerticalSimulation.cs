@@ -20,7 +20,7 @@ internal sealed class ReferenceVerticalSimulation:IVerticalSimulation
     {
         this.mode=mode;
         var d=VerticalDistrict.Create();
-        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,seed,VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians());
+        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,seed,VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians(),movingCrowd:true);
     }
     private VerticalRoomFrame Capture()=>new(arena.Tick,Enumerable.Range(1,4).Select(s=>VerticalStudyExport.Snapshot(arena,s,mode)).ToArray());
     public VerticalRoomFrame Initial=>Capture();

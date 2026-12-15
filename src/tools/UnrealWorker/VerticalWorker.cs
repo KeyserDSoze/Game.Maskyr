@@ -23,7 +23,7 @@ internal static class VerticalWorker
         var district=VerticalDistrict.Create();
         using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
         var arena=new VerticalPracticeArena(district,world,mode,seed,
-            VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians());
+            VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians(),movingCrowd:true);
         var options=new JsonSerializerOptions{IncludeFields=true,IgnoreReadOnlyProperties=true};
         void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
             entities=arena.PublicSnapshot(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray()},options));

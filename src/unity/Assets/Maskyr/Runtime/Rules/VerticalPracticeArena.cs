@@ -55,6 +55,9 @@ namespace Maskyr.Rules
             public float FacingX,FacingZ=1,Speed;
             public bool Visible=true;
             public int CivilianRespawn;
+#nullable enable
+            public VerticalCivilianRoute? Route;
+#nullable restore
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
@@ -78,7 +81,7 @@ namespace Maskyr.Rules
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
@@ -96,6 +99,7 @@ namespace Maskyr.Rules
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
                 var body=new Body(ids[i],spawn,i%AvatarCatalog.Count,new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
+                if(body.Slot==0&&movingCrowd)body.Route=new VerticalCivilianRoute(district,spawn.Position,i-roster.Length);
                 bodies.Add(body.Id,body);
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
@@ -133,7 +137,7 @@ namespace Maskyr.Rules
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
             b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position);
-            b.Visible=true;b.FacingX=0;b.FacingZ=1;b.Speed=0;combat.RemoveBody(b.Id);
+            b.Visible=true;b.FacingX=0;b.FacingZ=1;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
         }
         public void Step()
         {
@@ -152,7 +156,9 @@ namespace Maskyr.Rules
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 var before=b.Motion.Position;
-                if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
+                if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
+                else if(b.Route!=null)b.Route.Step(b.Motion);
+                else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                     b.Motion.Step();
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Grounded)
                 {

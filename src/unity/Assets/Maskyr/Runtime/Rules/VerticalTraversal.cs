@@ -123,6 +123,7 @@ namespace Maskyr.Rules
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
         private JumpArc jump;
+        private float fallVelocity;
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
@@ -208,11 +209,29 @@ namespace Maskyr.Rules
             if(progress==duration){SurfaceId=destination;State=TraversalState.Grounded;}
             return State;
         }
+        // Recover an interrupted jump or link without moving horizontally or teleporting.
+        public bool TryRecoverFall()
+        {
+            if(State!=TraversalState.Interrupted)return false;
+            foreach(var surface in map.LandingSurfaces(Position,Position))
+                if(TryRecover(surface.Id)){fallVelocity=0;return true;}
+            fallVelocity=Math.Min(10f,fallVelocity+9.81f/AuthoritativeArena.TickRate);
+            var next=new SpatialPoint(Position.X,Position.Z,Math.Max(map.Bounds.MinHeight,Position.Height-fallVelocity/AuthoritativeArena.TickRate));
+            foreach(var surface in map.LandingSurfaces(Position,next))
+            {
+                var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);
+                if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return false;}
+                Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
+            }
+            if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return false;}
+            Position=next;return true;
+        }
         // No teleport on interruption. Engine must establish support at the actual position.
         public bool TryRecover(int surface)
         {
             if(State!=TraversalState.Interrupted||!map.Contains(surface,Position)||!world.HasSupport(entity,Position))return false;
-            SurfaceId=surface;State=TraversalState.Grounded;return true;
+            SurfaceId=surface;State=TraversalState.Grounded;fallVelocity=0;return true;
         }
     }
 }
