@@ -1,0 +1,51 @@
+# Solo training MVP — first local match (#127)
+
+## Quick start without Unreal
+
+Requirements: .NET 10 SDK, Python 3, a modern desktop browser and a checkout of main. From the repository root:
+
+```powershell
+python scripts/solo-training.py --character merchant --palette 6
+```
+
+The launcher builds MatchHarness in Release, starts a dedicated loopback-only process, waits for its readiness, and opens a browser window. No OIDC, PostgreSQL, Docker, external account, separate server, or second human required. If Python is installed as python3, use that command instead. Ctrl+C in the launcher stops the local service. Start it again for another match; one-time tickets prevent a second connection into the same session. Reloading the browser is not a reconnect mechanism. Use --skip-build only when the matching Release binary already exists.
+
+Choose noble, alchemist, mercenary, phantom, merchant, scholar, artisan or pilgrim. Use --palette 4, 6 or 8. Use --seed 19 for reproducible simulation setup, otherwise the launcher selects a random seed. The other three participants get independently sampled appearances, so duplicates are possible. All selected looks have civilian doubles. Default match duration is eight minutes and the mode is Deathmatch. The final scoreboard contains four participants and tied winners; no progression, rating or XP writes.
+
+The browser is an overhead diagnostic/gameplay prototype, not the finished Unreal art direction. It consumes the same authoritative v2 public bodies and own observation. Only your own ring and manually selected target are marked. The clock, score, target appearance, group membership, parry and stun are own-state information. Final scores are available after completion via the authenticated local result endpoint.
+
+| Input | Action |
+|---|---|
+| WASD / arrows | Walk, orient by movement |
+| Shift | Run |
+| Q / click | Select a nearby figure |
+| E | Strike (face the target) |
+| F | React to incoming strike |
+| G | Join / replace / disengage |
+| Space | Jump |
+| R | Traverse at nearby authored link |
+
+## Native Unreal client
+
+Generate the vertical map and verify its layout as documented in src/unreal/README.md. With the UE 5.9 development installation configured:
+
+```powershell
+.\scripts\unreal-dev.ps1 generate-vertical
+.\scripts\unreal-dev.ps1 play-training -TrainingCharacter merchant -TrainingPalette 6
+```
+
+If the map already exists and has matching evidence, do not overwrite it. Optionally import GeneratedSocial (eight meshes and thirteen clips) and generate original audio first, then add -Skinned -Sound to play-training. One Unreal client connects to the same managed reference training host; the native physics worker is not enabled by this launcher. Both clients use the same domain rules, but browser geometry is simplified and no native compile/render evidence is implied. Closing the Unreal window stops the launcher and host.
+
+## AI participation and fairness
+
+Slots 2–4 run seeded TrainingBot controllers; slot 1 is the only externally controllable participant. Bot perception is bounded to 16 metres with authoritative line-of-sight and own private state. They choose by target appearance, not hidden target ID, and use the exact VerticalIntent command path, including geometry, cooldown, civilian penalties, score, respawn, group behavior and parry deadlines. Bots patrol authored street points, pursue visible candidates, use bounded sidesteps, attempt social interactions and disengage. Parry has probabilistic success and 3–7 tick reaction delay; bots may miss or strike a civilian double. No teleports, free movement, privileged opponent identity or forced hits. Bot policy is preliminary, not a trained ML model. It does not intentionally traverse rooftops or use a full navigation mesh yet. All visible body frames preserve role-neutral schema. Score/identity mapping for the other three participants is emitted only in the terminal local result.
+
+## Verification
+
+Run the deterministic full-clock managed probe:
+
+```powershell
+dotnet run --project src/tools/MatchHarness -c Release -- --solo-training-probe
+```
+
+The targeted opt-in CI workflow is triggered only by .github/test-training-checkpoint.txt or test-training-* tags. It compiles, runs TrainingBotTests and SoloTrainingTests, simulates a full match, checks the launcher/JavaScript and exercises an actual loopback WebSocket and assets. Full backend and native Unreal suites remain independent. Actual human playtest, visual quality, bot difficulty, intentional climbing and all-mode training are follow-up acceptance gates.
