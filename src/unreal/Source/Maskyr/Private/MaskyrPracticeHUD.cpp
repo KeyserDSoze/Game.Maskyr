@@ -26,22 +26,33 @@ void AMaskyrPracticeHUD::DrawHUD()
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
     DrawRect(Ink,12,10,W-24,36*S);
     DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
+    if(View->ShowDiagnostics())DrawText(View->Diagnostics(),Gold,20,50*S,nullptr,S*.8f,false);
+    if(View->IsLocalMenuOpen())
+    {
+        const float PanelW=FMath::Min(W-24,520.f*S),X=(W-PanelW)*.5f,Y=H*.25f;
+        DrawRect(Ink,X,Y,PanelW,132*S);
+        DrawText(Local(TEXT("LOCAL MENU — match continues"),TEXT("MENU LOCALE — la partita continua")),Gold,X+12*S,Y+12*S,nullptr,S,false);
+        DrawText(Local(TEXT("TAB resume | WASD move | E strike"),TEXT("TAB riprendi | WASD muovi | E attacco")),FLinearColor::White,X+12*S,Y+44*S,nullptr,S*.85f,false);
+        DrawText(Local(TEXT("Arrows orbit | Z/X zoom | F3 diagnostics"),TEXT("Frecce ruota | Z/X zoom | F3 diagnostica")),FLinearColor::White,X+12*S,Y+68*S,nullptr,S*.8f,false);
+        DrawText(Local(TEXT("Your input is neutral while this menu is open."),TEXT("Gli input restano neutri con il menu aperto.")),FLinearColor::White,X+12*S,Y+96*S,nullptr,S*.75f,false);
+    }
     const auto* Frame=View->DisplayFrame();
     if(!Frame||Frame->OwnId==0||Frame->State!=TEXT("running")||Frame->Cooldowns.Num()!=8)return;
-    const float Gap=4*S,CardW=FMath::Min(115*S,(W-24-Gap*7)/8),CardH=48*S;
-    const float Start=(W-(8*CardW+7*Gap))*.5f,Y=H-CardH-12;
+    const int32 Columns=W<760?4:8,Rows=8/Columns;
+    const float Gap=4*S,CardW=FMath::Min(150*S,(W-24-Gap*(Columns-1))/Columns),CardH=48*S;
+    const float Start=(W-(Columns*CardW+(Columns-1)*Gap))*.5f,Y=H-Rows*CardH-(Rows-1)*Gap-12;
     for(int32 I=0;I<8;++I)
     {
-        const float X=Start+I*(CardW+Gap);
+        const float X=Start+(I%Columns)*(CardW+Gap),CY=Y+(I/Columns)*(CardH+Gap);
         const int32 Ms=Frame->Cooldowns[I];
         const bool Ready=Ms==0&&Frame->bAlive;
-        DrawRect(Ink,X,Y,CardW,CardH);
-        DrawRect(Ready?Gold:FLinearColor(.35f,.35f,.35f,1),X,Y,CardW,2*S);
+        DrawRect(Ink,X,CY,CardW,CardH);
+        DrawRect(Ready?Gold:FLinearColor(.35f,.35f,.35f,1),X,CY,CardW,2*S);
         const FString Name=Local(EnNames[I],ItNames[I]);
-        DrawText(FString::Printf(TEXT("%d %s"),I+1,*Name),FLinearColor::White,X+4*S,Y+5*S,nullptr,S*.78f,false);
-        DrawText(Ms==0?Local(TEXT("Ready"),TEXT("Pronto")):FString::Printf(TEXT("%.1fs"),Ms/1000.f),
-            Ready?Gold:FLinearColor::White,X+4*S,Y+21*S,nullptr,S*.8f,false);
-        DrawRect(Gold,X+2*S,Y+CardH-5*S,(CardW-4*S)*(1.f-FMath::Clamp(Ms/static_cast<float>(Duration[I]),0.f,1.f)),2*S);
+        DrawText(FString::Printf(TEXT("%d %s"),I+1,*Name),FLinearColor::White,X+4*S,CY+5*S,nullptr,S*.78f,false);
+        DrawText(Ms==0?(Frame->bAlive?Local(TEXT("Ready"),TEXT("Pronto")):TEXT("—")):FString::Printf(TEXT("%.1fs"),Ms/1000.f),
+            Ready?Gold:FLinearColor::White,X+4*S,CY+21*S,nullptr,S*.8f,false);
+        DrawRect(Gold,X+2*S,CY+CardH-5*S,(CardW-4*S)*(1.f-FMath::Clamp(Ms/static_cast<float>(Duration[I]),0.f,1.f)),2*S);
     }
     FString Effect;
     if(!Frame->bAlive)Effect=Local(TEXT("Waiting for respawn"),TEXT("In attesa di rinascita"));

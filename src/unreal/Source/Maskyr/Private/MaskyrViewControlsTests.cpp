@@ -1,6 +1,7 @@
 #include "MaskyrViewControls.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrViewControlsTest,"Maskyr.Native.ViewControls",
     EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
@@ -24,7 +25,7 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Zoom minimum"),C.Distance,450.0);
     TestTrue(TEXT("Finite camera"),!C.Camera(FVector(0,0,100)).ContainsNaN());
     const double Old=C.Distance;
-    C.Adjust(1,1,TNumericLimits<double>::Infinity());
+    C.Adjust(1,1,std::numeric_limits<double>::infinity());
     TestEqual(TEXT("Invalid delta ignored"),C.Distance,Old);
     return true;
 }

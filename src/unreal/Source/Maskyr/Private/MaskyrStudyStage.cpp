@@ -131,3 +131,18 @@ void AMaskyrStudyStage::BeginPlay()
     }
     if(!EndBodies())UE_LOG(LogTemp,Error,TEXT("Maskyr study body build failed"));
 }
+
+int32 AMaskyrStudyStage::InstanceCount() const
+{
+    int32 Count=0;
+    for(const auto& C:StaticBatches)if(C)Count+=C->GetInstanceCount();
+    for(const auto& C:BodyBatches)if(C)Count+=C->GetInstanceCount();
+    return Count;
+}
+int32 AMaskyrStudyStage::ActiveBatches() const
+{
+    int32 Count=0;
+    for(const auto& C:StaticBatches)if(C&&C->GetInstanceCount()>0)++Count;
+    for(const auto& C:BodyBatches)if(C&&C->GetInstanceCount()>0)++Count;
+    return Count;
+}

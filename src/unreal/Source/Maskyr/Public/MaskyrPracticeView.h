@@ -5,6 +5,7 @@
 #include "MaskyrPracticeWire.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
+#include "MaskyrViewControls.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
@@ -24,6 +25,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     const FString& DisplayStatus() const{return Status;}
+    bool IsLocalMenuOpen() const{return Controls.bMenu;}
+    bool ShowDiagnostics() const{return Controls.bDiagnostics;}
+    FString Diagnostics() const;
     const FMaskyrPracticeObservation* DisplayFrame() const{return !bFailed&&Latest.IsSet()?&Latest.GetValue():nullptr;}
 private:
     struct FVisual
@@ -54,6 +58,8 @@ private:
     TOptional<FMaskyrPracticeObservation> Latest;
     FString Ticket,Mode,Status;
     FString BuiltMap;
+    FMaskyrViewControls Controls;
+    double FrameMs=0,PresentationMs=0;
     double LastReceive=0,NextInput=0,ConnectedAt=0;
     int32 HighestSent=0,PendingAbility=0;
     bool bPendingStrike=false,bFailed=false,bConnected=false,bTerminal=false;

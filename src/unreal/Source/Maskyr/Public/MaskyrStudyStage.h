@@ -22,6 +22,8 @@ public:
     void BeginBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
     bool EndBodies();
+    int32 InstanceCount() const;
+    int32 ActiveBatches() const;
     void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
 private:
     static constexpr int32 BatchCount=3*static_cast<int32>(EMaskyrStudyTone::Count);

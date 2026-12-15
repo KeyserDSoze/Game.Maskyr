@@ -312,7 +312,7 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
     if(Latest.IsSet())
         if(const auto* Own=Visuals.Find(Latest->OwnId))
         {
-            const FVector P=Own->Position,C=P+FVector(-650,-650,850);
+            const FVector P=Own->Position,C=Controls.Camera(P);
             DetailOrigin=P;
             SetActorLocationAndRotation(C,(P-C).Rotation());
         }
@@ -356,7 +356,21 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
+    auto* PC=GetWorld()->GetFirstPlayerController();
+    const bool bFocused=FApp::HasFocus();
+    if(PC&&bFocused)
+    {
+        if(PC->WasInputKeyJustPressed(EKeys::Tab))
+        {Controls.bMenu=!Controls.bMenu;bPendingStrike=false;PendingAbility=0;}
+        if(PC->WasInputKeyJustPressed(EKeys::F3))Controls.bDiagnostics=!Controls.bDiagnostics;
+        const double Orbit=int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left));
+        const double Zoom=int32(PC->IsInputKeyDown(EKeys::X))-int32(PC->IsInputKeyDown(EKeys::Z));
+        Controls.Adjust(Orbit,Zoom,FMath::Clamp(static_cast<double>(DeltaSeconds),0.0,.25));
+    }
+    const double Start=FPlatformTime::Seconds();
     if(!RenderBodies(DeltaSeconds,Now)&&!bFailed)Fail();
+    PresentationMs=FMath::Lerp(PresentationMs,(FPlatformTime::Seconds()-Start)*1000.0,.1);
+    FrameMs=FMath::Lerp(FrameMs,static_cast<double>(DeltaSeconds)*1000.0,.1);
     // Public, ownerless smoke boundary study, not final particles or occlusion.
     if(Latest.IsSet()&&!bFailed&&Latest->State==TEXT("running"))
         for(const auto& Smoke:Latest->Smoke)
@@ -367,12 +381,10 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     if(!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running")&&Latest->RevealedId>0)
         if(const auto* V=Visuals.Find(Latest->RevealedId);V&&V->bVisible)
             DrawDebugSphere(GetWorld(),V->Position+FVector(0,0,110),20,12,FColor::Yellow,false,-1,0,2);
-    auto* PC=GetWorld()->GetFirstPlayerController();
     if(bFailed||bTerminal||!bConnected||!Socket.IsValid()||!Latest.IsSet()||
        Latest->State!=TEXT("running")||!Latest->bAlive||!PC)
     {bPendingStrike=false;PendingAbility=0;return;}
-    const bool bFocused=FApp::HasFocus();
-    if(bFocused)
+    if(bFocused&&!Controls.bMenu)
     {
         bPendingStrike|=PC->WasInputKeyJustPressed(EKeys::E);
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
@@ -381,11 +393,19 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     else {bPendingStrike=false;PendingAbility=0;}
     if(Now<NextInput)return;
     NextInput=Now+1.0/30.0;
-    const float X=bFocused?(int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A))):0;
-    const float Z=bFocused?(int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S))):0;
+    const double Forward=int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S));
+    const double Right=int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A));
+    const FVector2D Axes=Controls.Axes(Forward,Right,bFocused);
     FString Input;
-    if(!FMaskyrPracticeWire::Input(HighestSent,Latest->Ack,X,Z,bPendingStrike,PendingAbility,Input)){Fail();return;}
+    if(!FMaskyrPracticeWire::Input(HighestSent,Latest->Ack,static_cast<float>(Axes.X),static_cast<float>(Axes.Y),bPendingStrike,PendingAbility,Input)){Fail();return;}
     bPendingStrike=false;PendingAbility=0;Socket->Send(Input);
+}
+FString AMaskyrPracticeView::Diagnostics() const
+{
+    const int32 Count=IsValid(Stage)?Stage->InstanceCount():0;
+    const int32 Batches=IsValid(Stage)?Stage->ActiveBatches():0;
+    return FString::Printf(TEXT("CPU %.1f ms | %.1f ms frame | %d bodies | %d instances | %d batches"),
+        PresentationMs,FrameMs,Visuals.Num(),Count,Batches);
 }
 void AMaskyrPracticeView::Clear()
 {
