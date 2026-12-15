@@ -121,12 +121,14 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         }
     }
 
+    internal static string EncodeFrame(SnapshotFrame frame)=>JsonSerializer.Serialize(frame,Wire);
+
     private static async Task WriteFrames(WebSocket socket,MatchPeer peer,CancellationToken ct)
     {
         await foreach(var frame in peer.Frames.Reader.ReadAllAsync(ct))
         {
             if(socket.State!=WebSocketState.Open)return;
-            var bytes=JsonSerializer.SerializeToUtf8Bytes(frame,Wire);
+            var bytes=System.Text.Encoding.UTF8.GetBytes(EncodeFrame(frame));
             using var send=CancellationTokenSource.CreateLinkedTokenSource(ct);
             send.CancelAfter(TimeSpan.FromSeconds(3));
             await socket.SendAsync(new ArraySegment<byte>(bytes),WebSocketMessageType.Text,true,send.Token);

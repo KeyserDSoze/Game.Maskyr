@@ -7,6 +7,7 @@ public class HarnessProgram
 {
     public static async Task Main(string[] args)
     {
+        if(args is ["--unreal-wire-fixtures",var output]){UnrealWireFixtures.Write(output);return;}
         if(args is ["--probe"]){await HarnessProbe.RunAsync();return;}
         if(args is ["--benchmark"]){await SimulationBenchmark.RunAsync(false);return;}
         if(args is ["--scene-benchmark"]){await SimulationBenchmark.RunAsync(true);return;}

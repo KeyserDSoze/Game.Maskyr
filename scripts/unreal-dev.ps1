@@ -86,7 +86,16 @@ switch($Action){
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap')) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrCrowdReviewV2.umap'))){throw 'Review maps not generated'}
     }
     'play-review' {Start-Process $editor -ArgumentList ('"'+$project+'" /Game/Generated/MaskyrReviewV2')}
-    'test-native' {Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')}
+    'test-native' {
+        $fixtureDir=Join-Path $root 'TestResults/Unreal/fixtures'
+        New-Item -ItemType Directory -Force $fixtureDir | Out-Null
+        $fixture=Join-Path $fixtureDir 'gateway-v1.json'
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --unreal-wire-fixtures $fixture
+        if($LASTEXITCODE -ne 0 -or !(Test-Path $fixture)){throw 'C# fixture generation failed'}
+        $env:MASKYR_UNREAL_WIRE_FIXTURES=$fixture
+        try {Run-Tests 'native' 'Maskyr.Native' @('/Engine/Maps/Entry','-game','-nullrhi')}
+        finally {Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES -ErrorAction SilentlyContinue}
+    }
     'test-visual' {
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/MaskyrReviewV2.umap'))){throw 'Generate review map first'}
         Run-Tests 'visual' 'MaskyrReview_' @('-RenderOffscreen','-ResX=1280','-ResY=720','-windowed')
