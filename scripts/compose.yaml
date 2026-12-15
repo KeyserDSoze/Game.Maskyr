@@ -37,6 +37,9 @@ services:
       Identity__Audience: ${MASKYR_IDENTITY_AUDIENCE:-}
       MatchServer__Key: ${MASKYR_MATCH_SERVER_KEY:-}
       MatchServer__ReconnectEnabled: ${MASKYR_RECONNECT_ENABLED:-false}
+      RankedWorker__Enabled: ${MASKYR_RANKED_ENABLED:-false}
+      RankedWorker__Key: ${MASKYR_RANKED_KEY:-}
+      RankedWorker__ReconnectEnabled: ${MASKYR_RANKED_RECONNECT_ENABLED:-false}
       ConnectionStrings__Maskyr: "Host=postgres;Port=5432;Database=maskyr;Username=maskyr"
       Postgres__Password: ${MASKYR_DB_PASSWORD:-maskyr-local-dev-only}
     ports:

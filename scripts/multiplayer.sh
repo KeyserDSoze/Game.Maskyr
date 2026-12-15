@@ -11,6 +11,22 @@ case "${1:-}" in
     if (( reconnect > 0 )); then export MASKYR_RECONNECT_ENABLED=true; fi
     export Harness__ReconnectSeconds="$reconnect"
     export MASKYR_MATCH_SERVER_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    export MASKYR_RANKED_ENABLED="${MASKYR_RANKED_ENABLED:-false}"
+    export MASKYR_RANKED_RECONNECT_ENABLED="${MASKYR_RANKED_RECONNECT_ENABLED:-false}"
+    if [[ ! "$MASKYR_RANKED_ENABLED" =~ ^(true|false)$ || ! "$MASKYR_RANKED_RECONNECT_ENABLED" =~ ^(true|false)$ ]]; then
+      echo "Ranked flags must be true or false." >&2; exit 2
+    fi
+    if [[ "$MASKYR_RANKED_RECONNECT_ENABLED" == true && "$MASKYR_RANKED_ENABLED" != true ]]; then
+      echo "Ranked reconnect requires ranked." >&2; exit 2
+    fi
+    export MASKYR_RANKED_KEY=""
+    if [[ "$MASKYR_RANKED_ENABLED" == true ]]; then
+      export MASKYR_RANKED_KEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+    fi
+    export RankedWorker__Enabled="$MASKYR_RANKED_ENABLED"
+    export RankedWorker__AutoDispatch="$MASKYR_RANKED_ENABLED"
+    export RankedWorker__ReconnectEnabled="$MASKYR_RANKED_RECONNECT_ENABLED"
+    export RankedWorker__Key="$MASKYR_RANKED_KEY"
     "${compose[@]}" up -d --build --wait --wait-timeout 240
     export MatchServer__Key="$MASKYR_MATCH_SERVER_KEY"
     export ASPNETCORE_ENVIRONMENT=Development
