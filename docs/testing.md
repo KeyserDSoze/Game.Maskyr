@@ -278,3 +278,7 @@ Actual model source files structurally checked after publication: embedded buffe
 
 ## Match appearance palette and social groups (#121 #122)
 Regression sources: configurable 4/6/8 capacity with synthetic larger catalogs, repeated selections and civilian doubles, role-neutral pair/seat replacement and physical return, occlusion and unavailable bodies, integrated player social locomotion/disengage and stable identities, canonical homogeneous/mixed groups, four trusted selections pinned in slot order, managed and native social intent encoding. Full suites remain opt-in. No native compile, actual playtest or measured crowd performance claimed.
+
+
+## Build evidence — 2026-12-15
+[Build only 49613384442](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49613384442) completed successfully on `82f882eb5f6a21746f834cd13ab5534401ab8404`: managed solution and test assemblies compiled (0 warnings/errors, 9.18s); Python/Bash/PowerShell/JS syntax checks passed. Direct readback of the four newly committed candidate glTFs passed mesh/skin/motion structural checks. Full tests and native Unreal compilation, FBX/import, actual preview images, four-client playtest and visual acceptance were not run. Issues remain open.
