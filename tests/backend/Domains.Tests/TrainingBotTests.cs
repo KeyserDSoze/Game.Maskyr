@@ -151,4 +151,52 @@ public sealed class TrainingBotTests
             Assert.Equal((a.Action,a.Target,a.X,a.Z,a.Run),(b.Action,b.Target,b.X,b.Z,b.Run));
         }
     }
+
+    [Fact]
+    public void ExpertExploresOnlyKnownPublicLinksAtTheirEntryAndDoesNotSpamFailure()
+    {
+        var d=VerticalDistrict.Create();
+        var climb=d.Links.Single(l=>l.Id==103);
+        var position=climb.Entry;
+        var body=new VerticalPublicBody(1,0,position,0,1,0,true,TraversalState.Grounded,false,false);
+        var own=new VerticalPrivateBody(1,0,0,0,0,2,0,position,true,false);
+        var expert=new TrainingBot(19,2,TrainingDifficulty.Expert,d.Links);
+        var first=expert.Decide(0,own,new[]{body});
+        Assert.True(first.Valid);
+        Assert.Equal(VerticalAction.Traverse,first.Action);
+        Assert.Equal(climb.Id,first.Link);
+        Assert.NotEqual(VerticalAction.Traverse,expert.Decide(1,own,new[]{body}).Action);
+        Assert.NotEqual(VerticalAction.Traverse,new TrainingBot(19,2,TrainingDifficulty.Standard,d.Links).Decide(0,own,new[]{body}).Action);
+        Assert.NotEqual(VerticalAction.Traverse,new TrainingBot(19,2,TrainingDifficulty.Expert).Decide(0,own,new[]{body}).Action);
+    }
+
+    [Fact]
+    public void ExpertApproachesAnchorWithoutTeleportAndPrefersDescentWhenElevated()
+    {
+        var d=VerticalDistrict.Create();
+        var climb=d.Links.Single(l=>l.Id==103);
+        var start=new SpatialPoint(climb.Entry.X+1,climb.Entry.Z,climb.Entry.Height);
+        VerticalPrivateBody Private(SpatialPoint pos)=>new(1,0,0,0,0,2,0,pos,true,false);
+        VerticalPublicBody Public(SpatialPoint pos)=>new(1,0,pos,0,1,0,true,TraversalState.Grounded,false,false);
+        var command=new TrainingBot(19,2,TrainingDifficulty.Expert,d.Links).Decide(0,Private(start),new[]{Public(start)});
+        Assert.True(command.Valid);
+        Assert.Equal(VerticalAction.None,command.Action);
+        Assert.True(command.X<0);
+        Assert.False(command.Run);
+        var roof=climb.Exit;
+        var down=new TrainingBot(19,2,TrainingDifficulty.Expert,d.Links).Decide(0,Private(roof),new[]{Public(roof)});
+        Assert.True(down.Valid);
+        Assert.Equal(VerticalAction.Traverse,down.Action);
+        Assert.Equal(104,down.Link);
+    }
+
+    [Fact]
+    public void IncomingWindupTakesPrecedenceOverExpertTraversal()
+    {
+        var d=VerticalDistrict.Create();var pos=d.Links.Single(l=>l.Id==103).Entry;
+        var expert=new TrainingBot(19,2,TrainingDifficulty.Expert,d.Links);
+        var own=new VerticalPrivateBody(1,0,0,9,0,2,0,pos,true,false);
+        var body=new VerticalPublicBody(1,0,pos,0,1,0,true,TraversalState.Grounded,false,false);
+        Assert.Equal(VerticalAction.None,expert.Decide(0,own,new[]{body}).Action);
+    }
 }
