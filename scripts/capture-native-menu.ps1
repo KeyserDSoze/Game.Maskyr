@@ -22,6 +22,10 @@ foreach($name in $names){
         if(!(Test-Path $png)){throw "Native capture missing: $name"}
         $bytes=[IO.File]::ReadAllBytes($png)
         if($bytes.Length -lt 4096 -or [Convert]::ToHexString($bytes[0..7]) -ne '89504E470D0A1A0A'){throw "Invalid PNG: $name"}
+        function ReadUInt32BE([byte[]]$data,[int]$offset){
+            return [uint64]$data[$offset]*16777216+[uint64]$data[$offset+1]*65536+[uint64]$data[$offset+2]*256+[uint64]$data[$offset+3]
+        }
+        if((ReadUInt32BE $bytes 16) -ne [int]$width -or (ReadUInt32BE $bytes 20) -ne [int]$height){throw "Unexpected capture resolution: $name"}
         $evidence+=@{character=$name;file=[IO.Path]::GetFileName($png);sha256=(Get-FileHash $png -Algorithm SHA256).Hash;bytes=$bytes.Length}
     }finally{
         if(!$p.HasExited){Stop-Process -Id $p.Id -Force}
