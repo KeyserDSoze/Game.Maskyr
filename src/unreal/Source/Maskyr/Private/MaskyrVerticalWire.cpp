@@ -91,6 +91,43 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     }
     Out=MoveTemp(F);return true;
 }
+
+bool FMaskyrVerticalWire::DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out)
+{
+    if(Json.IsEmpty()||Json.Len()>4096||OwnAppearance<0||OwnAppearance>7)return false;
+    FObject O;FMaskyrTrainingResult Result;
+    const TArray<TSharedPtr<FJsonValue>> *Scores=nullptr,*Winners=nullptr;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=2||
+       !O->TryGetArrayField(TEXT("scores"),Scores)||!Scores||Scores->Num()!=4||
+       !O->TryGetArrayField(TEXT("winners"),Winners)||!Winners||Winners->Num()<1||Winners->Num()>4)return false;
+    const TCHAR* Looks[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+    TSet<int32> Slots,WinnerSlots;
+    int32 Best=MIN_int32;
+    for(const auto& Item:*Scores)
+    {
+        if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+        const auto Entry=Item->AsObject();FMaskyrTrainingScore Row;FString Character;bool Bot=false;
+        if(!Entry.IsValid()||Entry->Values.Num()!=4||!Int(Entry,TEXT("slot"),1,4,Row.Slot)||Slots.Contains(Row.Slot)||
+           !Int(Entry,TEXT("score"),-48000,72000,Row.Score)||!Bool(Entry,TEXT("bot"),Bot)||Bot!=(Row.Slot!=1)||
+           !Str(Entry,TEXT("character"),Character))return false;
+        for(int32 I=0;I<8;++I)if(Character==Looks[I]){Row.Appearance=I;break;}
+        if(Row.Appearance<0||(Row.Slot==1&&(Row.Score!=OwnScore||Row.Appearance!=OwnAppearance)))return false;
+        Slots.Add(Row.Slot);Best=FMath::Max(Best,Row.Score);Result.Rows.Add(Row);
+    }
+    for(const auto& Item:*Winners)
+    {
+        if(!Item.IsValid()||Item->Type!=EJson::Number)return false;
+        const double N=Item->AsNumber();
+        if(!FMath::IsFinite(N)||N<1||N>4||N!=static_cast<int32>(N)||WinnerSlots.Contains(static_cast<int32>(N)))return false;
+        WinnerSlots.Add(static_cast<int32>(N));
+    }
+    for(const auto& Row:Result.Rows)if(WinnerSlots.Contains(Row.Slot)!=(Row.Score==Best))return false;
+    Result.Rows.Sort([](const FMaskyrTrainingScore& A,const FMaskyrTrainingScore& B)
+    {return A.Score!=B.Score?A.Score>B.Score:A.Slot<B.Slot;});
+    for(int32 I=0;I<Result.Rows.Num();++I)
+        Result.Rows[I].Rank=I>0&&Result.Rows[I].Score==Result.Rows[I-1].Score?Result.Rows[I-1].Rank:I+1;
+    Out=MoveTemp(Result);return true;
+}
 bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,bool bRun,const FString& Action,int32 Target,int32 Link,FString& Out)
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||

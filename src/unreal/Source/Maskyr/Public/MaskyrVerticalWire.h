@@ -17,11 +17,20 @@ struct FMaskyrVerticalObservation
     bool bAlive=false,bHunter=false,bSocial=false;
     TArray<FMaskyrVerticalBody> Bodies;
 };
+struct FMaskyrTrainingScore
+{
+    int32 Slot=0,Appearance=-1,Score=0,Rank=0;
+};
+struct FMaskyrTrainingResult
+{
+    TArray<FMaskyrTrainingScore> Rows;
+};
 // Experimental offline v2 contract; never reinterpret an accepted v1 frame.
 class FMaskyrVerticalWire
 {
 public:
     static bool Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Previous,
         int32 HighestSent,FMaskyrVerticalObservation& Out,int32 CatalogSize=4);
+    static bool DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out);
     static bool Input(int32& HighestSent,int32 Ack,float X,float Z,bool bRun,const FString& Action,int32 Target,int32 Link,FString& Out);
 };
