@@ -35,6 +35,11 @@ jobs:
         run: |
           node art/characters/test-model-pack.mjs
           python3 scripts/test-unreal-audio.py
+          python3 scripts/test-art-surfaces.py
+          python3 scripts/test-character-portraits.py
+          python3 scripts/test-unreal-materials.py
+          mkdir -p TestResults/Unreal/portraits
+          python3 scripts/character-portraits.py TestResults/Unreal/portraits
           python3 -m compileall -q scripts src/unreal/Editor art/characters
       - name: Parse PowerShell presentation and package launchers
         shell: pwsh
@@ -44,3 +49,9 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors | Write-Output; throw "Parse failed: $file"}
           }
+      - name: Upload source portrait previews (not Unreal screenshots)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Maskyr-source-portraits
+          path: TestResults/Unreal/portraits/*.png
+          if-no-files-found: error
