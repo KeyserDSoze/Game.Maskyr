@@ -282,3 +282,7 @@ Regression sources: configurable 4/6/8 capacity with synthetic larger catalogs, 
 
 ## Build evidence — 2026-12-15
 [Build only 49613384442](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49613384442) completed successfully on `82f882eb5f6a21746f834cd13ab5534401ab8404`: managed solution and test assemblies compiled (0 warnings/errors, 9.18s); Python/Bash/PowerShell/JS syntax checks passed. Direct readback of the four newly committed candidate glTFs passed mesh/skin/motion structural checks. Full tests and native Unreal compilation, FBX/import, actual preview images, four-client playtest and visual acceptance were not run. Issues remain open.
+
+
+## Build evidence — 2026-12-15
+[Build only 49621951994](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49621951994) succeeded on `dbd2dd07686c81d99867f5f7e4d03540244f4209`. Managed solution and test assemblies compiled (0 warnings/errors, 9.38s); Python/Bash/PowerShell/JS syntax checks passed. Direct generator/readback verified byte-for-byte regeneration of all nine glTF source files, stable eight original meshes, and valid time/quaternion tracks for talk_idle and talk_walk (13 channels each). Full regression suites not executed. Prior [Unreal build 49509166265](https://github.com/KeyserDSoze/Game.Maskyr/actions/runs/49509166265) still queued; no native compilation, FBX conversion, actual import/render/audio listening or four-client acceptance claim. Issues remain open.
