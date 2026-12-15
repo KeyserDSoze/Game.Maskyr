@@ -8,6 +8,8 @@ CHARACTERS=("noble","alchemist","mercenary","phantom")
 EXPANDED_CHARACTERS=CHARACTERS+("merchant","scholar","artisan","pilgrim")
 ANIMATIONS=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
 
+EXPANDED_ANIMATIONS=ANIMATIONS+("talk_idle","talk_walk")
+
 def require(ok):
     if not ok:
         raise ValueError("Invalid skeletal asset manifest")
@@ -23,7 +25,7 @@ def validate(data):
     require(isinstance(data,dict) and set(data)=={"version","skeleton","characters","animations"} and
             type(data["version"]) is int and data["version"] in (1,2))
     used={asset_path(data["skeleton"])}
-    for key,names in (("characters",CHARACTERS if data["version"]==1 else EXPANDED_CHARACTERS),("animations",ANIMATIONS)):
+    for key,names in (("characters",CHARACTERS if data["version"]==1 else EXPANDED_CHARACTERS),("animations",ANIMATIONS if data["version"]==1 else EXPANDED_ANIMATIONS)):
         group=data[key]
         require(isinstance(group,dict) and set(group)==set(names))
         for name in names:

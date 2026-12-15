@@ -11,6 +11,7 @@ characters=("noble","alchemist","mercenary","phantom")
 expanded=os.environ.get("MASKYR_CHARACTER_CATALOG")=="social-v2"
 if expanded:characters+=("merchant","scholar","artisan","pilgrim")
 clips=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
+if expanded:clips+=("talk_idle","talk_walk")
 assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 pack="GeneratedSocial" if expanded else "GeneratedAlpha"

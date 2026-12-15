@@ -2,7 +2,8 @@
 export const archetypes=["noble","alchemist","mercenary","phantom"];
 export const candidateArchetypes=["merchant","scholar","artisan","pilgrim"];
 export const clips=["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun"];
-export function buildCharacter(name){
+export const socialClips=[...clips,"talk_idle","talk_walk"];
+export function buildCharacter(name,social=false){
     if(![...archetypes,...candidateArchetypes].includes(name))throw Error("Unknown archetype");
     const palette={
         noble:[[.16,.22,.37],[.36,.055,.075],[.76,.58,.25]],
@@ -153,21 +154,21 @@ export function buildCharacter(name){
     }
     const inverse=accessor(absolute.flatMap(p=>[1,0,0,0,0,1,0,0,0,0,1,0,-p[0],-p[1],-p[2],1]),"MAT4",5126,16);
     const animations=[];
-    const clips=["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun"];
+    const activeClips=social?socialClips:clips;
     const radians=x=>x*Math.PI/180;
     function quat(x,y,z){const [a,b,c]=[x,y,z].map(v=>radians(v)/2);return [Math.sin(a)*Math.cos(b)*Math.cos(c)-Math.cos(a)*Math.sin(b)*Math.sin(c),Math.cos(a)*Math.sin(b)*Math.cos(c)+Math.sin(a)*Math.cos(b)*Math.sin(c),Math.cos(a)*Math.cos(b)*Math.sin(c)-Math.sin(a)*Math.sin(b)*Math.cos(c),Math.cos(a)*Math.cos(b)*Math.cos(c)+Math.sin(a)*Math.sin(b)*Math.sin(c)];}
-    for(const clip of clips){
-        const dur={idle:3,walk:1.1,run:.7,strike:.65,hit:.4,down:1.2,respawn:1.1,parry:.4,climb:1.3,jump:.95,stun:1.5}[clip];
+    for(const clip of activeClips){
+        const dur={idle:3,walk:1.1,run:.7,strike:.65,hit:.4,down:1.2,respawn:1.1,parry:.4,climb:1.3,jump:.95,stun:1.5,talk_idle:3.2,talk_walk:1.1}[clip];
         const times=[0,dur*.25,dur*.5,dur*.75,dur],input=accessor(times,"SCALAR",5126,1,0,true),anim={name:clip,samplers:[],channels:[]};
         function track(j,fn){const values=times.flatMap((_,k)=>quat(...fn(k/4)));const output=accessor(values,"VEC4",5126,4);anim.channels.push({sampler:anim.samplers.length,target:{node:j,path:"rotation"}});anim.samplers.push({input,output,interpolation:"LINEAR"});}
         const wave=t=>Math.sin(t*2*Math.PI),pulse=t=>Math.sin(t*Math.PI);
         track(pelvis,t=>[clip==="down"?70*t:clip==="respawn"?70*(1-t):clip==="run"?9:clip==="stun"?5*pulse(t):0,0,0]);
-        track(chest,t=>[clip==="hit"?-20*pulse(t):clip==="strike"?12*pulse(t):clip==="parry"?-10*pulse(t):clip==="climb"?-12:0,clip==="walk"?5*wave(t):clip==="run"?9*wave(t):clip==="strike"?-32*pulse(t):0,clip==="stun"?9*wave(t):0]);
-        track(head,t=>[clip==="idle"?2*wave(t):clip==="hit"?-12*pulse(t):0,clip==="idle"?8*wave(t):0,0]);
+        track(chest,t=>[clip==="hit"?-20*pulse(t):clip==="strike"?12*pulse(t):clip==="parry"?-10*pulse(t):clip==="climb"?-12:clip==="talk_idle"?3*wave(t):0,(clip==="walk"||clip==="talk_walk")?5*wave(t):clip==="run"?9*wave(t):clip==="strike"?-32*pulse(t):0,clip==="stun"?9*wave(t):clip==="talk_idle"?3*wave(t):0]);
+        track(head,t=>[clip==="idle"?2*wave(t):clip==="hit"?-12*pulse(t):clip==="talk_idle"?6*wave(t):clip==="talk_walk"?3*wave(t):0,clip==="idle"?8*wave(t):clip==="talk_idle"?13*wave(t):clip==="talk_walk"?8*wave(t):0,0]);
         for(const side of [-1,1]){
-            const b=limbs[side],gait=clip==="walk"||clip==="run",amp=clip==="run"?42:24;
-            track(b.shoulder,t=>[gait?-side*amp*wave(t):clip==="strike"&&side===1?-100*pulse(t):clip==="parry"?-75*pulse(t):clip==="climb"?-105+side*25*wave(t):clip==="jump"?-40*pulse(t):clip==="stun"?-20:0,0,clip==="parry"?side*25*pulse(t):0]);
-            track(b.elbow,t=>[gait?-15-20*Math.max(0,side*wave(t)):clip==="strike"&&side===1?-50*pulse(t):clip==="parry"?-80*pulse(t):clip==="climb"?-60-20*side*wave(t):0,0,0]);
+            const b=limbs[side],gait=clip==="walk"||clip==="run"||clip==="talk_walk",amp=clip==="run"?42:24;
+            track(b.shoulder,t=>[clip==="talk_idle"&&side===1?-32*pulse(t):clip==="talk_walk"&&side===1?-18-13*wave(t):gait?-side*amp*wave(t):clip==="strike"&&side===1?-100*pulse(t):clip==="parry"?-75*pulse(t):clip==="climb"?-105+side*25*wave(t):clip==="jump"?-40*pulse(t):clip==="stun"?-20:0,0,clip==="parry"?side*25*pulse(t):clip==="talk_idle"&&side===1?10*pulse(t):clip==="talk_walk"&&side===1?7*pulse(t):0]);
+            track(b.elbow,t=>[clip==="talk_idle"&&side===1?-52*pulse(t):clip==="talk_walk"&&side===1?-35-12*wave(t):gait?-15-20*Math.max(0,side*wave(t)):clip==="strike"&&side===1?-50*pulse(t):clip==="parry"?-80*pulse(t):clip==="climb"?-60-20*side*wave(t):0,0,0]);
             track(b.hip,t=>[gait?side*amp*wave(t):clip==="climb"?-25+side*35*wave(t):clip==="jump"?-45*pulse(t):clip==="down"?-10*t:0,0,0]);
             track(b.knee,t=>[gait?Math.max(0,-side*wave(t))*45:clip==="jump"?65*pulse(t):clip==="climb"?30+side*20*wave(t):0,0,0]);
             track(b.ankle,t=>[gait?side*9*wave(t):clip==="jump"?-18*pulse(t):0,0,0]);

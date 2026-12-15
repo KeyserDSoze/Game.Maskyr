@@ -13,6 +13,7 @@ NAMES=("noble","alchemist","mercenary","phantom")
 EXPANDED="--social-catalog" in sys.argv[sys.argv.index("--")+2:]
 if EXPANDED:NAMES+=("merchant","scholar","artisan","pilgrim")
 CLIPS=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
+if EXPANDED:CLIPS+=("talk_idle","talk_walk")
 output=Path(sys.argv[sys.argv.index("--")+1]).resolve()
 output.mkdir(parents=True,exist_ok=True)
 if any(output.glob("*.fbx")):
@@ -40,7 +41,7 @@ for name in NAMES:
     scene.render.fps=30
     scene.unit_settings.system="METRIC"
     scene.unit_settings.scale_length=1
-    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(ROOT/(name+".gltf"))):
+    if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(ROOT/("social-motion.gltf" if EXPANDED and name=="noble" else name+".gltf"))):
         raise RuntimeError("glTF import failed")
     rigs=[o for o in scene.objects if o.type=="ARMATURE"]
     meshes=[o for o in scene.objects if o.type=="MESH"]
