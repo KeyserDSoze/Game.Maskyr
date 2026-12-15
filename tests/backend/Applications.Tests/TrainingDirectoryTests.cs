@@ -44,7 +44,7 @@ public sealed class TrainingDirectoryTests
         Assert.NotNull(allocation);
         Assert.Equal("expert",allocation!.Difficulty);
         Assert.True(directory.TryClaim(allocation.MatchId,allocation.Ticket,"merchant",out var session));
-        Assert.Equal(Maskyr.Rules.TrainingDifficulty.Expert,session!.Difficulty);
+        Assert.Equal(global::Maskyr.Rules.TrainingDifficulty.Expert,session!.Difficulty);
         Assert.Null(directory.Result(allocation.MatchId,allocation.Ticket));
     }
 
