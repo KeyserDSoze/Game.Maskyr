@@ -12,6 +12,7 @@ MASKYR_EXPORT int32_t Maskyr_ABI();
 MASKYR_EXPORT int32_t Maskyr_Begin();
 MASKYR_EXPORT int32_t Maskyr_End();
 MASKYR_EXPORT int32_t Maskyr_AddBox(float x,float z,float width,float depth,float height);
+MASKYR_EXPORT int32_t Maskyr_StaticClear(float x,float z,float tx,float tz);
 MASKYR_EXPORT int32_t Maskyr_Register(int32_t id,float x,float z);
 MASKYR_EXPORT int32_t Maskyr_Move(int32_t id,float x,float z,float dx,float dz,float* ax,float* az);
 MASKYR_EXPORT int32_t Maskyr_Place(int32_t id,float x,float z);

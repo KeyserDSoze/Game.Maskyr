@@ -10,6 +10,7 @@ internal interface IUnrealWorldApi
     int Begin();
     int End();
     int AddBox(ArenaObstacle box);
+    int StaticClear(ArenaPoint from,ArenaPoint to);
     int Register(int id,ArenaPoint point);
     int Move(int id,ArenaPoint from,ArenaPoint desired,out ArenaPoint actual);
     int Place(int id,ArenaPoint point);
@@ -23,14 +24,35 @@ internal sealed class UnrealArenaWorld:IArenaWorld,IDisposable
     private readonly int thread=Environment.CurrentManagedThreadId;
     private readonly HashSet<int> ids=new();
     private bool disposed;
+    public (int Cells,int Edges) NavigationAudit{get;}
 
     public UnrealArenaWorld(IUnrealWorldApi api)
     {
         this.api=api;
-        if(api.Version!=1)throw new NotSupportedException("Unreal world ABI mismatch.");
+        if(api.Version!=2)throw new NotSupportedException("Unreal world ABI mismatch.");
         Require(api.Begin());
-        try {foreach(var box in ArenaLayout.Obstacles)Require(api.AddBox(box));}
+        try
+        {
+            foreach(var box in ArenaLayout.Obstacles)Require(api.AddBox(box));
+            NavigationAudit=AuditStaticGraph();
+        }
         catch {api.End();throw;}
+    }
+
+    private (int Cells,int Edges) AuditStaticGraph()
+    {
+        var grid=new CrowdNavigationGrid();
+        var cells=grid.Cells();int edges=0;
+        foreach(var cell in cells)
+        {
+            Require(api.StaticClear(cell,cell));
+            foreach(var next in grid.Neighbours(cell))
+            {
+                if(next.X<cell.X||(next.X==cell.X&&next.Z<=cell.Z))continue;
+                Require(api.StaticClear(cell,next));edges++;
+            }
+        }
+        return (cells.Length,edges);
     }
 
     private void Check()

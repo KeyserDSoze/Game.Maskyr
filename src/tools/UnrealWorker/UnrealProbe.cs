@@ -30,7 +30,7 @@ internal static class UnrealProbe
         world.SetVisible(2,true);
         Require(world.ClearLine(1,2,left,right));
         engine.Pump();
-        Console.WriteLine("MASKYR_UNREAL_COLLISION_PROBE_OK");
+        Console.WriteLine($"MASKYR_UNREAL_COLLISION_PROBE_OK cells={world.NavigationAudit.Cells} edges={world.NavigationAudit.Edges}");
     }
 
     public static void Benchmark(NativeUnrealApi engine,int crowd)

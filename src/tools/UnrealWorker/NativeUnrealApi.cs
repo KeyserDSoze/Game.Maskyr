@@ -23,6 +23,8 @@ internal sealed class NativeUnrealApi:IUnrealWorldApi,IDisposable
     private readonly Movement move;
     private readonly Visibility visible;
     private readonly Trace line;
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int StaticQuery(float x,float z,float tx,float tz);
+    private readonly StaticQuery staticClear;
     private readonly nint window;
     private bool disposed;
 
@@ -45,7 +47,8 @@ internal sealed class NativeUnrealApi:IUnrealWorldApi,IDisposable
             move=Bind<Movement>("Maskyr_Move");place=Bind<Position>("Maskyr_Place");
             visible=Bind<Visibility>("Maskyr_Visible");line=Bind<Trace>("Maskyr_Line");
             init=Bind<Init>("UELibrary_InitW");tick=Bind<Simple>("UELibrary_Tick");shutdown=Bind<Simple>("UELibrary_Shutdown");
-            if(version()!=1)throw new NotSupportedException("Unreal world ABI mismatch.");
+            staticClear=Bind<StaticQuery>("Maskyr_StaticClear");
+            if(version()!=2)throw new NotSupportedException("Unreal world ABI mismatch.");
         }
         catch {NativeLibrary.Free(module);throw;}
         var instance=GetModuleHandleW(null);
@@ -64,6 +67,7 @@ internal sealed class NativeUnrealApi:IUnrealWorldApi,IDisposable
     public int Begin()=>begin();
     public int End()=>end();
     public int AddBox(ArenaObstacle b)=>box(b.X,b.Z,b.Width,b.Depth,b.Height);
+    public int StaticClear(ArenaPoint p,ArenaPoint t)=>staticClear(p.X,p.Z,t.X,t.Z);
     public int Register(int id,ArenaPoint p)=>register(id,p.X,p.Z);
     public int Move(int id,ArenaPoint p,ArenaPoint d,out ArenaPoint actual)
     {

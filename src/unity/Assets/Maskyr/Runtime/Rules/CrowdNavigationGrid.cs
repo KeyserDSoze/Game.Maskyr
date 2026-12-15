@@ -167,6 +167,8 @@ namespace Maskyr.Rules
             {int j=random.Next(i+1);(cells[i],cells[j])=(cells[j],cells[i]);}
             return cells.Take(count).ToArray();
         }
+        // Defensive, stable snapshot for engine startup clearance audits.
+        public ArenaPoint[] Cells()=>(ArenaPoint[])clearCells.Clone();
         public ArenaPoint[] Neighbours(ArenaPoint point)=>graph.TryGetValue(point,out var options)?
             (ArenaPoint[])options.Clone():Array.Empty<ArenaPoint>();
         public ArenaPoint Nearest(ArenaPoint point)

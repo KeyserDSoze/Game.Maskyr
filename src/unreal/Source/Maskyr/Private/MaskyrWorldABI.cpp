@@ -46,7 +46,7 @@ namespace
     }
 }
 
-int32_t Maskyr_ABI(){return 1;}
+int32_t Maskyr_ABI(){return 2;}
 int32_t Maskyr_Begin()
 {
     if(!IsInGameThread()||Scene.IsValid()||!GEngine)return Fault;
@@ -79,6 +79,20 @@ int32_t Maskyr_AddBox(float X,float Z,float Width,float Depth,float Height)
     Configure(Actor,Box,ECC_WorldStatic);
     Actor->SetActorLocation(FVector(X*100.0,Z*100.0,Height*50.0));
     Boxes.Add(Actor);return Ok;
+}
+int32_t Maskyr_StaticClear(float X,float Z,float TX,float TZ)
+{
+    if(!Ready()||!Point(X,Z)||!Point(TX,TZ))return Fault;
+    // Query only authored static objects, never dynamic bodies or hidden roles.
+    FCollisionObjectQueryParams Objects;
+    Objects.AddObjectTypesToQuery(ECC_WorldStatic);
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(MaskyrStaticClear),false);
+    const auto Shape=FCollisionShape::MakeCapsule(Radius,HalfHeight-2.0);
+    const FVector A=Position(X,Z),B=Position(TX,TZ);
+    if(Scene->OverlapAnyTestByObjectType(A,FQuat::Identity,Objects,Shape,Params)||
+       Scene->OverlapAnyTestByObjectType(B,FQuat::Identity,Objects,Shape,Params))return Blocked;
+    if(A.Equals(B,.001))return Ok;
+    return Scene->SweepTestByObjectType(A,B,FQuat::Identity,Objects,Shape,Params)?Blocked:Ok;
 }
 int32_t Maskyr_Register(int32_t Id,float X,float Z)
 {
