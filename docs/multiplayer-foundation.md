@@ -90,3 +90,6 @@ Native embedded ABI v2 checks static C# navigation cells/edges before actor regi
 
 ## Unreal menu and ranked consumer
 The additional development-only Unreal menu companion authenticates via browser OIDC PKCE and uses only own player endpoints, with access/refresh tokens in memory. Practice and explicitly enabled ranked queue polling, lease renewals, restricted loadout mask, server settlement transitions and one scoped retained-match resume are implemented in source. No machine secret crosses the client boundary; no XP/result estimate. Native decoder preserves identity/map/mask/tick/ack continuity. Reconnect freezes presentation and cancels pending action; no new room. Real native and E2E validation pending. #99 #100.
+
+## Private lobby and result menu
+The Unreal local companion now uses the existing own lobby create/join/me/start/delete endpoints, validates owner capability and membership count, then uses the existing practice ticket endpoint on assignment. Each admission remains own and one-shot. Exact closed receipts and own ranked rating changes are read after returning to menu; missing receipts remain unconfirmed, no client XP or rating calculation. Bounded five-entry history, no new public protocol. #104 #105.

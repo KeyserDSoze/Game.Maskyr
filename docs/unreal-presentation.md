@@ -19,3 +19,6 @@ WASD is camera-relative; server receives world-space normalized axes. Arrow keys
 
 ## Material detail, menu and private combat feedback
 V3 detail material generator imports original periodic RGB color, roughness and normal maps and multiplies existing material parameters. Runtime uses V3 when available, V2/fallback otherwise. Native menu previews the selected unlocked archetype using the same rigid study stage. In-game notifications use only differences between consecutive validated own running observations, bounded four lines/1.8s, reset on disconnect or terminal; no public role-specific cue or inferred hit. Actual skinned mesh replacement and final animations require authored assets validated by the manifest gate, not placeholders represented as final assets. CPU submission benchmark for 100/200/300 bodies measures stage update on game thread with NullRHI, not GPU or FPS. #99–#103.
+
+## Menu results and private lobby
+Keyboard Canvas menu exposes private lobby occupancy, owner-only invite clipboard copy, explicit join, start and leave; exact persisted result, score, XP and MMR delta; five own recent matches. Native visual/UX acceptance pending. The separate collision review generator uses C# geometry and does not replace the authored visual study or skeletal assets. #104–#106.

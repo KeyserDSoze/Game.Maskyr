@@ -39,3 +39,6 @@ The per-room managed UnrealWorker loads ABI v2 and checks the conservative share
 
 ## Authored NavMesh acceptance
 The separate Maskyr.Navigation.AuthoredMap automation checks six real Recast path queries and capsule-clearance segments against the courtyard footprint on an explicitly supplied authored map. It does not substitute paths into the C# simulation or alter ABI v2. No native map or executed audit yet. #103.
+
+## Canonical navigation review export
+MatchHarness --unreal-layout exports actual ArenaLayout static geometry and spawns in metres for editor-only generation. The collision review map generator checks actual bounds and reports source SHA256 before optional Recast bake/audit. No changes to native ABI or route authority. #106.

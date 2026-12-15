@@ -1,2 +1,2 @@
-build-checkpoint-20261215-unreal-menu-ranked-art-nav-99-103-retry-1
-Fix PowerShell navigation action on 23dc83f7ff0d1ff77640b73453d644cb5a2b83b5
+build-checkpoint-20261215-unreal-lobbies-receipts-nav-layout-104-106
+Feature revision: f791260ba0b8e7b90404adf5bb91fb9a59b953ee
