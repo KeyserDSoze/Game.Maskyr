@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -117,6 +117,23 @@ switch($Action){
                 throw 'Skeletal evidence incomplete'
             }
         } finally {Remove-Item Env:MASKYR_SKELETAL_MANIFEST,Env:MASKYR_SKELETAL_REPORT -ErrorAction SilentlyContinue}
+    }
+    'generate-navigation' {
+        Build-Target 'MaskyrEditor'
+        $directory=Join-Path $root 'TestResults/Unreal/navigation-layout'
+        New-Item -ItemType Directory -Force $directory | Out-Null
+        $layout=Join-Path $directory 'courtyard.json'
+        Remove-Item $layout -ErrorAction SilentlyContinue
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --unreal-layout $layout
+        if($LASTEXITCODE -ne 0 -or !(Test-Path $layout)){throw 'Canonical layout export failed'}
+        & python (Join-Path $root 'scripts/unreal-layout.py') $layout
+        if($LASTEXITCODE -ne 0){throw 'Canonical layout validation failed'}
+        $env:MASKYR_LAYOUT_EXPORT=$layout
+        try {
+            $script=Join-Path $root 'src/unreal/Editor/generate_navigation_review.py'
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+            if(!(Test-Path (Join-Path $root 'src/unreal/Content/Maskyr/Maps/HollowCourtyard.umap'))){throw 'Generated navigation map missing'}
+        } finally {Remove-Item Env:MASKYR_LAYOUT_EXPORT -ErrorAction SilentlyContinue}
     }
     'test-navmesh' {
         if($NavMap -notmatch '^/Game/Maskyr/[A-Za-z0-9_/]+$'){throw 'Supply an authored /Game/Maskyr/... map with built Recast NavMesh'}

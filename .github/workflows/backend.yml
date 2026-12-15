@@ -63,6 +63,7 @@ jobs:
           python3 scripts/test-unreal-materials.py
           python3 scripts/test-unreal-benchmark.py
           python3 scripts/test-unreal-skeletal.py
+          python3 scripts/test-unreal-layout.py
       - name: Unreal private result and lobby contract tests
         run: |
           python3 scripts/test-unreal-results.py
