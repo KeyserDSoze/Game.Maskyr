@@ -26,6 +26,7 @@ def load(name,file):
 
 local=load("local","unreal-local.py")
 login=local.login
+results=load("results","unreal-results.py")
 MODES=("deathmatch","wanted","assassinate","manhunt")
 CHARACTERS=("noble","alchemist","mercenary","phantom")
 SKILLS=("disguise","smoke","decoy","morph","reveal","poison","silence","blink")
@@ -104,11 +105,27 @@ class Menu:
         self.heartbeat=0
         self.handoff=None
         self.error=False
+        self.lobby=None
+        self.last_match=None
+        self.last_ranked=False
+        self.receipt=None
+        self.rating=None
+        self.history=None
 
     def snapshot(self):
         view={"state":self.state,"busy":False,"error":self.error,"level":self.level,"xp":self.xp,
               "characters":self.characters[:],"skills":self.skills[:],"character":self.character,
               "equipped":self.equipped[:],"rankedEnabled":self.ranked_enabled,"resumeEnabled":self.resume_enabled}
+        if self.lobby is not None:
+            view["lobby"]=dict(self.lobby)
+        if self.last_match is not None:
+            view["resultPending"]=self.receipt is None
+        if self.receipt is not None:
+            view["receipt"]=dict(self.receipt)
+        if self.rating is not None:
+            view["rating"]=dict(self.rating)
+        if self.history is not None:
+            view["history"]=[dict(v) for v in self.history]
         if self.handoff:
             view["handoff"]=self.handoff
             self.handoff=None
@@ -140,7 +157,57 @@ class Menu:
         self.handoff={"matchId":match,"token":token,"mode":self.mode,"ranked":self.ranked}
         self.state="match"
 
+    def own_lobby(self,value,invite=None):
+        require(isinstance(value,dict) and valid_match(value.get("lobbyId")) and value.get("mode") in MODES and
+                type(value.get("memberCount")) is int and 1<=value["memberCount"]<=4 and type(value.get("isOwner")) is bool)
+        results.instant(value.get("expiresAt"))
+        if self.lobby is not None:
+            require(value["lobbyId"]==self.lobby["lobbyId"] and value["mode"]==self.lobby["mode"] and
+                    value["isOwner"]==self.lobby["isOwner"])
+            invite=self.lobby.get("invite")
+        projected={k:value[k] for k in ("lobbyId","mode","memberCount","isOwner")}
+        if invite is not None:
+            require(value["isOwner"] and isinstance(invite,str) and re.fullmatch(r"[a-fA-F0-9]{32}",invite))
+            projected["invite"]=invite
+        self.lobby=projected
+        self.mode=value["mode"]
+        self.ranked=False
+        self.state="lobby"
+
+    def assigned(self,status):
+        require(status.get("state")=="assigned" and status.get("mode")==self.mode and
+                status.get("admitted") is False and valid_match(status.get("matchId")))
+        self.ticket(self.api.call("/api/matchmaking/ticket","POST"),status["matchId"])
+        self.lobby=None
+
+    def refresh_result(self):
+        if self.last_match is None:return
+        base="/api/players/me/matches/"+self.last_match
+        try:
+            self.receipt=results.receipt(self.api.call(base),self.last_match,self.last_ranked)
+        except urllib.error.HTTPError as error:
+            if error.code!=404:raise
+            return
+        if self.last_ranked and self.receipt["state"]=="completed":
+            try:
+                self.rating=results.rating(self.api.call(base+"/rating"),self.last_match)
+            except urllib.error.HTTPError as error:
+                if error.code!=404:raise
+
     def poll(self):
+        if self.state=="lobby":
+            response=self.api.call("/api/lobbies/me")
+            if response.get("state")=="lobby":
+                self.own_lobby(response["lobby"])
+            elif response.get("state")=="idle":
+                status=self.api.call("/api/matchmaking/me")
+                if status.get("state")=="assigned":
+                    self.assigned(status)
+                else:
+                    require(status.get("state")=="idle")
+                    self.lobby=None;self.state="ready"
+            else:raise ValueError("Unexpected lobby state")
+            return
         if self.state!="queued":
             return
         if self.ranked:
@@ -160,8 +227,7 @@ class Menu:
         else:
             status=self.api.call("/api/matchmaking/me")
             if status.get("state")=="assigned":
-                require(status.get("mode")==self.mode and status.get("admitted") is False and valid_match(status.get("matchId")))
-                self.ticket(self.api.call("/api/matchmaking/ticket","POST"),status["matchId"])
+                self.assigned(status)
             elif status.get("state")=="idle":
                 self.state="ready"
             else:
@@ -174,7 +240,8 @@ class Menu:
         action=command.get("action")
         shapes={"login":{"action"},"poll":{"action"},"save":{"action","character","skills"},
                 "join":{"action","mode"},"ranked":{"action"},"leave":{"action"},
-                "resume":{"action"},"return":{"action"}}
+                "resume":{"action"},"return":{"action"},"history":{"action"},"result":{"action"},
+                "create-lobby":{"action","mode"},"join-lobby":{"action","invite"},"start-lobby":{"action"}}
         require(isinstance(action,str) and action in shapes and set(command)==shapes[action])
         self.error=False
         if action=="login":
@@ -189,6 +256,28 @@ class Menu:
             value={"characterId":command["character"],"skills":equipped}
             require(self.api.call("/api/players/me/loadout","PUT",value)==value)
             self.character,self.equipped=value["characterId"],equipped
+        elif action in ("create-lobby","join-lobby"):
+            require(self.state=="ready")
+            if action=="create-lobby":
+                require(command["mode"] in MODES)
+                value=self.api.call("/api/lobbies","POST",{"mode":command["mode"]})
+                require(value["lobby"]["mode"]==command["mode"] and value["lobby"]["isOwner"] is True)
+                self.own_lobby(value["lobby"],value["inviteCode"])
+            else:
+                invite=command["invite"]
+                require(isinstance(invite,str) and re.fullmatch(r"[a-fA-F0-9]{32}",invite))
+                self.own_lobby(self.api.call("/api/lobbies/join","POST",{"inviteCode":invite}))
+            self.match,self.resumed=None,False
+        elif action=="start-lobby":
+            require(self.state=="lobby" and self.lobby["isOwner"] and self.lobby["memberCount"]==4)
+            self.assigned(self.api.call("/api/lobbies/start","POST"))
+        elif action=="history":
+            require(self.state=="ready")
+            self.history=results.history(self.api.call("/api/players/me/matches?limit=5"))
+        elif action=="result":
+            require(self.state=="ready")
+            self.refresh_result()
+            self.profile()
         elif action in ("join","ranked"):
             require(self.state=="ready")
             ranked=action=="ranked"
@@ -208,9 +297,10 @@ class Menu:
         elif action=="poll":
             self.poll()
         elif action=="leave":
-            require(self.state=="queued")
-            path="/api/players/me/ranked-queue" if self.ranked else "/api/matchmaking/me"
+            require(self.state in ("queued","lobby"))
+            path="/api/lobbies/me" if self.state=="lobby" else "/api/players/me/ranked-queue" if self.ranked else "/api/matchmaking/me"
             self.api.call(path,"DELETE")
+            self.lobby=None
             self.state="ready"
         elif action=="resume":
             require(self.resume_enabled and self.state=="match" and not self.resumed and valid_match(self.match))
@@ -229,9 +319,12 @@ class Menu:
                     time.sleep(.2)
         elif action=="return":
             require(self.state=="match")
-            self.profile()
-            self.state="ready"
+            self.last_match,self.last_ranked=self.match,self.ranked
+            self.receipt=self.rating=self.history=None
             self.match=self.handoff=None
+            self.state="ready"
+            self.refresh_result()
+            self.profile()
 
 class Controller:
     """Serialize potentially slow browser/API operations away from the polling handler."""
@@ -258,13 +351,13 @@ class Controller:
                 return dict(self.last,busy=True)
             result=dict(self.last)
             self.last.pop("handoff",None)
-            if command!={"action":"poll"} or (self.menu.state=="queued" and not completed):
+            if command!={"action":"poll"} or (self.menu.state in ("queued","lobby") and not completed):
                 self.future=self.pool.submit(self.menu.execute,command)
                 result["busy"]=True
             return result
     def close(self):
         self.pool.shutdown(wait=True,cancel_futures=True)
-        if self.menu.state=="queued":
+        if self.menu.state in ("queued","lobby"):
             try:
                 self.menu.execute({"action":"leave"})
             except Exception:
