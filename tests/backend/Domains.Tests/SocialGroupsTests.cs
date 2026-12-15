@@ -101,4 +101,50 @@ public sealed class SocialGroupsTests
         Assert.False(groups.TryGoal(1,602,out _));
         Assert.False(groups.Contains(2));
     }
+
+    [Fact]
+    public void SeededGroupsAlternateWalkingAndConversationWithoutGoalJumps()
+    {
+        var g=new SocialGroups(71);
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
+        Assert.True(g.TryGoal(1,0,out var before));
+        bool walked=false,paused=false;
+        for(int tick=1;tick<=1500;tick++)
+        {
+            Assert.True(g.TryGoal(1,tick,out var after));
+            var distance=before.Distance(after);
+            Assert.InRange(distance,0f,.024f);
+            walked|=distance>.001f;
+            paused|=distance<.0001f;
+            before=after;
+        }
+        Assert.True(walked);Assert.True(paused);
+    }
+
+    [Fact]
+    public void SteeringUsesBoundedForwardDetoursAndStopsIfEverySweepFails()
+    {
+        var attempts=new List<(float X,float Z)>();
+        Assert.True(SocialSteering.TryStep(new SpatialPoint(0,0,0),new SpatialPoint(1,0,0),1,
+            (x,z)=>{attempts.Add((x,z));return attempts.Count==2;}));
+        Assert.Equal(2,attempts.Count);
+        Assert.Equal(0f,attempts[0].Z);
+        Assert.True(Math.Abs(attempts[1].Z)>.1f);
+        Assert.All(attempts,p=>{Assert.True(p.X>0);Assert.InRange(p.X*p.X+p.Z*p.Z,0f,1.00001f);});
+        attempts.Clear();
+        Assert.False(SocialSteering.TryStep(new SpatialPoint(0,0,0),new SpatialPoint(1,0,0),2,
+            (x,z)=>{attempts.Add((x,z));return false;}));
+        Assert.Equal(5,attempts.Count);
+    }
+
+    [Fact]
+    public void ExplicitDisengagementPreventsImmediateReattachmentByOthers()
+    {
+        var g=new SocialGroups();
+        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,0,-1)}.ToDictionary(x=>x.Id);
+        Assert.True(g.Toggle(1,2,bodies,(_,_)=>true,0));
+        Assert.True(g.Toggle(1,0,bodies,(_,_)=>true,1));
+        Assert.False(g.Toggle(3,1,bodies,(_,_)=>true,2));
+        Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,62));
+    }
 }
