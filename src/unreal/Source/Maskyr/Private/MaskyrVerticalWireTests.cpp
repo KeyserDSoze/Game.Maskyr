@@ -55,6 +55,9 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Sequence increments"),Seq,1);
     TestFalse(TEXT("Invalid target for jump"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("jump"),42,0,Intent));
     TestEqual(TEXT("Invalid intent does not increment"),Seq,1);
+    TestTrue(TEXT("Social join intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,0,Intent));
+    TestTrue(TEXT("Social disengage intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),0,0,Intent));
+    TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));
     return true;
 }
 #endif

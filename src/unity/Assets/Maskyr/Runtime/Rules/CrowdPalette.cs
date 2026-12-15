@@ -25,6 +25,26 @@ namespace Maskyr.Rules
             Shuffle(result,random);
             return result;
         }
+        // Rearrange only civilians, preserving the balanced palette and its counts.
+        internal static void ArrangeFormations(int[] values,int[][] groups)
+        {
+            if(groups.Length<2)return;
+            var first=groups[0];var reserved=new HashSet<int>(first);
+            var same=values.GroupBy(x=>x).Where(g=>g.Count()>=first.Length).OrderBy(g=>Array.IndexOf(values,g.Key)).FirstOrDefault();
+            if(same!=null)
+                foreach(int seat in first)
+                {
+                    if(values[seat]==same.Key)continue;
+                    int other=Array.FindIndex(values,x=>x==same.Key); // locate an unreserved copy below
+                    for(int i=0;i<values.Length;i++)if(!reserved.Contains(i)&&values[i]==same.Key){other=i;break;}
+                    if(reserved.Contains(other))throw new InvalidOperationException("Palette arrangement failed.");
+                    int swap=values[seat];values[seat]=values[other];values[other]=swap;
+                }
+            var second=groups[1];
+            if(second.All(i=>values[i]==values[second[0]]))
+                for(int i=0;i<values.Length;i++)if(!reserved.Contains(i)&&!second.Contains(i)&&values[i]!=values[second[0]])
+                {int seat=second[1],swap=values[seat];values[seat]=values[i];values[i]=swap;break;}
+        }
         private static void Shuffle(int[] values,Random random)
         {
             for(int i=values.Length-1;i>0;i--)

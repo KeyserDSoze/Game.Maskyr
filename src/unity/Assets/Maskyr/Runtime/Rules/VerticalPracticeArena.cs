@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+#nullable enable
 
 namespace Maskyr.Rules
 {
@@ -55,9 +56,7 @@ namespace Maskyr.Rules
             public float FacingX,FacingZ=1,Speed;
             public bool Visible=true;
             public int CivilianRespawn;
-#nullable enable
             public VerticalCivilianRoute? Route;
-#nullable restore
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
@@ -77,7 +76,7 @@ namespace Maskyr.Rules
         private readonly ContextualCombat combat;
         private readonly SocialGroups social=new();
         private readonly Random socialRandom;
-        private readonly bool movingCrowd;
+        private readonly bool movingCrowd,canonicalRoster;
         private readonly List<Body> civilianBodies=new();
         private readonly Dictionary<int,Body> bodies=new(),players=new();
         private readonly Dictionary<int,Input> inputs=new();
@@ -91,6 +90,7 @@ namespace Maskyr.Rules
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
+            canonicalRoster=crowd.SequenceEqual(VerticalStudyRoster.Civilians());
             if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
@@ -102,6 +102,7 @@ namespace Maskyr.Rules
             var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
                 ?Enumerable.Range(0,crowd.Length).Select(i=>i%AvatarCatalog.Count).ToArray()
                 :CrowdPalette.Create(selected,AvatarCatalog.Count,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
+            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,VerticalStudyRoster.GroupOrdinals());
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)
@@ -119,18 +120,17 @@ namespace Maskyr.Rules
         }
         private void SeedGroups()
         {
-            // Keep the first and thirteenth civilians free for the authored building circuits.
-            var free=civilianBodies.Where((b,i)=>i!=0&&i!=12&&b.Motion.SurfaceId==1).ToList();
+            if(!canonicalRoster)return;
             int group=0;
-            while(free.Count>=4&&group<5)
+            foreach(var ordinals in VerticalStudyRoster.GroupOrdinals())
             {
-                var leader=free[0];free.RemoveAt(0);
-                int size=group%2==0?4:2;
-                var others=free.OrderBy(b=>b.Motion.Position.Distance(leader.Motion.Position)).ThenBy(b=>b.Id).Take(size-1).ToArray();
-                if(others.Length!=size-1)break;
-                var members=new[]{leader}.Concat(others).ToArray();
-                var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
-                if(social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0))foreach(var b in others)free.Remove(b);
+                var members=ordinals.Select(i=>civilianBodies[i]).ToArray();
+                if(members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
+                {
+                    var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
+                    if(members.All(b=>b.Motion.Position.Distance(center)<4))
+                        social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0,Tick);
+                }
                 group++;
             }
         }
@@ -153,13 +153,19 @@ namespace Maskyr.Rules
             }
             // Ambient exchanges use exactly the same range, support and occlusion policy.
             if(Tick%120!=0)return;
+            var borrowers=civilianBodies.Where(b=>Available(b)&&social.IsBorrower(b.Id)).ToArray();
+            if(borrowers.Length>0&&socialRandom.Next(2)==0)
+            {
+                social.Toggle(borrowers[socialRandom.Next(borrowers.Length)].Id,0,presence,SocialLine,Tick);
+                return;
+            }
             var actors=civilianBodies.Where(b=>Available(b)&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length);
             for(int i=0;i<actors.Length;i++)
             {
                 var actor=actors[(first+i)%actors.Length];
-                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&social.Contains(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
                 if(candidates.Length==0)continue;
                 var target=candidates[socialRandom.Next(candidates.Length)];
                 if(social.Toggle(actor.Id,target.Id,presence,SocialLine,Tick))break;
@@ -167,7 +173,7 @@ namespace Maskyr.Rules
         }
         private bool FollowGroup(Body b)
         {
-            if(!social.TryGoal(b.Id,Tick,out var goal))return false;
+            if(!social.TryGoal(b.Id,Tick,out var goal)&&!(b.Slot==0&&social.TryWanderGoal(b.Id,Tick,out goal)))return false;
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f)return false;
             float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
@@ -232,11 +238,11 @@ namespace Maskyr.Rules
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(b.Slot>0)
                 {
                     var input=inputs[b.Slot];
-                    if(Tick-input.Received<=8&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Remove(b.Id);
+                    if(Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Remove(b.Id);
                 }
                 if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;

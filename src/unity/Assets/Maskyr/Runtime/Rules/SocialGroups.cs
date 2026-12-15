@@ -20,16 +20,18 @@ namespace Maskyr.Rules
         {
             public readonly int Id,Surface;
             public readonly SpatialPoint Origin;
-            public readonly int[] Members,Displaced;
+            public readonly int[] Members,Displaced,ReturnUntil;
             public readonly bool Walking;
             public readonly int Started;
             public Group(int id,int[] members,SpatialPoint origin,int surface,bool walking,int tick)
-            {Id=id;Members=(int[])members.Clone();Displaced=new int[members.Length];Origin=origin;Surface=surface;Walking=walking;Started=tick;}
+            {Id=id;Members=(int[])members.Clone();Displaced=new int[members.Length];ReturnUntil=new int[members.Length];Origin=origin;Surface=surface;Walking=walking;Started=tick;}
         }
         private readonly List<Group> groups=new();
         private int next=1;
-        public bool Contains(int id)=>groups.Any(g=>Array.IndexOf(g.Members,id)>=0);
-        public bool Returning(int id)=>groups.Any(g=>Array.IndexOf(g.Displaced,id)>=0);
+        private readonly Dictionary<int,int> readyAt=new();
+        public bool Contains(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Members,id)>=0);
+        public bool Returning(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Displaced,id)>=0);
+        public bool IsBorrower(int id)=>id>0&&groups.Any(g=>Enumerable.Range(0,g.Members.Length).Any(i=>g.Members[i]==id&&g.Displaced[i]!=0));
         public bool Create(int[] members,SpatialPoint center,int surface,bool walking,int tick=0)
         {
             if(groups.Count>=128||members==null||(members.Length!=2&&members.Length!=4)||!center.Finite||surface<=0||
@@ -49,6 +51,8 @@ namespace Maskyr.Rules
         {
             if(!bodies.TryGetValue(actor,out var a)||!a.Available)return false;
             if(Contains(actor)){Leave(actor);return true;}
+            if(Returning(actor)&&target==0){Remove(actor);return true;}
+            if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
             if(actor==target||target<=0||Returning(actor)||!bodies.TryGetValue(target,out var b)||!b.Available||
                a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target))return false;
             var group=Find(target);
@@ -56,13 +60,16 @@ namespace Maskyr.Rules
             {
                 if(Returning(target))return false;
                 var center=a.Position.Toward(b.Position,.5f);
-                return Create(new[]{actor,target},center,a.Surface,true,tick);
+                int[] ordered=a.Position.X<=b.Position.X?new[]{actor,target}:new[]{target,actor};
+                if(!Create(ordered,center,a.Surface,a.Surface==1,tick))return false;
+                readyAt[actor]=tick+60;return true;
             }
-            int empty=Array.FindIndex(group.Members,x=>x==0);
-            if(empty>=0&&group.Displaced[empty]==0){group.Members[empty]=actor;return true;}
+            int empty=-1;
+            for(int i=0;i<group.Members.Length;i++)if(group.Members[i]==0&&group.Displaced[i]==0){empty=i;break;}
+            if(empty>=0){group.Members[empty]=actor;readyAt[actor]=tick+60;return true;}
             int seat=Array.IndexOf(group.Members,target);
             if(group.Displaced[seat]!=0)return false; // identical eligibility regardless of role
-            group.Displaced[seat]=target;group.Members[seat]=actor;return true;
+            group.Displaced[seat]=target;group.Members[seat]=actor;group.ReturnUntil[seat]=0;readyAt[actor]=tick+60;return true;
         }
         public void Leave(int id)
         {
@@ -84,10 +91,24 @@ namespace Maskyr.Rules
                 for(int i=0;i<g.Members.Length;i++)
                 {
                     if(g.Members[i]!=0||g.Displaced[i]==0)continue;
+                    if(g.ReturnUntil[i]==0)g.ReturnUntil[i]=tick+600;
+                    if(tick>=g.ReturnUntil[i]){g.Displaced[i]=0;g.ReturnUntil[i]=0;continue;}
                     int id=g.Displaced[i];
                     if(bodies.TryGetValue(id,out var b)&&b.Available&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
-                    {g.Members[i]=id;g.Displaced[i]=0;}
+                    {g.Members[i]=id;g.Displaced[i]=0;g.ReturnUntil[i]=0;}
                 }
+        }
+        public bool TryWanderGoal(int id,int tick,out SpatialPoint goal)
+        {
+            foreach(var g in groups)
+                for(int i=0;i<g.Members.Length;i++)if(g.Displaced[i]==id&&g.Members[i]!=0)
+                {
+                    var seat=Seat(g,i,tick);
+                    float phase=(tick%240)/240f;
+                    goal=new SpatialPoint(seat.X+(i%2==0?-1:1)*2.5f,seat.Z+(phase<.5f?phase:1-phase)*3,seat.Height);
+                    return true;
+                }
+            goal=default;return false;
         }
         public bool TryGoal(int id,int tick,out SpatialPoint goal)
         {
@@ -107,6 +128,6 @@ namespace Maskyr.Rules
             }
             goal=default;return false;
         }
-        public void Reset()=>groups.Clear();
+        public void Reset(){groups.Clear();readyAt.Clear();}
     }
 }
