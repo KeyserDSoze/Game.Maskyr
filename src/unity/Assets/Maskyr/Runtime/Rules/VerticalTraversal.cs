@@ -96,6 +96,10 @@ namespace Maskyr.Rules
             }
         }
         public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
+        // Candidate support levels crossed during a descending sweep, highest first.
+        internal IEnumerable<WalkSurface> LandingSurfaces(SpatialPoint from,SpatialPoint to)=>
+            surfaces.Values.Where(s=>s.Height<=from.Height+.001f&&s.Height>=to.Height-.001f)
+                .OrderByDescending(s=>s.Height).ThenBy(s=>s.Id);
 #nullable enable
         public bool TryLink(int id,out TraversalLink? link)=>links.TryGetValue(id,out link);
 #nullable restore
@@ -107,7 +111,7 @@ namespace Maskyr.Rules
         bool TrySweep(int entity,SpatialPoint from,SpatialPoint to);
         bool HasSupport(int entity,SpatialPoint point);
     }
-    public enum TraversalState {Grounded,Traversing,Interrupted}
+    public enum TraversalState {Grounded,Traversing,Interrupted,Airborne}
     // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
     public sealed class TraversalBody
     {
@@ -117,7 +121,8 @@ namespace Maskyr.Rules
         private readonly ISpatialTraversalWorld world;
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private float[] cumulative=Array.Empty<float>();
-        private int progress,duration,destination;
+        private int progress,duration,destination,jumpTick;
+        private JumpArc jump;
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
@@ -153,8 +158,35 @@ namespace Maskyr.Rules
             path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
             State=TraversalState.Traversing;return true;
         }
+        public bool TryJump(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            jump=new JumpArc(Position,x,z,running?RunSpeed:WalkSpeed);jumpTick=0;
+            State=TraversalState.Airborne;SurfaceId=0;return true;
+        }
+        private TraversalState StepJump()
+        {
+            var next=jump.AtTick(++jumpTick);
+            if(next.Height<=Position.Height)
+            {
+                foreach(var surface in map.LandingSurfaces(Position,next))
+                {
+                    float change=next.Height-Position.Height;
+                    float t=change==0?0:Math.Max(0,Math.Min(1,(surface.Height-Position.Height)/change));
+                    var at=Position.Toward(next,t);
+                    var landing=new SpatialPoint(at.X,at.Z,surface.Height);
+                    if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                    if(!world.TrySweep(entity,Position,landing)){State=TraversalState.Interrupted;return State;}
+                    Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;return State;
+                }
+            }
+            if(jumpTick>=90||!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))
+            {State=TraversalState.Interrupted;return State;}
+            Position=next;return State;
+        }
         public TraversalState Step()
         {
+            if(State==TraversalState.Airborne)return StepJump();
             if(State!=TraversalState.Traversing)return State;
             float from=cumulative[cumulative.Length-1]*progress/duration;
             float to=cumulative[cumulative.Length-1]*(progress+1)/duration;

@@ -41,7 +41,9 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,int> stunnedUntil=new(),readyAt=new();
         public int Tick {get;private set;}
         public ContextualCombat(IContextualCombatWorld world){this.world=world??throw new ArgumentNullException(nameof(world));}
-        public bool IsStunned(int entity)=>stunnedUntil.TryGetValue(entity,out var until)&&Tick<until;
+        public bool IsStunned(int entity)=>StunnedUntil(entity)>Tick;
+        public int StunnedUntil(int entity)=>stunnedUntil.TryGetValue(entity,out var until)&&Tick<until?until:0;
+        public bool IsWindingUp(int entity)=>pending.ContainsKey(entity);
         public int IncomingUntil(int entity)
         {
             int due=0;
@@ -62,8 +64,10 @@ namespace Maskyr.Rules
             return true;
         }
         // Reactive input only, no held-button/prebuffer, no client timestamp or target ID.
-        public bool TryParry(int defender)
+        public bool TryParry(int defender)=>TryParry(defender,out _);
+        public bool TryParry(int defender,out int attacker)
         {
+            attacker=0;
             if(defender<=0||IsStunned(defender)||!world.CanAct(defender))return false;
             var attack=pending.Values.Where(a=>a.Victim==defender&&a.Start<Tick&&Tick<a.Due)
                 .OrderBy(a=>a.Due).ThenBy(a=>a.Actor).FirstOrDefault();
@@ -72,7 +76,7 @@ namespace Maskyr.Rules
             // Cancel own windup, permit a new contextual counter or movement; no auto-kill.
             pending.Remove(defender);readyAt.Remove(defender);
             Stagger(attack.Actor,ParryStaggerTicks);
-            return true;
+            attacker=attack.Actor;return true;
         }
         private void Stagger(int entity,int ticks)
         {
@@ -101,6 +105,7 @@ namespace Maskyr.Rules
         }
         // Detach cancels outgoing intent but cannot grant immunity to incoming attacks.
         public void Detach(int actor)=>pending.Remove(actor);
+        public void RemoveBody(int entity){pending.Remove(entity);stunnedUntil.Remove(entity);readyAt.Remove(entity);}
         public void ResetRound(){pending.Clear();readyAt.Clear();stunnedUntil.Clear();}
     }
 }
