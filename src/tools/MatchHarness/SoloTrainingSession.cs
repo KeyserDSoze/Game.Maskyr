@@ -74,7 +74,7 @@ internal sealed class SoloTrainingSession
         var d=VerticalDistrict.Create();
         var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,19,VerticalStudyRoster.Spawns(),
             VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true);
-        var distance=new double[3];var attacks=new int[3];var social=new int[3];
+        var distance=new double[3];var attacks=new int[3];var social=new int[3];var positive=new int[3];var penalties=new int[3];
         var previous=Enumerable.Range(2,3).Select(a.PrivateFor).ToArray();
         for(int tick=0;tick<14400;tick++)
         {
@@ -86,6 +86,8 @@ internal sealed class SoloTrainingSession
                 if(previous[i].Alive&&current.Alive)distance[i]+=previous[i].Position.Distance(current.Position);
                 if(publicBodies.Any(b=>b.EntityId==current.EntityId&&b.Windup))attacks[i]++;
                 if(current.Social)social[i]++;
+                if(current.Score>previous[i].Score)positive[i]++;
+                if(current.Score<previous[i].Score)penalties[i]++;
                 previous[i]=current;
             }
         }
@@ -93,6 +95,6 @@ internal sealed class SoloTrainingSession
             throw new InvalidOperationException("Solo match did not finish with active opponents.");
         Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{mode=Mode,ticks=a.Tick,finished=a.Finished,
             scores=Enumerable.Range(1,4).Select(s=>a.PrivateFor(s).Score),botDistanceMetres=distance,
-            botWindupTicks=attacks,botSocialTicks=social,world="managed-reference"}));
+            botWindupTicks=attacks,botSocialTicks=social,botPositiveScoreEvents=positive,botPenaltyEvents=penalties,world="managed-reference"}));
     }
 }
