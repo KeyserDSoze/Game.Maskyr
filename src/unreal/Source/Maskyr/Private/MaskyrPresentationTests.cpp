@@ -32,4 +32,22 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     P.Reset();TestEqual(TEXT("Reset clears"),P.Delta,0);
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingCaptureTest,"Maskyr.Native.TrainingCaptureGate",
+    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrTrainingCaptureTest::RunTest(const FString& Parameters)
+{
+    FMaskyrVerticalObservation F;F.State=TEXT("running");F.bAlive=true;F.Tick=130;F.Ack=40;F.OwnId=1;
+    for(int32 I=0;I<28;++I){FMaskyrVerticalBody B;B.Id=I+1;B.Appearance=I%6;B.bVisible=true;B.Motion=TEXT("grounded");B.Position=FVector(1,0,0);F.Bodies.Add(B);}
+    const FVector Origin=FVector::ZeroVector;
+    TestTrue(TEXT("Real frame conditions"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
+    TestFalse(TEXT("No rigid fallback"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,false,Origin));
+    TestFalse(TEXT("Wrong selected appearance"),FMaskyrPresentation::TrainingCaptureReady(F,1,6,true,Origin));
+    TestFalse(TEXT("Wrong palette"),FMaskyrPresentation::TrainingCaptureReady(F,0,8,true,Origin));
+    TestFalse(TEXT("No displacement"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,FVector(1,0,0)));
+    F.Ack=0;TestFalse(TEXT("No input acknowledgement"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));F.Ack=40;
+    F.State=TEXT("finished");TestFalse(TEXT("No terminal substitution"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
+    F.State=TEXT("running");F.Bodies.Pop();TestFalse(TEXT("Incomplete crowd"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
+    return true;
+}
 #endif
