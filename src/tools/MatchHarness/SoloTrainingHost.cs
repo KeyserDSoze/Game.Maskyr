@@ -9,8 +9,8 @@ namespace Game.Maskyr.MatchHarness;
 // An exclusive offline-development host: no admission API, database, progression, or ranked services.
 internal static class SoloTrainingHost
 {
-    private sealed record Hello(int Version,string Ticket,string? Catalog=null,string? Character=null);
-    private static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
+    internal sealed record Hello(int Version,string Ticket,string? Catalog=null,string? Character=null);
+    internal static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
     {PropertyNameCaseInsensitive=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,
         MaxDepth=4,RespectRequiredConstructorParameters=true,AllowDuplicateProperties=false};
     private static readonly UTF8Encoding Utf8=new(false,true);
@@ -54,9 +54,16 @@ internal static class SoloTrainingHost
             if(!context.WebSockets.IsWebSocketRequest||
                (context.Request.Headers.TryGetValue("Origin",out var actual)&&actual.ToString()!=origin))
             {context.Response.StatusCode=400;return;}
+            await ServeAsync(context,hello=>(hello.Character==null||hello.Character==session.Character)&&session.TryClaim(matchId,hello.Ticket)?session:null);
+        });
+        await app.RunAsync();
+    }
+    internal static async Task ServeAsync(HttpContext context,Func<Hello,SoloTrainingSession?> claim,Action<Guid>? release=null)
+    {
             using var socket=await context.WebSockets.AcceptWebSocketAsync();
             using var stop=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             Task? reader=null;
+            SoloTrainingSession? session=null;
             try
             {
                 var buffer=new byte[2048];
@@ -65,8 +72,7 @@ internal static class SoloTrainingHost
                     handshake.CancelAfter(TimeSpan.FromSeconds(10));
                     var size=await SocketGateway.Receive(socket,buffer,handshake.Token);
                     var hello=size is null?null:JsonSerializer.Deserialize<Hello>(buffer.AsSpan(0,size.Value),Wire);
-                    if(hello?.Version!=2||hello.Catalog!="social-v2"||
-                        (hello.Character!=null&&hello.Character!=session.Character)||!session.TryClaim(matchId,hello.Ticket))
+                    if(hello?.Version!=2||hello.Catalog!="social-v2"||(session=claim(hello)) is null)
                     {
                         await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"training admission rejected",handshake.Token);
                         return;
@@ -88,9 +94,8 @@ internal static class SoloTrainingHost
             {
                 stop.Cancel();socket.Abort();
                 if(reader is not null)try{await reader;}catch(Exception e) when(e is IOException or WebSocketException or InvalidDataException or OperationCanceledException or DecoderFallbackException){}
+                if(session!=null)release?.Invoke(session.MatchId);
             }
-        });
-        await app.RunAsync();
     }
     private static IResult Asset(string name,string contentType)
     {

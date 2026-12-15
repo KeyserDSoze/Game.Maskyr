@@ -1,0 +1,49 @@
+using System.Net;
+using System.Text.Json;
+
+namespace Game.Maskyr.MatchHarness;
+
+// Dedicated local Compose service; no browser routes and no multiplayer admission bypass.
+internal static class NativeTrainingHost
+{
+    private sealed record Request(string Character,int Palette);
+    internal static async Task RunAsync(string[] args)
+    {
+        if(args.Length!=2||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
+            throw new ArgumentException("Expected --native-training <port>.");
+        var directory=new TrainingDirectory();
+        var builder=WebApplication.CreateBuilder(Array.Empty<string>());
+        builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Any,port));
+        var app=builder.Build();
+        app.Use(async(context,next)=>
+        {
+            // Docker publishes only 127.0.0.1. Reject browser cross-origin and proxy headers.
+            if(context.Request.Host.Host!="127.0.0.1"||context.Request.Headers.ContainsKey("Origin")||
+               context.Request.Headers.ContainsKey("Forwarded")||context.Request.Headers.ContainsKey("X-Forwarded-For"))
+            {context.Response.StatusCode=400;return;}
+            context.Response.Headers.CacheControl="no-store";
+            await next();
+        });
+        app.UseWebSockets();
+        app.MapGet("/health/training",()=>Results.Ok(new{mode="deathmatch",catalog="social-v2",nativeClient=true}));
+        app.MapPost("/training/session",async(HttpContext context)=>
+        {
+            if(context.Request.Headers["X-Maskyr-Local"]!="1"||context.Request.ContentLength is not (>=1 and <=512))
+                return Results.BadRequest();
+            try
+            {
+                var request=await JsonSerializer.DeserializeAsync<Request>(context.Request.Body,SoloTrainingHost.Wire,context.RequestAborted);
+                if(request is null||request.Character is null)return Results.BadRequest();
+                var result=directory.Create(request.Character,request.Palette);
+                return result is null?Results.Conflict():Results.Ok(result);
+            }
+            catch(JsonException){return Results.BadRequest();}
+        });
+        app.MapGet("/vertical/match/{id:guid}",async(HttpContext context,Guid id)=>
+        {
+            if(!context.WebSockets.IsWebSocketRequest){context.Response.StatusCode=400;return;}
+            await SoloTrainingHost.ServeAsync(context,hello=>directory.TryClaim(id,hello.Ticket,hello.Character,out var session)?session:null,directory.Release);
+        });
+        await app.RunAsync();
+    }
+}
