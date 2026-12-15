@@ -1,2 +1,2 @@
-build-checkpoint-20261214-unreal-art-audio-91-94
-Feature revision: 2ba96794c346bf8500839f67af3c5df139c39d85
+build-checkpoint-20261215-unreal-clearance-readiness-fixtures-95-98
+Feature revision: 55e5721ada73412f596bf1148602eb5590aefdec

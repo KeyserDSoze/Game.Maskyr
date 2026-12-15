@@ -24,6 +24,14 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             local.assignment(self.views()[:3],"deathmatch")
 
+    def test_readiness_child_has_no_ticket_or_server_credentials(self):
+        env=local.readiness_environment({"PATH":"test","MASKYR_CLIENT_TICKET":"old","MatchServer__Key":"secret"},
+                                       "a"*64,8764,"manhunt",8090)
+        self.assertEqual("a"*64,env["MASKYR_CLIENT_READY_KEY"])
+        self.assertEqual("8764",env["MASKYR_CLIENT_BROKER_PORT"])
+        self.assertNotIn("MASKYR_CLIENT_TICKET",env)
+        self.assertNotIn("MatchServer__Key",env)
+
     def test_private_child_environment_and_ticket_scope(self):
         source={"PATH":"test","MASKYR_MATCH_SERVER_KEY":"secret","MatchServer__Key":"secret",
                 "Harness__UnrealLibrary":"native","MASKYR_CLIENT_TICKET":"old","RankedWorker__Key":"secret"}

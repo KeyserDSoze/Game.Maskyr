@@ -33,3 +33,6 @@ The native gateway retains at most one unsent input per slot, with latest axes, 
 
 ## Detached input cleanup (#79)
 Authenticated retained-room detach clears the slot's unsent native mailbox command. The worker may already have received an earlier batch; its movement expires under the existing eight-tick lifetime and resolved actions are not rolled back. No synthetic sequence, wire change or reset of acknowledged state. Flat simulation clears pending axes, strike and ability immediately, retaining its accepted sequence. Other slots and already established effects are unaffected.
+
+## Unreal static clearance contract v2 (#95)
+The per-room managed UnrealWorker loads ABI v2 and checks the conservative shared CrowdNavigationGrid cells and undirected edges against native static capsule queries before registering dynamic bodies. The engine is the physical clearance authority; any blocked expected edge or native failure stops startup. The C# route policy, crowd social routines and dynamic movement remain unchanged. This startup audit is not Recast/NavMesh generation or pathfinding; that requires an authored navigable world, native profiling and separate validation. See ADR 0077.

@@ -92,7 +92,8 @@ void AMaskyrPracticeView::BeginPlay()
         {Fail();return;}
         // Prebuild the study mesh/material resources before signaling readiness.
         if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
-        SetActorLocationAndRotation(FVector(-1800,-1600,1300),FRotator(-30,42,0));
+        const FVector Preview(-1800,-1600,1300);
+        SetActorLocationAndRotation(Preview,(-Preview).Rotation());
         Status=Local(TEXT("Preparing four local clients"),TEXT("Preparazione dei quattro client locali"));
         ReadyStarted=FPlatformTime::Seconds();NextReady=ReadyStarted+2;
         bAwaitingTicket=true;

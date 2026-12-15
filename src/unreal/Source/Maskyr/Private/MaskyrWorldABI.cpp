@@ -7,6 +7,7 @@
 #include "Components/ShapeComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "CollisionQueryParams.h"
+#include "CollisionShape.h"
 #include "Engine/EngineTypes.h"
 
 namespace
