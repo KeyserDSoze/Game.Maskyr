@@ -45,7 +45,7 @@ namespace Maskyr.Rules
         private readonly TrainingBotPolicy policy;
         private readonly TraversalLink[] explorationLinks;
         private TraversalLink? exploration;
-        private int explorationDeadline,nextExplore;
+        private int explorationDeadline,nextExplore,nextGroundExcursion;
         private readonly int slot;
         private int sequence,nextStrike,nextSocial,leaveSocial,parryAt,incomingSeen;
         private int lastProgress=-1,blockedUntil,patrol=-1,retreatUntil,pendingTarget,pendingScore,pendingUntil;
@@ -141,7 +141,8 @@ namespace Maskyr.Rules
                 var neighbor=candidates.FirstOrDefault(p=>p.distance<=2.3f&&!p.body.Windup&&!p.body.Staggered);
                 if(neighbor.body.EntityId>0&&random.Next(100)<60)return Command(action:VerticalAction.Social,target:neighbor.body.EntityId);
             }
-            if(TryExplore(tick,sequence,me,target.body.EntityId==0||target.distance>7,out var traversal))
+            if(TryExplore(tick,sequence,me,target.body.EntityId==0||target.distance>7&&
+                (!suspicion.TryGetValue(target.body.EntityId,out var pursuitEvidence)||pursuitEvidence.Until<=tick),out var traversal))
             {lastProgress=-1;patrol=-1;return traversal;}
             if(lastProgress<0){lastProgress=tick;lastPosition=me.Position;}
             else if(tick-lastProgress>=24)
@@ -190,9 +191,10 @@ namespace Maskyr.Rules
                 if(exploration!=null){exploration=null;nextExplore=tick+180;}
                 return false;
             }
+            if(!elevated&&exploration==null&&tick<nextGroundExcursion)return false;
             if(exploration!=null&&(tick>=explorationDeadline||
                 Math.Abs(me.Position.Height-exploration.Entry.Height)>.01f))
-            {exploration=null;nextExplore=tick+180;}
+            {exploration=null;nextExplore=tick+180;if(!elevated)nextGroundExcursion=tick+600;}
             if(exploration==null)
             {
                 if(tick<nextExplore)return elevated&&freeToExplore;
@@ -209,6 +211,7 @@ namespace Maskyr.Rules
             {
                 command=new VerticalIntent(seq,0,0,false,VerticalAction.Traverse,link:exploration.Id);
                 // One request per excursion; if refused, try elsewhere after a bounded pause.
+                if(!elevated)nextGroundExcursion=tick+1800;
                 exploration=null;nextExplore=tick+150;return true;
             }
             float x=goal.X-me.Position.X,z=goal.Z-me.Position.Z;
