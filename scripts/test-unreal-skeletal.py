@@ -18,6 +18,15 @@ class AssetManifestTests(unittest.TestCase):
     def test_exact_catalog(self):
         value=manifest()
         self.assertEqual(value,s.validate(value))
+    def test_expanded_catalog_requires_all_eight_and_preserves_legacy(self):
+        value=manifest()
+        value["version"]=2
+        with self.assertRaises(ValueError):s.validate(value)
+        for name in ("merchant","scholar","artisan","pilgrim"):
+            value["characters"][name]=record("SK_"+name)
+        self.assertEqual(value,s.validate(value))
+        value["version"]=1
+        with self.assertRaises(ValueError):s.validate(value)
     def test_missing_provenance_duplicate_or_wrong_path(self):
         for bad in ({"asset":"/Game/Other/Unknown.Unknown","source":"author","license":"owned"},
                     {"asset":"/Game/Maskyr/Characters/SK_noble.SK_noble","source":"","license":"owned"},

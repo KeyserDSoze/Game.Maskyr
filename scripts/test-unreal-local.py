@@ -14,6 +14,13 @@ class LauncherTests(unittest.TestCase):
     def views(self):
         return [{"state":"assigned","matchId":MATCH,"mode":"deathmatch","slot":slot} for slot in range(1,5)]
 
+    def test_expanded_selection_requires_explicit_four_known_choices(self):
+        self.assertEqual([],local.social_client_args(False,False,None,0))
+        choices=["merchant","merchant","artisan","pilgrim"]
+        self.assertEqual(["-MaskyrSocialCatalog","-MaskyrCharacter=merchant"],local.social_client_args(True,True,choices,1))
+        self.assertEqual(["-MaskyrSocialCatalog"],local.social_client_args(True,True,None,0))
+        for vertical,expanded,selection in ((False,True,None),(True,False,choices),(True,True,["unknown"]*4),(True,True,["noble"])):
+            with self.assertRaises(ValueError):local.social_client_args(vertical,expanded,selection,0)
     def test_requires_four_distinct_slots_of_same_match(self):
         self.assertEqual(MATCH, local.assignment(self.views(), "deathmatch"))
         for changes in ({"slot":1}, {"matchId":"00000000-0000-0000-0000-000000000001"}, {"mode":"wanted"}, {"state":"idle"}):
