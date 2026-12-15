@@ -252,7 +252,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         }
     if(!Stage->EndBodies()){Fail();return;}
     if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);}else if(bTerminal||bFailed)Audio->Stop();}
-    if(Running&&LockedId)
+    // The native HUD draws the selected visible body's marker, never a hidden role.
+    if(!bNativeGame&&Running&&LockedId)
         if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);
     if(!Running||!Own||!Own->bVisible||!Socket.IsValid()||Now<NextInput)return;
@@ -266,4 +267,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
         (Action==TEXT("strike")||Action==TEXT("social"))?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
     {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}
+}
+
+bool AMaskyrPracticeView::LockedScreenAnchor(FVector& World) const
+{
+    if(!bNativeGame||bFailed||bTerminal||!LockedId||Controls.bMenu)return false;
+    const auto* V=Visuals.Find(LockedId);
+    if(!V||!V->bVisible||!GetWorld())return false;
+    World=V->Position+FVector(0,0,78);
+    return !GetWorld()->LineTraceTestByChannel(GetActorLocation(),World,ECC_Visibility);
 }

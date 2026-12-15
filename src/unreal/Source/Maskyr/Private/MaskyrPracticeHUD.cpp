@@ -113,6 +113,19 @@ void AMaskyrPracticeHUD::DrawHUD()
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
             Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
         }
+        FVector Anchor;FVector2D Screen;
+        if(View->LockedScreenAnchor(Anchor)&&PlayerOwner->ProjectWorldLocationToScreen(Anchor,Screen)&&
+            Screen.X>M+16*U&&Screen.X<W-M-16*U&&Screen.Y>M+16*U&&Screen.Y<H-M-64*U)
+        {
+            const float X=Screen.X,Y=Screen.Y,R=12*U,T=2*U,K=6*U;
+            const FLinearColor Mark=View->HasStrikeHint()?Ivory:Gold;
+            for(float DX:{-1.f,1.f})for(float DY:{-1.f,1.f})
+            {
+                const float PX=X+DX*R,PY=Y+DY*R;
+                DrawRect(Mark,PX+(DX>0?-K:0),PY,K,T);
+                DrawRect(Mark,PX,PY+(DY>0?-K:0),T,K);
+            }
+        }
         DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
         DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
         DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);

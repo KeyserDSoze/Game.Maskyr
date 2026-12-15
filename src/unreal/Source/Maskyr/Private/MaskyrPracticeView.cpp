@@ -79,6 +79,8 @@ void AMaskyrPracticeView::BeginPlay()
     Destroy();return;
 #endif
     Status=Local(TEXT("Connecting"),TEXT("Connessione"));
+    if(bNativeGame)
+        if(auto* PC=GetWorld()->GetFirstPlayerController()){PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);}
     // The launcher gives each local process its own one-use ticket.
     // Never use URL query parameters, command line, or log output for the ticket.
     FString InitialTicket=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_TICKET"));

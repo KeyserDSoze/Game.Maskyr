@@ -45,6 +45,7 @@ public:
     const TArray<FMaskyrFeedbackEvent>& PrivateFeedback() const{return Feedback;}
     bool IsLocalMenuOpen() const{return Controls.bMenu;}
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
+    bool LockedScreenAnchor(FVector& World) const;
     bool HasTargetLock() const{return LockedId>0;}
     bool HasSocialCandidate() const{return SocialCandidate>0;}
     const FMaskyrScorePulse& ScoreFeedback() const{return ScorePulse;}
