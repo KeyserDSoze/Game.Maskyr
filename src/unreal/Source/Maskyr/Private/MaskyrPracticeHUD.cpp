@@ -2,6 +2,8 @@
 #include "MaskyrPracticeView.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "HAL/PlatformTime.h"
+#include "MaskyrArtStudy.h"
 #include "GameFramework/PlayerController.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -32,35 +34,100 @@ void AMaskyrPracticeHUD::DrawHUD()
     if(W<320||H<200)return;
     const float S=FMath::Clamp(W/1000.f,.65f,1.3f);
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
-    DrawRect(Ink,12,10,W-24,36*S);
-    DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
-    if(View->IsGameMenu())
+    if(View->IsNativeGame()||View->IsVerticalStudy())
     {
-        DrawRect(Ink,W*.12f,H*.19f,W*.76f,H*.6f);
-        const float X=W*.16f;float Y=H*.25f;
-        DrawText(TEXT("MASKYR"),Gold,X,Y,nullptr,S*2.7f,false);Y+=65*S;
-        DrawText(Local(TEXT("TRAINING | You vs three AI opponents"),TEXT("ALLENAMENTO | Tu contro tre avversari IA")),FLinearColor::White,X,Y,nullptr,S*1.25f,false);Y+=42*S;
-        DrawText(Local(TEXT("Left / Right — Character: "),TEXT("Sinistra / Destra — Personaggio: "))+View->TrainingCharacter(),FLinearColor::White,X,Y,nullptr,S,false);Y+=32*S;
-        DrawText(FString::Printf(TEXT("P — %s %d"),*Local(TEXT("Appearance palette"),TEXT("Palette personaggi")),View->TrainingPaletteValue()),FLinearColor::White,X,Y,nullptr,S,false);Y+=40*S;
-        DrawText(View->IsTrainingBusy()?Local(TEXT("Connecting..."),TEXT("Connessione...")):Local(TEXT("ENTER — Play training"),TEXT("INVIO — Gioca allenamento")),Gold,X,Y,nullptr,S*1.25f,false);Y+=36*S;
-        DrawText(Local(TEXT("ESC — Exit | Multiplayer planned"),TEXT("ESC — Esci | Multiplayer in preparazione")),FLinearColor::White,X,Y,nullptr,S*.85f,false);
-        return;
-    }
-    if(View->IsVerticalStudy())
-    {
-        const auto* F=View->VerticalFrame();
-        if(View->IsNativeGame())DrawText(View->TrainingEnded()?Local(TEXT("ENTER — Return to menu"),TEXT("INVIO — Torna al menu")):Local(TEXT("ESC — Return to menu"),TEXT("ESC — Torna al menu")),Gold,20,52*S,nullptr,S*.8f,false);
-        DrawText(Local(TEXT("WASD walk | Shift run | Space jump | R traverse | Q lock | E strike | F parry"),TEXT("WASD cammina | Shift corri | Spazio salta | R attraversa | Q aggancia | E colpisci | F para")),Gold,20,H-36*S,nullptr,S*.75f,false);
-        if(F&&F->State==TEXT("running")&&F->bAlive)
+        const auto L=FMaskyrPresentation::Layout(W,H);const float U=L.Scale,M=L.Margin,P=L.PanelWidth;
+        const FLinearColor Panel(.025f,.032f,.037f,.92f),Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
+        auto Text=[&](const FString& T,float X,float Y,float Scale,FLinearColor C)
+        {DrawText(T,C,X,Y,nullptr,Scale*U,false);};
+        auto Center=[&](const FString& T,float Y,float Scale,FLinearColor C)
+        {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
+        auto Card=[&](float X,float Y,float Width,float Height)
+        {DrawRect(Panel,X,Y,Width,Height);DrawRect(Gold,X,Y,Width,2*U);};
+        if(View->IsGameMenu())
         {
-            if(F->bSocial)DrawText(Local(TEXT("G - Leave group"),TEXT("G - Lascia gruppo")),Gold,W*.38f,H*.64f,nullptr,S,false);
-            else if(View->HasSocialCandidate())DrawText(Local(TEXT("G - Walk and talk"),TEXT("G - Cammina e parla")),Gold,W*.38f,H*.64f,nullptr,S,false);
-            if(View->NearbyTraversal()>0)DrawText(Local(TEXT("R - Traverse"),TEXT("R - Attraversa")),Gold,W*.42f,H*.72f,nullptr,S,false);
-            if(F->IncomingUntil>F->Tick)DrawText(Local(TEXT("F - PARRY NOW"),TEXT("F - PARA ORA")),FLinearColor::Yellow,W*.36f,H*.55f,nullptr,S*1.4f,false);
-            if(F->StunnedUntil>F->Tick)DrawText(Local(TEXT("Stunned"),TEXT("Stordito")),Gold,W*.43f,H*.6f,nullptr,S,false);
+            const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,460*U);
+            Card(X,Y,Width,370*U);
+            Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
+            Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
+            Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
+            Text(Local(TEXT("1 player | 3 AI | 8 minutes"),TEXT("1 giocatore | 3 IA | 8 minuti")),X+20*U,Y+155*U,.9f,Muted);
+            Text(Local(TEXT("Left / Right — Character"),TEXT("Sinistra / Destra — Personaggio")),X+20*U,Y+196*U,.85f,Muted);
+            Text(View->TrainingCharacter(),X+20*U,Y+218*U,1.35f,Ivory);
+            Text(FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),X+20*U,Y+255*U,1.f,Ivory);
+            DrawRect(FLinearColor(.24f,.18f,.095f,.95f),X+20*U,Y+290*U,Width-40*U,36*U);
+            Text(View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):Local(TEXT("ENTER   START TRAINING"),TEXT("INVIO   INIZIA ALLENAMENTO")),X+30*U,Y+299*U,1.f,Gold);
+            Text(Local(TEXT("ESC  Exit"),TEXT("ESC  Esci")),X+20*U,Y+341*U,.8f,Muted);
+            Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
+            return;
+        }
+        const auto* F=View->VerticalFrame();
+        if(!F){Center(View->DisplayStatus(),M,1.f,Ivory);return;}
+        const float Side=FMath::Min(P,W*.3f);
+        Card(M,M,Side,76*U);Text(Local(TEXT("SCORE"),TEXT("PUNTI")),M+12*U,M+8*U,.8f,Muted);
+        Text(FString::FromInt(F->Score),M+12*U,M+28*U,1.7f,Ivory);
+        Card(W-M-Side,M,Side,76*U);
+        const FString Clock=FMaskyrPresentation::Clock(F->RemainingMs);
+        Text(Local(TEXT("TIME"),TEXT("TEMPO")),W-M-Side+12*U,M+8*U,.8f,Muted);
+        Text(Clock,W-M-Side+12*U,M+28*U,1.7f,F->RemainingMs<30000?Gold:Ivory);
+        const TCHAR* En[]={TEXT("Noble"),TEXT("Alchemist"),TEXT("Mercenary"),TEXT("Phantom"),TEXT("Merchant"),TEXT("Scholar"),TEXT("Artisan"),TEXT("Pilgrim")};
+        const TCHAR* It[]={TEXT("Nobile"),TEXT("Alchimista"),TEXT("Mercenario"),TEXT("Fantasma"),TEXT("Mercante"),TEXT("Studioso"),TEXT("Artigiano"),TEXT("Pellegrino")};
+        if(F->TargetAppearance>=0&&F->TargetAppearance<8)
+        {
+            const int32 A=F->TargetAppearance;
+            const auto Tone=static_cast<EMaskyrStudyTone>(A<4?A:static_cast<int32>(EMaskyrStudyTone::Merchant)+A-4);
+            Card(M,M+84*U,Side,64*U);
+            DrawRect(FMaskyrArtStudy::Color(Tone),M+10*U,M+96*U,20*U,32*U);
+            Text(Local(TEXT("TARGET LOOK"),TEXT("ASPETTO BERSAGLIO")),M+38*U,M+91*U,.68f,Muted);
+            Text(Local(En[A],It[A]),M+38*U,M+112*U,1.f,Ivory);
+        }
+        const auto& Pulse=View->ScoreFeedback();const float Alpha=Pulse.Opacity(FPlatformTime::Seconds());
+        if(Alpha>0)
+        {
+            const FLinearColor C=Pulse.Delta>0?FLinearColor(.48f,.78f,.56f,Alpha):FLinearColor(.92f,.39f,.31f,Alpha);
+            Text(FString::Printf(TEXT("%+d"),Pulse.Delta),M+Side+8*U,M+30*U,1.25f,C);
+        }
+        if(F->State==TEXT("finished")||View->TrainingEnded())
+        {
+            const float Width=FMath::Min(W-2*M,420*U),X=(W-Width)*.5f,Y=H*.32f;
+            Card(X,Y,Width,150*U);
+            Center(Local(TEXT("TRAINING COMPLETE"),TEXT("ALLENAMENTO CONCLUSO")),Y+18*U,1.45f,Gold);
+            Center(FString::Printf(TEXT("%s %d"),*Local(TEXT("Score"),TEXT("Punti")),F->Score),Y+58*U,1.35f,Ivory);
+            Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),Y+108*U,1.f,Muted);
+            return;
+        }
+        FString Hint;FLinearColor HintColor=Gold;using H=EMaskyrContextHint;
+        switch(FMaskyrPresentation::Hint(*F,View->HasSocialCandidate(),View->NearbyTraversal()>0,View->HasStrikeHint()))
+        {
+            case H::Respawn:Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citta..."));break;
+            case H::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
+            case H::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
+            case H::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
+            case H::Traverse:Hint=Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+            case H::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
+            case H::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
+            default:break;
+        }
+        if(!Hint.IsEmpty())
+        {
+            const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
+            Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
+        }
+        DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
+        DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
+        DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);
+        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
+        Center(Local(TEXT("Mouse  Camera  |  Space  Jump  |  G  Social  |  R  Traverse  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta  |  G  Sociale  |  R  Attraversa  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        if(View->IsLocalMenuOpen())
+        {
+            Card(W*.2f,H*.3f,W*.6f,88*U);
+            Center(Local(TEXT("MATCH CONTINUES"),TEXT("LA PARTITA CONTINUA")),H*.3f+14*U,1.2f,Gold);
+            Center(Local(TEXT("TAB  Resume"),TEXT("TAB  Riprendi")),H*.3f+48*U,1.f,Ivory);
         }
         return;
     }
+    DrawRect(Ink,12,10,W-24,36*S);
+    DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
     if(View->IsMainMenu())
     {
         const auto& M=View->MenuView();

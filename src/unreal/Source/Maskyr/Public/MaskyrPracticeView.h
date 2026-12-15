@@ -4,6 +4,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "MaskyrPracticeWire.h"
 #include "MaskyrVerticalWire.h"
+#include "MaskyrPresentation.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
@@ -46,6 +47,7 @@ public:
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
     bool HasTargetLock() const{return LockedId>0;}
     bool HasSocialCandidate() const{return SocialCandidate>0;}
+    const FMaskyrScorePulse& ScoreFeedback() const{return ScorePulse;}
     bool HasStrikeHint() const{return bStrikeHint;}
     FString Diagnostics() const;
     const FMaskyrPracticeObservation* DisplayFrame() const{return !bFailed&&Latest.IsSet()?&Latest.GetValue():nullptr;}
@@ -105,6 +107,7 @@ private:
     void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
+    FMaskyrScorePulse ScorePulse;
     FVector PreviousCameraOrigin=FVector::ZeroVector;
     bool bCameraOriginReady=false;
     double FrameMs=0,PresentationMs=0,FeedbackUntil=0;

@@ -72,6 +72,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame,bSocialCatalog?8:4))
     {Fail();return;}
     LastReceive=FPlatformTime::Seconds();
+    if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
     if(Frame.State==TEXT("aborted"))
     {
         Visuals.Empty();Freeze();bTerminal=true;NearbyLink=0;VerticalAction=TEXT("none");
@@ -109,7 +110,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
-    NearbyLink=0;SocialCandidate=0;
+    NearbyLink=0;SocialCandidate=0;bStrikeHint=false;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -144,7 +145,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 LockedId=FMaskyrViewControls::ChooseLock(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,Candidates);
             }
         }
-        if(Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil==0)
+        const auto* StrikeBody=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
+        if(StrikeBody&&Line(*StrikeBody)&&Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
+        {
+            const FVector Delta=StrikeBody->Position-Own->Position;
+            const FVector2D Direction=FVector2D(Delta.X,Delta.Y).GetSafeNormal();
+            bStrikeHint=Delta.Size()<=1.95&&FVector2D::DotProduct(Direction,Own->Facing)>=.65;
+        }
+        if(Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
             TArray<FMaskyrLockCandidate> Nearby;
             for(const auto& B:VerticalLatest->Bodies)
@@ -159,7 +167,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 const double D=FVector::Dist(Own->Position,L.Entry);
                 if(D<=Nearest){Nearest=D;NearbyLink=L.Id;}
             }
-        if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil==0)
+        if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
             if(PC->WasInputKeyJustPressed(EKeys::F)){VerticalAction=TEXT("parry");VerticalActionTarget=VerticalActionLink=0;}
             else if(VerticalAction==TEXT("none"))
@@ -249,7 +257,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);
     if(!Running||!Own||!Own->bVisible||!Socket.IsValid()||Now<NextInput)return;
     NextInput=Now+1.0/30;
-    const bool Active=Focused&&!Controls.bMenu&&VerticalLatest->StunnedUntil==0;
+    const bool Active=Focused&&!Controls.bMenu&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick;
     const auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
         Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);
     FString Message;
