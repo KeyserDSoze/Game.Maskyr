@@ -26,7 +26,7 @@ void AMaskyrPracticeView::CancelTraining()
 void AMaskyrPracticeView::EnterGameMenu()
 {
     CancelTraining();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();bOptionsOpen=false;bCameraOriginReady=false;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
     if(IsValid(Stage))Stage->ResetMatchBodies();

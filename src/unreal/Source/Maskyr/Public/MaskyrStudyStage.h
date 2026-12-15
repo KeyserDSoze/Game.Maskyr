@@ -32,6 +32,7 @@ public:
     bool EndBodies();
     int32 InstanceCount() const;
     int32 ActiveBatches() const;
+    void AddDust(const TArray<FTransform>& Motes);
     void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
 private:
     static constexpr int32 BatchCount=3*static_cast<int32>(EMaskyrStudyTone::Count);

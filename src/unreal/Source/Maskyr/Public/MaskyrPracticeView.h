@@ -115,6 +115,7 @@ private:
     FMaskyrCameraMotion CameraMotion;
     FMaskyrScorePulse ScorePulse;
     FMaskyrIncomingCue IncomingCue;
+    FMaskyrDustField Dust;
     FMaskyrClientOptions Options;
     bool bOptionsOpen=false;
     void LoadClientOptions();

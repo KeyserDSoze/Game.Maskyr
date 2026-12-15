@@ -31,12 +31,13 @@ bool AMaskyrStudyStage::InitMaterials()
     for(int32 I=0;I<static_cast<int32>(EMaskyrStudyTone::Count);++I)
     {
         const auto Tone=static_cast<EMaskyrStudyTone>(I);
-        auto* M=UMaterialInstanceDynamic::Create(Tone==EMaskyrStudyTone::Smoke&&SmokeBase?SmokeBase:Base,this);
+        auto* M=UMaterialInstanceDynamic::Create((Tone==EMaskyrStudyTone::Smoke||Tone==EMaskyrStudyTone::Dust)&&SmokeBase?SmokeBase:Base,this);
         if(!M){Materials.Reset();return false;}
         M->SetVectorParameterValue(TEXT("Color"),FMaskyrArtStudy::Color(Tone));
         M->SetScalarParameterValue(TEXT("Roughness"),FMaskyrArtStudy::Roughness(Tone));
         M->SetScalarParameterValue(TEXT("Metallic"),Tone==EMaskyrStudyTone::Metal?.65f:0.f);
         if(Tone==EMaskyrStudyTone::Smoke)M->SetScalarParameterValue(TEXT("Opacity"),.10f);
+        if(Tone==EMaskyrStudyTone::Dust)M->SetScalarParameterValue(TEXT("Opacity"),.18f);
         Materials.Add(M);
     }
     return true;
@@ -166,6 +167,14 @@ void AMaskyrStudyStage::AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,boo
 {
     FMaskyrArtStudy::Avatar(Appearance,Pose,Detail,Scratch);
     for(const auto& P:Scratch)Pending[Key(P)].Add(P.Transform*World);
+}
+void AMaskyrStudyStage::AddDust(const TArray<FTransform>& Motes)
+{
+    if(!InitMaterials()||!bSmokeMaterial)return;
+    const int32 Index=static_cast<int32>(EMaskyrStudyShape::Sphere)*static_cast<int32>(EMaskyrStudyTone::Count)
+        +static_cast<int32>(EMaskyrStudyTone::Dust);
+    for(int32 I=0;I<FMath::Min(24,Motes.Num());++I)
+        if(!Motes[I].ContainsNaN())Pending[Index].Add(Motes[I]);
 }
 void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds)
 {

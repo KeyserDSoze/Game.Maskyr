@@ -235,7 +235,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const bool Walking=Running&&B.Motion==TEXT("grounded")&&B.Speed>.08f;
             V->Gait.Advance(Walking?FMath::Min(B.Speed,3.2f):0,Dt);
             if(Walking&&V->Cadence.Advance(B.Speed*100.*FMath::Clamp(Dt,0.f,.1f))&&
-                FVector::DistSquared(Origin,V->Position)<=1600.*1600.)StepRequests.Add({B.Id,V->Position-FVector(0,0,95)});
+                FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
+            {
+                StepRequests.Add({B.Id,V->Position-FVector(0,0,95)});
+                if(bNativeGame&&Options.Quality>0&&B.Position.Z<.1&&FVector::DistSquared(Origin,V->Position)<=1200.*1200.)
+                    Dust.Add(V->Position-FVector(0,0,100),Now,B.Speed,B.Id);
+            }
             else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
             const bool Social=Running&&V->bConversing&&FMaskyrSocialPresentation::Eligible(B);
@@ -267,6 +272,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
+    Dust.Prune(Now);
+    if(Running&&bNativeGame&&Options.Quality>0)Stage->AddDust(Dust.Sample(Now,Origin));
     if(!Stage->EndBodies()){Fail();return;}
     if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);Audio->PlaySwings(Origin,SwingRequests);}else if(bTerminal||bFailed)Audio->Stop();}
     // The native HUD draws the selected visible body's marker, never a hidden role.
