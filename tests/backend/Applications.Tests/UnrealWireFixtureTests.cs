@@ -10,7 +10,8 @@ public sealed class UnrealWireFixtureTests
     public void FixturesAreDeterministicAndUseRealGatewayProjections()
     {
         var cases=UnrealWireFixtures.Build();
-        Assert.Equal(33,cases.Length);
+        Assert.Equal(41,cases.Length);
+        Assert.Equal(8,cases.Count(c=>c.Ranked));
         Assert.Equal(4,cases.Select(c=>c.Mode).Distinct().Count());
         foreach(var c in cases)
         {
@@ -26,7 +27,12 @@ public sealed class UnrealWireFixtureTests
             Assert.Contains(frame.GetProperty("entities").EnumerateArray(),e=>e.GetProperty("entityId").GetInt32()==id);
             Assert.All(frame.GetProperty("entities").EnumerateArray(),e=>Assert.Equal(8,e.EnumerateObject().Count()));
             using var end=JsonDocument.Parse(c.Frames[^1].Json);
-            Assert.Equal(c.RedactedAbort?"aborted":c.Crowd==300?"running":"finished",end.RootElement.GetProperty("state").GetString());
+            if(c.Ranked)
+            {
+                Assert.Contains(end.RootElement.GetProperty("state").GetString(),new[]{"finished","unconfirmed"});
+                Assert.InRange(self.GetProperty("equippedMask").GetInt32(),1,254);
+            }
+            else Assert.Equal(c.RedactedAbort?"aborted":c.Crowd==300?"running":"finished",end.RootElement.GetProperty("state").GetString());
             if(c.RedactedAbort)
                 Assert.Equal(JsonValueKind.Null,end.RootElement.GetProperty("self").ValueKind);
             if(c.Crowd==300)

@@ -16,14 +16,14 @@ bool FMaskyrWireFixtureTest::RunTest(const FString& Parameters)
     if(!TestTrue(TEXT("Generated .NET fixture file required"),!Path.IsEmpty()&&FFileHelper::LoadFileToString(Content,*Path)))return false;
     TArray<TSharedPtr<FJsonValue>> Cases;
     if(!TestTrue(TEXT("Fixture JSON"),Content.Len()<8*1024*1024&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content),Cases)))return false;
-    if(!TestEqual(TEXT("All mode, slot, abort and dense cases"),Cases.Num(),33))return false;
+    if(!TestEqual(TEXT("All mode, slot, abort and dense cases"),Cases.Num(),41))return false;
     for(const auto& Entry:Cases)
     {
         if(!Entry.IsValid()||Entry->Type!=EJson::Object)return false;
         const auto Case=Entry->AsObject();
-        FString Mode;
+        FString Mode;bool bRanked=false;
         const TArray<TSharedPtr<FJsonValue>>* Frames=nullptr;
-        if(!Case->TryGetStringField(TEXT("mode"),Mode)||!Case->TryGetArrayField(TEXT("frames"),Frames)||!Frames||Frames->Num()<2)return false;
+        if(!Case->TryGetBoolField(TEXT("ranked"),bRanked)||!Case->TryGetStringField(TEXT("mode"),Mode)||!Case->TryGetArrayField(TEXT("frames"),Frames)||!Frames||Frames->Num()<2)return false;
         FMaskyrPracticeObservation Previous;
         bool bFirst=true;
         for(const auto& Value:*Frames)
@@ -34,7 +34,7 @@ bool FMaskyrWireFixtureTest::RunTest(const FString& Parameters)
             if(!Sample->TryGetStringField(TEXT("json"),Wire)||!Sample->TryGetNumberField(TEXT("highestSent"),Sent)||Sent<0||Sent>MAX_int32)return false;
             FMaskyrPracticeObservation Next;
             if(!TestTrue(FString::Printf(TEXT("Actual gateway frame %s / sample %d"),*Mode,Previous.Tick),
-                FMaskyrPracticeWire::Decode(Wire,Mode,bFirst?nullptr:&Previous,static_cast<int32>(Sent),Next)))return false;
+                FMaskyrPracticeWire::Decode(Wire,Mode,bFirst?nullptr:&Previous,static_cast<int32>(Sent),Next,bRanked)))return false;
             Previous=MoveTemp(Next);bFirst=false;
         }
     }

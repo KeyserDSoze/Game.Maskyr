@@ -20,7 +20,7 @@ struct FMaskyrPracticeObservation
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0;
     int32 TargetAppearance=-1,ContractRemainingMs=0,Team=0,Round=0,TeamScore=0,RoundRemainingMs=0;
     bool bAlive=false,bHunter=false,bSilenced=false,bPoisoned=false;
-    int32 RevealedId=0;
+    int32 RevealedId=0,EquippedMask=255;
     TArray<int32> Cooldowns;
     TArray<FMaskyrPublicBody> Bodies;
     TArray<FMaskyrPublicSmoke> Smoke;
@@ -32,6 +32,7 @@ public:
     static bool Mode(const FString& Value);
     static bool Ticket(const FString& Value);
     static bool Decode(const FString& Json,const FString& ExpectedMode,
-        const FMaskyrPracticeObservation* Previous,int32 HighestSent,FMaskyrPracticeObservation& Out);
+        const FMaskyrPracticeObservation* Previous,int32 HighestSent,FMaskyrPracticeObservation& Out,bool bRanked=false);
+    static bool AbilityAllowed(int32 Mask,int32 Code);
     static bool Input(int32& HighestSent,int32 Ack,float X,float Z,bool bStrike,int32 Ability,FString& Out);
 };

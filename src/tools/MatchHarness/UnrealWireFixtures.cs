@@ -6,7 +6,7 @@ namespace Game.Maskyr.MatchHarness;
 // Test-only deterministic projections through the actual public wire serializer.
 // No admission credentials, persistence, real users or network listener.
 internal sealed record UnrealWireSample(int HighestSent,string Json);
-internal sealed record UnrealWireCase(string Mode,int Slot,bool RedactedAbort,int Crowd,UnrealWireSample[] Frames);
+internal sealed record UnrealWireCase(string Mode,int Slot,bool RedactedAbort,int Crowd,UnrealWireSample[] Frames,bool Ranked=false);
 internal static class UnrealWireFixtures
 {
     internal static UnrealWireCase[] Build()
@@ -36,6 +36,19 @@ internal static class UnrealWireFixtures
         }
         var dense=new AuthoritativeArena(new[]{1,2,3,4},300,1741,480,new FlatArenaWorld(),"deathmatch");
         cases.Add(new UnrealWireCase("deathmatch",1,false,300,new[]{Waiting("deathmatch"),Sample(dense,"deathmatch",1,0)}));
+        var ranked=new AuthoritativeArena(new[]{1,2,3,4},4,1741,480,new FlatArenaWorld(),"deathmatch",
+            new[]{new ArenaLoadout(1,0,3),new ArenaLoadout(2,1,2),new ArenaLoadout(3,2,4),new ArenaLoadout(4,3,128)});
+        var restricted=Enumerable.Range(0,4).Select(_=>new List<UnrealWireSample>{Waiting("deathmatch")}).ToArray();
+        Append(ranked,"deathmatch",restricted,0);
+        while(!ranked.Finished)ranked.Step();
+        for(int i=0;i<4;i++)
+        {
+            var terminal=Sample(ranked,"deathmatch",i+1,0);
+            var settling=Sample(ranked,"deathmatch",i+1,0,"settling");
+            cases.Add(new UnrealWireCase("deathmatch",i+1,false,4,restricted[i].Append(settling).Append(terminal).ToArray(),true));
+            cases.Add(new UnrealWireCase("deathmatch",i+1,false,4,restricted[i].Append(settling)
+                .Append(Sample(ranked,"deathmatch",i+1,0,"unconfirmed")).ToArray(),true));
+        }
         return cases.ToArray();
     }
     private static UnrealWireSample Waiting(string mode)=>new(0,
@@ -44,15 +57,15 @@ internal static class UnrealWireFixtures
     {
         for(int i=0;i<4;i++)samples[i].Add(Sample(arena,mode,i+1,sent));
     }
-    private static UnrealWireSample Sample(AuthoritativeArena arena,string mode,int slot,int sent)
+    private static UnrealWireSample Sample(AuthoritativeArena arena,string mode,int slot,int sent,string? terminalState=null)
     {
         string? outcome=null;
-        if(arena.Finished)
+        if(arena.Finished&&terminalState is null)
         {
             var winners=arena.Winners();
             outcome=!winners.Contains(slot)?"loss":winners.Length==(mode=="manhunt"?2:1)?"win":"draw";
         }
-        var frame=new SnapshotFrame(1,arena.Finished?"finished":"running",arena.Tick,arena.RemainingMs,
+        var frame=new SnapshotFrame(1,terminalState??(arena.Finished?"finished":"running"),arena.Tick,arena.RemainingMs,
             arena.PublicSnapshot(),arena.PrivateFor(slot),outcome,arena.PublicSmoke(),ArenaLayout.Flat,mode);
         return new UnrealWireSample(sent,Encode(frame));
     }

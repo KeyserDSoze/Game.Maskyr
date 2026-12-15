@@ -71,9 +71,9 @@ bool FMaskyrPracticeWire::Ticket(const FString& V)
     return true;
 }
 bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,const FMaskyrPracticeObservation* Prev,
-    int32 HighestSent,FMaskyrPracticeObservation& Out)
+    int32 HighestSent,FMaskyrPracticeObservation& Out,bool bRanked)
 {
-    if(Json.IsEmpty()||Json.Len()>65536||!Mode(Expected)||HighestSent<0)return false;
+    if(Json.IsEmpty()||Json.Len()>65536||!Mode(Expected)||(bRanked&&Expected!=TEXT("deathmatch"))||HighestSent<0)return false;
     FObject O;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid())return false;
     FMaskyrPracticeObservation F;int32 Version=0;
@@ -83,8 +83,10 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
        !Integer(O,TEXT("tick"),0,14400,F.Tick)||!Integer(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
        F.RemainingMs!=480000-F.Tick*1000/30)return false;
     const bool Waiting=F.State==TEXT("waiting"),Running=F.State==TEXT("running"),
-        Finished=F.State==TEXT("finished"),Aborted=F.State==TEXT("aborted");
-    if(!(Waiting||Running||Finished||Aborted)||(Running&&F.Tick>=14400)||(Finished&&F.Tick!=14400))return false;
+        Finished=F.State==TEXT("finished"),Aborted=F.State==TEXT("aborted"),
+        Settling=bRanked&&F.State==TEXT("settling"),Unconfirmed=bRanked&&F.State==TEXT("unconfirmed");
+    if(!(Waiting||Running||Finished||Aborted||Settling||Unconfirmed)||(Running&&F.Tick>=14400)||
+       ((Finished||Settling||Unconfirmed)&&F.Tick!=14400))return false;
     if(Finished)
     {
         if(!O->TryGetStringField(TEXT("outcome"),F.Outcome)||
@@ -94,20 +96,23 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
     const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
     if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()>308)return false;
     if(!Smoke(O,Items->Num()==0,F.Smoke))return false;
-    if(Prev&&(Prev->State==TEXT("finished")||Prev->State==TEXT("aborted")))return false;
+    if(Prev&&(Prev->State==TEXT("finished")||Prev->State==TEXT("aborted")||Prev->State==TEXT("unconfirmed")))return false;
     if(Waiting||(Aborted&&Items->Num()==0))
     {
         if(Items->Num()!=0||!Empty(O,TEXT("self"))||F.Tick!=0||(Waiting&&Prev&&Prev->OwnId!=0))return false;
         Out=MoveTemp(F);return true;
     }
     if(Items->Num()==0)return false;
-    const FObject* Self=nullptr;int32 Mask=0;FVector2D OwnPosition;
+    const FObject* Self=nullptr;FVector2D OwnPosition;
     if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||
        !Integer(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||
        !Integer(*Self,TEXT("acknowledgedSequence"),0,HighestSent,F.Ack)||
-       !Integer(*Self,TEXT("equippedMask"),255,255,Mask)||
+       !Integer(*Self,TEXT("equippedMask"),1,255,F.EquippedMask)||
        !Integer(*Self,TEXT("score"),-48000,72000,F.Score)||!Position(*Self,OwnPosition)||
        !Type(*Self,TEXT("alive"),EJson::Boolean)||!(*Self)->TryGetBoolField(TEXT("alive"),F.bAlive))return false;
+    int32 Bits=0;
+    for(int32 I=0;I<8;++I)Bits+=(F.EquippedMask>>I)&1;
+    if(bRanked?(Bits>2):F.EquippedMask!=255)return false;
     const FObject* Skills=nullptr;
     F.Cooldowns.SetNumZeroed(8);
     if(!Integer(*Self,TEXT("disguiseCooldownMs"),0,15000,F.Cooldowns[0])||
@@ -146,9 +151,13 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
     }
     if(!bOwn)return false;
     if(F.RevealedId!=0&&(F.RevealedId==F.OwnId||!F.bAlive||!F.Bodies.ContainsByPredicate([&F](const FMaskyrPublicBody& B){return B.Id==F.RevealedId&&B.bVisible;})))return false;
-    if(Prev&&Prev->OwnId!=0&&(F.Tick<Prev->Tick||F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack||F.Map!=Prev->Map))return false;
+    if(Prev&&Prev->OwnId!=0&&(F.Tick<Prev->Tick||F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack||
+       F.Map!=Prev->Map||F.EquippedMask!=Prev->EquippedMask||
+       (Prev->State==TEXT("settling")&&(!(Settling||Finished||Unconfirmed)||F.Score!=Prev->Score))))return false;
     Out=MoveTemp(F);return true;
 }
+bool FMaskyrPracticeWire::AbilityAllowed(int32 Mask,int32 Code)
+{return Code==0||(Code>=1&&Code<=8&&(Mask&(1<<(Code-1)))!=0);}
 bool FMaskyrPracticeWire::Input(int32& Sent,int32 Ack,float X,float Z,bool bStrike,int32 Ability,FString& Out)
 {
     const int64 Gap=static_cast<int64>(Sent)-Ack;
