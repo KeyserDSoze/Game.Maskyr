@@ -28,7 +28,7 @@ namespace Maskyr.Rules
             {
                 Id=id;Members=(int[])members.Clone();Displaced=new int[members.Length];ReturnUntil=new int[members.Length];Origin=origin;Surface=surface;Started=tick;
                 uint hash=unchecked((uint)seed*2246822519u+(uint)id*2654435761u);
-                hash^=hash>>16;hash*=3266489917u;hash^=hash>>15;
+                hash^=hash>>16;hash=unchecked(hash*3266489917u);hash^=hash>>15;
                 InitialPause=walking?0:240+(int)(hash%121);WalkTicks=120+(int)((hash>>8)%61);PauseTicks=90+(int)((hash>>16)%121);
                 // Keep street formations side-by-side along the original authored axis; vary direction per group.
                 AxisX=0;AxisZ=(hash&1)==0?1:-1;
@@ -70,9 +70,9 @@ namespace Maskyr.Rules
         {
             if(!bodies.TryGetValue(actor,out var a)||!Usable(actor,a))return false;
             if(Contains(actor)){Disengage(actor,tick);return true;}
-            if(Returning(actor)&&target==0){Disengage(actor,tick);return true;}
+            if(Returning(actor)){Disengage(actor,tick);return true;}
             if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
-            if(actor==target||target<=0||Returning(actor)||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
+            if(actor==target||target<=0||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
                a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target))return false;
             var group=Find(target);
             if(group==null)

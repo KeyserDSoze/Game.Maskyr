@@ -68,6 +68,13 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 throw new InvalidDataException("Private visibility differs.");
         }
         if(nextOwners.Distinct().Count()!=4)throw new InvalidDataException("Duplicate private owner.");
+        if(tick<0)
+        {
+            var civilianCounts=nextIds.Select((id,i)=>(id,appearance:nextAppearances[i])).Where(p=>!nextOwners.Contains(p.id))
+                .GroupBy(p=>p.appearance).Select(g=>g.Count()).ToArray();
+            if(civilianCounts.Length!=nextAppearances.Distinct().Count()||civilianCounts.Max()-civilianCounts.Min()>1)
+                throw new InvalidDataException("Unbalanced civilian appearances.");
+        }
         tick=frame.Tick;ids=nextIds;appearances=nextAppearances;owners=nextOwners;acks=nextAcks;
     }
 }

@@ -18,6 +18,21 @@ namespace
 {
     FString LocalV(const TCHAR* En,const TCHAR* It)
     {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
+    FString Look(int32 Id)
+    {
+        switch(Id)
+        {
+            case 0:return LocalV(TEXT("Noble"),TEXT("Nobile"));
+            case 1:return LocalV(TEXT("Alchemist"),TEXT("Alchimista"));
+            case 2:return LocalV(TEXT("Mercenary"),TEXT("Mercenario"));
+            case 3:return LocalV(TEXT("Phantom"),TEXT("Fantasma"));
+            case 4:return LocalV(TEXT("Merchant"),TEXT("Mercante"));
+            case 5:return LocalV(TEXT("Scholar"),TEXT("Studioso"));
+            case 6:return LocalV(TEXT("Artisan"),TEXT("Artigiano"));
+            case 7:return LocalV(TEXT("Pilgrim"),TEXT("Pellegrino"));
+            default:return TEXT("");
+        }
+    }
     FVector Center(const FMaskyrVerticalBody& B){return B.Position*100+FVector(0,0,100);}
 }
 bool AMaskyrPracticeView::LoadVerticalLayout()
@@ -80,7 +95,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*LocalV(TEXT("Vertical study"),TEXT("Studio verticale")),
             Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
         if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
-        if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %d"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),Frame.TargetAppearance+1);
+        if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %s"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),*Look(Frame.TargetAppearance));
         if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
@@ -184,7 +199,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
             if(Running&&FMaskyrSocialPresentation::Eligible(B))
             {
-                const double Phase=Now-ConnectedAt+static_cast<double>(static_cast<uint32>(B.Id)*2654435761u%997u)/113.0;
+                const double Phase=VerticalLatest->Tick/30.0+V->Elapsed-V->Duration+static_cast<double>(static_cast<uint32>(B.Id)*2654435761u%997u)/113.0;
                 const double Phrase=.5+.5*FMath::Sin(Phase*1.7);
                 const double Gesture=V->SocialBlend*Phrase*Phrase;
                 Pose.GestureSide=(B.Id&1)?1:-1;Pose.GestureArm=-26*Gesture;Pose.GestureElbow=42*Gesture;
