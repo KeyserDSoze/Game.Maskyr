@@ -43,6 +43,9 @@ namespace Maskyr.Rules
     {
         private readonly Random random;
         private readonly TrainingBotPolicy policy;
+        private readonly TraversalLink[] explorationLinks;
+        private TraversalLink? exploration;
+        private int explorationDeadline,nextExplore;
         private readonly int slot;
         private int sequence,nextStrike,nextSocial,leaveSocial,parryAt,incomingSeen;
         private int lastProgress=-1,blockedUntil,patrol=-1,retreatUntil,pendingTarget,pendingScore,pendingUntil;
@@ -57,10 +60,12 @@ namespace Maskyr.Rules
             new SpatialPoint(12,-12,0),new SpatialPoint(22,-12,0),new SpatialPoint(22,12,0),
             new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
         };
-        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard)
+        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard,IReadOnlyList<TraversalLink>? publicLinks=null)
         {
             if(slot<2||slot>4)throw new ArgumentOutOfRangeException(nameof(slot));
-            policy=TrainingBotPolicy.For(difficulty);this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
+            policy=TrainingBotPolicy.For(difficulty);
+            explorationLinks=difficulty==TrainingDifficulty.Expert&&publicLinks!=null?publicLinks.Take(64).OrderBy(l=>l.Id).ToArray():Array.Empty<TraversalLink>();
+            this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
         }
         public VerticalIntent Decide(int tick,VerticalPrivateBody own,IReadOnlyList<VerticalPublicBody> perceived)
         {
@@ -70,7 +75,9 @@ namespace Maskyr.Rules
             var me=perceived.FirstOrDefault(b=>b.EntityId==own.EntityId);
             if(!own.Alive||own.StunnedUntil>tick||me.EntityId<=0||!me.Visible||me.Motion!=TraversalState.Grounded)
             {
-                lastProgress=-1;patrol=-1;incomingSeen=parryAt=0;leaveSocial=0;return Command();
+                lastProgress=-1;patrol=-1;incomingSeen=parryAt=0;leaveSocial=0;exploration=null;
+                if(me.Motion!=TraversalState.Grounded)nextExplore=Math.Max(nextExplore,tick+30);
+                return Command();
             }
             if(pendingTarget>0&&(own.Score!=pendingScore||tick>=pendingUntil))
             {
@@ -134,6 +141,8 @@ namespace Maskyr.Rules
                 var neighbor=candidates.FirstOrDefault(p=>p.distance<=2.3f&&!p.body.Windup&&!p.body.Staggered);
                 if(neighbor.body.EntityId>0&&random.Next(100)<60)return Command(action:VerticalAction.Social,target:neighbor.body.EntityId);
             }
+            if(TryExplore(tick,sequence,me,target.body.EntityId==0||target.distance>7,out var traversal))
+            {lastProgress=-1;patrol=-1;return traversal;}
             if(lastProgress<0){lastProgress=tick;lastPosition=me.Position;}
             else if(tick-lastProgress>=24)
             {
@@ -167,6 +176,47 @@ namespace Maskyr.Rules
             // Default walking pace matches the crowd; occasional long pursuit runs vary by slot.
             bool run=target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%policy.RunPeriod==0);
             return Command(Math.Max(-1,Math.Min(1,x)),Math.Max(-1,Math.Min(1,z)),run);
+        }
+
+        // The authored layout is public to every client. Only the expert policy elects
+        // occasional excursions; all movement and link admission still use VerticalIntent.
+        private bool TryExplore(int tick,int seq,VerticalPublicBody me,bool freeToExplore,out VerticalIntent command)
+        {
+            command=new VerticalIntent(seq,0,0,false);
+            if(explorationLinks.Length==0)return false;
+            bool elevated=me.Position.Height>.25f;
+            if(!elevated&&!freeToExplore)
+            {
+                if(exploration!=null){exploration=null;nextExplore=tick+180;}
+                return false;
+            }
+            if(exploration!=null&&(tick>=explorationDeadline||
+                Math.Abs(me.Position.Height-exploration.Entry.Height)>.01f))
+            {exploration=null;nextExplore=tick+180;}
+            if(exploration==null)
+            {
+                if(tick<nextExplore)return elevated&&freeToExplore;
+                exploration=explorationLinks.Where(l=>Math.Abs(me.Position.Height-l.Entry.Height)<=.01f&&
+                    me.Position.Distance(l.Entry)<=9f&&(elevated?
+                    l.Exit.Height<l.Entry.Height&&(l.Kind==TraversalKind.Drop||l.Kind==TraversalKind.Hatch):
+                    l.From==1&&l.Kind==TraversalKind.Climb&&l.Exit.Height>l.Entry.Height))
+                    .OrderBy(l=>elevated?l.Exit.Height:0).ThenBy(l=>me.Position.Distance(l.Entry)).ThenBy(l=>l.Id).FirstOrDefault();
+                if(exploration==null){nextExplore=tick+90;return false;}
+                explorationDeadline=tick+300;
+            }
+            var goal=exploration.Entry;
+            if(me.Position.Distance(goal)<=.18f)
+            {
+                command=new VerticalIntent(seq,0,0,false,VerticalAction.Traverse,link:exploration.Id);
+                // One request per excursion; if refused, try elsewhere after a bounded pause.
+                exploration=null;nextExplore=tick+150;return true;
+            }
+            float x=goal.X-me.Position.X,z=goal.Z-me.Position.Z;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(length<.001f){exploration=null;nextExplore=tick+180;return false;}
+            float scale=Math.Min(1/length,AuthoritativeArena.TickRate/TraversalBody.WalkSpeed);
+            command=new VerticalIntent(seq,Math.Max(-1,Math.Min(1,x*scale)),Math.Max(-1,Math.Min(1,z*scale)),false);
+            return true;
         }
     }
 }

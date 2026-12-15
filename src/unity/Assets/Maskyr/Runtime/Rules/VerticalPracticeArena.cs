@@ -119,7 +119,7 @@ namespace Maskyr.Rules
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
             if(movingCrowd)SeedGroups();
-            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty));
+            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links));
         }
         private void SeedGroups()
         {
