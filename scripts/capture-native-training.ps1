@@ -9,12 +9,12 @@ if([IO.Path]::GetFileName($GameExe) -ne 'Maskyr.exe'){throw 'Supply packaged Mas
 $Output=[IO.Path]::GetFullPath($Output)
 New-Item $Output -ItemType Directory -Force | Out-Null
 if(@(Get-ChildItem $Output -File).Count){throw "Preserve existing training review evidence: $Output"}
-$probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,8099)
-try{$probe.Start()}catch{throw 'Training port 8099 is occupied; stop the existing local service before review.'}finally{$probe.Stop()}
 $project=Join-Path $root 'src/tools/MatchHarness/MatchHarness.csproj'
 & dotnet build $project -c Release
 if($LASTEXITCODE -ne 0){throw 'Managed local review host build failed'}
 $dll=Join-Path $root 'src/tools/MatchHarness/bin/Release/net10.0/Game.Maskyr.MatchHarness.dll'
+$probe=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,8099)
+try{$probe.Start()}catch{throw 'Training port 8099 is occupied; stop the existing local service before review.'}finally{$probe.Stop()}
 $hostProcess=Start-Process -FilePath 'dotnet' -ArgumentList @(('"' + $dll + '"'),'--native-training','8099') -WorkingDirectory $root -PassThru
 function ReadUInt32BE([byte[]]$data,[int]$offset){
     return [uint64]$data[$offset]*16777216+[uint64]$data[$offset+1]*65536+[uint64]$data[$offset+2]*256+[uint64]$data[$offset+3]

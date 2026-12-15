@@ -111,11 +111,14 @@ void AMaskyrPracticeView::BeginPlay()
         FString Requested;
         const bool CaptureMenu=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"));
         const bool CaptureTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureTraining"));
-        if(CaptureMenu!=CaptureTraining&&FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)&&
-            !FPaths::IsRelative(Requested)&&Requested.EndsWith(TEXT(".png"))&&!FPaths::FileExists(Requested))
+        if(CaptureMenu||CaptureTraining)
         {
+            if(CaptureMenu==CaptureTraining||!FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)||
+               FPaths::IsRelative(Requested)||!Requested.EndsWith(TEXT(".png"))||FPaths::FileExists(Requested)||
+               (CaptureTraining&&FPaths::FileExists(Requested+TEXT(".json"))))
+            {Fail();FPlatformMisc::RequestExit(false);return;}
             ReviewCaptureFile=Requested;
-            if(CaptureTraining&&!FPaths::FileExists(Requested+TEXT(".json")))
+            if(CaptureTraining)
             {
                 bReviewTraining=true;
                 int32 Palette=6;

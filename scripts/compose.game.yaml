@@ -12,3 +12,7 @@ services:
       timeout: 2s
       retries: 20
     init: true
+    networks: [training-local]
+networks:
+  training-local:
+    driver: bridge

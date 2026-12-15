@@ -43,7 +43,7 @@ jobs:
           }
       - name: Validate full Compose configuration and start training container
         run: |
-          docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml config --quiet
+          docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml config --format json | python3 scripts/check-training-compose.py
           docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml up -d --build --wait --wait-timeout 180 training
       - name: Test native client transport and second match against Docker
         run: node scripts/smoke-native-training.mjs

@@ -11,7 +11,7 @@ const host=spawn("dotnet",[resolve("src/tools/MatchHarness/bin/Release/net10.0/G
 try{
  let ready=false;
  for(let i=0;i<100;i++){
-   if(host.exitCode!==null)throw Error("Loopback host exited");
+   if(host.exitCode!==null||host.signalCode!==null)throw Error("Loopback host exited");
    try{
      const r=await fetch("http://127.0.0.1:"+port+"/health/training");
      if(r.ok&&(await r.json()).nativeClient===true){ready=true;break;}
@@ -24,5 +24,5 @@ try{
  const [code]=await once(smoke,"exit");assert.equal(code,0);
  console.log("NATIVE_LOOPBACK_TRAINING_OK");
 }finally{
- if(host.exitCode===null){host.kill();await once(host,"exit");}
+ if(host.exitCode===null&&host.signalCode===null){const exited=once(host,"exit");host.kill();await exited;}
 }
