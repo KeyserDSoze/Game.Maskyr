@@ -12,6 +12,11 @@ try
         ??throw new InvalidOperationException("Missing worker configuration.");
     if(args.Length>0)
     {
+        if(args is ["--vertical-worker",var mode,var seedText]&&int.TryParse(seedText,out int seed)&&int.TryParse(Required("MASKYR_SCENE_PORT"),out int verticalPort))
+        {
+            VerticalWorker.Run(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),verticalPort,Required("MASKYR_SCENE_KEY"),mode,seed);
+            return 0;
+        }
         if(args is ["--spatial-match-probe"])
         {
             using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),spatial:true);

@@ -32,7 +32,7 @@ namespace Maskyr.Rules
         }
         public static VerticalCommand[] Decode(byte[] packet)
         {
-            if(packet.Length>128)throw new InvalidDataException("Oversized vertical command.");
+            if(packet.Length>132)throw new InvalidDataException("Oversized vertical command.");
             try
             {
                 using var stream=new MemoryStream(packet,false);using var r=new BinaryReader(stream);

@@ -1,0 +1,43 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.UnrealWorker;
+
+// Explicitly selected experimental native process; no managed fallback.
+internal static class VerticalWorker
+{
+    internal static void Run(string library,string project,int port,string key,string mode,int seed)
+    {
+        if(port<1||port>65535||key.Length!=64||!key.All(Uri.IsHexDigit)||!PracticeModeCatalog.Supports(mode))
+            throw new ArgumentException("Invalid vertical worker configuration.");
+        using var socket=new TcpClient{NoDelay=true};
+        socket.Connect(IPAddress.Loopback,port);
+        using var stream=socket.GetStream();
+        void Send(byte[] packet)=>SceneBridgeCodec.WritePacketAsync(stream,packet,CancellationToken.None).GetAwaiter().GetResult();
+        byte[] Receive()=>SceneBridgeCodec.ReadPacketAsync(stream,CancellationToken.None).GetAwaiter().GetResult();
+        Send(Encoding.ASCII.GetBytes(key));
+        using var engine=new NativeUnrealApi(library,project,spatial:true);
+        var district=VerticalDistrict.Create();
+        using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
+        var arena=new VerticalPracticeArena(district,world,mode,seed,
+            new[]{new SpatialSpawn(1,new(-18,-10,0)),new SpatialSpawn(2,new(18,-10,0)),new SpatialSpawn(3,new(-18,10,0)),new SpatialSpawn(4,new(18,10,0))},
+            Array.Empty<SpatialPoint>());
+        var options=new JsonSerializerOptions{IncludeFields=true};
+        void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
+            entities=arena.PublicSnapshot(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray()},options));
+        Snapshot();
+        var detached=new HashSet<int>();
+        while(!arena.Finished)
+        {
+            foreach(var command in VerticalBridge.Decode(Receive()))
+            {
+                if(command.Detach){detached.Add(command.Slot);arena.Detach(command.Slot);}
+                else if(!detached.Contains(command.Slot))arena.Submit(command.Slot,command.Intent);
+            }
+            engine.Pump();arena.Step();Snapshot();
+        }
+    }
+}
