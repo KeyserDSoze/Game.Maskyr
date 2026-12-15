@@ -1,6 +1,7 @@
 #include "MaskyrPracticeHUD.h"
 #include "MaskyrPracticeView.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Engine/Engine.h"
 #include "HAL/PlatformTime.h"
 #include "MaskyrArtStudy.h"
@@ -23,6 +24,17 @@ namespace
         return FString::Printf(TEXT("%s %d"),*Outcome,R.Score);
     }
     const int32 Duration[]={15000,10000,20000,16000,20000,18000,18000,18000};
+}
+UTexture2D* AMaskyrPracticeHUD::Portrait(int32 Appearance)
+{
+    if(Appearance<0||Appearance>=8)return nullptr;
+    if(Portraits.IsEmpty())
+    {
+        const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+        for(const TCHAR* N:Names)
+            Portraits.Add(LoadObject<UTexture2D>(nullptr,*FString::Printf(TEXT("/Game/Generated/Materials/PortraitsV2/T_Look_%s.T_Look_%s"),N,N)));
+    }
+    return Portraits[Appearance].Get();
 }
 void AMaskyrPracticeHUD::DrawHUD()
 {
@@ -94,10 +106,11 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
             const int32 A=F->TargetAppearance;
             const auto Tone=static_cast<EMaskyrStudyTone>(A<4?A:static_cast<int32>(EMaskyrStudyTone::Merchant)+A-4);
-            Card(M,M+84*U,Side,64*U);
-            DrawRect(FMaskyrArtStudy::Color(Tone),M+10*U,M+96*U,20*U,32*U);
-            Text(Local(TEXT("TARGET LOOK"),TEXT("ASPETTO BERSAGLIO")),M+38*U,M+91*U,.68f,Muted);
-            Text(Local(En[A],It[A]),M+38*U,M+112*U,1.f,Ivory);
+            Card(M,M+84*U,Side,92*U);
+            if(auto* Look=Portrait(A))DrawTexture(Look,M+8*U,M+90*U,62*U,75*U,0,0,1,1,FLinearColor::White);
+            else DrawRect(FMaskyrArtStudy::Color(Tone),M+14*U,M+98*U,46*U,59*U);
+            Text(Local(TEXT("TARGET LOOK"),TEXT("ASPETTO BERSAGLIO")),M+78*U,M+103*U,.68f,Muted);
+            Text(Local(En[A],It[A]),M+78*U,M+124*U,1.05f,Ivory);
         }
         const auto& Pulse=View->ScoreFeedback();const float Alpha=Pulse.Opacity(FPlatformTime::Seconds());
         if(Alpha>0)

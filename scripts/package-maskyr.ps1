@@ -58,6 +58,9 @@ foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','
 foreach($name in @('Step0','Step1','Step2','Water','Wind','Market','Talk0','Talk1','Talk2','CueThreat','CueGain','CueLoss','CueSwing')){
     if(!(Test-Path (Join-Path $content "Generated/Audio/$name.uasset"))){throw "Missing audio: $name"}
 }
+foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')){
+    if(!(Test-Path (Join-Path $content "Generated/Materials/PortraitsV2/T_Look_$name.uasset"))){throw "Missing target portrait: $name"}
+}
 $stageLayout=Join-Path $content 'Maskyr/Training/district.json'
 New-Item (Split-Path $stageLayout) -ItemType Directory -Force | Out-Null
 Copy-Item $layout $stageLayout -Force
