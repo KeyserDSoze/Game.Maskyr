@@ -67,3 +67,6 @@ UE 5.9 has experimental Wasm/WebGPU support, requiring a compatible source build
 
 ## Presentation increment
 Packaging also applies the deterministic facade/paving dressing pass. The native menu previews the selected character; mouse orbit, wheel zoom, contextual HUD, phase-continuous locomotion and spatial footsteps are now implemented in source. F9 requests a local screenshot. See [native client presentation](native-client-presentation.md) for reproduction and visual acceptance gates. Actual native compilation/cook/playtest remains required.
+
+## Native art revision 2 (#133)
+The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.

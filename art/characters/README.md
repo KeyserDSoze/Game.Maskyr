@@ -18,3 +18,6 @@ Candidates are **not selectable or spawned in a live match yet**. They must be e
 ## Expanded local practice pack
 
 The eight source meshes are now eligible for explicit social-v2 local practice selection. Import with the separate GeneratedSocial root (eight meshes, shared 21-joint skeleton, thirteen clips). social-motion.gltf contains the noble rig with the original eleven clips plus talk_idle and talk_walk. The existing eight individual glTF sources and legacy import pack remain unchanged. Regenerate writes all nine source files; structural tests cover each. Actual native asset import and visual acceptance remain required.
+
+## Native art revision 2 (#133)
+The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.

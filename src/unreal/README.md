@@ -192,3 +192,6 @@ Use `scripts/start-maskyr.ps1 -BuildPackage` to prepare assets, cook/package Win
 
 ## Native presentation polish (#132)
 After generating canonical vertical geometry, use `scripts/unreal-dev.ps1 dress-vertical` for audited surface-only district dressing. Packaging runs this step automatically. The native menu previews all eight selected appearances; the match uses mouse orbit/wheel zoom, contextual HUD, score feedback and common animation/footstep presentation. F9 requests a screenshot. See [native client presentation](../../docs/native-client-presentation.md) for required visual review; source changes are not a native render result.
+
+## Native art revision 2 (#133)
+The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.

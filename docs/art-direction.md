@@ -20,3 +20,6 @@ Unreal is the active engine direction; Unity remains a reference. New live/revie
 
 ## Native district polish
 The active Unreal Windows client now has a deterministic, audited visual overlay over the 33 canonical district boxes, warmer lighting/fog, third-person mouse camera, character preview and responsive role-neutral HUD. All are source increments, not visual acceptance. See [native client presentation](native-client-presentation.md) and ADR 0092.
+
+## Native art revision 2 (#133)
+The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.
