@@ -35,6 +35,7 @@ public sealed class SoloTrainingTests
     {
         var key=new string('a',64);
         var session=new SoloTrainingSession(Guid.NewGuid(),key,"noble",19,6);
+        Assert.True(session.TryClaim(session.MatchId,key));
         for(int i=0;i<14400;i++)session.Advance();
         Assert.True(session.Finished);
         var result=session.Result(key);
@@ -43,6 +44,6 @@ public sealed class SoloTrainingTests
         Assert.Equal(3,result.Scores.Count(s=>s.Bot));
         Assert.Single(result.Scores,s=>!s.Bot);
         Assert.Null(session.Result(new string('b',64)));
-        Assert.NotEmpty(result.Winners);
+        Assert.Equal(result.Scores.Where(s=>s.Score==result.Scores.Max(x=>x.Score)).Select(s=>s.Slot),result.Winners);
     }
 }

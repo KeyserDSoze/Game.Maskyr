@@ -91,4 +91,64 @@ public sealed class TrainingBotTests
         Assert.Equal(VerticalAction.Strike,second.Action);
         Assert.Equal(5,second.Target);
     }
+
+    [Theory]
+    [InlineData("beginner", TrainingDifficulty.Beginner)]
+    [InlineData("standard", TrainingDifficulty.Standard)]
+    [InlineData("expert", TrainingDifficulty.Expert)]
+    public void DifficultyIdsAreExplicitAndRoundTrip(string id,TrainingDifficulty level)
+    {
+        Assert.True(TrainingBotPolicy.TryParse(id,out var parsed));
+        Assert.Equal(level,parsed);
+        Assert.Equal(id,TrainingBotPolicy.Id(level));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Expert")]
+    [InlineData("4")]
+    [InlineData("impossible")]
+    public void UnknownDifficultyIsRejected(string id)
+        =>Assert.False(TrainingBotPolicy.TryParse(id,out _));
+
+    [Fact]
+    public void DifficultyChangesReactionsWithoutInstantOrPerfectParries()
+    {
+        int Count(TrainingDifficulty difficulty,int min,int max)
+        {
+            int count=0;
+            for(int seed=0;seed<256;seed++)
+            {
+                var bot=new TrainingBot(seed,2,difficulty);
+                var bodies=new[]{Body(1,0,0,-12)};
+                for(int tick=100;tick<109;tick++)
+                {
+                    if(bot.Decide(tick,Own(incoming:109),bodies).Action!=VerticalAction.Parry)continue;
+                    Assert.InRange(tick,100+min,100+max);
+                    count++;
+                }
+            }
+            return count;
+        }
+        int beginner=Count(TrainingDifficulty.Beginner,5,7);
+        int standard=Count(TrainingDifficulty.Standard,3,7);
+        int expert=Count(TrainingDifficulty.Expert,2,5);
+        Assert.InRange(beginner,1,255);
+        Assert.InRange(expert,1,255);
+        Assert.True(beginner<standard&&standard<expert);
+    }
+
+    [Fact]
+    public void DefaultStandardKeepsSameDeterministicDecisions()
+    {
+        var implicitBot=new TrainingBot(19,2);
+        var explicitBot=new TrainingBot(19,2,TrainingDifficulty.Standard);
+        var bodies=new[]{Body(1,0,0,-12),Body(4,2,0,-10.8f)};
+        for(int tick=0;tick<300;tick++)
+        {
+            var a=implicitBot.Decide(tick,Own(tick),bodies);
+            var b=explicitBot.Decide(tick,Own(tick),bodies);
+            Assert.Equal((a.Action,a.Target,a.X,a.Z,a.Run),(b.Action,b.Target,b.X,b.Z,b.Run));
+        }
+    }
 }
