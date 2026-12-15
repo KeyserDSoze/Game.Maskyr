@@ -37,6 +37,7 @@ jobs:
           python3 scripts/test-unreal-audio.py
           python3 scripts/test-art-surfaces.py
           python3 scripts/test-character-portraits.py
+          python3 scripts/test-character-materials.py
           python3 scripts/test-unreal-materials.py
           mkdir -p TestResults/Unreal/portraits
           python3 scripts/character-portraits.py TestResults/Unreal/portraits

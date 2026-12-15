@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import runpy
 from pathlib import Path
 import unreal
 
@@ -51,6 +52,33 @@ def import_one(path,dest,kind,skeleton=None):
         raise RuntimeError("Expected imported asset missing: "+expected)
     return result
 
+look_source=runpy.run_path(str(Path(__file__).resolve().parents[3]/"scripts/character-materials.py"))
+def assign_surface_materials(mesh,name,dest):
+    source=look_source["palette"](name)
+    materials=mesh.get_editor_property("materials")
+    seen=set()
+    for slot in materials:
+        imported=slot.get_editor_property("material_interface")
+        labels=[str(slot.get_editor_property("material_slot_name")),str(slot.get_editor_property("imported_material_slot_name"))]
+        if imported:labels.append(imported.get_name())
+        label=look_source["slot_key"](labels,source)
+        if label in seen:raise RuntimeError("Duplicate imported material slot")
+        seen.add(label);style=source[label]
+        base=unreal.load_asset("/Game/Generated/Materials/"+("M_Art2_Textile" if style["family"]=="Textile" else "M_MaskyrStudy"))
+        if not base:raise RuntimeError("Generate materials before skeletal import")
+        instance=tools.create_asset("MI_"+name+"_"+label,dest,unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
+        if not instance:raise RuntimeError("Cannot create character material")
+        unreal.MaterialEditingLibrary.set_material_instance_parent(instance,base)
+        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(instance,"Color",unreal.LinearColor(*style["color"]))
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(instance,"Roughness",style["roughness"])
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(instance,"Metallic",style["metallic"])
+        if style["family"]=="Textile":unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(instance,"Tile",3.)
+        if not assets.save_loaded_asset(instance,only_if_is_dirty=False):raise RuntimeError("Character material save failed")
+        slot.set_editor_property("material_interface",instance)
+    if not seen:raise RuntimeError("No character material slots")
+    mesh.set_editor_property("materials",materials)
+    if not assets.save_loaded_asset(mesh,only_if_is_dirty=False):raise RuntimeError("Character mesh save failed")
+
 skeleton=None
 manifest={"version":2 if expanded else 1,"skeleton":"","characters":{},"animations":{}}
 def record(asset):
@@ -62,6 +90,7 @@ for name in characters:
     if not isinstance(linked,unreal.Skeleton):raise RuntimeError("Missing skeleton")
     if skeleton and linked.get_path_name()!=skeleton.get_path_name():raise RuntimeError("Rig mismatch")
     skeleton=linked
+    if expanded:assign_surface_materials(mesh,name,meshroot+"/"+name)
     manifest["characters"][name]=record(mesh)
 manifest["skeleton"]=skeleton.get_path_name()
 for name in clips:
