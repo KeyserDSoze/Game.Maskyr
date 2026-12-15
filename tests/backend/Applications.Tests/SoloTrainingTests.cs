@@ -46,4 +46,20 @@ public sealed class SoloTrainingTests
         Assert.Null(session.Result(new string('b',64)));
         Assert.Equal(result.Scores.Where(s=>s.Score==result.Scores.Max(x=>x.Score)).Select(s=>s.Slot),result.Winners);
     }
+
+    [Fact]
+    public void SeededMeasurementsAreRepeatableAndBounded()
+    {
+        var a=SoloTrainingSession.Measure(19,TrainingDifficulty.Expert,30);
+        var b=SoloTrainingSession.Measure(19,TrainingDifficulty.Expert,30);
+        Assert.Equal(JsonSerializer.Serialize(a),JsonSerializer.Serialize(b));
+        Assert.Equal(900,a.Ticks);
+        Assert.Equal("expert",a.Difficulty);
+        Assert.Equal(4,a.Scores.Length);
+        Assert.Equal(3,a.BotDistanceMetres.Length);
+        Assert.All(a.BotDistanceMetres,x=>Assert.True(double.IsFinite(x)&&x>=0));
+        Assert.All(a.BotTraversalTicks,x=>Assert.InRange(x,0,a.Ticks));
+        Assert.All(a.BotElevatedTicks,x=>Assert.InRange(x,0,a.Ticks));
+        Assert.True(a.Finished);
+    }
 }
