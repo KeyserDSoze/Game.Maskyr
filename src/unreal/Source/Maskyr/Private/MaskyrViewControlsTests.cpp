@@ -46,6 +46,22 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,11,MakeArrayView(Social)),11);
     TestEqual(TEXT("Hidden lock does not silently select another figure"),
         FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,10,MakeArrayView(Social)),0);
+    C.Yaw=0;C.Pitch=35;C.Distance=650;
+    C.MouseOrbit(20,-10);
+    TestTrue(TEXT("Mouse orbit changes yaw"),C.Yaw>0);
+    TestTrue(TEXT("Mouse pitch changes"),C.Pitch<35);
+    C.MouseOrbit(0,10000);
+    TestEqual(TEXT("Pitch upper clamp"),C.Pitch,65.0);
+    C.MouseOrbit(0,-10000);
+    TestEqual(TEXT("Pitch lower clamp"),C.Pitch,15.0);
+    const FVector Focus(0,0,100),Desired(-600,0,400);
+    FMaskyrCameraMotion Camera;
+    TestTrue(TEXT("Initial placement snaps"),Camera.Resolve(Focus,Desired,1.,.016,true).Equals(Desired,.01));
+    const FVector Blocked=Camera.Resolve(Focus,Desired,.3,.016,false);
+    TestTrue(TEXT("Obstruction retracts immediately"),Blocked.Equals(Focus+(Desired-Focus)*.3,.01));
+    const FVector Recover=Camera.Resolve(Focus,Desired,1.,.016,false);
+    TestTrue(TEXT("Recovery is smooth"),FVector::Dist(Recover,Focus)>FVector::Dist(Blocked,Focus)&&FVector::Dist(Recover,Focus)<FVector::Dist(Desired,Focus));
+    TestTrue(TEXT("Teleport snaps"),Camera.Resolve(Focus+FVector(1000,0,0),Desired+FVector(1000,0,0),1.,.016,true).Equals(Desired+FVector(1000,0,0),.01));
     return true;
 }
 #endif
