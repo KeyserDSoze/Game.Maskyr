@@ -91,12 +91,17 @@ void AMaskyrPracticeHUD::DrawHUD()
         const float PanelW=FMath::Min(W-24,520.f*S),X=(W-PanelW)*.5f,Y=H*.25f;
         DrawRect(Ink,X,Y,PanelW,132*S);
         DrawText(Local(TEXT("LOCAL MENU — match continues"),TEXT("MENU LOCALE — la partita continua")),Gold,X+12*S,Y+12*S,nullptr,S,false);
-        DrawText(Local(TEXT("TAB resume | WASD move | E strike"),TEXT("TAB riprendi | WASD muovi | E attacco")),FLinearColor::White,X+12*S,Y+44*S,nullptr,S*.85f,false);
-        DrawText(Local(TEXT("Arrows orbit | Z/X zoom | F3 diagnostics"),TEXT("Frecce ruota | Z/X zoom | F3 diagnostica")),FLinearColor::White,X+12*S,Y+68*S,nullptr,S*.8f,false);
+        DrawText(Local(TEXT("TAB resume | WASD walk | Shift run | E strike"),TEXT("TAB riprendi | WASD cammina | Shift corri | E attacca")),FLinearColor::White,X+12*S,Y+44*S,nullptr,S*.85f,false);
+        DrawText(Local(TEXT("Q lock | Arrows orbit | Z/X zoom"),TEXT("Q aggancia | Frecce ruota | Z/X zoom")),FLinearColor::White,X+12*S,Y+68*S,nullptr,S*.8f,false);
         DrawText(Local(TEXT("Your input is neutral while this menu is open."),TEXT("Gli input restano neutri con il menu aperto.")),FLinearColor::White,X+12*S,Y+96*S,nullptr,S*.75f,false);
     }
     const auto* Frame=View->DisplayFrame();
     if(!Frame||Frame->OwnId==0||Frame->State!=TEXT("running")||Frame->Cooldowns.Num()!=8)return;
+    if(!View->IsLocalMenuOpen())
+    {
+        if(View->HasTargetLock())DrawText(Local(TEXT("Q — Release lock"),TEXT("Q — Sgancia bersaglio")),Gold,W*.60f,50*S,nullptr,S*.8f,false);
+        if(View->HasStrikeHint())DrawText(Local(TEXT("E — Strike in range"),TEXT("E — Colpo in portata")),Gold,W*.40f,H*.67f,nullptr,S,false);
+    }
     const int32 Columns=W<760?4:8,Rows=8/Columns;
     const float Gap=4*S,CardW=FMath::Min(150*S,(W-24-Gap*(Columns-1))/Columns),CardH=48*S;
     const float Start=(W-(Columns*CardW+(Columns-1)*Gap))*.5f,Y=H-Rows*CardH-(Rows-1)*Gap-12;

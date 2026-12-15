@@ -16,7 +16,9 @@ namespace Maskyr.Rules
         {double x=X-p.X,z=Z-p.Z,h=Height-p.Height;return (float)Math.Sqrt(x*x+z*z+h*h);}
         public SpatialPoint Toward(SpatialPoint p,float t)=>new SpatialPoint(X+(p.X-X)*t,Z+(p.Z-Z)*t,Height+(p.Height-Height)*t);
         public bool Equals(SpatialPoint other)=>X.Equals(other.X)&&Z.Equals(other.Z)&&Height.Equals(other.Height);
-        public override bool Equals(object obj)=>obj is SpatialPoint p&&Equals(p);
+#nullable enable
+        public override bool Equals(object? obj)=>obj is SpatialPoint p&&Equals(p);
+#nullable restore
         public override int GetHashCode()=>unchecked((X.GetHashCode()*397^Z.GetHashCode())*397^Height.GetHashCode());
     }
     public readonly struct SpatialBounds
@@ -139,7 +141,10 @@ namespace Maskyr.Rules
         {
             if(State!=TraversalState.Grounded||!map.TryLink(linkId,out var link)||link==null||
                link.From!=SurfaceId||Position.Distance(link.Entry)>.2f||!world.HasSupport(entity,Position))return false;
-            var points=link.PathFrom(Position);
+            var raw=link.PathFrom(Position);
+            var unique=new List<SpatialPoint>{raw[0]};
+            for(int i=1;i<raw.Length;i++)if(!raw[i].Equals(unique[unique.Count-1]))unique.Add(raw[i]);
+            var points=unique.ToArray();
             var lengths=new float[points.Length];
             for(int i=1;i<points.Length;i++)lengths[i]=lengths[i-1]+points[i-1].Distance(points[i]);
             // Authored paths are finite and bounded; no unreasonably fast/long traversal.

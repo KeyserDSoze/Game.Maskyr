@@ -7,16 +7,55 @@ void FMaskyrViewControls::Adjust(double Orbit,double Zoom,double Seconds)
     Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(Orbit,-1.0,1.0)*100.0*Dt);
     Distance=FMath::Clamp(Distance+FMath::Clamp(Zoom,-1.0,1.0)*500.0*Dt,450.0,1400.0);
 }
-FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused) const
+FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bool bRun) const
 {
     if(!bFocused||bMenu||!FMath::IsFinite(Forward)||!FMath::IsFinite(Right))return FVector2D::ZeroVector;
     const double A=FMath::DegreesToRadians(Yaw);
     const FVector2D F(FMath::Cos(A),FMath::Sin(A)),R(-F.Y,F.X);
     const FVector2D V=F*FMath::Clamp(Forward,-1.0,1.0)+R*FMath::Clamp(Right,-1.0,1.0);
-    return V.SizeSquared()>1.0?V.GetSafeNormal():V;
+    return (V.SizeSquared()>1.0?V.GetSafeNormal():V)*(bRun?1.0:1.5/3.2);
 }
 FVector FMaskyrViewControls::Camera(const FVector& Focus) const
 {
     const double A=FMath::DegreesToRadians(Yaw);
     return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*.92);
+}
+
+bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C)
+{
+    if(Own<=0||C.Id<=0||C.Id==Own||!C.bVisible||Position.ContainsNaN()||C.Position.ContainsNaN())return false;
+    const double Distance=(C.Position-Position).SizeSquared();
+    return Distance>=.000001&&Distance<=16.0*16.0;
+}
+int32 FMaskyrViewControls::ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates)
+{
+    if(!FMath::IsFinite(Yaw))return 0;
+    const double A=FMath::DegreesToRadians(Yaw);
+    const FVector2D Forward(FMath::Cos(A),FMath::Sin(A));
+    int32 Id=0;double Best=-1,Nearest=0;
+    for(const auto& C:Candidates)
+    {
+        if(!RetainLock(Own,Position,C))continue;
+        const FVector2D Delta=C.Position-Position;const double Distance=Delta.Size();
+        if(Distance>12.0)continue;
+        const double Alignment=FVector2D::DotProduct(Delta/Distance,Forward);
+        if(Alignment<.65)continue;
+        if(!Id||Alignment>Best||(Alignment==Best&&(Distance<Nearest||(Distance==Nearest&&C.Id<Id))))
+        {Id=C.Id;Best=Alignment;Nearest=Distance;}
+    }
+    return Id;
+}
+FVector FMaskyrViewControls::LockFocus(const FVector& Own,const FVector& Target) const
+{
+    if(Own.ContainsNaN()||Target.ContainsNaN())return Own;
+    return Own+((Target-Own)*.5).GetClampedToMaxSize(300.0);
+}
+void FMaskyrViewControls::AssistYaw(const FVector& Own,const FVector& Target,double Dt)
+{
+    if(bMenu||Own.ContainsNaN()||Target.ContainsNaN()||!FMath::IsFinite(Dt)||Dt<=0)return;
+    const FVector Delta=Target-Own;
+    if(Delta.SizeSquared2D()<1)return;
+    const double Desired=FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X));
+    const double Limit=120*FMath::Min(Dt,.25);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,Desired),-Limit,Limit));
 }

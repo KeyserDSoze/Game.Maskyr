@@ -34,6 +34,8 @@ public:
     const TArray<FMaskyrFeedbackEvent>& PrivateFeedback() const{return Feedback;}
     bool IsLocalMenuOpen() const{return Controls.bMenu;}
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
+    bool HasTargetLock() const{return LockedId>0;}
+    bool HasStrikeHint() const{return bStrikeHint;}
     FString Diagnostics() const;
     const FMaskyrPracticeObservation* DisplayFrame() const{return !bFailed&&Latest.IsSet()?&Latest.GetValue():nullptr;}
 private:
@@ -74,7 +76,10 @@ private:
     double FrameMs=0,PresentationMs=0,FeedbackUntil=0;
     TArray<FMaskyrFeedbackEvent> Feedback;
     double LastReceive=0,NextInput=0,ConnectedAt=0;
-    int32 HighestSent=0,PendingAbility=0;
+    int32 HighestSent=0,PendingAbility=0,LockedId=0;
+    bool bStrikeHint=false;
+    void UpdateTargetLock(bool bToggle);
+    bool PublicLine(const FMaskyrPublicBody& Own,const FMaskyrPublicBody& Candidate) const;
     bool bPendingStrike=false,bFailed=false,bConnected=false,bTerminal=false;
     void MenuTick(double Now);
     bool SendMenu(const FString& Command);

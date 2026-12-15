@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "MaskyrStudyStage.h"
 #include "MaskyrPracticeHUD.h"
+#include "MaskyrNavigationAudit.h"
 #include "Components/LightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
@@ -260,7 +261,7 @@ void AMaskyrPracticeView::TransportLost()
 }
 void AMaskyrPracticeView::ReturnToMenu()
 {
-    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();
+    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();LockedId=0;bStrikeHint=false;
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
@@ -445,12 +446,59 @@ bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
 }
 void AMaskyrPracticeView::Freeze()
 {
+    LockedId=0;bStrikeHint=false;
     for(auto& Pair:Visuals)
     {
         auto& V=Pair.Value;
         V.Start=V.Target=V.Position;V.StartRotation=V.TargetRotation=V.Rotation;
         V.Elapsed=V.Duration=0;V.Speed=0;V.Gait.Reset(Pair.Key);V.Cadence.Reset();
     }
+}
+bool AMaskyrPracticeView::PublicLine(const FMaskyrPublicBody& Own,const FMaskyrPublicBody& Candidate) const
+{
+    if(!Latest.IsSet()||!Own.bVisible||!Candidate.bVisible||Own.Id==Candidate.Id)return false;
+    const FVector A(Own.Position.X*100,Own.Position.Y*100,0),B(Candidate.Position.X*100,Candidate.Position.Y*100,0);
+    // Conservative visual eligibility, not the server's actual occlusion/strike decision.
+    if(Latest->Map==TEXT("hollow-courtyard-v1")&&!FMaskyrNavigationAudit::ClearSegment(A,B))return false;
+    const FVector2D Delta=Candidate.Position-Own.Position;
+    const double Square=Delta.SizeSquared();
+    if(Square<.000001)return false;
+    for(const auto& Smoke:Latest->Smoke)
+    {
+        if(Smoke.EndsAtMs<=Latest->Tick*1000/30)continue;
+        const double T=FMath::Clamp(FVector2D::DotProduct(Smoke.Position-Own.Position,Delta)/Square,0.0,1.0);
+        if((Own.Position+Delta*T-Smoke.Position).SizeSquared()<=9.0)return false;
+    }
+    return true;
+}
+void AMaskyrPracticeView::UpdateTargetLock(bool bToggle)
+{
+    bStrikeHint=false;
+    if(bFailed||bTerminal||bResuming||Controls.bMenu||!Latest.IsSet()||
+       Latest->State!=TEXT("running")||!Latest->bAlive)
+    {LockedId=0;return;}
+    const auto* Own=Latest->Bodies.FindByPredicate([this](const FMaskyrPublicBody& B){return B.Id==Latest->OwnId;});
+    if(!Own||!Own->bVisible){LockedId=0;return;}
+    if(bToggle&&LockedId){LockedId=0;bToggle=false;}
+    bool bRetained=false;
+    TArray<FMaskyrLockCandidate> Candidates;
+    if(bToggle)Candidates.Reserve(Latest->Bodies.Num());
+    for(const auto& B:Latest->Bodies)
+    {
+        if(B.Id==Own->Id||!B.bVisible)continue;
+        const FVector2D Delta=B.Position-Own->Position;
+        const double Distance=Delta.Size();
+        if(Distance<.001||Distance>16)continue;
+        const bool bRelevant=bToggle||B.Id==LockedId||Distance<=2;
+        if(!bRelevant||!PublicLine(*Own,B))continue;
+        const FMaskyrLockCandidate Candidate{B.Id,B.Position,true};
+        if(B.Id==LockedId)bRetained=FMaskyrViewControls::RetainLock(Own->Id,Own->Position,Candidate);
+        if(bToggle)Candidates.Add(Candidate);
+        if(Distance<=2&&FVector2D::DotProduct(Delta/Distance,Own->Facing)>=.5&&
+           (Latest->Mode!=TEXT("manhunt")||Latest->bHunter))bStrikeHint=true;
+    }
+    if(LockedId&&!bRetained)LockedId=0;
+    if(bToggle)LockedId=FMaskyrViewControls::ChooseLock(Own->Id,Own->Position,Controls.Yaw,Candidates);
 }
 bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
 {
@@ -474,9 +522,18 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
     if(Latest.IsSet())
         if(const auto* Own=Visuals.Find(Latest->OwnId))
         {
-            const FVector P=Own->Position,C=Controls.Camera(P);
+            const FVector P=Own->Position;
+            FVector Focus=P;
+            if(bAnimate&&LockedId)
+                if(const auto* Locked=Visuals.Find(LockedId);Locked&&Locked->bVisible)
+                {
+                    Controls.AssistYaw(P,Locked->Position,Dt);
+                    Focus=Controls.LockFocus(P,Locked->Position);
+                    DrawDebugCircle(GetWorld(),Locked->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);
+                }
+            const FVector C=Controls.Camera(P);
             DetailOrigin=P;
-            SetActorLocationAndRotation(C,(P-C).Rotation());
+            SetActorLocationAndRotation(C,(Focus-C).Rotation());
         }
     if(IsValid(Audio))
     {
@@ -535,8 +592,10 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     if(bResumePending)return;
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool bFocused=FApp::HasFocus();
+    bool bToggleLock=false;
     if(PC&&bFocused)
     {
+        bToggleLock=PC->WasInputKeyJustPressed(EKeys::Q)||PC->WasInputKeyJustPressed(EKeys::Gamepad_RightThumbstick);
         if(PC->WasInputKeyJustPressed(EKeys::Tab))
         {Controls.bMenu=!Controls.bMenu;bPendingStrike=false;PendingAbility=0;}
         if(PC->WasInputKeyJustPressed(EKeys::F3))Controls.bDiagnostics=!Controls.bDiagnostics;
@@ -544,6 +603,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         const double Zoom=int32(PC->IsInputKeyDown(EKeys::X))-int32(PC->IsInputKeyDown(EKeys::Z));
         Controls.Adjust(Orbit,Zoom,FMath::Clamp(static_cast<double>(DeltaSeconds),0.0,.25));
     }
+    UpdateTargetLock(bToggleLock);
     const double Start=FPlatformTime::Seconds();
     if(!RenderBodies(DeltaSeconds,Now)&&!bFailed)Fail();
     PresentationMs=FMath::Lerp(PresentationMs,(FPlatformTime::Seconds()-Start)*1000.0,.1);
@@ -563,7 +623,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     {bPendingStrike=false;PendingAbility=0;return;}
     if(bFocused&&!Controls.bMenu)
     {
-        bPendingStrike|=PC->WasInputKeyJustPressed(EKeys::E);
+        bPendingStrike|=PC->WasInputKeyJustPressed(EKeys::E)||PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom);
         const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
         if(!PendingAbility)for(int32 I=0;I<8;++I)if(PC->WasInputKeyJustPressed(Keys[I])){PendingAbility=I+1;break;}
     }
@@ -572,7 +632,8 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     NextInput=Now+1.0/30.0;
     const double Forward=int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S));
     const double Right=int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A));
-    const FVector2D Axes=Controls.Axes(Forward,Right,bFocused);
+    const bool bRun=PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift);
+    const FVector2D Axes=Controls.Axes(Forward,Right,bFocused,bRun);
     if(!FMaskyrPracticeWire::AbilityAllowed(Latest->EquippedMask,PendingAbility))PendingAbility=0;
     FString Input;
     if(!FMaskyrPracticeWire::Input(HighestSent,Latest->Ack,static_cast<float>(Axes.X),static_cast<float>(Axes.Y),bPendingStrike,PendingAbility,Input)){Fail();return;}
