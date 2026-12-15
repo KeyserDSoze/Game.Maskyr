@@ -64,3 +64,6 @@ Do not tag just to run tests: use test-game-* or .github/test-game-checkpoint.tx
 ## Future web target
 
 UE 5.9 has experimental Wasm/WebGPU support, requiring a compatible source build and browser renderer/toolchain. This is a separate future portability investigation (static hosting for packaged assets, HTTPS and suitable isolation headers, backend networking). Pixel Streaming instead runs UE remotely on a GPU. Neither replaces the Win64 MVP.
+
+## Presentation increment
+Packaging also applies the deterministic facade/paving dressing pass. The native menu previews the selected character; mouse orbit, wheel zoom, contextual HUD, phase-continuous locomotion and spatial footsteps are now implemented in source. F9 requests a local screenshot. See [native client presentation](native-client-presentation.md) for reproduction and visual acceptance gates. Actual native compilation/cook/playtest remains required.

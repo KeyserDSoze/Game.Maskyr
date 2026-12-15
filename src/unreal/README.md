@@ -189,3 +189,6 @@ One person can now launch a local Deathmatch with three AI participants and 24 s
 
 ## Native packaged game MVP (#129)
 Use `scripts/start-maskyr.ps1 -BuildPackage` to prepare assets, cook/package Win64 Development, start the Compose stack and launch the actual game. Existing packaged binaries can be supplied with -GameExe; -ServerOnly starts just services. Training is selected inside Unreal's main menu and uses the managed authoritative training service on local Docker port 8099. See [native game MVP](../../docs/native-game-mvp.md) for prerequisites, controls and explicit release-game-v* tag workflow. Actual native package and human playtest remain required.
+
+## Native presentation polish (#132)
+After generating canonical vertical geometry, use `scripts/unreal-dev.ps1 dress-vertical` for audited surface-only district dressing. Packaging runs this step automatically. The native menu previews all eight selected appearances; the match uses mouse orbit/wheel zoom, contextual HUD, score feedback and common animation/footstep presentation. F9 requests a screenshot. See [native client presentation](../../docs/native-client-presentation.md) for required visual review; source changes are not a native render result.

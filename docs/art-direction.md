@@ -17,3 +17,6 @@ The network presentation is generated from shared authoritative geometry: facade
 
 ## Unreal art study V2
 Unreal is the active engine direction; Unity remains a reference. New live/review stage groups original primitive geometry into instanced shape/material batches, with four articulated rigid avatars, distance gait, idle gestures, two detail levels, 480 paving slabs, layered fountain, facades, decorative arches and market counters. Generated color/roughness/metallic study materials, warm directional/sky lighting and bounded translucent smoke. Original synthesized footsteps and water/wind/market beds. These are first art studies, not final skeletal meshes, photorealistic textures, mocap, Lumen performance measurements or a visually approved game. See docs/unreal-presentation.md.
+
+## Native district polish
+The active Unreal Windows client now has a deterministic, audited visual overlay over the 33 canonical district boxes, warmer lighting/fog, third-person mouse camera, character preview and responsive role-neutral HUD. All are source increments, not visual acceptance. See [native client presentation](native-client-presentation.md) and ADR 0092.
