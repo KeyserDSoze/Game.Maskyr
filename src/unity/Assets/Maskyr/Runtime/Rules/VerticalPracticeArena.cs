@@ -159,6 +159,13 @@ namespace Maskyr.Rules
                 social.Toggle(borrowers[socialRandom.Next(borrowers.Length)].Id,0,presence,SocialLine,Tick);
                 return;
             }
+            // Original members can also end conversations; groups are not permanent fixtures.
+            var members=civilianBodies.Where(b=>Available(b)&&social.Contains(b.Id)).ToArray();
+            if(members.Length>0&&socialRandom.Next(4)==0)
+            {
+                social.Toggle(members[socialRandom.Next(members.Length)].Id,0,presence,SocialLine,Tick);
+                return;
+            }
             var actors=civilianBodies.Where(b=>Available(b)&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length);
@@ -167,22 +174,32 @@ namespace Maskyr.Rules
                 var actor=actors[(first+i)%actors.Length];
                 var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
                 if(candidates.Length==0)continue;
-                var target=candidates[socialRandom.Next(candidates.Length)];
-                if(social.Toggle(actor.Id,target.Id,presence,SocialLine,Tick))break;
+                int start=socialRandom.Next(candidates.Length);
+                bool accepted=false;
+                for(int j=0;j<candidates.Length;j++)
+                    if(social.Toggle(actor.Id,candidates[(start+j)%candidates.Length].Id,presence,SocialLine,Tick))
+                    {accepted=true;break;}
+                if(accepted)break;
             }
         }
         private bool FollowGroup(Body b)
         {
             if(!social.TryGoal(b.Id,Tick,out var goal)&&!(b.Slot==0&&social.TryWanderGoal(b.Id,Tick,out goal)))return false;
-            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f)return false;
+            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
             float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
             if(length>.06f)
             {
                 float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
+                var before=b.Motion.Position;
                 b.Motion.TryWalk(dx*scale,dz*scale,false);
+                social.ReportSteering(b.Id,Tick,before.Distance(b.Motion.Position)<.001f);
             }
-            else if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
+            else
+            {
+                social.ReportSteering(b.Id,Tick,false);
+                if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
+            }
             return true;
         }
         public bool Submit(int slot,VerticalIntent intent)
