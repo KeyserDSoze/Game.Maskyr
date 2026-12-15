@@ -36,4 +36,30 @@ namespace Maskyr.Rules
             return ordinal%Count;
         }
     }
+
+    // Explicit local practice catalog, separate from persisted progression and ranked v1.
+    public static class VerticalAvatarCatalog
+    {
+        public const int LegacyCount=4,ExpandedCount=8;
+        public const string ExpandedVersion="social-v2";
+        private static readonly string[] Extra={"merchant","scholar","artisan","pilgrim"};
+        public static bool ValidSize(int size)=>size==LegacyCount||size==ExpandedCount;
+        public static bool ValidIndex(int index,int size)=>ValidSize(size)&&index>=0&&index<size;
+        public static string IdAt(int index)
+        {
+            if(!ValidIndex(index,ExpandedCount))throw new ArgumentOutOfRangeException(nameof(index));
+            return index<LegacyCount?AvatarCatalog.At(index).Id:Extra[index-LegacyCount];
+        }
+#nullable enable
+        public static int Resolve(int size,string? version,string? choice,string? saved)
+        {
+            if(!ValidSize(size))return -1;
+            if(size==LegacyCount)return version==null&&choice==null?AvatarCatalog.IndexOf(saved):-1;
+            if(version!=ExpandedVersion)return -1;
+            var id=choice??saved;
+            for(int i=0;i<size;i++)if(string.Equals(id,IdAt(i),StringComparison.Ordinal))return i;
+            return -1;
+        }
+#nullable restore
+    }
 }

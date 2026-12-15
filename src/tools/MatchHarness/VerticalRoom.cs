@@ -18,6 +18,7 @@ internal sealed class VerticalRoom:IDisposable
     private readonly VerticalFrameIntegrity integrity;
     private readonly Func<int[],CancellationToken,Task<IVerticalSimulation>> start;
     private readonly int[] selected=new int[4];
+    private readonly int catalogSize;
     private readonly Action<string> close;
     private readonly CancellationTokenSource stop=new();
     private readonly DateTimeOffset waitUntil;
@@ -30,9 +31,10 @@ internal sealed class VerticalRoom:IDisposable
     internal bool Running{get{lock(gate)return simulation is not null&&!terminal;}}
     internal VerticalRoom(string mode,DateTimeOffset expires,Func<CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
         :this(mode,expires,(_,ct)=>start(ct),close){}
-    internal VerticalRoom(string mode,DateTimeOffset expires,Func<int[],CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
+    internal VerticalRoom(string mode,DateTimeOffset expires,Func<int[],CancellationToken,Task<IVerticalSimulation>> start,Action<string> close,int catalogSize=4,int appearanceLimit=6)
     {
-        integrity=new VerticalFrameIntegrity(mode);
+        this.catalogSize=catalogSize;
+        integrity=new VerticalFrameIntegrity(mode,catalogSize,appearanceLimit);
         Mode=mode;ExpiresAt=expires;this.start=start;this.close=close;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2);
     }
@@ -42,7 +44,7 @@ internal sealed class VerticalRoom:IDisposable
     {
         lock(gate)
         {
-            if(terminal||starting is not null||slot<1||slot>4||(appearance.HasValue&&(appearance.Value<0||appearance.Value>=AvatarCatalog.Count))||player==Guid.Empty||peers.ContainsKey(slot)||identities.Contains(player)||
+            if(terminal||starting is not null||slot<1||slot>4||(appearance.HasValue&&!VerticalAvatarCatalog.ValidIndex(appearance.Value,catalogSize))||player==Guid.Empty||peers.ContainsKey(slot)||identities.Contains(player)||
                DateTimeOffset.UtcNow>=ExpiresAt||DateTimeOffset.UtcNow>=waitUntil)return null;
             var peer=new VerticalPeer(slot);peers.Add(slot,peer);identities.Add(player);selected[slot-1]=appearance??slot-1;
             peer.Frames.Writer.TryWrite(Status("waiting"));
@@ -138,11 +140,11 @@ internal sealed class VerticalDirectory(PracticeClosureQueue closures,VerticalSi
 {
     private readonly object gate=new();
     private readonly Dictionary<Guid,VerticalRoom> rooms=new();
-    internal (VerticalRoom Room,VerticalPeer Peer)? Attach(HarnessAdmission a)
+    internal (VerticalRoom Room,VerticalPeer Peer)? Attach(HarnessAdmission a,string? catalog=null,string? character=null)
     {
         if(a.Kind!="practice"||a.Resumed||a.Population!=4||a.PolicyVersion!="alpha-v1"||!PracticeModeCatalog.Supports(a.Mode)||
            a.MatchId==Guid.Empty||a.PlayerId==Guid.Empty||a.Slot is <1 or >4||a.MatchExpiresAt<=DateTimeOffset.UtcNow)return null;
-        int appearance=AvatarCatalog.IndexOf(a.CharacterId);
+        int appearance=VerticalAvatarCatalog.Resolve(factory.CatalogSize,catalog,character,a.CharacterId);
         if(appearance<0)return null;
         lock(gate)
         {
@@ -150,7 +152,7 @@ internal sealed class VerticalDirectory(PracticeClosureQueue closures,VerticalSi
             {
                 if(rooms.Count>=32)return null;
                 room=new VerticalRoom(a.Mode,a.MatchExpiresAt,(choices,ct)=>factory.CreateAsync(a.Mode,ct,choices),
-                    state=>closures.Items.Writer.TryWrite(new PracticeClosure(a.MatchId,state)));
+                    state=>closures.Items.Writer.TryWrite(new PracticeClosure(a.MatchId,state)),factory.CatalogSize,factory.AppearanceLimit);
                 rooms.Add(a.MatchId,room);
             }
             if(room.Mode!=a.Mode||room.ExpiresAt!=a.MatchExpiresAt)return null;

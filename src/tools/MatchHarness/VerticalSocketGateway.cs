@@ -7,7 +7,7 @@ namespace Game.Maskyr.MatchHarness;
 internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,VerticalDirectory directory)
 {
     private readonly SemaphoreSlim capacity=new(64,64);
-    private sealed record Hello(int Version,string Ticket);
+    private sealed record Hello(int Version,string Ticket,string? Catalog=null,string? Character=null);
     private static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
     {PropertyNameCaseInsensitive=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,
         MaxDepth=4,RespectRequiredConstructorParameters=true,AllowDuplicateProperties=false};
@@ -32,7 +32,7 @@ internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,Vert
                     if(hello?.Version==2&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit))
                     {
                         var accepted=await admission.AdmitVerticalAsync(matchId,token,handshake.Token);
-                        if(accepted is not null&&accepted.MatchId==matchId)attached=directory.Attach(accepted);
+                        if(accepted is not null&&accepted.MatchId==matchId)attached=directory.Attach(accepted,hello.Catalog,hello.Character);
                     }
                 }
                 if(attached is not { } pair)

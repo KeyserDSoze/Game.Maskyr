@@ -13,6 +13,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
 {
     private readonly Process process;
     private readonly TcpClient socket;
+    private readonly int catalogSize;
     private readonly NetworkStream stream;
     private readonly VerticalMailbox mailbox=new();
     private readonly SemaphoreSlim gate=new(1,1);
@@ -22,9 +23,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
     private int[] ownIds=Array.Empty<int>();
     private int[] entityIds=Array.Empty<int>();
     private int[] appearances=Array.Empty<int>();
-    private VerticalWorkerConnection(Process process,TcpClient socket)
-    {this.process=process;this.socket=socket;stream=socket.GetStream();}
-    internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct,int[]? selected=null,int appearanceLimit=6)
+    private VerticalWorkerConnection(Process process,TcpClient socket,int catalogSize)
+    {this.process=process;this.socket=socket;this.catalogSize=catalogSize;stream=socket.GetStream();}
+    internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct,int[]? selected=null,int appearanceLimit=6,int catalogSize=4)
     {
         if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Native study requires Win64.");
         if(!PracticeModeCatalog.Supports(mode)||!File.Exists(executable)||!File.Exists(library)||!File.Exists(project))
@@ -45,7 +46,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
                    name.Contains("PASSWORD",StringComparison.OrdinalIgnoreCase)||name.Contains("CONNECTIONSTRING",StringComparison.OrdinalIgnoreCase))
                     info.Environment.Remove(name);
             var choices=selected??Enumerable.Range(0,4).ToArray();
-            if(choices.Length!=4||choices.Any(i=>i<0||i>=AvatarCatalog.Count)||appearanceLimit is not (4 or 6 or 8))throw new ArgumentException("Invalid worker palette.");
+            if(choices.Length!=4||choices.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize))||appearanceLimit is not (4 or 6 or 8))throw new ArgumentException("Invalid worker palette.");
+            info.Environment["MASKYR_VERTICAL_CATALOG_SIZE"]=catalogSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
             info.Environment["MASKYR_VERTICAL_APPEARANCES"]=string.Join(",",choices);
             info.Environment["MASKYR_VERTICAL_APPEARANCE_LIMIT"]=appearanceLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
             info.Environment["MASKYR_SCENE_KEY"]=secret;
@@ -54,7 +56,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
             info.Environment["MASKYR_UNREAL_PROJECT"]=Path.GetFullPath(project);
             child=Process.Start(info)??throw new InvalidOperationException("Worker launch failed.");
             peer=await listener.AcceptTcpClientAsync(timeout.Token);peer.NoDelay=true;
-            var connection=new VerticalWorkerConnection(child,peer);
+            var connection=new VerticalWorkerConnection(child,peer,catalogSize);
             var hello=await SceneBridgeCodec.ReadPacketAsync(connection.stream,timeout.Token);
             if(!CryptographicOperations.FixedTimeEquals(hello,Encoding.ASCII.GetBytes(secret)))throw new InvalidDataException("Worker authentication failed.");
             connection.Accept(await SceneBridgeCodec.ReadPacketAsync(connection.stream,timeout.Token),0);
@@ -90,7 +92,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 throw new InvalidDataException("Invalid body motion.");
             if(!(pos.GetProperty("X").GetSingle() is >=-40 and <=40)||!(pos.GetProperty("Z").GetSingle() is >=-30 and <=30)||
                !(pos.GetProperty("Height").GetSingle() is >=-2 and <=18)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
-               !(body.GetProperty("Appearance").GetInt32() is >=0 and <=3))throw new InvalidDataException("Invalid spatial body.");
+               !VerticalAvatarCatalog.ValidIndex(body.GetProperty("Appearance").GetInt32(),catalogSize))throw new InvalidDataException("Invalid spatial body.");
         }
         foreach(var p in own)
         {
@@ -105,7 +107,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(alive!=body.GetProperty("Visible").GetBoolean()||body.GetProperty("Staggered").GetBoolean()!=(stun>0)||
                (incoming!=0&&(incoming<=expected||incoming>expected+9))||(stun!=0&&(stun<=expected||stun>expected+150))||
                (!alive&&(incoming!=0||stun!=0))||p.GetProperty("Score").GetInt32() is <-48000 or >72000||
-               p.GetProperty("TargetAppearance").GetInt32() is <-1 or >3||p.GetProperty("Round").GetInt32() is <0 or >2)
+               (p.GetProperty("TargetAppearance").GetInt32() is var target&&target!=-1&&!VerticalAvatarCatalog.ValidIndex(target,catalogSize))||p.GetProperty("Round").GetInt32() is <0 or >2)
                 throw new InvalidDataException("Invalid private spatial state.");
             if(expected==0&&(!alive||p.GetProperty("Ack").GetInt32()!=0||p.GetProperty("Score").GetInt32()!=0||incoming!=0||stun!=0))
                 throw new InvalidDataException("Invalid initial private state.");

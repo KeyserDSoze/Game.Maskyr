@@ -31,7 +31,9 @@ namespace Maskyr.Rules
         internal static void ArrangeFormations(int[] values,int[][] groups)
         {
             if(groups.Length<2)return;
-            var first=groups[0];var reserved=new HashSet<int>(first);
+            // At eight looks and 24 civilians, a balanced quartet is impossible; use a homogeneous pair instead.
+            var first=groups.FirstOrDefault(g=>values.GroupBy(x=>x).Any(v=>v.Count()>=g.Length))??groups[0];
+            var reserved=new HashSet<int>(first);
             var same=values.GroupBy(x=>x).Where(g=>g.Count()>=first.Length).OrderBy(g=>Array.IndexOf(values,g.Key)).FirstOrDefault();
             if(same!=null)
                 foreach(int seat in first)
@@ -42,7 +44,7 @@ namespace Maskyr.Rules
                     if(reserved.Contains(other))throw new InvalidOperationException("Palette arrangement failed.");
                     int swap=values[seat];values[seat]=values[other];values[other]=swap;
                 }
-            var second=groups[1];
+            var second=groups.First(g=>!ReferenceEquals(g,first));
             if(second.All(i=>values[i]==values[second[0]]))
                 for(int i=0;i<values.Length;i++)if(!reserved.Contains(i)&&!second.Contains(i)&&values[i]!=values[second[0]])
                 {int seat=second[1],swap=values[seat];values[seat]=values[i];values[i]=swap;break;}

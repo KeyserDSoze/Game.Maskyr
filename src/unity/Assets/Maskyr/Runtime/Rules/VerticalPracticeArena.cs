@@ -84,7 +84,7 @@ namespace Maskyr.Rules
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
@@ -98,10 +98,10 @@ namespace Maskyr.Rules
             this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
-            if(selected.Length!=4||selected.Any(i=>i<0||i>=AvatarCatalog.Count))throw new ArgumentException("Four selected appearances required.");
+            if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
             var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
-                ?Enumerable.Range(0,crowd.Length).Select(i=>i%AvatarCatalog.Count).ToArray()
-                :CrowdPalette.Create(selected,AvatarCatalog.Count,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
+                ?Enumerable.Range(0,crowd.Length).Select(i=>i%catalogSize).ToArray()
+                :CrowdPalette.Create(selected,catalogSize,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
             if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,VerticalStudyRoster.GroupOrdinals());
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}

@@ -4,7 +4,7 @@ using Maskyr.Rules;
 namespace Game.Maskyr.MatchHarness;
 
 // Validate all recipients before publishing any part of a worker frame.
-internal sealed class VerticalFrameIntegrity(string mode)
+internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int appearanceLimit=6)
 {
     private int tick=-1;
     private int[] ids=[],appearances=[],owners=[],acks=[];
@@ -33,7 +33,8 @@ internal sealed class VerticalFrameIntegrity(string mode)
                 nextIds=list.Select(b=>b.GetProperty("entityId").GetInt32()).ToArray();
                 nextAppearances=list.Select(b=>b.GetProperty("appearance").GetInt32()).ToArray();
                 if(nextIds.Any(id=>id<=0)||!nextIds.SequenceEqual(nextIds.Distinct().OrderBy(i=>i))||
-                    nextAppearances.Any(a=>a<0||a>=AvatarCatalog.Count))throw new InvalidDataException("Invalid public roster.");
+                    nextAppearances.Any(a=>!VerticalAvatarCatalog.ValidIndex(a,catalogSize))||
+                    nextAppearances.Distinct().Count()!=Math.Min(catalogSize,appearanceLimit))throw new InvalidDataException("Invalid public roster.");
                 if(tick>=0&&(!ids.SequenceEqual(nextIds)||!appearances.SequenceEqual(nextAppearances)))
                     throw new InvalidDataException("Changed public roster.");
                 foreach(var b in list)
@@ -53,6 +54,8 @@ internal sealed class VerticalFrameIntegrity(string mode)
             var self=root.GetProperty("self");
             if(self.EnumerateObject().Count()!=13)throw new InvalidDataException("Invalid private schema.");
             _ = self.GetProperty("social").GetBoolean();
+            int targetAppearance=self.GetProperty("targetAppearance").GetInt32();
+            if(targetAppearance!=-1&&!VerticalAvatarCatalog.ValidIndex(targetAppearance,catalogSize))throw new InvalidDataException("Invalid target appearance.");
             int owner=self.GetProperty("entityId").GetInt32(),ack=self.GetProperty("ack").GetInt32();
             nextOwners[slot]=owner;nextAcks[slot]=ack;
             int index=Array.IndexOf(nextIds,owner);

@@ -9,7 +9,7 @@ namespace Game.Maskyr.UnrealWorker;
 // Explicitly selected experimental native process; no managed fallback.
 internal static class VerticalWorker
 {
-    internal static void Run(string library,string project,int port,string key,string mode,int seed,int[] selected,int appearanceLimit)
+    internal static void Run(string library,string project,int port,string key,string mode,int seed,int[] selected,int appearanceLimit,int catalogSize=4)
     {
         if(port<1||port>65535||key.Length!=64||!key.All(Uri.IsHexDigit)||!PracticeModeCatalog.Supports(mode))
             throw new ArgumentException("Invalid vertical worker configuration.");
@@ -23,7 +23,7 @@ internal static class VerticalWorker
         var district=VerticalDistrict.Create();
         using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
         var arena=new VerticalPracticeArena(district,world,mode,seed,
-            VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit);
+            VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
         var options=new JsonSerializerOptions{IncludeFields=true,IgnoreReadOnlyProperties=true};
         void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
             entities=arena.PublicSnapshot(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray()},options));
