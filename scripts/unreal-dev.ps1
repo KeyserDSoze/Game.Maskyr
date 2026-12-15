@@ -186,6 +186,11 @@ switch($Action){
         $fixture=Join-Path $fixtureDir 'gateway-v1.json'
         & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --unreal-wire-fixtures $fixture
         if($LASTEXITCODE -ne 0 -or !(Test-Path $fixture)){throw 'C# fixture generation failed'}
+        $vertical=Join-Path $fixtureDir 'gateway-v2-study.json'
+        Remove-Item $vertical -ErrorAction SilentlyContinue
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-wire-fixtures $vertical
+        if($LASTEXITCODE -ne 0 -or !(Test-Path $vertical)){throw 'C# v2 study fixture generation failed'}
+        $env:MASKYR_VERTICAL_WIRE_FIXTURES=$vertical
         $env:MASKYR_UNREAL_WIRE_FIXTURES=$fixture
         $report=Join-Path $root 'TestResults/Unreal/presentation'
         New-Item -ItemType Directory -Force $report | Out-Null
@@ -197,7 +202,7 @@ switch($Action){
             & python (Join-Path $root 'scripts/check-unreal-benchmark.py') $result
             if($LASTEXITCODE -ne 0){throw 'Presentation benchmark report gate failed'}
         } finally {
-            Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES -ErrorAction SilentlyContinue
+            Remove-Item Env:MASKYR_UNREAL_WIRE_FIXTURES,Env:MASKYR_VERTICAL_WIRE_FIXTURES -ErrorAction SilentlyContinue
             Remove-Item Env:MASKYR_UNREAL_PRESENTATION_REPORT -ErrorAction SilentlyContinue
         }
     }

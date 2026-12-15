@@ -36,6 +36,46 @@ internal static class VerticalStudyExport
                 targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter}
         });
     }
+    internal static byte[] Fixtures()
+    {
+        var cases=new List<object>();
+        foreach(string mode in new[]{"assassinate","manhunt"})
+        {
+            var d=VerticalDistrict.Create();bool teams=mode=="manhunt";
+            var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,17,
+                teams?new[]{new SpatialSpawn(1,new(0,-10.5f,0)),new SpatialSpawn(2,new(8,-12,0)),
+                    new SpatialSpawn(3,new(0,-12,0)),new SpatialSpawn(4,new(5,-12,0))}:
+                    new[]{new SpatialSpawn(1,new(0,-12,0)),new SpatialSpawn(2,new(0,-10.5f,0)),
+                    new SpatialSpawn(3,new(5,-12,0)),new SpatialSpawn(4,new(8,-12,0))},Array.Empty<SpatialPoint>());
+            var frames=Enumerable.Range(0,4).Select(_=>new List<object>()).ToArray();
+            void Capture()
+            {
+                for(int slot=1;slot<=4;slot++)
+                    frames[slot-1].Add(new{highestSent=a.PrivateFor(slot).Ack,json=System.Text.Encoding.UTF8.GetString(Snapshot(a,slot,mode))});
+            }
+            void Submit(int slot,VerticalIntent intent)
+            {if(!a.Submit(slot,intent))throw new InvalidOperationException("Fixture intent rejected.");}
+            Capture();
+            int attacker=teams?3:1,victim=teams?1:2;
+            Submit(attacker,new VerticalIntent(1,0,0,false,VerticalAction.Strike,a.PrivateFor(victim).EntityId));a.Step();Capture();
+            if(!teams)
+            {
+                Submit(2,new VerticalIntent(1,0,0,false,VerticalAction.Parry));a.Step();Capture();
+                Submit(2,new VerticalIntent(2,0,0,false,VerticalAction.Strike,a.PrivateFor(1).EntityId));a.Step();Capture();
+            }
+            for(int i=0;i<9;i++)a.Step();
+            Capture();
+            int jumper=teams?4:3;
+            Submit(jumper,new VerticalIntent(1,0,1,true,VerticalAction.Jump));a.Step();
+            for(int i=0;i<12;i++)a.Step();
+            Capture();
+            for(int i=0;i<30;i++)a.Step();
+            Capture();
+            for(int i=0;i<4;i++)cases.Add(new{mode,slot=i+1,frames=frames[i]});
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(cases);
+    }
+    internal static void WriteFixtures(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Fixtures());
     internal static void WriteLayout(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Layout());
     internal static void Probe()
     {

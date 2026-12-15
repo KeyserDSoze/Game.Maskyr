@@ -60,7 +60,7 @@ namespace Maskyr.Rules
         }
         private sealed class Input
         {
-            public int Ack,Received;
+            public int Ack,Received,ActionReceived;
             public float X,Z;
             public bool Run;
             public VerticalAction Action;
@@ -105,7 +105,8 @@ namespace Maskyr.Rules
             if(Finished||!intent.Valid||!inputs.TryGetValue(slot,out var input)||!players[slot].Visible||
                intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
             input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;
-            if(input.Action==VerticalAction.None){input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;}
+            if(input.Action==VerticalAction.None&&intent.Action!=VerticalAction.None)
+            {input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;}
             return true;
         }
         public void Detach(int slot)
@@ -157,6 +158,7 @@ namespace Maskyr.Rules
                 {
                     var input=inputs[b.Slot];
                     if(Tick-input.Received>8)input.Clear();
+                    if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
                         if(input.Action==VerticalAction.Jump)b.Motion.TryJump(input.X,input.Z,input.Run);
@@ -174,13 +176,13 @@ namespace Maskyr.Rules
             foreach(int slot in OrderedSlots())
             {
                 var b=players[slot];var input=inputs[slot];
-                if(input.Action==VerticalAction.Parry&&Tick-input.Received<=8&&
+                if(input.Action==VerticalAction.Parry&&Tick-input.ActionReceived<=8&&
                    combat.TryParry(b.Id,out int attacker)&&bodies.TryGetValue(attacker,out var other))Face(b,other.Motion.Position);
             }
             foreach(int slot in OrderedSlots())
             {
                 var b=players[slot];var input=inputs[slot];
-                if(input.Action==VerticalAction.Strike&&Tick-input.Received<=8)
+                if(input.Action==VerticalAction.Strike&&Tick-input.ActionReceived<=8)
                     combat.TryBegin(b.Id,mode,match.IsHunter(slot));
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }

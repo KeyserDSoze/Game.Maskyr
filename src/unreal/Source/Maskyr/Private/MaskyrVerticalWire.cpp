@@ -1,0 +1,98 @@
+#include "MaskyrVerticalWire.h"
+#include "MaskyrPracticeWire.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonWriter.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+    using FObject=TSharedPtr<FJsonObject>;
+    bool Type(const FObject& O,const TCHAR* Key,EJson E)
+    {const auto* V=O.IsValid()?O->Values.Find(Key):nullptr;return V&&V->IsValid()&&(*V)->Type==E;}
+    bool Num(const FObject& O,const TCHAR* Key,double Min,double Max,double& V)
+    {return Type(O,Key,EJson::Number)&&O->TryGetNumberField(Key,V)&&FMath::IsFinite(V)&&V>=Min&&V<=Max;}
+    bool Int(const FObject& O,const TCHAR* Key,int32 Min,int32 Max,int32& V)
+    {double N=0;if(!Num(O,Key,Min,Max,N)||N!=static_cast<int32>(N))return false;V=static_cast<int32>(N);return true;}
+    bool Bool(const FObject& O,const TCHAR* Key,bool& V){return Type(O,Key,EJson::Boolean)&&O->TryGetBoolField(Key,V);}
+    bool Str(const FObject& O,const TCHAR* Key,FString& V){return Type(O,Key,EJson::String)&&O->TryGetStringField(Key,V);}
+    bool Pos(const FObject& O,FVector& V)
+    {
+        double X=0,Y=0,Z=0;
+        if(!Num(O,TEXT("x"),-40,40,X)||!Num(O,TEXT("z"),-30,30,Y)||!Num(O,TEXT("height"),-2,18,Z))return false;
+        V=FVector(X,Y,Z);return true;
+    }
+    bool Body(const FObject& O,FMaskyrVerticalBody& B)
+    {
+        double X=0,Y=0,S=0;
+        if(!O.IsValid()||O->Values.Num()!=12||!Int(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Int(O,TEXT("appearance"),0,3,B.Appearance)||
+           !Pos(O,B.Position)||!Num(O,TEXT("facingX"),-1.001,1.001,X)||!Num(O,TEXT("facingZ"),-1.001,1.001,Y)||
+           !Num(O,TEXT("speed"),0,32,S)||!Bool(O,TEXT("visible"),B.bVisible)||!Str(O,TEXT("motion"),B.Motion)||
+           !Bool(O,TEXT("windup"),B.bWindup)||!Bool(O,TEXT("staggered"),B.bStaggered))return false;
+        B.Facing=FVector2D(X,Y);B.Speed=static_cast<float>(S);
+        return FMath::Abs(B.Facing.SizeSquared()-1)<.01&&
+            (B.Motion==TEXT("grounded")||B.Motion==TEXT("traversing")||B.Motion==TEXT("interrupted")||B.Motion==TEXT("airborne"))&&
+            !(B.bWindup&&B.bStaggered)&&(!B.bWindup||B.bVisible)&&(!B.bStaggered||B.bVisible)&&
+            (B.bVisible||B.Speed==0);
+    }
+}
+bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Prev,
+    int32 HighestSent,FMaskyrVerticalObservation& Out)
+{
+    if(Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
+    FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8||
+       !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
+       !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
+       !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
+       F.RemainingMs!=480000-F.Tick*1000/30||F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running")))return false;
+    if(Prev&&(Prev->State==TEXT("finished")||Prev->Mode!=F.Mode||F.Tick<Prev->Tick))return false;
+    const FObject* Self=nullptr;FVector OwnPos;
+    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=12||
+       !Int(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||!Int(*Self,TEXT("ack"),0,HighestSent,F.Ack)||
+       !Int(*Self,TEXT("score"),-48000,72000,F.Score)||!Pos(*Self,OwnPos)||!Bool(*Self,TEXT("alive"),F.bAlive)||
+       !Int(*Self,TEXT("incomingUntilTick"),0,F.Tick+9,F.IncomingUntil)||
+       !Int(*Self,TEXT("stunnedUntilTick"),0,F.Tick+150,F.StunnedUntil)||
+       !Int(*Self,TEXT("targetAppearance"),-1,3,F.TargetAppearance)||!Int(*Self,TEXT("round"),0,2,F.Round)||
+       !Bool(*Self,TEXT("hunter"),F.bHunter))return false;
+    if((F.IncomingUntil!=0&&F.IncomingUntil<=F.Tick)||(F.StunnedUntil!=0&&F.StunnedUntil<=F.Tick)||
+       (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
+       (F.Mode==TEXT("manhunt")?(F.Round!=(F.Tick<7200?1:2)||F.TargetAppearance!=-1):(F.Round!=0||F.bHunter)))return false;
+    if(Prev&&(F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack))return false;
+    const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
+    if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()<4||Items->Num()>304)return false;
+    TSet<int32> Ids;bool bOwn=false;int32 LastId=0;
+    for(const auto& Item:*Items)
+    {
+        FMaskyrVerticalBody B;
+        if(!Item.IsValid()||Item->Type!=EJson::Object||!Body(Item->AsObject(),B)||Ids.Contains(B.Id)||B.Id<=LastId)return false;
+        Ids.Add(B.Id);LastId=B.Id;
+        if(B.Id==F.OwnId)
+        {
+            if(!B.Position.Equals(OwnPos,.00001)||B.bVisible!=F.bAlive||B.bStaggered!=(F.StunnedUntil>0))return false;
+            bOwn=true;
+        }
+        F.Bodies.Add(MoveTemp(B));
+    }
+    if(!bOwn)return false;
+    if(Prev)
+    {
+        if(Prev->Bodies.Num()!=F.Bodies.Num())return false;
+        for(int32 I=0;I<F.Bodies.Num();++I)
+            if(Prev->Bodies[I].Id!=F.Bodies[I].Id||Prev->Bodies[I].Appearance!=F.Bodies[I].Appearance)return false;
+    }
+    Out=MoveTemp(F);return true;
+}
+bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,bool bRun,const FString& Action,int32 Target,int32 Link,FString& Out)
+{
+    if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
+       !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry"))||
+       (Action==TEXT("strike")?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
+    auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
+    O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);
+    O->SetStringField(TEXT("action"),Action);O->SetNumberField(TEXT("target"),Target);O->SetNumberField(TEXT("link"),Link);
+    FString Encoded;
+    if(!FJsonSerializer::Serialize(O,TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Encoded)))return false;
+    Out=MoveTemp(Encoded);++HighestSent;return true;
+}

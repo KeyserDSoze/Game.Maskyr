@@ -78,7 +78,7 @@ public sealed class VerticalArenaTests
         for(int i=0;i<45&&b.State!=TraversalState.Grounded;i++){b.Step();peak=Math.Max(peak,b.Position.Height);}
         Assert.InRange(peak,.9f,1.1f);
         Assert.Equal(TraversalState.Grounded,b.State);
-        Assert.Equal(0,b.Position.Height);
+        Assert.Equal(0f,b.Position.Height);
         Assert.InRange(b.Position.X,2.8f,3.1f);
     }
 }
