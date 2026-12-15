@@ -20,8 +20,10 @@ namespace Maskyr.Rules
             Shuffle(extra,random);
             chosen.AddRange(extra.Take(Math.Min(capacity,count)-chosen.Count));
             // Balanced pool, so a chosen appearance cannot be uniquely human.
+            var pool=chosen.ToArray();
+            Shuffle(pool,random); // remainder assignment must not reveal which appearances were selected
             var result=new int[count];
-            for(int i=0;i<count;i++)result[i]=chosen[i%chosen.Count];
+            for(int i=0;i<count;i++)result[i]=pool[i%pool.Length];
             Shuffle(result,random);
             return result;
         }
