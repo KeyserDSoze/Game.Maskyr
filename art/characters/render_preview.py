@@ -20,7 +20,7 @@ def light(name,position,energy,size,color):
     lamp.data.color=color
     lamp.rotation_euler=(Vector((0,0,1.0))-lamp.location).to_track_quat("-Z","Y").to_euler()
 
-for name in ("noble","alchemist","mercenary","phantom"):
+for name in ("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
     scene.render.fps=30
@@ -59,4 +59,4 @@ for name in ("noble","alchemist","mercenary","phantom"):
         scene.render.filepath=str(output/(name+"_"+label+".png"))
         bpy.ops.render.render(write_still=True)
         if not Path(scene.render.filepath).is_file():raise RuntimeError("Preview missing")
-print("MASKYR_CHARACTER_PREVIEWS_OK images=8")
+print("MASKYR_CHARACTER_PREVIEWS_OK images=16")

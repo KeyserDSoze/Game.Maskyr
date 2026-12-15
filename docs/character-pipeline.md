@@ -23,3 +23,7 @@ Four actual self-contained glTF 2.0 files now live in art/characters: noble, alc
 
 ## Match-local appearance pool
 #121 preserves each selected avatar and fills a 4/6/8 appearance cap with random available archetypes, then distributes civilian doubles. Four committed models currently cap actual variety at four. Adding two/four more original character assets and unlock/catalog entries is required before six/eight distinct appearances can be used. Group clothing/silhouette remains identical for human and civilian copies.
+
+## Eight model source candidates — 2026-12-15
+
+Additional project-owned sources: merchant (4,054 vertices), scholar (3,357), artisan (3,535), pilgrim (3,509). All are self-contained skinned glTFs with the same 21-joint hierarchy, eight material slots and eleven animations. Direct readback checked finite geometry, normalized normals/weights, skin/index bounds and motion quaternion normalization. The original four generator results were checked unchanged before publication. Preview pipeline now covers all eight front/back (16 images). Existing active FBX and Unreal import are deliberately unchanged until versioned catalog, unlocks, selection, protocol and rendering are ready; never introduce known NPC-only figures. No native render or deformation acceptance yet.

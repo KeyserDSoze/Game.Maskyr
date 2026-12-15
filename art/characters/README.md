@@ -8,3 +8,9 @@ Four standalone glTF 2.0 sources. Each embeds its binary mesh/skin/motion data; 
 - phantom.gltf — hood and mantle
 
 Reproduce: node art/characters/regenerate.mjs. Structural regression: node art/characters/test-model-pack.mjs (explicit full suite). All four generated files are sources under repository licensing; no third-party content. Blender and Unreal tools create local artifacts, never overwrite approved assets. Open glTF in a compatible model editor/viewer. See docs/character-pipeline.md for import and review gates.
+
+## Additional candidate pack (#121)
+
+Four distinct original skinned sources are staged: merchant (wide felt hat, double-breasted vest and travelling purse), scholar (tall cap, collar and folio), artisan (apron, rolled cuffs and close cap), pilgrim (mantle and scarf). All share the same 21-joint rig, eleven clips, eight PBR materials and alpha proportions as the original active four. The generator and structural regression cover all eight; the Blender front/back preview command now expects sixteen images. Existing four source models are byte-for-byte unchanged by the generator extension.
+
+Candidates are **not selectable or spawned in a live match yet**. They must be enabled together with versioned trusted loadout selection, client validation, both rendering paths and engine acceptance. NPC-exclusive appearances would be a stealth information leak. Existing active FBX/Unreal import stays four. See #121 and #118.

@@ -45,7 +45,7 @@ if($Action -eq 'preview-character-pack'){
     if(!$Blender -or !(Test-Path $Blender)){throw 'Set MASKYR_BLENDER to Blender executable'}
     $directory=Join-Path $root ('TestResults/Unreal/character-preview/'+[Guid]::NewGuid().ToString('N'))
     & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $root 'art/characters/render_preview.py') -- $directory
-    if($LASTEXITCODE -ne 0 -or @(Get-ChildItem $directory -Filter '*.png' -ErrorAction SilentlyContinue).Count -ne 8){throw 'Character preview generation failed'}
+    if($LASTEXITCODE -ne 0 -or @(Get-ChildItem $directory -Filter '*.png' -ErrorAction SilentlyContinue).Count -ne 16){throw 'Character preview generation failed'}
     Write-Output "Character previews: $directory"
     exit 0
 }
