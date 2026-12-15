@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildCharacter, archetypes, clips } from "./generate-models.mjs";
+import { buildCharacter, archetypes, candidateArchetypes, clips } from "./generate-models.mjs";
 
+assert.deepEqual(archetypes,["noble","alchemist","mercenary","phantom"]);
+assert.deepEqual(candidateArchetypes,["merchant","scholar","artisan","pilgrim"]);
+const all=[...archetypes,...candidateArchetypes];
+assert.equal(new Set(all).size,8);
+const visualSignatures=new Set();
 let signature;
-for(const name of archetypes){
+for(const name of all){
     const doc=buildCharacter(name);
     assert.equal(doc.asset.version,"2.0");
+    const visual=JSON.stringify(doc.materials)+doc.buffers[0].uri;
+    assert.ok(!visualSignatures.has(visual),"Duplicate visual model "+name);
+    visualSignatures.add(visual);
     assert.equal(doc.skins.length,1);
     assert.equal(doc.animations.length,clips.length);
     assert.deepEqual(doc.animations.map(a=>a.name),clips);
