@@ -38,6 +38,7 @@ for(const file of [...all,"social-motion"]){
         assert.equal(pos.length,j.length);assert.equal(pos.length,w.length);assert.equal(pos.length,norm.length);
         for(let i=0;i<pos.length;i++){
             assert.ok(pos[i].every(Number.isFinite));
+            assert.ok(pos[i][1]>=-.03&&pos[i][1]<=2.05&&Math.abs(pos[i][0])<.54&&Math.abs(pos[i][2])<.32);
             assert.ok(Math.abs(Math.hypot(...norm[i])-1)<.001);
             assert.ok(j[i].every(x=>x>=0&&x<joints.length));
             assert.ok(w[i].every(x=>x>=0&&x<=1));
@@ -47,13 +48,14 @@ for(const file of [...all,"social-motion"]){
         assert.equal(idx.length%3,0);assert.ok(idx.every(i=>i<pos.length));
         vertices+=pos.length;
     }
-    assert.ok(vertices>=900);
+    assert.ok(vertices>=4800 && vertices<=10000, 'Detailed mesh budget '+name);
     for(const anim of doc.animations)for(const sampler of anim.samplers){
         const t=read(sampler.input,1,"getFloat32",4).flat();
-        assert.ok(t.length>=2&&t[0]===0&&t.every((v,i)=>i===0||v>t[i-1]));
+        assert.ok(t.length>=21&&t[0]===0&&t.every((v,i)=>i===0||v>t[i-1]));
         const q=read(sampler.output,4,"getFloat32",4);
         assert.equal(t.length,q.length);assert.ok(q.every(v=>Math.abs(Math.hypot(...v)-1)<.001));
     }
+    assert.equal(doc.asset.extras.artRevision,2);
     const saved=readFileSync(new URL("./"+file+".gltf",import.meta.url),"utf8");
     assert.equal(saved,JSON.stringify(doc)+"\n","Regenerate "+name);
     console.log(name+": "+vertices+" vertices, "+joints.length+" joints, "+doc.animations.length+" clips");
