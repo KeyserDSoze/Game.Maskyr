@@ -111,6 +111,8 @@ internal sealed class VerticalRoom:IDisposable
         if(simulation is null&&starting is not null)
             _=starting.ContinueWith(t=>{if(t.Status==TaskStatus.RanToCompletion)t.Result.Dispose();else _=t.Exception;},TaskScheduler.Default);
         if(exchange is not null)_=exchange.ContinueWith(t=>{_=t.Exception;},TaskScheduler.Default);
+        var outstanding=new Task[]{(Task?)starting??Task.CompletedTask,(Task?)exchange??Task.CompletedTask};
+        _=Task.WhenAll(outstanding).ContinueWith(t=>{_=t.Exception;stop.Dispose();},TaskScheduler.Default);
         close(state);
     }
     public void Dispose(){lock(gate)Finish("aborted");}

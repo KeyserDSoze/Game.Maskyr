@@ -21,6 +21,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
     private int tick;
     private int[] ownIds=Array.Empty<int>();
     private int[] entityIds=Array.Empty<int>();
+    private int[] appearances=Array.Empty<int>();
     private VerticalWorkerConnection(Process process,TcpClient socket)
     {this.process=process;this.socket=socket;stream=socket.GetStream();}
     internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct)
@@ -73,9 +74,16 @@ internal sealed class VerticalWorkerConnection:IDisposable
         if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=entities.Length||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||
            (expected!=0&&(!ids.SequenceEqual(entityIds)||!slots.SequenceEqual(ownIds))))
             throw new InvalidDataException("Worker identity mismatch.");
+        var currentAppearances=entities.Select(e=>e.GetProperty("Appearance").GetInt32()).ToArray();
+        if(expected!=0&&!appearances.SequenceEqual(currentAppearances))throw new InvalidDataException("Appearance changed.");
         foreach(var body in entities)
         {
             var pos=body.GetProperty("Position");
+            float fx=body.GetProperty("FacingX").GetSingle(),fz=body.GetProperty("FacingZ").GetSingle();
+            if(!(Math.Abs(fx*fx+fz*fz-1)<.01f)||body.GetProperty("Motion").GetInt32() is <0 or >3||
+               (body.GetProperty("Windup").GetBoolean()&&body.GetProperty("Staggered").GetBoolean())||
+               (!body.GetProperty("Visible").GetBoolean()&&(body.GetProperty("Speed").GetSingle()!=0||body.GetProperty("Windup").GetBoolean()||body.GetProperty("Staggered").GetBoolean())))
+                throw new InvalidDataException("Invalid body motion.");
             if(!(pos.GetProperty("X").GetSingle() is >=-40 and <=40)||!(pos.GetProperty("Z").GetSingle() is >=-30 and <=30)||
                !(pos.GetProperty("Height").GetSingle() is >=-2 and <=18)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
                !(body.GetProperty("Appearance").GetInt32() is >=0 and <=3))throw new InvalidDataException("Invalid spatial body.");
@@ -86,10 +94,18 @@ internal sealed class VerticalWorkerConnection:IDisposable
             var a=p.GetProperty("Position");var b=body.GetProperty("Position");
             foreach(string axis in new[]{"X","Z","Height"})
                 if(a.GetProperty(axis).GetSingle()!=b.GetProperty(axis).GetSingle())throw new InvalidDataException("Private pose mismatch.");
-            if(p.GetProperty("Alive").GetBoolean()!=body.GetProperty("Visible").GetBoolean())throw new InvalidDataException("Private visibility mismatch.");
+            int incoming=p.GetProperty("IncomingUntil").GetInt32(),stun=p.GetProperty("StunnedUntil").GetInt32();
+            bool alive=p.GetProperty("Alive").GetBoolean();
+            if(alive!=body.GetProperty("Visible").GetBoolean()||body.GetProperty("Staggered").GetBoolean()!=(stun>0)||
+               (incoming!=0&&(incoming<=expected||incoming>expected+9))||(stun!=0&&(stun<=expected||stun>expected+150))||
+               (!alive&&(incoming!=0||stun!=0))||p.GetProperty("Score").GetInt32() is <-48000 or >72000||
+               p.GetProperty("TargetAppearance").GetInt32() is <-1 or >3||p.GetProperty("Round").GetInt32() is <0 or >2)
+                throw new InvalidDataException("Invalid private spatial state.");
+            if(expected==0&&(!alive||p.GetProperty("Ack").GetInt32()!=0||p.GetProperty("Score").GetInt32()!=0||incoming!=0||stun!=0))
+                throw new InvalidDataException("Invalid initial private state.");
         }
         mailbox.Observe(own.Select(p=>p.GetProperty("Ack").GetInt32()).ToArray());
-        ownIds=slots;entityIds=ids;tick=expected;frame=root.Clone();
+        ownIds=slots;entityIds=ids;appearances=currentAppearances;tick=expected;frame=root.Clone();
     }
     internal async Task<JsonElement> StepAsync(VerticalCommand[] commands,int ownSlot,CancellationToken ct)
     {

@@ -138,7 +138,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         }
     }
     else{LockedId=0;VerticalAction=TEXT("none");}
-    if(!Focused||Controls.bMenu)VerticalAction=TEXT("none");
+    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink==0))VerticalAction=TEXT("none");
     FVector Origin=GetActorLocation();
     for(auto& Pair:Visuals)
     {

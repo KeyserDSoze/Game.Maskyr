@@ -3,7 +3,7 @@ using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
-// Standalone v2 contract decoder, not registered as a live socket route.
+// Strict v2 intent contract; used only by the explicit vertical study socket route.
 internal static class VerticalIntentWire
 {
     internal static bool TryDecode(string json,out VerticalIntent intent)

@@ -46,6 +46,11 @@ internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,Vert
                     using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(1));
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"closed",closing.Token);
                 }
+                if(first==write)
+                {
+                    try{await read.WaitAsync(TimeSpan.FromSeconds(3),stop.Token);}
+                    catch(TimeoutException){socket.Abort();}
+                }
             }
             catch(Exception e) when(e is IOException or WebSocketException or JsonException or InvalidDataException or OperationCanceledException or TimeoutException or HttpRequestException or DecoderFallbackException){}
             finally
