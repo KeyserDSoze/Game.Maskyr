@@ -140,6 +140,7 @@ internal sealed class VerticalDirectory(PracticeClosureQueue closures,VerticalSi
 {
     private readonly object gate=new();
     private readonly Dictionary<Guid,VerticalRoom> rooms=new();
+    internal bool AcceptsCatalog(string? catalog,string? character)=>VerticalAvatarCatalog.Resolve(factory.CatalogSize,catalog,character,"noble")>=0;
     internal (VerticalRoom Room,VerticalPeer Peer)? Attach(HarnessAdmission a,string? catalog=null,string? character=null)
     {
         if(a.Kind!="practice"||a.Resumed||a.Population!=4||a.PolicyVersion!="alpha-v1"||!PracticeModeCatalog.Supports(a.Mode)||

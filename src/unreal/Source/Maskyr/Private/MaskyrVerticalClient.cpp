@@ -141,7 +141,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else if(VerticalAction==TEXT("none"))
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
-                else if(PC->WasInputKeyJustPressed(EKeys::G)&&(VerticalLatest->bSocial||SocialCandidate)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
+                else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }

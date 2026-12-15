@@ -57,6 +57,7 @@ public class HarnessProgram
         app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(15)});
         app.MapGet("/health/live",()=>Results.Ok("local-test-harness"));
         if(verticalEnabled)app.MapGet("/health/vertical",()=>Results.Ok("vertical-study"));
+        if(verticalEnabled)app.MapGet("/health/vertical/catalog",(VerticalSimulationFactory factory)=>Results.Ok(new{catalog=factory.CatalogSize==8?"social-v2":"alpha-v1",catalogSize=factory.CatalogSize,appearanceLimit=factory.AppearanceLimit}));
         if(verticalEnabled)app.MapGet("/vertical/match/{matchId:guid}",async(HttpContext context,Guid matchId,VerticalSocketGateway gateway)=>
         {
             if(!context.WebSockets.IsWebSocketRequest||context.Request.Headers.ContainsKey("Origin")||

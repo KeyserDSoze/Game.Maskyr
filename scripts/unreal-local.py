@@ -30,6 +30,11 @@ def social_client_args(vertical,expanded,choices,index):
         raise ValueError("Invalid expanded social catalog selection")
     return (["-MaskyrSocialCatalog"]+([] if choices is None else ["-MaskyrCharacter="+choices[index]])) if expanded else []
 
+def verify_social_catalog(value,expanded):
+    if not isinstance(value,dict) or value.get("catalog")!=("social-v2" if expanded else "alpha-v1") or \
+        value.get("catalogSize")!=(8 if expanded else 4) or value.get("appearanceLimit") not in (4,6,8):
+        raise RuntimeError("Client and server vertical catalog differ")
+
 def assignment(views, mode):
     if mode not in MODES or len(views) != 4:
         raise RuntimeError("Expected four practice assignments")
@@ -128,6 +133,8 @@ def main():
             raise RuntimeError("Generate vertical map first")
         with smoke.http.open(f"http://127.0.0.1:{port}/health/vertical",timeout=5) as response:
             if response.status!=200:raise RuntimeError("Explicit vertical provider required")
+        with smoke.http.open(f"http://127.0.0.1:{port}/health/vertical/catalog",timeout=5) as response:
+            verify_social_catalog(json.loads(response.read(4096)),args.social_catalog)
     children=[]
     joined=[]
     started=False

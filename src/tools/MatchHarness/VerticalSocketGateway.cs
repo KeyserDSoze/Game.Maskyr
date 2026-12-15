@@ -29,7 +29,7 @@ internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,Vert
                     handshake.CancelAfter(TimeSpan.FromSeconds(10));
                     var size=await SocketGateway.Receive(socket,buffer,handshake.Token);
                     var hello=size is null?null:JsonSerializer.Deserialize<Hello>(buffer.AsSpan(0,size.Value),Wire);
-                    if(hello?.Version==2&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit))
+                    if(hello?.Version==2&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit)&&directory.AcceptsCatalog(hello.Catalog,hello.Character))
                     {
                         var accepted=await admission.AdmitVerticalAsync(matchId,token,handshake.Token);
                         if(accepted is not null&&accepted.MatchId==matchId)attached=directory.Attach(accepted,hello.Catalog,hello.Character);

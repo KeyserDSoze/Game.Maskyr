@@ -64,6 +64,7 @@ namespace Maskyr.Rules
             if(g.Members.Length==2)return new SpatialPoint(x+(seat==0?-.8f:.8f),z,g.Origin.Height);
             return new SpatialPoint(x+(seat%2==0?-.8f:.8f),z+(seat<2?-.8f:.8f),g.Origin.Height);
         }
+        private static int ActiveSeats(Group g)=>Enumerable.Range(0,g.Members.Length).Count(i=>g.Members[i]!=0||g.Displaced[i]!=0);
         private Group? Find(int id)=>groups.FirstOrDefault(g=>Array.IndexOf(g.Members,id)>=0);
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
@@ -94,7 +95,7 @@ namespace Maskyr.Rules
             var g=Find(id);if(g==null)return;
             int index=Array.IndexOf(g.Members,id);g.Members[index]=0;blockedSince.Remove(id);
             // Keep an empty borrowed seat until its original physically comes back.
-            if(g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2)groups.Remove(g);
+            if(ActiveSeats(g)<2)groups.Remove(g);
         }
         public void Disengage(int id,int tick)
         {
@@ -104,8 +105,8 @@ namespace Maskyr.Rules
         {
             Leave(id);blockedSince.Remove(id);
             foreach(var g in groups)
-                for(int i=0;i<g.Displaced.Length;i++)if(g.Displaced[i]==id)g.Displaced[i]=0;
-            groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
+                for(int i=0;i<g.Displaced.Length;i++)if(g.Displaced[i]==id){g.Displaced[i]=0;g.ReturnUntil[i]=0;}
+            groups.RemoveAll(g=>ActiveSeats(g)<2);
         }
         // A blocked member leaves through the normal seat lifecycle, never snaps to its goal.
         public void ReportSteering(int id,int tick,bool blocked)
@@ -132,7 +133,7 @@ namespace Maskyr.Rules
                     if(bodies.TryGetValue(id,out var b)&&Usable(id,b)&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
                     {g.Members[i]=id;g.Displaced[i]=0;g.ReturnUntil[i]=0;}
                 }
-            groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
+            groups.RemoveAll(g=>ActiveSeats(g)<2);
         }
         public bool TryGoal(int id,int tick,out SpatialPoint goal)
         {
