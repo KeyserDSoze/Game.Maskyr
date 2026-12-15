@@ -109,7 +109,7 @@ namespace Maskyr.Rules
             if(Finished||!intent.Valid||!inputs.TryGetValue(slot,out var input)||!players[slot].Visible||
                intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
             input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;
-            if(input.Action==VerticalAction.None&&intent.Action!=VerticalAction.None)
+            if((input.Action==VerticalAction.None||intent.Action==VerticalAction.Parry)&&intent.Action!=VerticalAction.None)
             {input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;}
             return true;
         }

@@ -68,7 +68,7 @@ namespace Maskyr.Rules
             if(slot<1||slot>4||!intent.Valid)return false;
             int n=slot-1;
             if(detached[n]||intent.Sequence<=Math.Max(sent[n],pending[n]?.Sequence??0)||(long)intent.Sequence-ack[n]>1024)return false;
-            if(pending[n] is VerticalIntent old&&old.Action!=VerticalAction.None)
+            if(pending[n] is VerticalIntent old&&old.Action!=VerticalAction.None&&intent.Action!=VerticalAction.Parry)
                 intent=new VerticalIntent(intent.Sequence,intent.X,intent.Z,intent.Run,old.Action,old.Target,old.Link);
             pending[n]=intent;return true;
         }
