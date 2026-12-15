@@ -12,6 +12,35 @@ try
         ??throw new InvalidOperationException("Missing worker configuration.");
     if(args.Length>0)
     {
+        if(args is ["--spatial-probe"])
+        {
+            using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),spatial:true);
+            var district=VerticalDistrict.Create();
+            using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
+            foreach(int house in new[]{1,2})
+            {
+                var links=district.Links.Where(l=>l.Id/100==house).ToArray();
+                var climb=links.Single(l=>l.Id%100==3);
+                if(!world.Register(house,climb.Entry))throw new InvalidOperationException("Spatial spawn blocked.");
+                var body=new TraversalBody(house,district.Map,world,climb.From,climb.Entry);
+                foreach(int key in new[]{3,5,7})
+                {
+                    var link=links.Single(l=>l.Id%100==key);
+                    if(!body.TryStart(link.Id))throw new InvalidOperationException("Spatial link unavailable.");
+                    for(int i=0;i<link.DurationTicks;i++){engine.Pump();body.Step();}
+                    if(body.State!=TraversalState.Grounded||!body.Position.Equals(link.Exit))
+                        throw new InvalidOperationException("Spatial route obstructed.");
+                }
+                for(int i=0;i<60;i++){engine.Pump();if(!body.TryWalk(0,-1,false))throw new InvalidOperationException("Interior route blocked.");}
+                var door=links.Single(l=>l.Id%100==2);
+                if(!body.TryStart(door.Id))throw new InvalidOperationException("Exit unavailable.");
+                for(int i=0;i<door.DurationTicks;i++){engine.Pump();body.Step();}
+                if(body.State!=TraversalState.Grounded||body.SurfaceId!=1)throw new InvalidOperationException("Exit blocked.");
+                world.SetVisible(house,false);
+            }
+            Console.WriteLine("MASKYR_SPATIAL_PROBE_OK houses=2 routes=8");
+            return 0;
+        }
         if(args.Length==1&&args[0]=="--probe")
         {
             using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"));

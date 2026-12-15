@@ -18,3 +18,14 @@ MASKYR_EXPORT int32_t Maskyr_Move(int32_t id,float x,float z,float dx,float dz,f
 MASKYR_EXPORT int32_t Maskyr_Place(int32_t id,float x,float z);
 MASKYR_EXPORT int32_t Maskyr_Visible(int32_t id,int32_t visible);
 MASKYR_EXPORT int32_t Maskyr_Line(int32_t actor,int32_t victim,float x,float z,float tx,float tz);
+
+ // Independent spatial ABI v1. Foot heights in metres; line endpoints are literal 3D points.
+MASKYR_EXPORT int32_t Maskyr_SpatialABI();
+MASKYR_EXPORT int32_t Maskyr_SpatialBegin();
+MASKYR_EXPORT int32_t Maskyr_SpatialAddBox(float x,float z,float h,float w,float d,float height);
+MASKYR_EXPORT int32_t Maskyr_SpatialRegister(int32_t id,float x,float z,float h);
+MASKYR_EXPORT int32_t Maskyr_SpatialPlace(int32_t id,float x,float z,float h);
+MASKYR_EXPORT int32_t Maskyr_SpatialSupport(int32_t id,float x,float z,float h);
+MASKYR_EXPORT int32_t Maskyr_SpatialSweep(int32_t id,float x,float z,float h,float tx,float tz,float th);
+MASKYR_EXPORT int32_t Maskyr_SpatialLine(int32_t id,int32_t victim,float x,float z,float h,float tx,float tz,float th);
+MASKYR_EXPORT int32_t Maskyr_SpatialVisible(int32_t id,int32_t visible);

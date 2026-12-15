@@ -9,5 +9,6 @@
   <ItemGroup>
     <Compile Include="../../../src/unity/Assets/Maskyr/Runtime/Rules/*.cs" Link="GameRules/%(Filename)%(Extension)" />
     <Compile Include="../../../src/tools/UnrealWorker/UnrealArenaWorld.cs" Link="Unreal/UnrealArenaWorld.cs" />
+    <Compile Include="../../../src/tools/UnrealWorker/UnrealSpatialWorld.cs" Link="Unreal/UnrealSpatialWorld.cs" />
   </ItemGroup>
 </Project>

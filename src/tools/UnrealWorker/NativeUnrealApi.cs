@@ -27,8 +27,9 @@ internal sealed class NativeUnrealApi:IUnrealWorldApi,IDisposable
     private readonly StaticQuery staticClear;
     private readonly nint window;
     private bool disposed;
+    public NativeSpatialApi? Spatial{get;}
 
-    public NativeUnrealApi(string library,string project)
+    public NativeUnrealApi(string library,string project,bool spatial=false)
     {
         if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)
             throw new PlatformNotSupportedException("Embedded Unreal requires Win64.");
@@ -49,6 +50,7 @@ internal sealed class NativeUnrealApi:IUnrealWorldApi,IDisposable
             init=Bind<Init>("UELibrary_InitW");tick=Bind<Simple>("UELibrary_Tick");shutdown=Bind<Simple>("UELibrary_Shutdown");
             staticClear=Bind<StaticQuery>("Maskyr_StaticClear");
             if(version()!=2)throw new NotSupportedException("Unreal world ABI mismatch.");
+            if(spatial)Spatial=new NativeSpatialApi(module);
         }
         catch {NativeLibrary.Free(module);throw;}
         var instance=GetModuleHandleW(null);
