@@ -32,3 +32,7 @@ coverage/
 /src/unreal/Content/Generated/
 /src/unreal/*.sln
 /src/unreal/.vs/
+
+# Reproducible local imports from source-controlled glTF
+/src/unreal/Content/Maskyr/Characters/GeneratedAlpha/
+/src/unreal/Content/Maskyr/Animations/GeneratedAlpha/

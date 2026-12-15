@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','import-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -7,7 +7,9 @@ param(
     [switch]$Ranked,
     [switch]$Resume,
     [string]$AssetManifest,
-    [string]$NavMap
+    [string]$NavMap,
+    [string]$Blender=$env:MASKYR_BLENDER,
+    [switch]$Skinned
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -72,6 +74,27 @@ switch($Action){
         if($Resume){$arguments+='--resume'}
         & python (Join-Path $root 'scripts/unreal-menu.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local Unreal menu failed'}
+    }
+    'import-character-pack' {
+        if(!$Blender -or !(Test-Path $Blender)){throw 'Set MASKYR_BLENDER to Blender executable'}
+        $directory=Join-Path $root ('TestResults/Unreal/character-pack/'+[Guid]::NewGuid().ToString('N'))
+        New-Item $directory -ItemType Directory -Force | Out-Null
+        $fbx=Join-Path $directory 'fbx'
+        $report=Join-Path $directory 'import.json'
+        $manifest=Join-Path $directory 'manifest.json'
+        Invoke-Checked $Blender @('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'art/characters/export_fbx.py'),'--',$fbx)
+        $env:MASKYR_CHARACTER_FBX=$fbx
+        $env:MASKYR_CHARACTER_REPORT=$report
+        try {
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_character_pack.py')))
+            if(!(Test-Path $report)){throw 'Character import evidence missing'}
+            $evidence=Get-Content $report -Raw | ConvertFrom-Json
+            if($evidence.manifest.characters.PSObject.Properties.Count -lt 4){throw 'Incomplete character pack'}
+            $evidence.manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $manifest
+            & python (Join-Path $root 'scripts/unreal-skeletal.py') $manifest
+            if($LASTEXITCODE -ne 0){throw 'Imported character manifest invalid'}
+            Write-Output "Character manifest: $manifest"
+        } finally {Remove-Item Env:MASKYR_CHARACTER_FBX,Env:MASKYR_CHARACTER_REPORT -ErrorAction SilentlyContinue}
     }
     'play-vertical' {
         Build-Target 'MaskyrEditor'

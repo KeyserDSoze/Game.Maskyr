@@ -5,7 +5,7 @@ import re
 import sys
 
 CHARACTERS=("noble","alchemist","mercenary","phantom")
-ANIMATIONS=("idle","walk","run","strike","hit","down","respawn")
+ANIMATIONS=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
 
 def require(ok):
     if not ok:
