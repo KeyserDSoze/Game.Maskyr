@@ -12,6 +12,15 @@ try
         ??throw new InvalidOperationException("Missing worker configuration.");
     if(args.Length>0)
     {
+        if(args is ["--spatial-match-probe"])
+        {
+            using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),spatial:true);
+            var district=VerticalDistrict.Create();
+            using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
+            var evidence=VerticalStudyScenario.Run(district,world,engine.Pump);
+            Console.WriteLine($"MASKYR_SPATIAL_MATCH_PROBE_OK ticks={evidence.Ticks} jumpPeak={evidence.JumpPeak:F3}");
+            return 0;
+        }
         if(args is ["--spatial-probe"])
         {
             using var engine=new NativeUnrealApi(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),spatial:true);

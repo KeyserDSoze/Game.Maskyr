@@ -1,0 +1,47 @@
+"""Create collision-enabled vertical geometry from the C# district, never overwrite a map."""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import unreal
+
+raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
+data=json.loads(raw)
+if data.get("version")!=2 or data.get("map")!="hollow-district-v2-study" or len(data.get("boxes",[]))!=33 or len(data.get("links",[]))!=16:
+    raise RuntimeError("Unexpected vertical district contract")
+def vector(values,positive=False):
+    if not isinstance(values,list) or len(values)!=3 or not all(type(v) in (float,int) and math.isfinite(v) and abs(v)<=100 for v in values):
+        raise RuntimeError("Invalid spatial vector")
+    if positive and min(values)<=0:raise RuntimeError("Invalid box dimensions")
+    return [v*100 for v in values]
+boxes=[(vector(b["center"]),vector(b["size"],True)) for b in data["boxes"]]
+path="/Game/Maskyr/Maps/HollowDistrictStudy"
+assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+level=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+if assets.does_asset_exist(path):raise RuntimeError("Preserve existing district map")
+cube=unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
+if not isinstance(cube,unreal.StaticMesh) or not level.new_level(path):raise RuntimeError("Cannot create district")
+for i,(center,size) in enumerate(boxes):
+    actor=actors.spawn_actor_from_class(unreal.StaticMeshActor,unreal.Vector(*center))
+    if not actor:raise RuntimeError("Cannot spawn district geometry")
+    actor.set_actor_label("Maskyr_Vertical_Box_%02d"%i)
+    component=actor.get_editor_property("static_mesh_component")
+    component.set_static_mesh(cube)
+    component.set_mobility(unreal.ComponentMobility.STATIC)
+    component.set_collision_profile_name("BlockAll")
+    component.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
+    actor.set_actor_scale3d(unreal.Vector(*(v/100 for v in size)))
+    origin,extent=actor.get_actor_bounds(True)
+    if not actor.get_actor_enable_collision() or any(abs(v-e)>1 for v,e in zip((origin.x,origin.y,origin.z),center)) or any(abs(v*2-e)>1 for v,e in zip((extent.x,extent.y,extent.z),size)):
+        raise RuntimeError("District collision geometry mismatch")
+for link in data["links"]:
+    for name in ("entry","exit"):
+        marker=actors.spawn_actor_from_class(unreal.TargetPoint,unreal.Vector(*vector(link[name])))
+        if not marker:raise RuntimeError("Missing traversal marker")
+        marker.set_actor_label("Traversal_%d_%s"%(link["id"],name))
+if not level.save_current_level():raise RuntimeError("District save failed")
+Path(os.environ["MASKYR_VERTICAL_REPORT"]).write_text(json.dumps({"layoutSha256":hashlib.sha256(raw).hexdigest(),
+    "boxes":len(boxes),"links":len(data["links"]),"map":path,"navigationBuilt":False}),encoding="utf-8")
+unreal.log("MASKYR_VERTICAL_GEOMETRY_GENERATED")

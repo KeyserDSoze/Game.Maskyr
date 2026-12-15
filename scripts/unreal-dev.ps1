@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -17,12 +17,16 @@ if($Action -eq 'worker-build'){
     if($LASTEXITCODE -ne 0){throw 'Managed worker build failed'}
     exit 0
 }
-if($Action -in @('probe-library','benchmark-library')){
+if($Action -in @('probe-library','benchmark-library','probe-spatial','probe-spatial-match')){
     if(!$env:MASKYR_UNREAL_LIBRARY -or !(Test-Path $env:MASKYR_UNREAL_LIBRARY)){throw 'Set MASKYR_UNREAL_LIBRARY to the staged Win64 engine DLL'}
     $env:MASKYR_UNREAL_PROJECT=$project
     $worker=Join-Path $root 'src/tools/UnrealWorker/bin/Release/net10.0/win-x64/publish/Game.Maskyr.UnrealWorker.exe'
     if(!(Test-Path $worker)){throw 'Run worker-build first'}
-    if($Action -eq 'probe-library'){
+    if($Action -in @('probe-spatial','probe-spatial-match')){
+        $flag=if($Action -eq 'probe-spatial'){'--spatial-probe'}else{'--spatial-match-probe'}
+        & $worker $flag
+        if($LASTEXITCODE -ne 0){throw 'Embedded spatial probe failed'}
+    }elseif($Action -eq 'probe-library'){
         & $worker --probe
         if($LASTEXITCODE -ne 0){throw 'Embedded DLL probe failed'}
     }else{
@@ -117,6 +121,25 @@ switch($Action){
                 throw 'Skeletal evidence incomplete'
             }
         } finally {Remove-Item Env:MASKYR_SKELETAL_MANIFEST,Env:MASKYR_SKELETAL_REPORT -ErrorAction SilentlyContinue}
+    }
+    'generate-vertical' {
+        Build-Target 'MaskyrEditor'
+        $directory=Join-Path $root 'TestResults/Unreal/vertical'
+        New-Item -ItemType Directory -Force $directory | Out-Null
+        $layout=Join-Path $directory 'district.json'
+        $result=Join-Path $directory 'geometry.json'
+        Remove-Item $layout,$result -ErrorAction SilentlyContinue
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout $layout
+        if($LASTEXITCODE -ne 0 -or !(Test-Path $layout)){throw 'Vertical layout export failed'}
+        $env:MASKYR_VERTICAL_LAYOUT=$layout
+        $env:MASKYR_VERTICAL_REPORT=$result
+        try {
+            $script=Join-Path $root 'src/unreal/Editor/generate_vertical_review.py'
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+            if(!(Test-Path $result) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap'))){throw 'Vertical map evidence missing'}
+            $evidence=Get-Content $result -Raw | ConvertFrom-Json
+            if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.boxes -ne 33 -or $evidence.links -ne 16){throw 'Vertical geometry evidence invalid'}
+        } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {
         Build-Target 'MaskyrEditor'

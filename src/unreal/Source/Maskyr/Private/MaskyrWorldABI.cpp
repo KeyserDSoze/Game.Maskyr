@@ -214,13 +214,15 @@ int32_t Maskyr_SpatialPlace(int32_t Id,float X,float Z,float H)
 }
 int32_t Maskyr_SpatialSupport(int32_t Id,float X,float Z,float H)
 {
-    if(!SpatialReady()||!SpatialFoot(X,Z,H))return Fault;
+    if(!SpatialReady()||!SpatialPointValid(X,Z,H))return Fault;
+    if(!SpatialFoot(X,Z,H))return Blocked;
     AActor* Actor=Find(Id);if(!IsValid(Actor))return Fault;
     return Supported(SpatialCenter(X,Z,H),Actor)?Ok:Blocked;
 }
 int32_t Maskyr_SpatialSweep(int32_t Id,float X,float Z,float H,float TX,float TZ,float TH)
 {
-    if(!SpatialReady()||!SpatialFoot(X,Z,H)||!SpatialFoot(TX,TZ,TH))return Fault;
+    if(!SpatialReady()||!SpatialFoot(X,Z,H)||!SpatialPointValid(TX,TZ,TH))return Fault;
+    if(!SpatialFoot(TX,TZ,TH))return Blocked;
     AActor* Actor=Find(Id);if(!Active(Actor))return Fault;
     const FVector A=SpatialCenter(X,Z,H),B=SpatialCenter(TX,TZ,TH);
     if(!Actor->GetActorLocation().Equals(A,.1))return Fault;

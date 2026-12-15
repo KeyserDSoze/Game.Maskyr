@@ -7,6 +7,8 @@ public class HarnessProgram
 {
     public static async Task Main(string[] args)
     {
+        if(args is ["--vertical-layout",var vertical]){VerticalStudyExport.WriteLayout(vertical);return;}
+        if(args is ["--vertical-probe"]){VerticalStudyExport.Probe();return;}
         if(args is ["--unreal-layout",var layout]){UnrealLayoutExport.Write(layout);return;}
         if(args is ["--unreal-wire-fixtures",var output]){UnrealWireFixtures.Write(output);return;}
         if(args is ["--probe"]){await HarnessProbe.RunAsync();return;}
