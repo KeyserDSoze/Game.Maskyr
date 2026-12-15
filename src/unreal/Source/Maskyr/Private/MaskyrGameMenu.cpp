@@ -66,13 +66,15 @@ void AMaskyrPracticeView::GameMenuTick()
         return;
     }
     if(PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=true;return;}
+    bool bSelectionChanged=false;
     if(PC->WasInputKeyJustPressed(EKeys::Left)||PC->WasInputKeyJustPressed(EKeys::Right))
     {
         TrainingChoice=(TrainingChoice+(PC->WasInputKeyJustPressed(EKeys::Right)?1:7))%8;
-        VerticalCharacter=Choices[TrainingChoice];
+        VerticalCharacter=Choices[TrainingChoice];bSelectionChanged=true;
     }
-    if(PC->WasInputKeyJustPressed(EKeys::P))TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;
-    if(PC->WasInputKeyJustPressed(EKeys::D))TrainingDifficulty=(TrainingDifficulty+1)%3;
+    if(PC->WasInputKeyJustPressed(EKeys::P)){TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;bSelectionChanged=true;}
+    if(PC->WasInputKeyJustPressed(EKeys::D)){TrainingDifficulty=(TrainingDifficulty+1)%3;bSelectionChanged=true;}
+    if(bSelectionChanged)SaveTrainingPreferences();
     if(PC->WasInputKeyJustPressed(EKeys::Enter))RequestTraining();
     if(PC->WasInputKeyJustPressed(EKeys::Escape))PC->ConsoleCommand(TEXT("quit"));
 }

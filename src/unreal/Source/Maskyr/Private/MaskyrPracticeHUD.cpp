@@ -15,6 +15,12 @@ namespace
     {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
     const TCHAR* EnNames[]={TEXT("Disguise"),TEXT("Smoke"),TEXT("Decoy"),TEXT("Morph"),TEXT("Reveal"),TEXT("Poison"),TEXT("Silence"),TEXT("Blink")};
     const TCHAR* ItNames[]={TEXT("Travest."),TEXT("Fumo"),TEXT("Esca"),TEXT("Muta"),TEXT("Rivela"),TEXT("Veleno"),TEXT("Silenzio"),TEXT("Scatto")};
+    FString LookName(int32 Id)
+    {
+        const TCHAR* En[]={TEXT("Noble"),TEXT("Alchemist"),TEXT("Mercenary"),TEXT("Phantom"),TEXT("Merchant"),TEXT("Scholar"),TEXT("Artisan"),TEXT("Pilgrim")};
+        const TCHAR* It[]={TEXT("Nobile"),TEXT("Alchimista"),TEXT("Mercenario"),TEXT("Fantasma"),TEXT("Mercante"),TEXT("Studioso"),TEXT("Artigiano"),TEXT("Pellegrino")};
+        return Id>=0&&Id<8?Local(En[Id],It[Id]):FString();
+    }
     FString ResultLabel(const FMaskyrMenuReceipt& R)
     {
         if(R.State==TEXT("aborted"))return Local(TEXT("Aborted"),TEXT("Interrotta"));
@@ -83,7 +89,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
             Text(Local(TEXT("1 player | 3 AI | 8 minutes"),TEXT("1 giocatore | 3 IA | 8 minuti")),X+20*U,Y+155*U,.9f,Muted);
             Text(Local(TEXT("Left / Right — Character"),TEXT("Sinistra / Destra — Personaggio")),X+20*U,Y+196*U,.85f,Muted);
-            Text(View->TrainingCharacter(),X+20*U,Y+218*U,1.35f,Ivory);
+            Text(LookName(View->TrainingChoiceValue()),X+20*U,Y+218*U,1.35f,Ivory);
             Text(FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),X+20*U,Y+255*U,1.f,Ivory);
             const TCHAR* EnDifficulty[]={TEXT("Beginner"),TEXT("Standard"),TEXT("Expert")};
             const TCHAR* ItDifficulty[]={TEXT("Principiante"),TEXT("Normale"),TEXT("Esperto")};
@@ -110,8 +116,6 @@ void AMaskyrPracticeHUD::DrawHUD()
         const FString Clock=FMaskyrPresentation::Clock(F->RemainingMs);
         Text(Local(TEXT("TIME"),TEXT("TEMPO")),W-M-Side+12*U,M+8*U,.8f,Muted);
         Text(Clock,W-M-Side+12*U,M+28*U,1.7f,F->RemainingMs<30000?Gold:Ivory);
-        const TCHAR* En[]={TEXT("Noble"),TEXT("Alchemist"),TEXT("Mercenary"),TEXT("Phantom"),TEXT("Merchant"),TEXT("Scholar"),TEXT("Artisan"),TEXT("Pilgrim")};
-        const TCHAR* It[]={TEXT("Nobile"),TEXT("Alchimista"),TEXT("Mercenario"),TEXT("Fantasma"),TEXT("Mercante"),TEXT("Studioso"),TEXT("Artigiano"),TEXT("Pellegrino")};
         if(F->TargetAppearance>=0&&F->TargetAppearance<8)
         {
             const int32 A=F->TargetAppearance;
@@ -120,7 +124,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             if(auto* Look=Portrait(A))DrawTexture(Look,M+8*U,M+90*U,62*U,75*U,0,0,1,1,FLinearColor::White);
             else DrawRect(FMaskyrArtStudy::Color(Tone),M+14*U,M+98*U,46*U,59*U);
             Text(Local(TEXT("TARGET LOOK"),TEXT("ASPETTO BERSAGLIO")),M+78*U,M+103*U,.68f,Muted);
-            Text(Local(En[A],It[A]),M+78*U,M+124*U,1.05f,Ivory);
+            Text(LookName(A),M+78*U,M+124*U,1.05f,Ivory);
         }
         const auto& Pulse=View->ScoreFeedback();const float Alpha=Pulse.Opacity(FPlatformTime::Seconds());
         if(Alpha>0)
@@ -149,7 +153,7 @@ void AMaskyrPracticeHUD::DrawHUD()
                         const FLinearColor C=R.Rank==1?Gold:Ivory;
                         Text(FString::FromInt(R.Rank),X+22*U,RowY+8*U,1.f,C);
                         const FString Participant=R.Slot==1?Local(TEXT("You"),TEXT("Tu")):FString::Printf(TEXT("%s %d"),*Local(TEXT("AI"),TEXT("IA")),R.Slot-1);
-                        Text(Participant+TEXT("  |  ")+Local(En[R.Appearance],It[R.Appearance]),X+58*U,RowY+8*U,.95f,C);
+                        Text(Participant+TEXT("  |  ")+LookName(R.Appearance),X+58*U,RowY+8*U,.95f,C);
                         const FString Points=FString::FromInt(R.Score);float TW=0,TH=0;
                         GetTextSize(Points,TW,TH,nullptr,1.05f*U);
                         Text(Points,X+Width-23*U-TW,RowY+8*U,1.05f,C);

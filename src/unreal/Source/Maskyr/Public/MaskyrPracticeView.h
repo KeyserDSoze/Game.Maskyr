@@ -40,6 +40,7 @@ public:
     bool IsTrainingBusy() const{return TrainingRequest.IsValid();}
     int32 TrainingPaletteValue() const{return TrainingPalette;}
     const FString& TrainingCharacter() const{return VerticalCharacter;}
+    int32 TrainingChoiceValue() const{return TrainingChoice;}
     int32 TrainingDifficultyValue() const{return TrainingDifficulty;}
     const FMaskyrTrainingResult* TrainingResult() const{return SoloResult.IsSet()?&SoloResult.GetValue():nullptr;}
     bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
@@ -140,6 +141,8 @@ private:
     FString ReviewEvidence;
     void ReviewTrainingTick(double Now);
     void LoadClientOptions();
+    void LoadTrainingPreferences();
+    void SaveTrainingPreferences();
     void ApplyClientOptions(bool bSave);
     FVector PreviousCameraOrigin=FVector::ZeroVector;
     bool bCameraOriginReady=false;

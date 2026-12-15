@@ -14,3 +14,15 @@ struct FMaskyrClientOptions
     void CycleFrameLimit(){FrameLimit=FrameLimit==30?60:FrameLimit==60?120:FrameLimit==120?0:30;}
     double MouseScale()const{return Sensitivity==0?.65:Sensitivity==2?1.5:1.;}
 };
+
+ // Local practice defaults only; never authentication, progression or an unlock authority.
+struct FMaskyrTrainingPreferences
+{
+    int32 Choice=0,Palette=6,Difficulty=1;
+    void Normalize()
+    {
+        if(Choice<0||Choice>7)Choice=0;
+        if(Palette!=4&&Palette!=6&&Palette!=8)Palette=6;
+        if(Difficulty<0||Difficulty>2)Difficulty=1;
+    }
+};

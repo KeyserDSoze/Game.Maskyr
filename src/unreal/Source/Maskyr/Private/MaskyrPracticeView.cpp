@@ -107,7 +107,6 @@ void AMaskyrPracticeView::BeginPlay()
     if(bNativeGame)
     {
         const int32 Choice=SocialCharacters.IndexOfByKey(VerticalCharacter);
-        if(Choice!=INDEX_NONE)TrainingChoice=Choice;
         FString Requested;
         const bool CaptureMenu=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"));
         const bool CaptureTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureTraining"));
@@ -125,6 +124,8 @@ void AMaskyrPracticeView::BeginPlay()
                 if(FParse::Value(FCommandLine::Get(),TEXT("MaskyrReviewPalette="),Palette)&&(Palette==4||Palette==6||Palette==8))TrainingPalette=Palette;
             }
         }
+        LoadTrainingPreferences();
+        if(Choice!=INDEX_NONE)TrainingChoice=Choice;
     }
     if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
