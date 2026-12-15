@@ -5,6 +5,7 @@
 #include "HAL/PlatformMisc.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "InputCoreTypes.h"
 #include "IWebSocket.h"
 #include "Dom/JsonObject.h"
@@ -38,7 +39,8 @@ namespace
 bool AMaskyrPracticeView::LoadVerticalLayout()
 {
     FString Json;
-    const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
+    FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
+    if(bNativeGame&&Path.IsEmpty())Path=FPaths::Combine(FPaths::ProjectContentDir(),TEXT("Maskyr/Training/district.json"));
     if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>65536)return false;
     TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;

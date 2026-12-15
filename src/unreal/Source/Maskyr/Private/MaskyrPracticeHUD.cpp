@@ -34,9 +34,22 @@ void AMaskyrPracticeHUD::DrawHUD()
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
     DrawRect(Ink,12,10,W-24,36*S);
     DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
+    if(View->IsGameMenu())
+    {
+        DrawRect(Ink,W*.12f,H*.19f,W*.76f,H*.6f);
+        const float X=W*.16f;float Y=H*.25f;
+        DrawText(TEXT("MASKYR"),Gold,X,Y,nullptr,S*2.7f,false);Y+=65*S;
+        DrawText(Local(TEXT("TRAINING | You vs three AI opponents"),TEXT("ALLENAMENTO | Tu contro tre avversari IA")),FLinearColor::White,X,Y,nullptr,S*1.25f,false);Y+=42*S;
+        DrawText(Local(TEXT("Left / Right — Character: "),TEXT("Sinistra / Destra — Personaggio: "))+View->TrainingCharacter(),FLinearColor::White,X,Y,nullptr,S,false);Y+=32*S;
+        DrawText(FString::Printf(TEXT("P — %s %d"),*Local(TEXT("Appearance palette"),TEXT("Palette personaggi")),View->TrainingPaletteValue()),FLinearColor::White,X,Y,nullptr,S,false);Y+=40*S;
+        DrawText(View->IsTrainingBusy()?Local(TEXT("Connecting..."),TEXT("Connessione...")):Local(TEXT("ENTER — Play training"),TEXT("INVIO — Gioca allenamento")),Gold,X,Y,nullptr,S*1.25f,false);Y+=36*S;
+        DrawText(Local(TEXT("ESC — Exit | Multiplayer planned"),TEXT("ESC — Esci | Multiplayer in preparazione")),FLinearColor::White,X,Y,nullptr,S*.85f,false);
+        return;
+    }
     if(View->IsVerticalStudy())
     {
         const auto* F=View->VerticalFrame();
+        if(View->IsNativeGame())DrawText(View->TrainingEnded()?Local(TEXT("ENTER — Return to menu"),TEXT("INVIO — Torna al menu")):Local(TEXT("ESC — Return to menu"),TEXT("ESC — Torna al menu")),Gold,20,52*S,nullptr,S*.8f,false);
         DrawText(Local(TEXT("WASD walk | Shift run | Space jump | R traverse | Q lock | E strike | F parry"),TEXT("WASD cammina | Shift corri | Spazio salta | R attraversa | Q aggancia | E colpisci | F para")),Gold,20,H-36*S,nullptr,S*.75f,false);
         if(F&&F->State==TEXT("running")&&F->bAlive)
         {

@@ -29,6 +29,12 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     const FString& DisplayStatus() const{return Status;}
     bool IsVerticalStudy() const{return bVertical;}
+    bool IsGameMenu() const{return bGameMenu;}
+    bool IsNativeGame() const{return bNativeGame;}
+    bool IsTrainingBusy() const{return TrainingRequest.IsValid();}
+    int32 TrainingPaletteValue() const{return TrainingPalette;}
+    const FString& TrainingCharacter() const{return VerticalCharacter;}
+    bool TrainingEnded() const{return bTerminal||bFailed;}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     bool IsMainMenu() const{return bInMenu;}
@@ -80,6 +86,14 @@ private:
     FString BuiltMap;
     bool bVertical=false,bSocialCatalog=false,bSoloTraining=false;
     FString VerticalCharacter;
+    bool bNativeGame=false,bGameMenu=false;
+    int32 TrainingPalette=6,TrainingChoice=0;
+    FHttpRequestPtr TrainingRequest;
+    void GameMenuTick();
+    void EnterGameMenu();
+    void RequestTraining();
+    void OnTrainingResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    void CancelTraining();
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
     TArray<FVerticalLink> VerticalLinks;

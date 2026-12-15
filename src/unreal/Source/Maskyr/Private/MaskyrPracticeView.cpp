@@ -65,8 +65,12 @@ AMaskyrPracticeView::AMaskyrPracticeView()
 void AMaskyrPracticeView::BeginPlay()
 {
     Super::BeginPlay();
+    bNativeGame=FParse::Param(FCommandLine::Get(),TEXT("MaskyrGame"));
+#if !WITH_EDITOR
+    if(!FParse::Param(FCommandLine::Get(),TEXT("MaskyrLocalPractice")))bNativeGame=true;
+#endif
     if(GetNetMode()!=NM_Standalone||IsRunningDedicatedServer()||
-       !FParse::Param(FCommandLine::Get(),TEXT("MaskyrLocalPractice"))){Destroy();return;}
+       (!bNativeGame&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrLocalPractice")))){Destroy();return;}
 #if UE_BUILD_SHIPPING
     Destroy();return;
 #endif
@@ -83,9 +87,10 @@ void AMaskyrPracticeView::BeginPlay()
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
-    bVertical=FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
-    bSocialCatalog=FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
-    bSoloTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
+    bVertical=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
+    bSocialCatalog=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
+    bSoloTraining=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
+    if(bNativeGame){Mode=TEXT("deathmatch");MatchPort=8099;}
     if(bSoloTraining&&(!bVertical||!bSocialCatalog||bMenuMode)){Fail();return;}
     FParse::Value(FCommandLine::Get(),TEXT("MaskyrCharacter="),VerticalCharacter);
     const TArray<FString> SocialCharacters={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),
@@ -98,9 +103,14 @@ void AMaskyrPracticeView::BeginPlay()
     {Fail();return;}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
-    if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned"))&&(!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
+    if((bNativeGame&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid"))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned")))&&(!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
+    if(bNativeGame)
+    {
+        if(!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
+        EnterGameMenu();return;
+    }
     if(bMenuMode)
     {
         const FString Port=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_MENU_PORT"));
@@ -587,6 +597,13 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
+    if(bNativeGame)
+    {
+        if(bGameMenu){GameMenuTick();return;}
+        auto* Owner=GetWorld()->GetFirstPlayerController();
+        if(Owner&&FApp::HasFocus()&&((bTerminal||bFailed)&&Owner->WasInputKeyJustPressed(EKeys::Enter)||Owner->WasInputKeyJustPressed(EKeys::Escape)))
+        {EnterGameMenu();return;}
+    }
     if(bInMenu){MenuTick(Now);return;}
     if(bMenuMode&&(bFailed||bTerminal))
     {
@@ -689,7 +706,7 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
-    CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
+    CancelTraining();CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
 {DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}
