@@ -15,6 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 MODES = ("deathmatch", "wanted", "assassinate", "manhunt")
+SOCIAL_CHARACTERS=("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim")
 spec = importlib.util.spec_from_file_location("smoke_multiplayer", ROOT / "scripts/smoke-multiplayer.py")
 smoke = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(smoke)
@@ -22,6 +23,12 @@ login = smoke.login
 spec = importlib.util.spec_from_file_location('unreal_rendezvous', ROOT / 'scripts/unreal-rendezvous.py')
 rendezvous = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rendezvous)
+
+def social_client_args(vertical,expanded,choices,index):
+    if (expanded and not vertical) or (choices is not None and
+        (not expanded or len(choices)!=4 or any(c not in SOCIAL_CHARACTERS for c in choices))) or not 0<=index<4:
+        raise ValueError("Invalid expanded social catalog selection")
+    return (["-MaskyrSocialCatalog"]+([] if choices is None else ["-MaskyrCharacter="+choices[index]])) if expanded else []
 
 def assignment(views, mode):
     if mode not in MODES or len(views) != 4:
@@ -96,8 +103,14 @@ def main():
     parser.add_argument("--mode",choices=MODES,default="deathmatch")
     parser.add_argument("--vertical",action="store_true")
     parser.add_argument("--skinned",action="store_true")
+    parser.add_argument("--social-catalog",action="store_true")
+    parser.add_argument("--characters",nargs=4,choices=SOCIAL_CHARACTERS,help="Four temporary vertical practice choices; no progression changes")
     parser.add_argument("--sound",action="store_true",help="Enable sound in the primary window only")
     args=parser.parse_args()
+    try:
+        social_client_args(args.vertical,args.social_catalog,args.characters,0)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.skinned and not args.vertical:parser.error("--skinned requires --vertical")
     editor=args.editor.resolve()
     project=ROOT / "src/unreal/Maskyr.uproject"
@@ -130,6 +143,7 @@ def main():
                     env["MASKYR_VERTICAL_LAYOUT"]=str(layout)
                     cmd[2]="/Game/Maskyr/Maps/HollowDistrictStudy?game=/Script/Maskyr.MaskyrPracticeGameMode"
                     cmd.append("-MaskyrVertical")
+                    cmd.extend(social_client_args(args.vertical,args.social_catalog,args.characters,i))
                     if args.skinned:cmd.append("-MaskyrSkinned")
                 if i!=0 or not args.sound:
                     cmd.append("-nosound")

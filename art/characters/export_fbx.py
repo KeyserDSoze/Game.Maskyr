@@ -10,6 +10,8 @@ import bpy
 
 ROOT=Path(__file__).resolve().parent
 NAMES=("noble","alchemist","mercenary","phantom")
+EXPANDED="--social-catalog" in sys.argv[sys.argv.index("--")+2:]
+if EXPANDED:NAMES+=("merchant","scholar","artisan","pilgrim")
 CLIPS=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
 output=Path(sys.argv[sys.argv.index("--")+1]).resolve()
 output.mkdir(parents=True,exist_ok=True)
@@ -76,4 +78,4 @@ for name in NAMES:
         scene.frame_set(scene.frame_start)
         select([rig])
         export(output/("A_"+clip+".fbx"),True)
-print("MASKYR_FBX_EXPORT_OK meshes=4 animations=11")
+print(f"MASKYR_FBX_EXPORT_OK meshes={len(NAMES)} animations={len(CLIPS)}")

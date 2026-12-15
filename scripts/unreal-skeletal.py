@@ -5,6 +5,7 @@ import re
 import sys
 
 CHARACTERS=("noble","alchemist","mercenary","phantom")
+EXPANDED_CHARACTERS=CHARACTERS+("merchant","scholar","artisan","pilgrim")
 ANIMATIONS=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
 
 def require(ok):
@@ -20,9 +21,9 @@ def asset_path(value):
 
 def validate(data):
     require(isinstance(data,dict) and set(data)=={"version","skeleton","characters","animations"} and
-            type(data["version"]) is int and data["version"]==1)
+            type(data["version"]) is int and data["version"] in (1,2))
     used={asset_path(data["skeleton"])}
-    for key,names in (("characters",CHARACTERS),("animations",ANIMATIONS)):
+    for key,names in (("characters",CHARACTERS if data["version"]==1 else EXPANDED_CHARACTERS),("animations",ANIMATIONS)):
         group=data[key]
         require(isinstance(group,dict) and set(group)==set(names))
         for name in names:

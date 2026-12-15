@@ -8,11 +8,14 @@ import unreal
 folder=Path(os.environ["MASKYR_CHARACTER_FBX"])
 report=Path(os.environ["MASKYR_CHARACTER_REPORT"])
 characters=("noble","alchemist","mercenary","phantom")
+expanded=os.environ.get("MASKYR_CHARACTER_CATALOG")=="social-v2"
+if expanded:characters+=("merchant","scholar","artisan","pilgrim")
 clips=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun")
 assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
-meshroot="/Game/Maskyr/Characters/GeneratedAlpha"
-animroot="/Game/Maskyr/Animations/GeneratedAlpha"
+pack="GeneratedSocial" if expanded else "GeneratedAlpha"
+meshroot="/Game/Maskyr/Characters/"+pack
+animroot="/Game/Maskyr/Animations/"+pack
 if assets.does_directory_exist(meshroot) or assets.does_directory_exist(animroot):
     raise RuntimeError("Preserve existing character assets; use a clean generated-alpha directory")
 files=[folder/("SK_"+name+".fbx") for name in characters]+[folder/("A_"+name+".fbx") for name in clips]
@@ -48,7 +51,7 @@ def import_one(path,dest,kind,skeleton=None):
     return result
 
 skeleton=None
-manifest={"version":1,"skeleton":"","characters":{},"animations":{}}
+manifest={"version":2 if expanded else 1,"skeleton":"","characters":{},"animations":{}}
 def record(asset):
     return {"asset":asset.get_path_name(),"source":"Maskyr art/characters original glTF generator; FBX conversion",
             "license":"Project-authored; repository licensing applies"}

@@ -9,7 +9,9 @@ param(
     [string]$AssetManifest,
     [string]$NavMap,
     [string]$Blender=$env:MASKYR_BLENDER,
-    [switch]$Skinned
+    [switch]$Skinned,
+    [switch]$SocialCatalog,
+    [string[]]$Characters
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -90,24 +92,29 @@ switch($Action){
         $fbx=Join-Path $directory 'fbx'
         $report=Join-Path $directory 'import.json'
         $manifest=Join-Path $directory 'manifest.json'
-        Invoke-Checked $Blender @('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'art/characters/export_fbx.py'),'--',$fbx)
+        $exportArgs=@('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'art/characters/export_fbx.py'),'--',$fbx)
+        if($SocialCatalog){$exportArgs+='--social-catalog'}
+        Invoke-Checked $Blender $exportArgs
+        $env:MASKYR_CHARACTER_CATALOG=if($SocialCatalog){'social-v2'}else{'alpha-v1'}
         $env:MASKYR_CHARACTER_FBX=$fbx
         $env:MASKYR_CHARACTER_REPORT=$report
         try {
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_character_pack.py')))
             if(!(Test-Path $report)){throw 'Character import evidence missing'}
             $evidence=Get-Content $report -Raw | ConvertFrom-Json
-            if(@($evidence.manifest.characters.PSObject.Properties).Count -ne 4){throw 'Incomplete character pack'}
+            if(@($evidence.manifest.characters.PSObject.Properties).Count -ne $(if($SocialCatalog){8}else{4})){throw 'Incomplete character pack'}
             $evidence.manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $manifest
             & python (Join-Path $root 'scripts/unreal-skeletal.py') $manifest
             if($LASTEXITCODE -ne 0){throw 'Imported character manifest invalid'}
             Write-Output "Character manifest: $manifest"
-        } finally {Remove-Item Env:MASKYR_CHARACTER_FBX,Env:MASKYR_CHARACTER_REPORT -ErrorAction SilentlyContinue}
+        } finally {Remove-Item Env:MASKYR_CHARACTER_FBX,Env:MASKYR_CHARACTER_REPORT,Env:MASKYR_CHARACTER_CATALOG -ErrorAction SilentlyContinue}
     }
     'play-vertical' {
         Build-Target 'MaskyrEditor'
         $arguments=@('--editor',$editor,'--mode',$Mode,'--vertical')
         if($Skinned){$arguments+='--skinned'}
+        if($SocialCatalog){$arguments+='--social-catalog'}
+        if($Characters){$arguments+=@('--characters')+$Characters}
         & python (Join-Path $root 'scripts/unreal-local.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local vertical client launch failed'}
     }
@@ -155,7 +162,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',("-script="+(Join-Path $root 'src/unreal/Editor/validate_skeletal_assets.py')))
             if(!(Test-Path $result)){throw 'Editor asset validation report missing'}
             $evidence=Get-Content $result -Raw | ConvertFrom-Json
-            if($evidence.manifestSha256 -ine (Get-FileHash $manifest -Algorithm SHA256).Hash -or $evidence.characters -ne 4 -or $evidence.animations -ne 7 -or !$evidence.sharedSkeleton){
+            if($evidence.manifestSha256 -ine (Get-FileHash $manifest -Algorithm SHA256).Hash -or $evidence.characters -ne $(if($SocialCatalog){8}else{4}) -or $evidence.animations -ne 11 -or !$evidence.sharedSkeleton){
                 throw 'Skeletal evidence incomplete'
             }
         } finally {Remove-Item Env:MASKYR_SKELETAL_MANIFEST,Env:MASKYR_SKELETAL_REPORT -ErrorAction SilentlyContinue}
