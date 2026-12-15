@@ -73,6 +73,13 @@ internal sealed class VerticalWorkerConnection:IDisposable
         if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=4||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||
            (expected!=0&&(!ids.SequenceEqual(entityIds)||!slots.SequenceEqual(ownIds))))
             throw new InvalidDataException("Worker identity mismatch.");
+        foreach(var body in entities)
+        {
+            var pos=body.GetProperty("Position");
+            if(!(pos.GetProperty("X").GetSingle() is >=-40 and <=40)||!(pos.GetProperty("Z").GetSingle() is >=-30 and <=30)||
+               !(pos.GetProperty("Height").GetSingle() is >=-2 and <=18)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
+               !(body.GetProperty("Appearance").GetInt32() is >=0 and <=3))throw new InvalidDataException("Invalid spatial body.");
+        }
         foreach(var p in own)
         {
             var body=entities.Single(e=>e.GetProperty("EntityId").GetInt32()==p.GetProperty("EntityId").GetInt32());
