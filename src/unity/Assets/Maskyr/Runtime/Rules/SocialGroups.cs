@@ -16,6 +16,7 @@ namespace Maskyr.Rules
     public sealed class SocialGroups
     {
         public const float InteractionRange=2.4f,ReturnRange=.25f;
+        public const int StallTicks=90;
         private sealed class Group
         {
             public readonly int Id,Surface;
@@ -28,7 +29,8 @@ namespace Maskyr.Rules
         }
         private readonly List<Group> groups=new();
         private int next=1;
-        private readonly Dictionary<int,int> readyAt=new();
+        private readonly Dictionary<int,int> readyAt=new(),blockedSince=new();
+        private static bool Usable(int id,SocialPresence p)=>id>0&&p.Id==id&&p.Available&&p.Surface>0&&p.Position.Finite;
         public bool Contains(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Members,id)>=0);
         public bool Returning(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Displaced,id)>=0);
         public bool IsBorrower(int id)=>id>0&&groups.Any(g=>Enumerable.Range(0,g.Members.Length).Any(i=>g.Members[i]==id&&g.Displaced[i]!=0));
@@ -49,11 +51,11 @@ namespace Maskyr.Rules
         private Group? Find(int id)=>groups.FirstOrDefault(g=>Array.IndexOf(g.Members,id)>=0);
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
-            if(!bodies.TryGetValue(actor,out var a)||!a.Available)return false;
+            if(!bodies.TryGetValue(actor,out var a)||!Usable(actor,a))return false;
             if(Contains(actor)){Leave(actor);return true;}
             if(Returning(actor)&&target==0){Remove(actor);return true;}
             if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
-            if(actor==target||target<=0||Returning(actor)||!bodies.TryGetValue(target,out var b)||!b.Available||
+            if(actor==target||target<=0||Returning(actor)||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
                a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target))return false;
             var group=Find(target);
             if(group==null)
@@ -74,19 +76,31 @@ namespace Maskyr.Rules
         public void Leave(int id)
         {
             var g=Find(id);if(g==null)return;
-            int index=Array.IndexOf(g.Members,id);g.Members[index]=0;
+            int index=Array.IndexOf(g.Members,id);g.Members[index]=0;blockedSince.Remove(id);
             // Keep an empty borrowed seat until its original physically comes back.
             if(g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2)groups.Remove(g);
         }
         public void Remove(int id)
         {
-            Leave(id);
+            Leave(id);blockedSince.Remove(id);
             foreach(var g in groups)
                 for(int i=0;i<g.Displaced.Length;i++)if(g.Displaced[i]==id)g.Displaced[i]=0;
             groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
         }
+        // A blocked member leaves through the normal seat lifecycle, never snaps to its goal.
+        public void ReportSteering(int id,int tick,bool blocked)
+        {
+            if(!blocked||!Contains(id)){blockedSince.Remove(id);return;}
+            if(!blockedSince.TryGetValue(id,out int since)){blockedSince[id]=tick;return;}
+            if((long)tick-since>=StallTicks){Leave(id);readyAt[id]=tick+60;}
+        }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
+            // Collect first: removing a member may dissolve its group.
+            var invalid=groups.SelectMany(g=>g.Members.Concat(g.Displaced).Where(id=>id>0&&
+                (!bodies.TryGetValue(id,out var p)||!Usable(id,p)||p.Surface!=g.Surface))).Distinct().ToArray();
+            foreach(int id in invalid)Remove(id);
+            foreach(int id in blockedSince.Keys.Where(id=>!Contains(id)).ToArray())blockedSince.Remove(id);
             foreach(var id in readyAt.Where(p=>p.Value<=tick).Select(p=>p.Key).ToArray())readyAt.Remove(id);
             foreach(var g in groups)
                 for(int i=0;i<g.Members.Length;i++)
@@ -95,7 +109,7 @@ namespace Maskyr.Rules
                     if(g.ReturnUntil[i]==0)g.ReturnUntil[i]=tick+600;
                     if(tick>=g.ReturnUntil[i]){g.Displaced[i]=0;g.ReturnUntil[i]=0;continue;}
                     int id=g.Displaced[i];
-                    if(bodies.TryGetValue(id,out var b)&&b.Available&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
+                    if(bodies.TryGetValue(id,out var b)&&Usable(id,b)&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
                     {g.Members[i]=id;g.Displaced[i]=0;g.ReturnUntil[i]=0;}
                 }
             groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
@@ -130,6 +144,6 @@ namespace Maskyr.Rules
             }
             goal=default;return false;
         }
-        public void Reset(){groups.Clear();readyAt.Clear();}
+        public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();}
     }
 }
