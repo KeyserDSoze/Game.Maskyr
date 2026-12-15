@@ -1,0 +1,3 @@
+# ADR 0086 — Original source-controlled skinned alpha characters
+
+Commit original self-contained glTF geometry, UVs, normalized weights, common skeleton and keyframed motion sources rather than representing art only as runtime rigid primitives. Keep generated FBX/Unreal assets local until import and review. Explicit vertical skinned renderer loads all four meshes and shared clips, limits stable-ID component pool to 32, uses public-only state, and fails closed if assets are missing. No physics/root motion/role changes. Preview actual geometry in Blender and validate native rendering/rig deformation before promoting default renderer. #118.

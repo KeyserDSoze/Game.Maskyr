@@ -1,0 +1,10 @@
+# Maskyr original skinned alpha character pack
+
+Four standalone glTF 2.0 sources. Each embeds its binary mesh/skin/motion data; no external texture or mesh dependencies. These are actual low-poly meshes with UVs, PBR material factors, and a common 21-joint weighted skeleton, not concept images. Original keyframe clips: idle, walk, run, strike, hit, down, respawn, parry, climb, jump, stun. No root-motion displacement. Clothes, faces and hands are stylized procedural studies, not final authored quality.
+
+- noble.gltf — cap, collar, buttons, noble clothing
+- alchemist.gltf — satchel, vials, cap
+- mercenary.gltf — shoulder armor, chest panels
+- phantom.gltf — hood and mantle
+
+Reproduce: node art/characters/regenerate.mjs. Structural regression: node art/characters/test-model-pack.mjs (explicit full suite). All four generated files are sources under repository licensing; no third-party content. Blender and Unreal tools create local artifacts, never overwrite approved assets. Open glTF in a compatible model editor/viewer. See docs/character-pipeline.md for import and review gates.

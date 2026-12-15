@@ -85,3 +85,6 @@ jobs:
           name: backend-test-results
           path: TestResults/
           if-no-files-found: warn
+
+      - name: Original skinned character model pack regression
+        run: node art/characters/test-model-pack.mjs

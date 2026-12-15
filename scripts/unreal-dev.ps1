@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','import-character-pack')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','import-character-pack','preview-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -39,6 +39,14 @@ if($Action -in @('probe-library','benchmark-library','probe-spatial','probe-spat
             if($LASTEXITCODE -ne 0){throw "Embedded benchmark failed: $count"}
         }
     }
+    exit 0
+}
+if($Action -eq 'preview-character-pack'){
+    if(!$Blender -or !(Test-Path $Blender)){throw 'Set MASKYR_BLENDER to Blender executable'}
+    $directory=Join-Path $root ('TestResults/Unreal/character-preview/'+[Guid]::NewGuid().ToString('N'))
+    & $Blender --background --factory-startup --python-exit-code 1 --python (Join-Path $root 'art/characters/render_preview.py') -- $directory
+    if($LASTEXITCODE -ne 0 -or @(Get-ChildItem $directory -Filter '*.png' -ErrorAction SilentlyContinue).Count -ne 8){throw 'Character preview generation failed'}
+    Write-Output "Character previews: $directory"
     exit 0
 }
 if(!$EngineRoot){throw 'Set UNREAL_ENGINE_ROOT to a UE 5.9 installation (source build for library/server).'}
@@ -89,7 +97,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_character_pack.py')))
             if(!(Test-Path $report)){throw 'Character import evidence missing'}
             $evidence=Get-Content $report -Raw | ConvertFrom-Json
-            if($evidence.manifest.characters.PSObject.Properties.Count -lt 4){throw 'Incomplete character pack'}
+            if(@($evidence.manifest.characters.PSObject.Properties).Count -ne 4){throw 'Incomplete character pack'}
             $evidence.manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $manifest
             & python (Join-Path $root 'scripts/unreal-skeletal.py') $manifest
             if($LASTEXITCODE -ne 0){throw 'Imported character manifest invalid'}

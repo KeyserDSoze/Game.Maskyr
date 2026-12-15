@@ -27,7 +27,7 @@ jobs:
         run: dotnet build Game.Maskyr.slnx -c Release --no-restore
 
       - name: Compile Python development and editor sources (syntax only)
-        run: python3 -m compileall -q scripts src/unreal/Editor
+        run: python3 -m compileall -q scripts src/unreal/Editor art/characters
 
       - name: Parse local shell launchers (syntax only)
         run: bash -n scripts/multiplayer.sh
@@ -39,3 +39,9 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count -ne 0){$errors | Write-Output; throw "PowerShell syntax failed: $file"}
           }
+
+      - name: Parse character generator (syntax only)
+        run: |
+          node --check art/characters/generate-models.mjs
+          node --check art/characters/regenerate.mjs
+          node --check art/characters/test-model-pack.mjs

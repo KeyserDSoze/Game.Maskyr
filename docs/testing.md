@@ -272,3 +272,6 @@ Added regression sources for four-peer room lifecycle/private projection, real T
 
 ## Vertical frame integrity and reactive defense (#117)
 All four recipient projections are checked before broadcast: tick/clock, canonical map and mode, stable ordered body IDs and appearances, identical public projection, distinct stable owners, monotonic ack, own pose and visibility. Regression sources reject repeated ticks and duplicate recipients. Parry supersedes a queued ordinary edge, while a later ordinary edge cannot replace it. The native client pins a strike target/traversal link at keypress and cancels if the selection changes before sending. No native execution or complete test suite claimed.
+
+## Original skinned glTF pack (#118)
+Actual model source files structurally checked after publication: embedded buffer sizes, unit normals, weight sums, index bounds and identical joint hierarchy. Node regression sources check regeneration parity and clip keyframes and are wired only to explicit full backend tests; build-only adds JavaScript syntax parsing and Python art script compilation. Native SkeletalPose automation covers public-state selection and rates. Blender preview, FBX conversion/import, actual UE renderer and screenshots have not run. Previous #117 build failure was test namespace/overload compilation, repaired in 49e9b39. Full tests deferred.

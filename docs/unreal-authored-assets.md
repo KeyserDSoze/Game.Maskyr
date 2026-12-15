@@ -20,3 +20,6 @@ The forthcoming vertical city needs selected accessible buildings with real inte
 
 ## Vertical district geometry study
 scripts/unreal-dev.ps1 generate-vertical creates /Game/Maskyr/Maps/HollowDistrictStudy from canonical C# --vertical-layout. 33 collision volumes, real bounds checked within 1cm, 16 directed traversal entry/exit markers, SHA256-bound evidence. No authored art, final boundary appearance, baked Recast or actual map file committed. Separate native spatial probes use identical canonical collision data, not the editor map. #111.
+
+## Original glTF alpha pack import
+Source art/characters/*.gltf now exists. `import-character-pack` uses local Blender to export four mesh FBXs and eleven shared animation FBXs from noble, then the Unreal editor imports the meshes onto a single Skeleton and animations onto that Skeleton. It refuses to overwrite an existing GeneratedAlpha directory and emits a manifest and source FBX hashes. The manifest now requires all 11 clips. The native renderer checks all assets and skeleton compatibility, and the 160–220cm mesh height before explicit opt-in. Import and actual visual review have not been executed. GeneratedAlpha content is ignored, the glTF sources are committed. `preview-character-pack` renders actual front/back images in Blender; not a screenshot approval gate.

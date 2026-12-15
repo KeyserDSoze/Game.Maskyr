@@ -23,6 +23,23 @@ actors=unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 if assets.does_asset_exist(path):raise RuntimeError("Preserve existing district map")
 cube=unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
 if not isinstance(cube,unreal.StaticMesh) or not level.new_level(path):raise RuntimeError("Cannot create district")
+# Optional generated PBR study materials. The geometry is unchanged.
+base=unreal.load_asset("/Game/Generated/Materials/M_MaskyrStudyDetailV3.M_MaskyrStudyDetailV3")
+if not base:base=unreal.load_asset("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy")
+tones={}
+if base:
+    factory=unreal.MaterialInstanceConstantFactoryNew()
+    tools=unreal.AssetToolsHelpers.get_asset_tools()
+    for name,color in (("Ground",(.24,.22,.19)),("Plaster",(.61,.45,.31)),("Deck",(.25,.16,.10)),("Boundary",(.26,.26,.23))):
+        package="/Game/Generated/Materials/MI_District_"+name
+        mat=unreal.load_asset(package) if assets.does_asset_exist(package) else tools.create_asset(
+            "MI_District_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,factory)
+        if not mat:raise RuntimeError("Cannot create district material")
+        unreal.MaterialEditingLibrary.set_material_instance_parent(mat,base)
+        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(mat,"Color",unreal.LinearColor(*color,1))
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(mat,"Roughness",.88)
+        if not assets.save_loaded_asset(mat,only_if_is_dirty=False):raise RuntimeError("Cannot save district material")
+        tones[name]=mat
 for i,(center,size) in enumerate(boxes):
     actor=actors.spawn_actor_from_class(unreal.StaticMeshActor,unreal.Vector(*center))
     if not actor:raise RuntimeError("Cannot spawn district geometry")
@@ -33,6 +50,9 @@ for i,(center,size) in enumerate(boxes):
     component.set_collision_profile_name("BlockAll")
     component.set_collision_enabled(unreal.CollisionEnabled.QUERY_AND_PHYSICS)
     actor.set_actor_scale3d(unreal.Vector(*(v/100 for v in size)))
+    if tones:
+        tone="Ground" if i==0 else "Boundary" if i<5 else "Deck" if size[2]<=21 else "Plaster"
+        component.set_material(0,tones[tone])
     origin,extent=actor.get_actor_bounds(True)
     if not actor.get_actor_enable_collision() or any(abs(v-e)>1 for v,e in zip((origin.x,origin.y,origin.z),center)) or any(abs(v*2-e)>1 for v,e in zip((extent.x,extent.y,extent.z),size)):
         raise RuntimeError("District collision geometry mismatch")
@@ -43,5 +63,5 @@ for link in data["links"]:
         marker.set_actor_label("Traversal_%d_%s"%(link["id"],name))
 if not level.save_current_level():raise RuntimeError("District save failed")
 Path(os.environ["MASKYR_VERTICAL_REPORT"]).write_text(json.dumps({"layoutSha256":hashlib.sha256(raw).hexdigest(),
-    "boxes":len(boxes),"links":len(data["links"]),"map":path,"navigationBuilt":False}),encoding="utf-8")
+    "boxes":len(boxes),"links":len(data["links"]),"map":path,"navigationBuilt":False,"materialStudy":bool(tones)}),encoding="utf-8")
 unreal.log("MASKYR_VERTICAL_GEOMETRY_GENERATED")

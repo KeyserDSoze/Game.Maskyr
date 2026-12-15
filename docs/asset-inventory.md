@@ -26,3 +26,5 @@ For every future imported asset record source URL, author, license/version, redi
 
 | Unreal V3 periodic detail maps | scripts/unreal-materials.py and generate_surface_detail.py | Original deterministic RGB PNG generation, no external samples | Material study; generated assets not checked in |
 | Unreal skeletal asset manifest | scripts/unreal-skeletal.py and validate_skeletal_assets.py | Required provenance and shared skeleton check; actual mesh/animation assets not supplied | Validation tooling only |
+
+| Four original skinned glTF alpha characters | art/characters/generate-models.mjs and four .gltf sources | Project-authored generated geometry, weights, materials, motion; repository licensing applies, no external samples | Source assets committed, engine import/visual review pending |
