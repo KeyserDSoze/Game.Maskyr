@@ -61,6 +61,8 @@ bool FMaskyrPracticeWireTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Settling"),FMaskyrPracticeWire::Decode(Settling,TEXT("deathmatch"),&RankedFirst,0,RankedNext,true));
     TestFalse(TEXT("Cannot return to running"),FMaskyrPracticeWire::Decode(Ranked,TEXT("deathmatch"),&RankedNext,0,RankedFirst,true));
     TestTrue(TEXT("Unconfirmed terminal"),FMaskyrPracticeWire::Decode(Settling.Replace(TEXT("settling"),TEXT("unconfirmed")),TEXT("deathmatch"),&RankedNext,0,RankedFirst,true));
+    const FString Abort=Waiting.Replace(TEXT("waiting"),TEXT("aborted"));
+    TestFalse(TEXT("Settling cannot become abort"),FMaskyrPracticeWire::Decode(Abort,TEXT("deathmatch"),&RankedNext,0,RankedFirst,true));
     TestFalse(TEXT("No practice settling"),FMaskyrPracticeWire::Decode(Settling,TEXT("deathmatch"),nullptr,0,RankedFirst));
     TestTrue(TEXT("No ability outside pinned mask"),FMaskyrPracticeWire::AbilityAllowed(3,2));
     TestFalse(TEXT("Locked ability"),FMaskyrPracticeWire::AbilityAllowed(3,3));

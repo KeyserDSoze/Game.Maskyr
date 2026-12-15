@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from datetime import datetime, timedelta, timezone
 
 spec=importlib.util.spec_from_file_location("menu",Path(__file__).with_name("unreal-menu.py"))
 menu=importlib.util.module_from_spec(spec)
@@ -24,7 +25,7 @@ class Api:
                 self.selection=body
             return self.selection
         if path.endswith("/ticket") or path.endswith("/resume") or path.endswith("/ranked-ticket") or path.endswith("/ranked-resume"):
-            return {"matchId":MATCH,"token":"a"*64,"expiresAt":"2099-01-01T00:00:00Z"}
+            return {"matchId":MATCH,"token":"a"*64,"expiresAt":(datetime.now(timezone.utc)+timedelta(seconds=10)).isoformat()}
         if path.endswith("/ranked-queue"):
             return {"state":"reserved" if self.assigned else "queued"}
         if path.endswith("/me") or "/join?" in path:
@@ -67,6 +68,12 @@ class MenuTests(unittest.TestCase):
         self.state.execute({"action":"poll"})
         self.assertTrue(self.state.snapshot()["handoff"]["ranked"])
         self.assertFalse(any("internal" in c[0] for c in self.api.calls))
+    def test_expired_ticket_never_handed_off(self):
+        self.login()
+        with self.assertRaises(ValueError):
+            self.state.ticket({"matchId":MATCH,"token":"a"*64,"expiresAt":"2000-01-01T00:00:00Z"})
+        self.assertNotIn("handoff",self.state.snapshot())
+
     def test_unknown_command_and_no_secret_projection(self):
         with self.assertRaises(ValueError):
             self.state.execute({"action":"login","token":"secret"})
