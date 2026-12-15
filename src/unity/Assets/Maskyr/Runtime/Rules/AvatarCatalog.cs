@@ -22,6 +22,9 @@ namespace Maskyr.Rules
             new AvatarDefinition("phantom",10)
         };
         public static int Count=>Entries.Length;
+#nullable enable
+        public static int IndexOf(string? id)=>Array.FindIndex(Entries,e=>string.Equals(e.Id,id,StringComparison.Ordinal));
+#nullable restore
         public static AvatarDefinition At(int index)
         {
             if(index<0 || index>=Count) throw new ArgumentOutOfRangeException(nameof(index));

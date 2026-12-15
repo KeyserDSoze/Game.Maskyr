@@ -16,7 +16,8 @@ internal sealed class VerticalRoom:IDisposable
     private readonly HashSet<Guid> identities=new();
     private readonly VerticalMailbox mailbox=new();
     private readonly VerticalFrameIntegrity integrity;
-    private readonly Func<CancellationToken,Task<IVerticalSimulation>> start;
+    private readonly Func<int[],CancellationToken,Task<IVerticalSimulation>> start;
+    private readonly int[] selected=new int[4];
     private readonly Action<string> close;
     private readonly CancellationTokenSource stop=new();
     private readonly DateTimeOffset waitUntil;
@@ -28,6 +29,8 @@ internal sealed class VerticalRoom:IDisposable
     internal DateTimeOffset ExpiresAt{get;}
     internal bool Running{get{lock(gate)return simulation is not null&&!terminal;}}
     internal VerticalRoom(string mode,DateTimeOffset expires,Func<CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
+        :this(mode,expires,(_,ct)=>start(ct),close){}
+    internal VerticalRoom(string mode,DateTimeOffset expires,Func<int[],CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
     {
         integrity=new VerticalFrameIntegrity(mode);
         Mode=mode;ExpiresAt=expires;this.start=start;this.close=close;
@@ -35,17 +38,17 @@ internal sealed class VerticalRoom:IDisposable
     }
     private byte[] Status(string state)=>JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.Id,mode=Mode,tick=0,
         remainingMs=480000,state,entities=Array.Empty<object>(),self=(object?)null});
-    internal VerticalPeer? Attach(int slot,Guid player)
+    internal VerticalPeer? Attach(int slot,Guid player,int? appearance=null)
     {
         lock(gate)
         {
-            if(terminal||starting is not null||slot<1||slot>4||player==Guid.Empty||peers.ContainsKey(slot)||identities.Contains(player)||
+            if(terminal||starting is not null||slot<1||slot>4||(appearance.HasValue&&(appearance.Value<0||appearance.Value>=AvatarCatalog.Count))||player==Guid.Empty||peers.ContainsKey(slot)||identities.Contains(player)||
                DateTimeOffset.UtcNow>=ExpiresAt||DateTimeOffset.UtcNow>=waitUntil)return null;
-            var peer=new VerticalPeer(slot);peers.Add(slot,peer);identities.Add(player);
+            var peer=new VerticalPeer(slot);peers.Add(slot,peer);identities.Add(player);selected[slot-1]=appearance??slot-1;
             peer.Frames.Writer.TryWrite(Status("waiting"));
             if(peers.Count==4)
             {
-                try{starting=start(stop.Token);}
+                try{starting=start((int[])selected.Clone(),stop.Token);}
                 catch(Exception){Finish("aborted");}
             }
             return peer;
@@ -73,7 +76,18 @@ internal sealed class VerticalRoom:IDisposable
         for(int i=0;i<4;i++)
         {
             using var doc=JsonDocument.Parse(frame.For(i+1));
-            acks[i]=doc.RootElement.GetProperty("self").GetProperty("ack").GetInt32();
+            var self=doc.RootElement.GetProperty("self");
+            acks[i]=self.GetProperty("ack").GetInt32();
+            if(frame.Tick==0)
+            {
+                int own=self.GetProperty("entityId").GetInt32();
+                var bodies=doc.RootElement.GetProperty("entities").EnumerateArray().ToArray();
+                var body=bodies.Single(b=>b.GetProperty("entityId").GetInt32()==own);
+                if(body.GetProperty("appearance").GetInt32()!=selected[i])throw new InvalidDataException("Selected appearance mismatch.");
+                var ownIds=frame.Frames.Select(bytes=>{using var f=JsonDocument.Parse(bytes);return f.RootElement.GetProperty("self").GetProperty("entityId").GetInt32();}).ToHashSet();
+                if(!bodies.Any(b=>!ownIds.Contains(b.GetProperty("entityId").GetInt32())&&b.GetProperty("appearance").GetInt32()==selected[i]))
+                    throw new InvalidDataException("Missing civilian double.");
+            }
         }
         mailbox.Observe(acks);
         foreach(var peer in peers.Values)peer.Frames.Writer.TryWrite(frame.For(peer.Slot));
@@ -128,17 +142,19 @@ internal sealed class VerticalDirectory(PracticeClosureQueue closures,VerticalSi
     {
         if(a.Kind!="practice"||a.Resumed||a.Population!=4||a.PolicyVersion!="alpha-v1"||!PracticeModeCatalog.Supports(a.Mode)||
            a.MatchId==Guid.Empty||a.PlayerId==Guid.Empty||a.Slot is <1 or >4||a.MatchExpiresAt<=DateTimeOffset.UtcNow)return null;
+        int appearance=AvatarCatalog.IndexOf(a.CharacterId);
+        if(appearance<0)return null;
         lock(gate)
         {
             if(!rooms.TryGetValue(a.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new VerticalRoom(a.Mode,a.MatchExpiresAt,ct=>factory.CreateAsync(a.Mode,ct),
+                room=new VerticalRoom(a.Mode,a.MatchExpiresAt,(choices,ct)=>factory.CreateAsync(a.Mode,ct,choices),
                     state=>closures.Items.Writer.TryWrite(new PracticeClosure(a.MatchId,state)));
                 rooms.Add(a.MatchId,room);
             }
             if(room.Mode!=a.Mode||room.ExpiresAt!=a.MatchExpiresAt)return null;
-            var peer=room.Attach(a.Slot,a.PlayerId);
+            var peer=room.Attach(a.Slot,a.PlayerId,appearance);
             return peer is null?null:(room,peer);
         }
     }

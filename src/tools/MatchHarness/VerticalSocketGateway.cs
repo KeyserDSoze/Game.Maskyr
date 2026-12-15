@@ -31,7 +31,7 @@ internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,Vert
                     var hello=size is null?null:JsonSerializer.Deserialize<Hello>(buffer.AsSpan(0,size.Value),Wire);
                     if(hello?.Version==2&&hello.Ticket is {Length:64} token&&token.All(Uri.IsHexDigit))
                     {
-                        var accepted=await admission.AdmitAsync(matchId,token,handshake.Token);
+                        var accepted=await admission.AdmitVerticalAsync(matchId,token,handshake.Token);
                         if(accepted is not null&&accepted.MatchId==matchId)attached=directory.Attach(accepted);
                     }
                 }

@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 namespace Game.Maskyr.MatchHarness;
 
 public sealed record HarnessAdmission(Guid MatchId,Guid PlayerId,int Slot,int Population,string Mode,
-    string PolicyVersion,DateTimeOffset MatchExpiresAt,string Kind="practice",bool Resumed=false);
+    string PolicyVersion,DateTimeOffset MatchExpiresAt,string Kind="practice",bool Resumed=false,string? CharacterId=null);
 
 public sealed record HarnessScore(int Slot,int Score);
 
@@ -11,6 +11,7 @@ public interface IMatchAdmissionClient
 {
     Task<bool> ClosePracticeAsync(Guid matchId,string state,CancellationToken ct,IReadOnlyList<HarnessScore>? scores=null);
     Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct);
+    Task<HarnessAdmission?> AdmitVerticalAsync(Guid matchId,string ticket,CancellationToken ct)=>AdmitAsync(matchId,ticket,ct);
 }
 
 internal sealed class LocalAdmissionClient : IMatchAdmissionClient,IDisposable
@@ -31,10 +32,13 @@ internal sealed class LocalAdmissionClient : IMatchAdmissionClient,IDisposable
         http=new HttpClient(new SocketsHttpHandler{AllowAutoRedirect=false,UseProxy=false})
         {BaseAddress=uri,Timeout=TimeSpan.FromSeconds(5)};
     }
-    public async Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)
+    public Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)=>AdmitCoreAsync(matchId,ticket,false,ct);
+    public Task<HarnessAdmission?> AdmitVerticalAsync(Guid matchId,string ticket,CancellationToken ct)=>AdmitCoreAsync(matchId,ticket,true,ct);
+    private async Task<HarnessAdmission?> AdmitCoreAsync(Guid matchId,string ticket,bool vertical,CancellationToken ct)
     {
         using var request=new HttpRequestMessage(HttpMethod.Post,"/internal/matches/admit");
         request.Headers.Add("X-Maskyr-Server-Key",key);
+        if(vertical)request.Headers.Add("X-Maskyr-Vertical","1");
         request.Content=JsonContent.Create(new{matchId,ticket});
         using var response=await http.SendAsync(request,ct);
         if(!response.IsSuccessStatusCode)return null;

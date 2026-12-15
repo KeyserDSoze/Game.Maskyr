@@ -98,8 +98,10 @@ namespace Maskyr.Rules
             this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
-            if(selected.Length!=4)throw new ArgumentException("Four selected appearances required.");
-            var palette=CrowdPalette.Create(selected,AvatarCatalog.Count,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
+            if(selected.Length!=4||selected.Any(i=>i<0||i>=AvatarCatalog.Count))throw new ArgumentException("Four selected appearances required.");
+            var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
+                ?Enumerable.Range(0,crowd.Length).Select(i=>i%AvatarCatalog.Count).ToArray()
+                :CrowdPalette.Create(selected,AvatarCatalog.Count,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)

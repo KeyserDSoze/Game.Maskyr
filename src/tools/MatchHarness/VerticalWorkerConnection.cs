@@ -24,7 +24,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
     private int[] appearances=Array.Empty<int>();
     private VerticalWorkerConnection(Process process,TcpClient socket)
     {this.process=process;this.socket=socket;stream=socket.GetStream();}
-    internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct)
+    internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct,int[]? selected=null,int appearanceLimit=6)
     {
         if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Native study requires Win64.");
         if(!PracticeModeCatalog.Supports(mode)||!File.Exists(executable)||!File.Exists(library)||!File.Exists(project))
@@ -44,6 +44,10 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 if(name.Contains("KEY",StringComparison.OrdinalIgnoreCase)||name.Contains("TOKEN",StringComparison.OrdinalIgnoreCase)||
                    name.Contains("PASSWORD",StringComparison.OrdinalIgnoreCase)||name.Contains("CONNECTIONSTRING",StringComparison.OrdinalIgnoreCase))
                     info.Environment.Remove(name);
+            var choices=selected??Enumerable.Range(0,4).ToArray();
+            if(choices.Length!=4||choices.Any(i=>i<0||i>=AvatarCatalog.Count)||appearanceLimit is not (4 or 6 or 8))throw new ArgumentException("Invalid worker palette.");
+            info.Environment["MASKYR_VERTICAL_APPEARANCES"]=string.Join(",",choices);
+            info.Environment["MASKYR_VERTICAL_APPEARANCE_LIMIT"]=appearanceLimit.ToString(System.Globalization.CultureInfo.InvariantCulture);
             info.Environment["MASKYR_SCENE_KEY"]=secret;
             info.Environment["MASKYR_SCENE_PORT"]=((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
             info.Environment["MASKYR_UNREAL_LIBRARY"]=Path.GetFullPath(library);
@@ -150,7 +154,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
                     x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
                     alive=e.GetProperty("Alive").GetBoolean(),incomingUntilTick=e.GetProperty("IncomingUntil").GetInt32(),
                     stunnedUntilTick=e.GetProperty("StunnedUntil").GetInt32(),targetAppearance=e.GetProperty("TargetAppearance").GetInt32(),
-                    round=e.GetProperty("Round").GetInt32(),hunter=e.GetProperty("Hunter").GetBoolean()}});
+                    round=e.GetProperty("Round").GetInt32(),hunter=e.GetProperty("Hunter").GetBoolean(),social=e.GetProperty("Social").GetBoolean()}});
         }).ToArray();
         return new VerticalRoomFrame(tick,frames);
     }

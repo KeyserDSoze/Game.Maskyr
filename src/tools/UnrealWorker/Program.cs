@@ -14,7 +14,9 @@ try
     {
         if(args is ["--vertical-worker",var mode,var seedText]&&int.TryParse(seedText,out int seed)&&int.TryParse(Required("MASKYR_SCENE_PORT"),out int verticalPort))
         {
-            VerticalWorker.Run(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),verticalPort,Required("MASKYR_SCENE_KEY"),mode,seed);
+            VerticalWorker.Run(Required("MASKYR_UNREAL_LIBRARY"),Required("MASKYR_UNREAL_PROJECT"),verticalPort,Required("MASKYR_SCENE_KEY"),mode,seed,
+                Required("MASKYR_VERTICAL_APPEARANCES").Split(',').Select(v=>int.Parse(v,System.Globalization.CultureInfo.InvariantCulture)).ToArray(),
+                int.Parse(Required("MASKYR_VERTICAL_APPEARANCE_LIMIT"),System.Globalization.CultureInfo.InvariantCulture));
             return 0;
         }
         if(args is ["--spatial-match-probe"])
