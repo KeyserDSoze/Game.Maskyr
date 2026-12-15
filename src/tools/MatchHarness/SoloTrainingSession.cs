@@ -6,6 +6,9 @@ namespace Game.Maskyr.MatchHarness;
 
 internal sealed record SoloScore(int Slot,string Character,int Score,bool Bot);
 internal sealed record SoloResult(SoloScore[] Scores,int[] Winners);
+internal sealed record SoloProbe(string Mode,int Seed,string Difficulty,int Ticks,bool Finished,int[] Scores,double[] BotDistanceMetres,
+    int[] BotWindupTicks,int[] BotSocialTicks,int[] BotPositiveScoreEvents,int[] BotPenaltyEvents,int[] BotTraversalTicks,
+    int[] BotElevatedTicks,double[] BotMaximumHeightMetres,string World);
 
 // Single-match local session. AI owns slots 2-4 inside the arena; transport owns slot 1 only.
 internal sealed class SoloTrainingSession
@@ -71,32 +74,50 @@ internal sealed class SoloTrainingSession
             return new SoloResult(scores,scores.Where(s=>s.Score==best).Select(s=>s.Slot).ToArray());
         }
     }
-    internal static void Probe()
+
+    internal static SoloProbe Measure(int seed,TrainingDifficulty difficulty,int seconds=480)
     {
+        if(seconds is <30 or >480)throw new ArgumentOutOfRangeException(nameof(seconds));
         var d=VerticalDistrict.Create();
-        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,19,VerticalStudyRoster.Spawns(),
-            VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true);
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,VerticalStudyRoster.Spawns(),
+            VerticalStudyRoster.Civilians(),seconds:seconds,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,
+            trainingDifficulty:difficulty);
         var distance=new double[3];var attacks=new int[3];var social=new int[3];var positive=new int[3];var penalties=new int[3];
+        var traversal=new int[3];var elevated=new int[3];var maxHeight=new double[3];
         var previous=Enumerable.Range(2,3).Select(a.PrivateFor).ToArray();
-        for(int tick=0;tick<14400;tick++)
+        int expected=seconds*30;
+        for(int tick=0;tick<expected;tick++)
         {
             a.Step();
             var publicBodies=a.PublicSnapshot();
             for(int i=0;i<3;i++)
             {
                 var current=a.PrivateFor(i+2);
+                var body=publicBodies.Single(b=>b.EntityId==current.EntityId);
                 if(previous[i].Alive&&current.Alive)distance[i]+=previous[i].Position.Distance(current.Position);
-                if(publicBodies.Any(b=>b.EntityId==current.EntityId&&b.Windup))attacks[i]++;
+                if(body.Windup)attacks[i]++;
+                if(body.Visible&&body.Motion==TraversalState.Traversing)traversal[i]++;
+                if(body.Visible&&body.Position.Height>.25f)elevated[i]++;
+                if(body.Visible)maxHeight[i]=Math.Max(maxHeight[i],body.Position.Height);
                 if(current.Social)social[i]++;
                 if(current.Score>previous[i].Score)positive[i]++;
                 if(current.Score<previous[i].Score)penalties[i]++;
                 previous[i]=current;
             }
         }
-        if(!a.Finished||a.Tick!=14400||distance.Any(v=>v<1)||attacks.Sum()==0)
+        if(!a.Finished||a.Tick!=expected||distance.Any(v=>!double.IsFinite(v))||
+           (seconds==480&&(distance.Any(v=>v<1)||attacks.Sum()==0)))
             throw new InvalidOperationException("Solo match did not finish with active opponents.");
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(new{mode=Mode,ticks=a.Tick,finished=a.Finished,
-            scores=Enumerable.Range(1,4).Select(s=>a.PrivateFor(s).Score),botDistanceMetres=distance,
-            botWindupTicks=attacks,botSocialTicks=social,botPositiveScoreEvents=positive,botPenaltyEvents=penalties,world="managed-reference"}));
+        return new SoloProbe(Mode,seed,TrainingBotPolicy.Id(difficulty),a.Tick,a.Finished,
+            Enumerable.Range(1,4).Select(s=>a.PrivateFor(s).Score).ToArray(),distance,attacks,social,positive,penalties,
+            traversal,elevated,maxHeight,"managed-reference");
+    }
+    internal static void Probe()=>Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(Measure(19,TrainingDifficulty.Standard),SoloTrainingHost.Wire));
+    internal static void Benchmark()
+    {
+        var results=(from seed in new[]{19,43,91}
+                     from difficulty in new[]{TrainingDifficulty.Beginner,TrainingDifficulty.Standard,TrainingDifficulty.Expert}
+                     select Measure(seed,difficulty)).ToArray();
+        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(results,SoloTrainingHost.Wire));
     }
 }

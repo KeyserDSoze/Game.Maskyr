@@ -8,6 +8,7 @@ public class HarnessProgram
     public static async Task Main(string[] args)
     {
         if(args is ["--solo-training-probe"]){SoloTrainingSession.Probe();return;}
+        if(args is ["--solo-training-benchmark"]){SoloTrainingSession.Benchmark();return;}
         if(args.Length>0&&args[0]=="--native-training"){await NativeTrainingHost.RunAsync(args);return;}
         if(args.Length>0&&args[0]=="--solo-training"){await SoloTrainingHost.RunAsync(args);return;}
         if(args is ["--vertical-wire-fixtures",var verticalFixtures]){VerticalStudyExport.WriteFixtures(verticalFixtures);return;}

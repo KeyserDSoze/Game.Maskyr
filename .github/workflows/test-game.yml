@@ -24,6 +24,14 @@ jobs:
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --filter FullyQualifiedName~TrainingBotTests
           dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SoloTrainingTests|FullyQualifiedName~TrainingDirectoryTests'
           node scripts/smoke-solo-training.mjs
+      - name: Run seeded training benchmark
+        run: |
+          dotnet run --project src/tools/MatchHarness -c Release --no-build -- --solo-training-benchmark > "$RUNNER_TEMP/training-benchmark.json"
+          python3 scripts/check-training-benchmark.py "$RUNNER_TEMP/training-benchmark.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-benchmark
+          path: ${{ runner.temp }}/training-benchmark.json
       - name: Parse PowerShell release and local launch scripts
         shell: pwsh
         run: |

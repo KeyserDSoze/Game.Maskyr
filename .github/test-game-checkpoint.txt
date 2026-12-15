@@ -1,1 +1,1 @@
-2026-12-15 #135 second targeted CI after qualifying test namespace
+2026-12-15 #136 expert public traversal and nine-match difficulty benchmark; final #135 smoke
