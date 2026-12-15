@@ -92,11 +92,11 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
         }
         bTerminal=Frame.State==TEXT("finished");
-        Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*LocalV(TEXT("Vertical study"),TEXT("Studio verticale")),
+        Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*(bSoloTraining?LocalV(TEXT("Solo training"),TEXT("Allenamento in solitaria")):LocalV(TEXT("Vertical study"),TEXT("Studio verticale"))),
             Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
         if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
         if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %s"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),*Look(Frame.TargetAppearance));
-        if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
+        if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
 }

@@ -276,7 +276,7 @@ namespace Maskyr.Rules
                 if(b.Slot>0)
                 {
                     var input=inputs[b.Slot];
-                    if(Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Disengage(b.Id,Tick);
+                    if((social.Contains(b.Id)||social.Returning(b.Id))&&Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Disengage(b.Id,Tick);
                 }
                 if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;

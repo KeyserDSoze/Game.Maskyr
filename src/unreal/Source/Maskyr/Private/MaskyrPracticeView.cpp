@@ -85,6 +85,8 @@ void AMaskyrPracticeView::BeginPlay()
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
     bVertical=FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
     bSocialCatalog=FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
+    bSoloTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
+    if(bSoloTraining&&(!bVertical||!bSocialCatalog||bMenuMode)){Fail();return;}
     FParse::Value(FCommandLine::Get(),TEXT("MaskyrCharacter="),VerticalCharacter);
     const TArray<FString> SocialCharacters={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),
         TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};

@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','import-character-pack','preview-character-pack')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','preview-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -11,7 +11,9 @@ param(
     [string]$Blender=$env:MASKYR_BLENDER,
     [switch]$Skinned,
     [switch]$SocialCatalog,
-    [string[]]$Characters
+    [string[]]$Characters,
+    [ValidateSet('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')][string]$TrainingCharacter='noble',
+    [ValidateSet(4,6,8)][int]$TrainingPalette=6
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -118,6 +120,14 @@ switch($Action){
         if($Characters){$arguments+=@('--characters')+$Characters}
         & python (Join-Path $root 'scripts/unreal-local.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local vertical client launch failed'}
+    }
+    'play-training' {
+        Build-Target 'MaskyrEditor'
+        $arguments=@('--editor',$editor,'--character',$TrainingCharacter,'--palette',"$TrainingPalette")
+        if($Skinned){$arguments+='--skinned'}
+        if($Sound){$arguments+='--sound'}
+        & python (Join-Path $root 'scripts/solo-training.py') @arguments
+        if($LASTEXITCODE -ne 0){throw 'Solo training failed'}
     }
     'play-local' {
         Build-Target 'MaskyrEditor'

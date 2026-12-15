@@ -28,7 +28,7 @@ namespace Maskyr.Rules
         }
         public VerticalIntent Decide(int tick,VerticalPrivateBody own,IReadOnlyList<VerticalPublicBody> perceived)
         {
-            sequence=Math.Max(sequence,own.Ack)+1;
+            sequence=own.Ack+1;
             VerticalIntent Command(float x=0,float z=0,bool run=false,VerticalAction action=VerticalAction.None,int target=0)
                 =>new VerticalIntent(sequence,x,z,run,action,target);
             var me=perceived.FirstOrDefault(b=>b.EntityId==own.EntityId);
