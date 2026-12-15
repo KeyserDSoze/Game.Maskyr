@@ -144,10 +144,53 @@ public sealed class MatchTransportTests
         Assert.Equal(WebSocketMessageType.Close,result.MessageType);
     }
 
-    private static WebApplicationFactory<HarnessProgram> Factory(FixtureAdmission admission,int reconnectSeconds=0)=>
+    [Theory]
+    [InlineData("deathmatch")]
+    [InlineData("manhunt")]
+    public async Task VerticalReferenceFourSocketsUseExplicitV2AndAbortWithoutScores(string mode)
+    {
+        var match=Guid.NewGuid();var admission=new FixtureAdmission(match,mode);
+        using var factory=Factory(admission,vertical:true);
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct=timeout.Token;var sockets=new List<WebSocket>();
+        try
+        {
+            for(int i=1;i<=4;i++)
+            {
+                var socket=await factory.Server.CreateWebSocketClient().ConnectAsync(new Uri($"ws://localhost/vertical/match/{match}"),ct);
+                sockets.Add(socket);await Send(socket,new{version=2,ticket=FixtureAdmission.Token(i)},ct);
+            }
+            var frames=await Task.WhenAll(sockets.Select(s=>Until(s,e=>e.GetProperty("state").GetString()=="running",ct)));
+            Assert.Equal(4,frames.Select(f=>f.GetProperty("self").GetProperty("entityId").GetInt32()).Distinct().Count());
+            foreach(var frame in frames)
+            {
+                Assert.Equal(2,frame.GetProperty("version").GetInt32());
+                Assert.Equal(28,frame.GetProperty("entities").GetArrayLength());
+                Assert.False(frame.TryGetProperty("own",out _));
+                foreach(var e in frame.GetProperty("entities").EnumerateArray())
+                {
+                    Assert.True(e.TryGetProperty("height",out _));
+                    Assert.False(e.TryGetProperty("hunter",out _));
+                    Assert.False(e.TryGetProperty("slot",out _));
+                    Assert.False(e.TryGetProperty("incomingUntilTick",out _));
+                }
+            }
+            await Send(sockets[0],new{version=2,sequence=1,x=0,z=1,run=true,action="jump",target=0,link=0},ct);
+            await Until(sockets[0],e=>e.GetProperty("self").GetProperty("ack").GetInt32()==1&&e.GetProperty("self").GetProperty("height").GetSingle()>0,ct);
+            await sockets[0].CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"test",ct);
+            var aborted=await Until(sockets[1],e=>e.GetProperty("state").GetString()=="aborted",ct);
+            Assert.Equal(JsonValueKind.Null,aborted.GetProperty("self").ValueKind);
+            Assert.Equal(0,aborted.GetProperty("entities").GetArrayLength());
+            Assert.Equal("aborted",await admission.Closed.Task.WaitAsync(ct));
+        }
+        finally{foreach(var socket in sockets){socket.Abort();socket.Dispose();}}
+    }
+
+    private static WebApplicationFactory<HarnessProgram> Factory(FixtureAdmission admission,int reconnectSeconds=0,bool vertical=false)=>
         new WebApplicationFactory<HarnessProgram>().WithWebHostBuilder(b=>
         {
             b.UseEnvironment("Testing");
+            if(vertical)b.UseSetting("Harness:VerticalProvider","Reference");
             b.UseSetting("Harness:ReconnectSeconds",reconnectSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
             b.ConfigureTestServices(s=>{s.RemoveAll<IMatchAdmissionClient>();s.AddSingleton<IMatchAdmissionClient>(admission);});
         });

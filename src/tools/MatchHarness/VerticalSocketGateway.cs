@@ -35,7 +35,12 @@ internal sealed class VerticalSocketGateway(IMatchAdmissionClient admission,Vert
                         if(accepted is not null&&accepted.MatchId==matchId)attached=directory.Attach(accepted);
                     }
                 }
-                if(attached is not { } pair)return;
+                if(attached is not { } pair)
+                {
+                    using var reject=new CancellationTokenSource(TimeSpan.FromSeconds(1));
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"admission rejected",reject.Token);
+                    return;
+                }
                 read=Read(socket,pair.Room,pair.Peer,buffer,stop.Token);
                 write=Write(socket,pair.Peer,stop.Token);
                 var first=await Task.WhenAny(read,write);
