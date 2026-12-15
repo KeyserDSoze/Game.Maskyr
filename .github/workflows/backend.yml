@@ -58,6 +58,8 @@ jobs:
         run: python3 scripts/test-unreal-report.py
       - name: Unreal procedural audio contract tests
         run: python3 scripts/test-unreal-audio.py
+      - name: Unreal local rendezvous contract tests
+        run: python3 scripts/test-unreal-rendezvous.py
       - name: Unreal local launcher contract tests
         run: python3 scripts/test-unreal-local.py
       - name: Local login helper unit test
