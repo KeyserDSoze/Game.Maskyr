@@ -24,6 +24,9 @@ class AssetManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):s.validate(value)
         for name in ("merchant","scholar","artisan","pilgrim"):
             value["characters"][name]=record("SK_"+name)
+        with self.assertRaises(ValueError):s.validate(value)
+        for name in ("talk_idle","talk_walk"):
+            value["animations"][name]=record("A_"+name)
         self.assertEqual(value,s.validate(value))
         value["version"]=1
         with self.assertRaises(ValueError):s.validate(value)

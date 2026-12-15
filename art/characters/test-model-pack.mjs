@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildCharacter, archetypes, candidateArchetypes, clips } from "./generate-models.mjs";
+import { buildCharacter, archetypes, candidateArchetypes, clips, socialClips } from "./generate-models.mjs";
 
 assert.deepEqual(archetypes,["noble","alchemist","mercenary","phantom"]);
 assert.deepEqual(candidateArchetypes,["merchant","scholar","artisan","pilgrim"]);
@@ -8,15 +8,17 @@ const all=[...archetypes,...candidateArchetypes];
 assert.equal(new Set(all).size,8);
 const visualSignatures=new Set();
 let signature;
-for(const name of all){
-    const doc=buildCharacter(name);
+assert.deepEqual(socialClips,[...clips,"talk_idle","talk_walk"]);
+for(const file of [...all,"social-motion"]){
+    const social=file==="social-motion",name=social?"noble":file;
+    const doc=buildCharacter(name,social),expected=social?socialClips:clips;
     assert.equal(doc.asset.version,"2.0");
     const visual=JSON.stringify(doc.materials)+doc.buffers[0].uri;
     assert.ok(!visualSignatures.has(visual),"Duplicate visual model "+name);
     visualSignatures.add(visual);
     assert.equal(doc.skins.length,1);
-    assert.equal(doc.animations.length,clips.length);
-    assert.deepEqual(doc.animations.map(a=>a.name),clips);
+    assert.equal(doc.animations.length,expected.length);
+    assert.deepEqual(doc.animations.map(a=>a.name),expected);
     const joints=doc.skins[0].joints.map(i=>doc.nodes[i].name);
     assert.ok(joints.length>=19);
     if(signature)assert.deepEqual(joints,signature);else signature=joints;
@@ -52,7 +54,7 @@ for(const name of all){
         const q=read(sampler.output,4,"getFloat32",4);
         assert.equal(t.length,q.length);assert.ok(q.every(v=>Math.abs(Math.hypot(...v)-1)<.001));
     }
-    const saved=readFileSync(new URL("./"+name+".gltf",import.meta.url),"utf8");
+    const saved=readFileSync(new URL("./"+file+".gltf",import.meta.url),"utf8");
     assert.equal(saved,JSON.stringify(doc)+"\n","Regenerate "+name);
     console.log(name+": "+vertices+" vertices, "+joints.length+" joints, "+doc.animations.length+" clips");
 }
