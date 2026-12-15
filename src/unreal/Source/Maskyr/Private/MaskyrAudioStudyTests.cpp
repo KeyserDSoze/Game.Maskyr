@@ -21,6 +21,12 @@ bool FMaskyrAudioStudyTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Bounded voices"),Steps.Num(),12);
     TestEqual(TEXT("Nearest first"),Steps[0].Id,1);
     TestEqual(TEXT("Farthest selected"),Steps.Last().Id,12);
+    TArray<FMaskyrStepRequest> Talk;
+    for(int32 I=8;I>=1;--I)Talk.Add({I,FVector(I*100,0,0)});
+    FMaskyrAudioStudy::SelectConversation(FVector::ZeroVector,Talk,12);
+    TestEqual(TEXT("At most four nearby ambient conversations"),Talk.Num(),4);
+    TestEqual(TEXT("Nearest talk first"),Talk[0].Id,1);
+    TestEqual(TEXT("Fourth talk"),Talk.Last().Id,4);
     return true;
 }
 #endif
