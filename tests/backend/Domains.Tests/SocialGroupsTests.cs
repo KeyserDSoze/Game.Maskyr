@@ -147,4 +147,16 @@ public sealed class SocialGroupsTests
         Assert.False(g.Toggle(3,1,bodies,(_,_)=>true,2));
         Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,62));
     }
+
+    [Fact]
+    public void OneOccupiedSeatAndItsDisplacedOriginalDoNotCountAsTwoSeats()
+    {
+        var g=new SocialGroups();
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
+        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,-.8f,-1)}.ToDictionary(x=>x.Id);
+        Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,0));
+        Assert.True(g.Toggle(2,0,bodies,(_,_)=>true,1));
+        Assert.False(g.Contains(3));
+        Assert.False(g.Returning(1));
+    }
 }

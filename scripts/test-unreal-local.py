@@ -21,6 +21,13 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(["-MaskyrSocialCatalog"],local.social_client_args(True,True,None,0))
         for vertical,expanded,selection in ((False,True,None),(True,False,choices),(True,True,["unknown"]*4),(True,True,["noble"])):
             with self.assertRaises(ValueError):local.social_client_args(vertical,expanded,selection,0)
+    def test_catalog_health_preflight(self):
+        local.verify_social_catalog({"catalog":"social-v2","catalogSize":8,"appearanceLimit":6},True)
+        local.verify_social_catalog({"catalog":"alpha-v1","catalogSize":4,"appearanceLimit":6},False)
+        for value in ({"catalog":"alpha-v1","catalogSize":4,"appearanceLimit":6},
+                      {"catalog":"social-v2","catalogSize":8,"appearanceLimit":5},
+                      {"catalog":"social-v2","catalogSize":4,"appearanceLimit":8}):
+            with self.assertRaises(RuntimeError):local.verify_social_catalog(value,True)
     def test_requires_four_distinct_slots_of_same_match(self):
         self.assertEqual(MATCH, local.assignment(self.views(), "deathmatch"))
         for changes in ({"slot":1}, {"matchId":"00000000-0000-0000-0000-000000000001"}, {"mode":"wanted"}, {"state":"idle"}):
