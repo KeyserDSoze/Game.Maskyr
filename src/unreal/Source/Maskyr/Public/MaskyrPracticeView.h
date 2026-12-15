@@ -89,7 +89,8 @@ private:
     bool bVertical=false,bSocialCatalog=false,bSoloTraining=false;
     FString VerticalCharacter;
     bool bNativeGame=false,bGameMenu=false;
-    int32 TrainingPalette=6,TrainingChoice=0;
+    int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1;
+    void UpdateTrainingPreview(double Now);
     FHttpRequestPtr TrainingRequest;
     void GameMenuTick();
     void EnterGameMenu();

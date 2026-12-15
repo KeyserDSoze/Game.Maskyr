@@ -8,6 +8,7 @@
 #include "Serialization/JsonWriter.h"
 #include "Serialization/JsonSerializer.h"
 #include "Misc/App.h"
+#include "HAL/PlatformTime.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -29,14 +30,18 @@ void AMaskyrPracticeView::EnterGameMenu()
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
     if(IsValid(Stage))Stage->ResetMatchBodies();
+    PreviewChoice=-1;
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     VerticalCharacter=Choices[TrainingChoice];
-    SetActorLocationAndRotation(FVector(-1800,-1600,1300),FVector(1800,1600,-1300).Rotation());
+    // Character on the right, left of frame reserved for menu; clear street in front of the buildings.
+    SetActorLocationAndRotation(FVector(-1700,-2000,235),FVector(1,.04,-.24).Rotation());
+    UpdateTrainingPreview(FPlatformTime::Seconds());
     Status=L(TEXT("MASKYR | Main menu"),TEXT("MASKYR | Menu principale"));
 }
 void AMaskyrPracticeView::GameMenuTick()
 {
     auto* PC=GetWorld()->GetFirstPlayerController();
+    UpdateTrainingPreview(FPlatformTime::Seconds());
     if(!PC||!FApp::HasFocus()||TrainingRequest.IsValid())return;
     if(PC->WasInputKeyJustPressed(EKeys::Left)||PC->WasInputKeyJustPressed(EKeys::Right))
     {
@@ -72,6 +77,25 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
        !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch"))
     {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
     Mode=ReceivedMode;bGameMenu=false;
+    if(IsValid(Stage))Stage->ResetMatchBodies();PreviewChoice=-1;
     if(!BuildMap(TEXT("hollow-district-v2-study"))||!ConnectMatch(Match,Key))
     {EnterGameMenu();Status=L(TEXT("Unable to start training"),TEXT("Impossibile avviare allenamento"));}
+}
+
+void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
+{
+    if(!IsValid(Stage))return;
+    if(PreviewChoice!=TrainingChoice){Stage->ResetMatchBodies();PreviewChoice=TrainingChoice;}
+    const FTransform World(FRotator(0,175+8*FMath::Sin(Now*.45),0),FVector(-1300,-1875,100));
+    Stage->BeginBodies();
+    if(Stage->HasSkinned())
+    {
+        if(!Stage->AddSkinnedBody(1000,TrainingChoice,TEXT("grounded"),0,false,false,true,World)){Stage->ResetMatchBodies();return;}
+    }
+    else
+    {
+        FMaskyrGait Gait;Gait.Reset(1000);
+        Stage->AddBody(TrainingChoice,Gait.Sample(1000,0,Now),true,World);
+    }
+    Stage->EndBodies();
 }

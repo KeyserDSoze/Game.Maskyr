@@ -7,6 +7,9 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/SkyLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Engine/PostProcessVolume.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/World.h"
@@ -424,22 +427,44 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     }
     if(Lights.IsEmpty())
     {
-        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),FRotator(-55,-35,0));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bVertical?FRotator(-38,-48,0):FRotator(-55,-35,0));
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(4);
-            Light->SetLightColor(FLinearColor(1,.83f,.64f));
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?5.5f:4.f);
+            Light->SetLightColor(bVertical?FLinearColor(1,.87f,.72f):FLinearColor(1,.83f,.64f));
             Lights.Add(Sun);
         }
         auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(.7f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?.95f:.7f);
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
+        if(bVertical)
+        {
+            if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
+            {
+                auto* C=Fog->GetComponent();
+                C->SetFogDensity(.008f);C->SetFogHeightFalloff(.25f);
+                C->SetFogInscatteringColor(FLinearColor(.46f,.49f,.52f));
+                C->SetStartDistance(1400.f);
+                Lights.Add(Fog);
+            }
+            if(auto* Grade=GetWorld()->SpawnActor<APostProcessVolume>())
+            {
+                Grade->bUnbound=true;
+                auto& S=Grade->Settings;
+                S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(.94,.94,.94,1);
+                S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.04,1.04,1.04,1);
+                S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.16f;
+                S.bOverride_BloomIntensity=true;S.BloomIntensity=.24f;
+                S.bOverride_MotionBlurAmount=true;S.MotionBlurAmount=0;
+                Lights.Add(Grade);
+            }
+        }
         if(Sky)Sky->GetLightComponent()->RecaptureSky();
     }
     return true;
