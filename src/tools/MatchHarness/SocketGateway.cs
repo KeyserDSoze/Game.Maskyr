@@ -135,7 +135,7 @@ internal sealed class SocketGateway(IMatchAdmissionClient admission,MatchDirecto
         }
     }
 
-    private static async Task<int?> Receive(WebSocket socket,byte[] buffer,CancellationToken ct)
+    internal static async Task<int?> Receive(WebSocket socket,byte[] buffer,CancellationToken ct)
     {
         int used=0,fragments=0;
         CancellationTokenSource? deadline=null;

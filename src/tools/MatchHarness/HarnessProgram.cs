@@ -21,10 +21,25 @@ public class HarnessProgram
         builder.Services.AddSingleton<IMatchAdmissionClient,LocalAdmissionClient>();
         builder.Services.AddSingleton<PracticeClosureQueue>();
         builder.Services.AddHostedService<PracticeClosureWorker>();
+        bool vertical=!string.IsNullOrEmpty(builder.Configuration["Harness:VerticalProvider"]);
+        if(vertical)
+        {
+            if(!builder.Environment.IsDevelopment()&&!builder.Environment.IsEnvironment("Testing"))
+                throw new InvalidOperationException("Vertical study is local only.");
+            if(builder.Configuration.GetValue<bool>("RankedWorker:Enabled")||builder.Configuration.GetValue<int>("Harness:ReconnectSeconds")!=0)
+                throw new InvalidOperationException("Ranked and reconnect are not supported in vertical study.");
+            builder.Services.AddSingleton(new VerticalSimulationFactory(builder.Configuration));
+            builder.Services.AddSingleton<VerticalDirectory>();
+            builder.Services.AddHostedService<VerticalDirectory>(services=>services.GetRequiredService<VerticalDirectory>());
+            builder.Services.AddSingleton<VerticalSocketGateway>();
+        }
+        else
+        {
         builder.Services.AddSingleton<RoomSimulationFactory>();
         builder.Services.AddSingleton<MatchDirectory>();
         builder.Services.AddHostedService<MatchDirectory>(services=>services.GetRequiredService<MatchDirectory>());
         builder.Services.AddSingleton<SocketGateway>();
+        }
         bool ranked=builder.Environment.IsDevelopment()&&builder.Configuration.GetValue<bool>("RankedWorker:Enabled");
         if(ranked)
         {
@@ -41,7 +56,14 @@ public class HarnessProgram
             throw new InvalidOperationException("The transport harness is local development only.");
         app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(15)});
         app.MapGet("/health/live",()=>Results.Ok("local-test-harness"));
-        app.MapGet("/match/{matchId:guid}",async(HttpContext context,Guid matchId,SocketGateway gateway)=>
+        if(vertical)app.MapGet("/vertical/match/{matchId:guid}",async(HttpContext context,Guid matchId,VerticalSocketGateway gateway)=>
+        {
+            if(!context.WebSockets.IsWebSocketRequest||context.Request.Headers.ContainsKey("Origin")||
+               (context.Connection.RemoteIpAddress is { } remote&&!IPAddress.IsLoopback(remote)))
+            {context.Response.StatusCode=400;return;}
+            await gateway.RunAsync(context,matchId);
+        });
+        else app.MapGet("/match/{matchId:guid}",async(HttpContext context,Guid matchId,SocketGateway gateway)=>
         {
             if(!context.WebSockets.IsWebSocketRequest ||
                 (context.Connection.RemoteIpAddress is { } remote&&!IPAddress.IsLoopback(remote)) ||

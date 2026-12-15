@@ -67,10 +67,10 @@ internal sealed class VerticalWorkerConnection:IDisposable
             throw new InvalidDataException("Worker clock mismatch.");
         var entities=root.GetProperty("entities").EnumerateArray().ToArray();
         var own=root.GetProperty("own").EnumerateArray().ToArray();
-        if(entities.Length!=4||own.Length!=4)throw new InvalidDataException("Invalid study roster.");
+        if(entities.Length!=VerticalStudyRoster.Civilians().Length+4||own.Length!=4)throw new InvalidDataException("Invalid study roster.");
         var ids=entities.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
         var slots=own.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
-        if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=4||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||
+        if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=entities.Length||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||
            (expected!=0&&(!ids.SequenceEqual(entityIds)||!slots.SequenceEqual(ownIds))))
             throw new InvalidDataException("Worker identity mismatch.");
         foreach(var body in entities)
@@ -110,6 +110,33 @@ internal sealed class VerticalWorkerConnection:IDisposable
         }
         catch{Dispose();throw;}
         finally{gate.Release();}
+    }
+    internal VerticalRoomFrame Project(string mode)
+    {
+        if(frame.ValueKind!=JsonValueKind.Object)throw new InvalidOperationException("Missing worker frame.");
+        var entities=frame.GetProperty("entities").EnumerateArray().Select(e=>
+        {
+            var p=e.GetProperty("Position");
+            int motion=e.GetProperty("Motion").GetInt32();
+            if(motion<0||motion>3)throw new InvalidDataException("Invalid motion.");
+            return new{entityId=e.GetProperty("EntityId").GetInt32(),appearance=e.GetProperty("Appearance").GetInt32(),
+                x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
+                facingX=e.GetProperty("FacingX").GetSingle(),facingZ=e.GetProperty("FacingZ").GetSingle(),speed=e.GetProperty("Speed").GetSingle(),
+                visible=e.GetProperty("Visible").GetBoolean(),motion=((TraversalState)motion).ToString().ToLowerInvariant(),
+                windup=e.GetProperty("Windup").GetBoolean(),staggered=e.GetProperty("Staggered").GetBoolean()};
+        }).ToArray();
+        var frames=frame.GetProperty("own").EnumerateArray().Select(e=>
+        {
+            var p=e.GetProperty("Position");
+            return JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.Id,mode,tick,
+                remainingMs=frame.GetProperty("remainingMs").GetInt64(),state=tick==14400?"finished":"running",entities,
+                self=new{entityId=e.GetProperty("EntityId").GetInt32(),ack=e.GetProperty("Ack").GetInt32(),score=e.GetProperty("Score").GetInt32(),
+                    x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
+                    alive=e.GetProperty("Alive").GetBoolean(),incomingUntilTick=e.GetProperty("IncomingUntil").GetInt32(),
+                    stunnedUntilTick=e.GetProperty("StunnedUntil").GetInt32(),targetAppearance=e.GetProperty("TargetAppearance").GetInt32(),
+                    round=e.GetProperty("Round").GetInt32(),hunter=e.GetProperty("Hunter").GetBoolean()}});
+        }).ToArray();
+        return new VerticalRoomFrame(tick,frames);
     }
     public void Dispose()
     {if(Interlocked.Exchange(ref closed,1)!=0)return;socket.Dispose();Stop(process);}
