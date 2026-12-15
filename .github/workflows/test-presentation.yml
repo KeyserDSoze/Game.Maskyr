@@ -19,7 +19,7 @@ jobs:
         run: |
           dotnet build Game.Maskyr.slnx -c Release
           mkdir -p TestResults/Unreal/vertical
-          dotnet run --project src/tools/MatchHarness -c Release --no-build -- --vertical-layout TestResults/Unreal/vertical/district.json
+          dotnet run --project src/tools/MatchHarness -c Release --no-build -- --vertical-layout "$GITHUB_WORKSPACE/TestResults/Unreal/vertical/district.json"
       - name: Surface dressing tests and actual canonical plan
         run: |
           python3 scripts/test-district-dressing.py
