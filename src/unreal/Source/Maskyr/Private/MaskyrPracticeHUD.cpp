@@ -77,7 +77,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         if(View->IsGameMenu())
         {
             const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,460*U);
-            Card(X,Y,Width,370*U);
+            Card(X,Y,Width,410*U);
             Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
             Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
             Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
@@ -85,14 +85,24 @@ void AMaskyrPracticeHUD::DrawHUD()
             Text(Local(TEXT("Left / Right — Character"),TEXT("Sinistra / Destra — Personaggio")),X+20*U,Y+196*U,.85f,Muted);
             Text(View->TrainingCharacter(),X+20*U,Y+218*U,1.35f,Ivory);
             Text(FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),X+20*U,Y+255*U,1.f,Ivory);
-            DrawRect(FLinearColor(.24f,.18f,.095f,.95f),X+20*U,Y+290*U,Width-40*U,36*U);
-            Text(View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):Local(TEXT("ENTER   START TRAINING"),TEXT("INVIO   INIZIA ALLENAMENTO")),X+30*U,Y+299*U,1.f,Gold);
-            Text(Local(TEXT("O  Options  |  ESC  Exit"),TEXT("O  Impostazioni  |  ESC  Esci")),X+20*U,Y+341*U,.8f,Muted);
+            const TCHAR* EnDifficulty[]={TEXT("Beginner"),TEXT("Standard"),TEXT("Expert")};
+            const TCHAR* ItDifficulty[]={TEXT("Principiante"),TEXT("Normale"),TEXT("Esperto")};
+            const int32 Difficulty=View->TrainingDifficultyValue();
+            Text(FString::Printf(TEXT("D  |  %s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolta")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),X+20*U,Y+285*U,1.f,Ivory);
+            DrawRect(FLinearColor(.24f,.18f,.095f,.95f),X+20*U,Y+325*U,Width-40*U,36*U);
+            Text(View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):Local(TEXT("ENTER   START TRAINING"),TEXT("INVIO   INIZIA ALLENAMENTO")),X+30*U,Y+334*U,1.f,Gold);
+            Text(Local(TEXT("O  Options  |  ESC  Exit"),TEXT("O  Impostazioni  |  ESC  Esci")),X+20*U,Y+377*U,.8f,Muted);
             Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
             return;
         }
         const auto* F=View->VerticalFrame();
-        if(!F){Center(View->DisplayStatus(),M,1.f,Ivory);return;}
+        if(!F||(View->IsNativeGame()&&View->TrainingEnded()&&F->State!=TEXT("finished")))
+        {
+            Center(View->DisplayStatus(),H*.42f,1.15f,Ivory);
+            if(View->IsNativeGame()&&View->TrainingEnded())
+                Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),H*.52f,1.f,Muted);
+            return;
+        }
         const float Side=FMath::Min(P,W*.3f);
         Card(M,M,Side,76*U);Text(Local(TEXT("SCORE"),TEXT("PUNTI")),M+12*U,M+8*U,.8f,Muted);
         Text(FString::FromInt(F->Score),M+12*U,M+28*U,1.7f,Ivory);
@@ -118,25 +128,60 @@ void AMaskyrPracticeHUD::DrawHUD()
             const FLinearColor C=Pulse.Delta>0?FLinearColor(.48f,.78f,.56f,Alpha):FLinearColor(.92f,.39f,.31f,Alpha);
             Text(FString::Printf(TEXT("%+d"),Pulse.Delta),M+Side+8*U,M+30*U,1.25f,C);
         }
+
         if(F->State==TEXT("finished")||View->TrainingEnded())
         {
-            const float Width=FMath::Min(W-2*M,420*U),X=(W-Width)*.5f,Y=H*.32f;
-            Card(X,Y,Width,150*U);
-            Center(Local(TEXT("TRAINING COMPLETE"),TEXT("ALLENAMENTO CONCLUSO")),Y+18*U,1.45f,Gold);
-            Center(FString::Printf(TEXT("%s %d"),*Local(TEXT("Score"),TEXT("Punti")),F->Score),Y+58*U,1.35f,Ivory);
-            Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),Y+108*U,1.f,Muted);
+            const float Width=FMath::Min(W-2*M,490*U),X=(W-Width)*.5f;
+            if(View->IsNativeGame())
+            {
+                const float Height=330*U,Y=(H-Height)*.5f;
+                Card(X,Y,Width,Height);
+                Center(Local(TEXT("TRAINING COMPLETE"),TEXT("ALLENAMENTO CONCLUSO")),Y+17*U,1.45f,Gold);
+                if(const auto* Result=View->TrainingResult())
+                {
+                    Text(Local(TEXT("RANK / PARTICIPANT"),TEXT("POS. / PARTECIPANTE")),X+18*U,Y+59*U,.84f,Muted);
+                    Text(Local(TEXT("SCORE"),TEXT("PUNTI")),X+Width-100*U,Y+59*U,.84f,Muted);
+                    for(int32 I=0;I<Result->Rows.Num();++I)
+                    {
+                        const auto& R=Result->Rows[I];const float RowY=Y+(87+41*I)*U;
+                        DrawRect(R.Slot==1?FLinearColor(.20f,.17f,.09f,.95f):FLinearColor(.07f,.08f,.09f,.95f),
+                            X+12*U,RowY,Width-24*U,36*U);
+                        const FLinearColor C=R.Rank==1?Gold:Ivory;
+                        Text(FString::FromInt(R.Rank),X+22*U,RowY+8*U,1.f,C);
+                        const FString Participant=R.Slot==1?Local(TEXT("You"),TEXT("Tu")):FString::Printf(TEXT("%s %d"),*Local(TEXT("AI"),TEXT("IA")),R.Slot-1);
+                        Text(Participant+TEXT("  |  ")+Local(En[R.Appearance],It[R.Appearance]),X+58*U,RowY+8*U,.95f,C);
+                        const FString Points=FString::FromInt(R.Score);float TW=0,TH=0;
+                        GetTextSize(Points,TW,TH,nullptr,1.05f*U);
+                        Text(Points,X+Width-23*U-TW,RowY+8*U,1.05f,C);
+                    }
+                }
+                else
+                {
+                    Center(FString::Printf(TEXT("%s %d"),*Local(TEXT("Your score"),TEXT("I tuoi punti")),F->Score),Y+80*U,1.35f,Ivory);
+                    Center(View->IsTrainingResultBusy()?Local(TEXT("Receiving final scores..."),TEXT("Ricezione classifica...")):
+                        Local(TEXT("Final scoreboard unavailable"),TEXT("Classifica finale non disponibile")),Y+136*U,.95f,Muted);
+                    if(View->CanRetryTrainingResult())Center(Local(TEXT("R  Retry scoreboard"),TEXT("R  Riprova classifica")),Y+175*U,.95f,Gold);
+                }
+                Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),Y+290*U,1.f,Muted);
+            }
+            else
+            {
+                const float Y=H*.32f;Card(X,Y,Width,150*U);
+                Center(View->DisplayStatus(),Y+18*U,1.2f,Gold);
+                Center(FString::Printf(TEXT("%s %d"),*Local(TEXT("Score"),TEXT("Punti")),F->Score),Y+66*U,1.35f,Ivory);
+            }
             return;
         }
-        FString Hint;FLinearColor HintColor=Gold;using H=EMaskyrContextHint;
+        FString Hint;FLinearColor HintColor=Gold;using HintKind=EMaskyrContextHint;
         switch(FMaskyrPresentation::Hint(*F,View->HasSocialCandidate(),View->NearbyTraversal()>0,View->HasStrikeHint()))
         {
-            case H::Respawn:Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citta..."));break;
-            case H::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
-            case H::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
-            case H::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
-            case H::Traverse:Hint=Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
-            case H::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
-            case H::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
+            case HintKind::Respawn:Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citta..."));break;
+            case HintKind::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
+            case HintKind::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
+            case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
+            case HintKind::Traverse:Hint=Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+            case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
+            case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
         }
         if(!Hint.IsEmpty())
