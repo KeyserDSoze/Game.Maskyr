@@ -37,4 +37,20 @@ public sealed class VerticalRoomTests
             b.RootElement.GetProperty("self").GetProperty("entityId").GetInt32());
         Assert.Equal(a.RootElement.GetProperty("entities").GetRawText(),b.RootElement.GetProperty("entities").GetRawText());
     }
+    [Fact]
+    public void AllFourTrustedSelectionsArePinnedInSlotOrderBeforeWorkerStart()
+    {
+        int[]? pinned=null;
+        using var room=new VerticalRoom("deathmatch",DateTimeOffset.UtcNow.AddMinutes(10),
+            (choices,_)=>{pinned=choices;return Task.FromResult<IVerticalSimulation>(new ReferenceVerticalSimulation("deathmatch",17,choices));},
+            _=>{});
+        Assert.NotNull(room.Attach(3,Guid.NewGuid(),1));
+        Assert.NotNull(room.Attach(1,Guid.NewGuid(),2));
+        Assert.NotNull(room.Attach(4,Guid.NewGuid(),2));
+        Assert.Null(pinned);
+        Assert.NotNull(room.Attach(2,Guid.NewGuid(),2));
+        Assert.Equal(new[]{2,2,1,2},pinned);
+        room.Step(DateTimeOffset.UtcNow);
+        Assert.True(room.Running);
+    }
 }
