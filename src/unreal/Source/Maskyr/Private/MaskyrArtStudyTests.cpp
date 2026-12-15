@@ -23,7 +23,7 @@ bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Hysteresis keeps near"),FMaskyrArtStudy::Detailed(1250,true));
     TestFalse(TEXT("Hysteresis keeps far"),FMaskyrArtStudy::Detailed(1250,false));
 
-    for(int32 Appearance=0;Appearance<4;++Appearance)
+    for(int32 Appearance=0;Appearance<8;++Appearance)
     {
         TArray<FMaskyrStudyPart> Near,Far;
         FMaskyrArtStudy::Avatar(Appearance,Rest,true,Near);
@@ -32,6 +32,13 @@ bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Bounded distant body"),Far.Num()>=5&&Far.Num()<=10);
         for(const auto& P:Near)
             TestTrue(TEXT("Finite transforms"),!P.Transform.ContainsNaN());
+    }
+    for(int32 I=4;I<8;++I)
+    {
+        TArray<FMaskyrStudyPart> A,B;
+        FMaskyrArtStudy::Avatar(I,Rest,false,A);
+        FMaskyrArtStudy::Avatar(0,Rest,false,B);
+        TestTrue(TEXT("New silhouettes use distinct cloth palette"),A[0].Tone!=B[0].Tone);
     }
     TArray<FMaskyrStudyPart> Flat,Courtyard;
     FMaskyrArtStudy::Courtyard(false,Flat);

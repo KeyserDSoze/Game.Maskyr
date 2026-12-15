@@ -37,6 +37,13 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
             FMaskyrVerticalObservation Invalid;
             TestFalse(TEXT("Unknown public metadata"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"windup\":"),TEXT("\"slot\":1,\"windup\":")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
             TestFalse(TEXT("Wrong version"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"version\":2"),TEXT("\"version\":1")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            if(Next.State==TEXT("running")&&Wire.Contains(TEXT("\"appearance\":0")))
+            {
+                const FString Expanded=Wire.Replace(TEXT("\"appearance\":0"),TEXT("\"appearance\":7"));
+                TestFalse(TEXT("Legacy rejects expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestTrue(TEXT("Opt-in accepts expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
+                TestFalse(TEXT("Expanded rejects ninth look"),FMaskyrVerticalWire::Decode(Expanded.Replace(TEXT("\"appearance\":7"),TEXT("\"appearance\":8")),Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
+            }
             Previous=MoveTemp(Next);First=false;
         }
     }
