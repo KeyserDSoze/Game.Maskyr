@@ -83,13 +83,19 @@ void AMaskyrPracticeView::BeginPlay()
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
     bVertical=FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
+    bSocialCatalog=FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
+    FParse::Value(FCommandLine::Get(),TEXT("MaskyrCharacter="),VerticalCharacter);
+    const TArray<FString> SocialCharacters={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),
+        TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+    if((bSocialCatalog&&!bVertical)||(!VerticalCharacter.IsEmpty()&&(!bSocialCatalog||!SocialCharacters.Contains(VerticalCharacter))))
+    {Fail();return;}
     if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
-    if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned"))&&(!bVertical||!Stage->EnableSkinned())){Fail();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned"))&&(!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
     if(bMenuMode)
@@ -324,7 +330,16 @@ void AMaskyrPracticeView::OnConnected()
     if(bFailed||bTerminal||!Socket.IsValid())return;
     if(!FMaskyrPracticeWire::Ticket(Ticket)){Fail();return;}
     bConnected=true;LastReceive=FPlatformTime::Seconds();
-    Socket->Send(FString::Printf(TEXT("{\"version\":%d,\"ticket\":\"%s\"}"),bVertical?2:1,*Ticket));
+    if(bVertical&&bSocialCatalog)
+    {
+        auto Hello=MakeShared<FJsonObject>();Hello->SetNumberField(TEXT("version"),2);
+        Hello->SetStringField(TEXT("ticket"),Ticket);Hello->SetStringField(TEXT("catalog"),TEXT("social-v2"));
+        if(!VerticalCharacter.IsEmpty())Hello->SetStringField(TEXT("character"),VerticalCharacter);
+        FString Encoded;
+        if(!FJsonSerializer::Serialize(Hello,TJsonWriterFactory<>::Create(&Encoded))){Fail();return;}
+        Socket->Send(Encoded);
+    }
+    else Socket->Send(FString::Printf(TEXT("{\"version\":%d,\"ticket\":\"%s\"}"),bVertical?2:1,*Ticket));
     Ticket.Empty();
 }
 void AMaskyrPracticeView::OnError(const FString& Error)

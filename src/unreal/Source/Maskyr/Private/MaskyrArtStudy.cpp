@@ -55,7 +55,7 @@ FLinearColor FMaskyrArtStudy::Color(T Tone)
         FColor(126,44,40),FColor(46,111,85),FColor(153,113,48),FColor(49,62,93),
         FColor(179,136,104),FColor(70,43,29),FColor(204,187,154),FColor(128,133,132),
         FColor(158,144,122),FColor(202,177,142),FColor(104,72,47),FColor(64,132,142),
-        FColor(126,117,105),FColor(137,66,50),FColor(176,174,166)};
+        FColor(126,117,105),FColor(137,66,50),FColor(176,174,166),FColor(151,87,42),FColor(93,56,126),FColor(36,117,132),FColor(160,146,94)};
     const int32 Index=FMath::Clamp(static_cast<int32>(Tone),0,static_cast<int32>(UE_ARRAY_COUNT(Colors))-1);
     return FLinearColor(Colors[Index]);
 }
@@ -65,7 +65,7 @@ float FMaskyrArtStudy::Roughness(T Tone)
 void FMaskyrArtStudy::Avatar(int32 Appearance,const FMaskyrGaitPose& P,bool Detail,TArray<FMaskyrStudyPart>& Out)
 {
     Out.Reset();
-    const T Coat=static_cast<T>(FMath::Clamp(Appearance,0,3));
+    const T Coat=Appearance>=4&&Appearance<8?static_cast<T>(static_cast<int32>(T::Merchant)+Appearance-4):static_cast<T>(FMath::Clamp(Appearance,0,3));
     const double B=P.Bob+P.Breath;
     // Fixed human proportions for all roles; origin at capsule centre (100cm).
     Part(Out,S::Box,Coat,FVector(0,0,29+B),FVector(30,43,48),FRotator(0,0,P.BodyRoll));
@@ -114,6 +114,22 @@ void FMaskyrArtStudy::Avatar(int32 Appearance,const FMaskyrGaitPose& P,bool Deta
         case 3:
             Part(Out,S::Sphere,Coat,FVector(-4,0,75+B),FVector(30,30,34));
             if(Detail)Part(Out,S::Box,Coat,FVector(-17,0,20+B),FVector(6,47,63));
+            break;
+        case 4:
+            Part(Out,S::Cylinder,Coat,FVector(0,0,85+B),FVector(43,43,5));
+            if(Detail)Part(Out,S::Sphere,T::Leather,FVector(-9,23,1+B),FVector(17,19,21));
+            break;
+        case 5:
+            Part(Out,S::Cylinder,Coat,FVector(0,0,90+B),FVector(24,25,19));
+            if(Detail)Part(Out,S::Box,T::Leather,FVector(13,-22,5+B),FVector(8,19,24));
+            break;
+        case 6:
+            Part(Out,S::Box,T::Leather,FVector(16,0,10+B),FVector(5,35,43));
+            if(Detail)Part(Out,S::Sphere,T::Linen,FVector(0,0,84+B),FVector(26,25,11));
+            break;
+        case 7:
+            Part(Out,S::Sphere,Coat,FVector(-3,0,83+B),FVector(34,32,20));
+            if(Detail)Part(Out,S::Box,T::Cloth,FVector(-5,0,45+B),FVector(35,52,15));
             break;
     }
 }

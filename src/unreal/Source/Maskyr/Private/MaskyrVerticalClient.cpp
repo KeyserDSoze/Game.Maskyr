@@ -52,7 +52,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
 void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
 {
     FMaskyrVerticalObservation Frame;
-    if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame))
+    if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame,bSocialCatalog?8:4))
     {Fail();return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("aborted"))

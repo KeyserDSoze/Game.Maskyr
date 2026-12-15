@@ -22,10 +22,10 @@ namespace
         if(!Num(O,TEXT("x"),-40,40,X)||!Num(O,TEXT("z"),-30,30,Y)||!Num(O,TEXT("height"),-2,18,Z))return false;
         V=FVector(X,Y,Z);return true;
     }
-    bool Body(const FObject& O,FMaskyrVerticalBody& B)
+    bool Body(const FObject& O,FMaskyrVerticalBody& B,int32 CatalogSize)
     {
         double X=0,Y=0,S=0;
-        if(!O.IsValid()||O->Values.Num()!=12||!Int(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Int(O,TEXT("appearance"),0,3,B.Appearance)||
+        if(!O.IsValid()||O->Values.Num()!=12||!Int(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Int(O,TEXT("appearance"),0,CatalogSize-1,B.Appearance)||
            !Pos(O,B.Position)||!Num(O,TEXT("facingX"),-1.001,1.001,X)||!Num(O,TEXT("facingZ"),-1.001,1.001,Y)||
            !Num(O,TEXT("speed"),0,32,S)||!Bool(O,TEXT("visible"),B.bVisible)||!Str(O,TEXT("motion"),B.Motion)||
            !Bool(O,TEXT("windup"),B.bWindup)||!Bool(O,TEXT("staggered"),B.bStaggered))return false;
@@ -37,9 +37,9 @@ namespace
     }
 }
 bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Prev,
-    int32 HighestSent,FMaskyrVerticalObservation& Out)
+    int32 HighestSent,FMaskyrVerticalObservation& Out,int32 CatalogSize)
 {
-    if(Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
+    if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8||
        !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
@@ -61,7 +61,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
        !Int(*Self,TEXT("score"),-48000,72000,F.Score)||!Pos(*Self,OwnPos)||!Bool(*Self,TEXT("alive"),F.bAlive)||
        !Int(*Self,TEXT("incomingUntilTick"),0,F.Tick+9,F.IncomingUntil)||
        !Int(*Self,TEXT("stunnedUntilTick"),0,F.Tick+150,F.StunnedUntil)||
-       !Int(*Self,TEXT("targetAppearance"),-1,3,F.TargetAppearance)||!Int(*Self,TEXT("round"),0,2,F.Round)||
+       !Int(*Self,TEXT("targetAppearance"),-1,CatalogSize-1,F.TargetAppearance)||!Int(*Self,TEXT("round"),0,2,F.Round)||
        !Bool(*Self,TEXT("hunter"),F.bHunter)||!Bool(*Self,TEXT("social"),F.bSocial))return false;
     if((F.IncomingUntil!=0&&F.IncomingUntil<=F.Tick)||(F.StunnedUntil!=0&&F.StunnedUntil<=F.Tick)||
        (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
@@ -73,7 +73,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     for(const auto& Item:*Items)
     {
         FMaskyrVerticalBody B;
-        if(!Item.IsValid()||Item->Type!=EJson::Object||!Body(Item->AsObject(),B)||Ids.Contains(B.Id)||B.Id<=LastId)return false;
+        if(!Item.IsValid()||Item->Type!=EJson::Object||!Body(Item->AsObject(),B,CatalogSize)||Ids.Contains(B.Id)||B.Id<=LastId)return false;
         Ids.Add(B.Id);LastId=B.Id;
         if(B.Id==F.OwnId)
         {

@@ -6,7 +6,7 @@
 enum class EMaskyrStudyShape:uint8 {Box,Sphere,Cylinder};
 enum class EMaskyrStudyTone:uint8
 {
-    Noble,Alchemist,Mercenary,Phantom,Skin,Leather,Linen,Metal,Stone,Plaster,Wood,Water,Paving,Cloth,Smoke,Count
+    Noble,Alchemist,Mercenary,Phantom,Skin,Leather,Linen,Metal,Stone,Plaster,Wood,Water,Paving,Cloth,Smoke,Merchant,Scholar,Artisan,Pilgrim,Count
 };
 struct FMaskyrStudyPart
 {

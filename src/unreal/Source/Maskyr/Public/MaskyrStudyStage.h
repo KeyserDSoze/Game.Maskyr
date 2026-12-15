@@ -23,7 +23,7 @@ public:
     UPROPERTY(EditAnywhere,Category="Maskyr") bool bReviewCrowd=false;
     virtual void BeginPlay() override;
     bool BuildMap(bool bCourtyard);
-    bool EnableSkinned();
+    bool EnableSkinned(bool bExpanded=false);
     bool HasSkinned() const{return bSkinned;}
     bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World);
     void BeginBodies();

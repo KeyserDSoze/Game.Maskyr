@@ -22,6 +22,6 @@ class FMaskyrVerticalWire
 {
 public:
     static bool Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Previous,
-        int32 HighestSent,FMaskyrVerticalObservation& Out);
+        int32 HighestSent,FMaskyrVerticalObservation& Out,int32 CatalogSize=4);
     static bool Input(int32& HighestSent,int32 Ack,float X,float Z,bool bRun,const FString& Action,int32 Target,int32 Link,FString& Out);
 };

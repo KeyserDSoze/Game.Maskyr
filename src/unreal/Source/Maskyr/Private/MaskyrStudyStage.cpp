@@ -79,17 +79,19 @@ bool AMaskyrStudyStage::BuildMap(bool bCourtyard)
     for(int32 I=0;I<BatchCount;++I)if(!Fill(StaticBatches,I,Groups[I]))return false;
     return true;
 }
-bool AMaskyrStudyStage::EnableSkinned()
+bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
-    if(bSkinned)return true;
-    const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom")};
+    if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
+    const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
     const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
-    for(const TCHAR* Name:Names)
+    const TCHAR* Pack=bExpanded?TEXT("GeneratedSocial"):TEXT("GeneratedAlpha");
+    for(int32 I=0;I<(bExpanded?8:4);++I)
     {
-        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Characters/GeneratedAlpha/%s/SK_%s.SK_%s"),Name,Name,Name);
+        const TCHAR* Name=Names[I];
+        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Characters/%s/%s/SK_%s.SK_%s"),Pack,Name,Name,Name);
         auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*Path);
         if(!Mesh||!Mesh->GetSkeleton()||Mesh->GetRefSkeleton().GetNum()<21||
            (Skeleton&&Skeleton!=Mesh->GetSkeleton()))return false;
@@ -99,7 +101,7 @@ bool AMaskyrStudyStage::EnableSkinned()
     }
     for(const TCHAR* Name:Clips)
     {
-        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/GeneratedAlpha/A_%s.A_%s"),Name,Name);
+        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
         auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path);
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
         Animations.Add(Clip);

@@ -77,7 +77,8 @@ private:
     TOptional<FMaskyrPracticeObservation> Latest;
     FString Ticket,Mode,Status;
     FString BuiltMap;
-    bool bVertical=false;
+    bool bVertical=false,bSocialCatalog=false;
+    FString VerticalCharacter;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
     TArray<FVerticalLink> VerticalLinks;
