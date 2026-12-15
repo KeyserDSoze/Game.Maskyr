@@ -49,6 +49,25 @@ if(!(Test-Path $meshes) -and !(Test-Path $animations)){
     & $dev import-character-pack -EngineRoot $EngineRoot -Blender $Blender -SocialCatalog
     if(!$? -or $LASTEXITCODE -ne 0){throw 'Social character import failed'}
 }
+# Refuse to cook stale generated assets even when all expected filenames exist.
+$sourceNames=@('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim','social-motion')
+$sourceHashes=@{}
+foreach($name in $sourceNames){$sourceHashes["$name.gltf"]=(Get-FileHash (Join-Path $root "art/characters/$name.gltf") -Algorithm SHA256).Hash}
+$validImport=$false
+foreach($file in @(Get-ChildItem (Join-Path $root 'TestResults/Unreal/character-pack') -Filter import.json -Recurse -File -ErrorAction SilentlyContinue)){
+    try{$e=Get-Content $file.FullName -Raw | ConvertFrom-Json -AsHashtable}catch{continue}
+    if($e.artRevision -ne 2 -or $e.manifest.version -ne 2 -or !$e.sourceSha256){continue}
+    $valid=$true
+    foreach($name in $sourceHashes.Keys){if($e.sourceSha256[$name] -ine $sourceHashes[$name]){$valid=$false;break}}
+    if($valid){$validImport=$true;break}
+}
+if(!$validImport){throw 'GeneratedSocialV2 source evidence missing or stale; preserve old assets and use a clean generated workspace'}
+foreach($family in @('Limestone','Timber','Textile')){
+    if(!(Test-Path (Join-Path $content "Generated/Materials/M_Art2_$family.uasset"))){throw "Missing art material: $family"}
+    foreach($channel in @('Color','Normal','Roughness')){
+        if(!(Test-Path (Join-Path $content "Generated/Materials/T_Art2_$family$channel.uasset"))){throw "Missing art texture: $family$channel"}
+    }
+}
 foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')){
     if(!(Test-Path (Join-Path $meshes "$name/SK_$name.uasset"))){throw "Missing mesh: $name"}
 }

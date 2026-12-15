@@ -89,6 +89,7 @@ switch($Action){
     }
     'import-character-pack' {
         if(!$Blender -or !(Test-Path $Blender)){throw 'Set MASKYR_BLENDER to Blender executable'}
+        if($SocialCatalog -and !(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Materials/M_Art2_Textile.uasset'))){throw 'Run generate-materials before importing the social pack'}
         $directory=Join-Path $root ('TestResults/Unreal/character-pack/'+[Guid]::NewGuid().ToString('N'))
         New-Item $directory -ItemType Directory -Force | Out-Null
         $fbx=Join-Path $directory 'fbx'
@@ -104,6 +105,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_character_pack.py')))
             if(!(Test-Path $report)){throw 'Character import evidence missing'}
             $evidence=Get-Content $report -Raw | ConvertFrom-Json
+            if($evidence.artRevision -ne 2 -or !$evidence.sourceSha256){throw 'Missing source revision evidence'}
             if(@($evidence.manifest.characters.PSObject.Properties).Count -ne $(if($SocialCatalog){8}else{4})){throw 'Incomplete character pack'}
             $evidence.manifest | ConvertTo-Json -Depth 10 | Set-Content -Encoding utf8 $manifest
             & python (Join-Path $root 'scripts/unreal-skeletal.py') $manifest
