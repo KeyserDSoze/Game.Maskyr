@@ -16,7 +16,7 @@ struct FMaskyrScorePulse
     void Reset(){*this=FMaskyrScorePulse();}
     void Observe(int32 Score,double Now)
     {
-        if(bReady&&Score!=Previous){Delta=static_cast<int32>(FMath::Clamp(static_cast<int64>(Score)-Previous,-100000LL,100000LL));Started=Now;}
+        if(bReady&&Score!=Previous){Delta=static_cast<int32>(FMath::Clamp(static_cast<int64>(Score)-Previous,static_cast<int64>(-100000),static_cast<int64>(100000)));Started=Now;}
         Previous=Score;bReady=true;
     }
     float Opacity(double Now)const

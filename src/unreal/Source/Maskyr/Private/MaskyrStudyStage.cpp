@@ -3,6 +3,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/Skeleton.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -136,9 +137,18 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(!Old||*Old!=Clip)
     {
         auto* Animation=SkinnedClips[static_cast<int32>(Clip)].Get();
+        float Phase=FMaskyrSkeletalPose::InitialPhase(Id);
+        if(Old&&FMaskyrSkeletalPose::PreservePhase(*Old,Clip))
+        {
+            if(auto* Player=C->GetSingleNodeInstance())
+            {
+                const float PreviousLength=SkinnedClips[static_cast<int32>(*Old)]->GetPlayLength();
+                if(PreviousLength>0)Phase=FMath::Clamp(Player->GetCurrentTime()/PreviousLength,0.f,.999f);
+            }
+        }
         C->PlayAnimation(Animation,FMaskyrSkeletalPose::Loops(Clip));
-        if(Clip==EMaskyrSkeletalClip::TalkIdle||Clip==EMaskyrSkeletalClip::TalkWalk)
-            C->SetPosition(Animation->GetPlayLength()*(static_cast<uint32>(Id)*2654435761u%997u)/997.f,false);
+        if(FMaskyrSkeletalPose::Loops(Clip)&&Clip!=EMaskyrSkeletalClip::Stun&&Clip!=EMaskyrSkeletalClip::Climb)
+            C->SetPosition(Animation->GetPlayLength()*Phase,false);
         Playing.Add(Id,Clip);
     }
     C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);

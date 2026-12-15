@@ -6,6 +6,7 @@
 #include "Components/LightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
+#include "UnrealClient.h"
 #include "Engine/SkyLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -104,6 +105,7 @@ void AMaskyrPracticeView::BeginPlay()
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
+    if(bNativeGame)Camera->SetFieldOfView(75.f);
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
     if((bNativeGame&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid"))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned")))&&(!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
@@ -622,6 +624,9 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
+    if(bNativeGame)
+        if(auto* Owner=GetWorld()->GetFirstPlayerController();Owner&&FApp::HasFocus()&&Owner->WasInputKeyJustPressed(EKeys::F9))
+            FScreenshotRequest::RequestScreenshot(false);
     if(bNativeGame)
     {
         if(bGameMenu){GameMenuTick();return;}

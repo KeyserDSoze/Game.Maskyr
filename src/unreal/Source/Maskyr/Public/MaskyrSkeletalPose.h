@@ -23,6 +23,14 @@ public:
         using C=EMaskyrSkeletalClip;
         return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun||Clip==C::TalkIdle||Clip==C::TalkWalk;
     }
+    static bool PreservePhase(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
+    {
+        using C=EMaskyrSkeletalClip;
+        auto Locomotion=[](C Clip){return Clip==C::Walk||Clip==C::TalkWalk||Clip==C::Run;};
+        return Locomotion(From)&&Locomotion(To);
+    }
+    static float InitialPhase(int32 Id)
+    {return (static_cast<uint32>(Id)*2654435761u%997u)/997.f;}
     static float Rate(EMaskyrSkeletalClip Clip,float Speed)
     {
         using C=EMaskyrSkeletalClip;
