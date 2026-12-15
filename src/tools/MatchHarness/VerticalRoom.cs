@@ -15,6 +15,7 @@ internal sealed class VerticalRoom:IDisposable
     private readonly Dictionary<int,VerticalPeer> peers=new();
     private readonly HashSet<Guid> identities=new();
     private readonly VerticalMailbox mailbox=new();
+    private readonly VerticalFrameIntegrity integrity;
     private readonly Func<CancellationToken,Task<IVerticalSimulation>> start;
     private readonly Action<string> close;
     private readonly CancellationTokenSource stop=new();
@@ -28,6 +29,7 @@ internal sealed class VerticalRoom:IDisposable
     internal bool Running{get{lock(gate)return simulation is not null&&!terminal;}}
     internal VerticalRoom(string mode,DateTimeOffset expires,Func<CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
     {
+        integrity=new VerticalFrameIntegrity(mode);
         Mode=mode;ExpiresAt=expires;this.start=start;this.close=close;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2);
     }
@@ -66,6 +68,7 @@ internal sealed class VerticalRoom:IDisposable
     }
     private void Broadcast(VerticalRoomFrame frame)
     {
+        integrity.Accept(frame);
         var acks=new int[4];
         for(int i=0;i<4;i++)
         {

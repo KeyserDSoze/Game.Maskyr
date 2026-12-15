@@ -1,0 +1,69 @@
+using System.Text.Json;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.MatchHarness;
+
+// Validate all recipients before publishing any part of a worker frame.
+internal sealed class VerticalFrameIntegrity(string mode)
+{
+    private int tick=-1;
+    private int[] ids=[],appearances=[],owners=[],acks=[];
+    internal void Accept(VerticalRoomFrame frame)
+    {
+        if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
+            throw new InvalidDataException("Invalid vertical frame sequence.");
+        int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
+        string? common=null;
+        for(int slot=0;slot<4;slot++)
+        {
+            if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
+            using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
+            var root=doc.RootElement;
+            if(root.EnumerateObject().Count()!=8||root.GetProperty("version").GetInt32()!=2||
+                root.GetProperty("map").GetString()!=VerticalDistrict.Id||root.GetProperty("mode").GetString()!=mode||
+                root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
+                root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
+                throw new InvalidDataException("Invalid frame header.");
+            var entities=root.GetProperty("entities");
+            var list=entities.EnumerateArray().ToArray();
+            if(list.Length!=VerticalStudyRoster.Civilians().Length+4)throw new InvalidDataException("Invalid body count.");
+            if(slot==0)
+            {
+                common=entities.GetRawText();
+                nextIds=list.Select(b=>b.GetProperty("entityId").GetInt32()).ToArray();
+                nextAppearances=list.Select(b=>b.GetProperty("appearance").GetInt32()).ToArray();
+                if(nextIds.Any(id=>id<=0)||!nextIds.SequenceEqual(nextIds.Distinct().OrderBy(i=>i))||
+                    nextAppearances.Any(a=>a<0||a>=AvatarCatalog.Count))throw new InvalidDataException("Invalid public roster.");
+                if(tick>=0&&(!ids.SequenceEqual(nextIds)||!appearances.SequenceEqual(nextAppearances)))
+                    throw new InvalidDataException("Changed public roster.");
+                foreach(var b in list)
+                {
+                    if(b.EnumerateObject().Count()!=12||!b.TryGetProperty("motion",out _)||
+                       !b.TryGetProperty("windup",out _)||!b.TryGetProperty("staggered",out _)||
+                       !b.TryGetProperty("visible",out _)||!b.TryGetProperty("speed",out _)||
+                       !b.TryGetProperty("facingX",out _)||!b.TryGetProperty("facingZ",out _))
+                        throw new InvalidDataException("Invalid public schema.");
+                    if(!(b.GetProperty("x").GetSingle() is >=-40 and <=40)||
+                       !(b.GetProperty("z").GetSingle() is >=-30 and <=30)||
+                       !(b.GetProperty("height").GetSingle() is >=-2 and <=18))
+                        throw new InvalidDataException("Invalid position.");
+                }
+            }
+            else if(common!=entities.GetRawText())throw new InvalidDataException("Public projection differs by recipient.");
+            var self=root.GetProperty("self");
+            if(self.EnumerateObject().Count()!=12)throw new InvalidDataException("Invalid private schema.");
+            int owner=self.GetProperty("entityId").GetInt32(),ack=self.GetProperty("ack").GetInt32();
+            nextOwners[slot]=owner;nextAcks[slot]=ack;
+            int index=Array.IndexOf(nextIds,owner);
+            if(index<0||ack<0||(tick<0&&ack!=0)||(tick>=0&&(owner!=owners[slot]||ack<acks[slot])))
+                throw new InvalidDataException("Invalid private continuity.");
+            var body=list[index];
+            foreach(string axis in new[]{"x","z","height"})
+                if(body.GetProperty(axis).GetSingle()!=self.GetProperty(axis).GetSingle())throw new InvalidDataException("Private pose differs.");
+            if(body.GetProperty("visible").GetBoolean()!=self.GetProperty("alive").GetBoolean())
+                throw new InvalidDataException("Private visibility differs.");
+        }
+        if(nextOwners.Distinct().Count()!=4)throw new InvalidDataException("Duplicate private owner.");
+        tick=frame.Tick;ids=nextIds;appearances=nextAppearances;owners=nextOwners;acks=nextAcks;
+    }
+}
