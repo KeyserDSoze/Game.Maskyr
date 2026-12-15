@@ -103,6 +103,9 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(New||Gap>6)V.Strike.Reset();
+            V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
+                B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
         }
         bTerminal=Frame.State==TEXT("finished");
         Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*(bSoloTraining?LocalV(TEXT("Solo training"),TEXT("Allenamento in solitaria")):LocalV(TEXT("Vertical study"),TEXT("Studio verticale"))),
@@ -256,7 +259,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             if(Running&&B.Motion==TEXT("traversing")){Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&B.Motion==TEXT("airborne")){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
-            if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
+            const float Strike=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
+            if(Strike>=0){const double Extension=FMath::Sin(PI*Strike);Pose.Arm=45*Extension;Pose.Elbow=30*Extension;}
+            else if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
             if(Running&&B.bStaggered){Pose.BodyRoll=12;Pose.Bob=-12;}
             if(Social&&V->SocialBlend>.7f&&IsValid(Audio)&&Now>=V->NextTalk)
             {
@@ -269,7 +274,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FTransform BodyTransform(V->Rotation,V->Position);
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

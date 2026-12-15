@@ -4,6 +4,41 @@
 
 enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,Count};
 
+// The public windup telegraph lasts nine authoritative ticks (30 Hz).
+// The authored strike peaks at .66 normalized time. Recovery is cosmetic only;
+// it cannot imply that the strike hit, killed or targeted a particular role.
+struct FMaskyrStrikePhase
+{
+    static constexpr int32 WindupTicks=9,RecoveryTicks=6;
+    static constexpr float Extension=.66f;
+    int32 Start=-1,End=-1;
+    void Reset(){Start=End=-1;}
+    void Observe(int32 Tick,bool bWindup,bool bEligible)
+    {
+        if(!bEligible||Tick<0){Reset();return;}
+        if(bWindup)
+        {
+            if(Start<0||End>=0){Start=Tick;End=-1;}
+            return;
+        }
+        if(Start<0)return;
+        if(End<0)
+        {
+            const int32 Observed=Tick-Start;
+            if(Observed<WindupTicks-1||Observed>WindupTicks+1){Reset();return;}
+            End=Tick;
+        }
+        if(Tick-End>=RecoveryTicks)Reset();
+    }
+    float Sample(double Tick)const
+    {
+        if(Start<0||!FMath::IsFinite(Tick)||Tick<Start)return -1.f;
+        if(End<0)return Extension*static_cast<float>(FMath::Clamp((Tick-Start)/WindupTicks,0.,1.));
+        if(Tick<End||Tick>=End+RecoveryTicks)return -1.f;
+        return Extension+(1-Extension)*static_cast<float>((Tick-End)/RecoveryTicks);
+    }
+};
+
 // No player/NPC classification, own-only state or hidden role enters this selector.
 class FMaskyrSkeletalPose
 {

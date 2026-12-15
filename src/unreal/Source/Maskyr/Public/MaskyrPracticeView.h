@@ -5,6 +5,7 @@
 #include "MaskyrPracticeWire.h"
 #include "MaskyrVerticalWire.h"
 #include "MaskyrPresentation.h"
+#include "MaskyrSkeletalPose.h"
 #include "MaskyrClientOptions.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
@@ -66,6 +67,7 @@ private:
         FVector Position=FVector::ZeroVector;
         FQuat Rotation=FQuat::Identity;
         FMaskyrGait Gait;
+        FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
         float Speed=0,SocialBlend=0;
         double NextTalk=0;

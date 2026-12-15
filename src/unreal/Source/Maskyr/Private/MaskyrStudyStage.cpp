@@ -111,7 +111,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;return true;
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -133,7 +133,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     SeenBodies.Add(Id);
     C->SetVisibility(true);C->SetComponentTickEnabled(true);
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
-    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup,bStaggered,bConversing&&SkinnedClips.Num()==13);
+    const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
+    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()==13);
     const auto* Old=Playing.Find(Id);
     if(!Old||*Old!=Clip)
     {
@@ -152,7 +153,12 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             C->SetPosition(Animation->GetPlayLength()*Phase,false);
         Playing.Add(Id,Clip);
     }
-    C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
+    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)
+    {
+        C->SetPlayRate(0.f);
+        C->SetPosition(SkinnedClips[static_cast<int32>(Clip)]->GetPlayLength()*StrikePhase,false);
+    }
+    else C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
     return true;
 }
 void AMaskyrStudyStage::ResetMatchBodies()
