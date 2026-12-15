@@ -1,0 +1,83 @@
+param(
+    [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
+    [string]$Blender=$env:MASKYR_BLENDER,
+    [ValidatePattern('^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$')][string]$Version='0.1.0-alpha.1',
+    [string]$Output
+)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if(!$EngineRoot){throw 'Set UNREAL_ENGINE_ROOT to Unreal Engine 5.9'}
+$EngineRoot=(Resolve-Path $EngineRoot).Path
+$uat=Join-Path $EngineRoot 'Engine/Build/BatchFiles/RunUAT.bat'
+if(!(Test-Path $uat)){throw 'Unreal Automation Tool missing'}
+$engineVersion=Get-Content (Join-Path $EngineRoot 'Engine/Build/Build.version') -Raw | ConvertFrom-Json
+if($engineVersion.MajorVersion -ne 5 -or $engineVersion.MinorVersion -ne 9){throw 'Unreal Engine 5.9 required'}
+if(!$Output){$Output=Join-Path $root "dist/Maskyr-$Version-Win64"}
+$Output=[IO.Path]::GetFullPath($Output)
+if(Test-Path $Output){throw "Output already exists: $Output"}
+$project=Join-Path $root 'src/unreal/Maskyr.uproject'
+$dev=Join-Path $root 'scripts/unreal-dev.ps1'
+$content=Join-Path $root 'src/unreal/Content'
+$layout=Join-Path $root 'TestResults/Unreal/vertical/district.json'
+$report=Join-Path $root 'TestResults/Unreal/vertical/geometry.json'
+$map=Join-Path $content 'Maskyr/Maps/HollowDistrictStudy.umap'
+function RunDev([string[]]$Arguments){
+    & $dev @Arguments -EngineRoot $EngineRoot
+    if(!$? -or $LASTEXITCODE -ne 0){throw "Unreal preparation failed: $Arguments"}
+}
+RunDev @('generate-materials')
+RunDev @('generate-audio')
+if(!(Test-Path $map)){
+    RunDev @('generate-vertical')
+}else{
+    if(!(Test-Path $layout) -or !(Test-Path $report)){throw 'Existing map has no generation evidence. Use a clean workspace or restore the matching evidence.'}
+    $canonical=Join-Path ([IO.Path]::GetTempPath()) ("maskyr-"+[Guid]::NewGuid()+".json")
+    try{
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout $canonical
+        if($LASTEXITCODE -ne 0){throw 'Layout export failed'}
+        if((Get-FileHash $canonical).Hash -ne (Get-FileHash $layout).Hash){throw 'Map layout is stale; use a clean generated workspace'}
+    }finally{Remove-Item $canonical -ErrorAction SilentlyContinue}
+}
+$geometry=Get-Content $report -Raw | ConvertFrom-Json
+if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne 33 -or $geometry.links -ne 16){throw 'Invalid map evidence'}
+$meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocial'
+$animations=Join-Path $content 'Maskyr/Animations/GeneratedSocial'
+if(!(Test-Path $meshes) -and !(Test-Path $animations)){
+    if(!$Blender){throw 'Set MASKYR_BLENDER to Blender executable to import the social pack'}
+    & $dev import-character-pack -EngineRoot $EngineRoot -Blender $Blender -SocialCatalog
+    if(!$? -or $LASTEXITCODE -ne 0){throw 'Social character import failed'}
+}
+foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')){
+    if(!(Test-Path (Join-Path $meshes "$name/SK_$name.uasset"))){throw "Missing mesh: $name"}
+}
+foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','stun','talk_idle','talk_walk')){
+    if(!(Test-Path (Join-Path $animations "A_$name.uasset"))){throw "Missing animation: $name"}
+}
+foreach($name in @('Step0','Step1','Step2','Water','Wind','Market','Talk0','Talk1','Talk2')){
+    if(!(Test-Path (Join-Path $content "Generated/Audio/$name.uasset"))){throw "Missing audio: $name"}
+}
+$stageLayout=Join-Path $content 'Maskyr/Training/district.json'
+New-Item (Split-Path $stageLayout) -ItemType Directory -Force | Out-Null
+Copy-Item $layout $stageLayout -Force
+New-Item $Output -ItemType Directory | Out-Null
+& $uat BuildCookRun "-project=$project" -noP4 -unattended -utf8output -platform=Win64 -clientconfig=Development -build -cook -stage -pak -prereqs -archive "-archivedirectory=$Output" -map=/Game/Maskyr/Maps/HollowDistrictStudy
+if($LASTEXITCODE -ne 0){throw 'Windows package failed'}
+$game=Get-ChildItem $Output -Filter Maskyr.exe -Recurse -File | Where-Object {$_.Directory.Name -in @('Windows','WindowsNoEditor')} | Select-Object -First 1
+if(!$game){throw 'Packaged Maskyr.exe missing'}
+if(!(Get-ChildItem $Output -Filter district.json -Recurse -File)){throw 'Staged runtime layout missing'}
+if(!(Get-ChildItem $Output -Filter '*.pak' -Recurse -File) -and !(Get-ChildItem $Output -Filter '*.utoc' -Recurse -File)){throw 'Cooked package missing'}
+$metadata=@{version=$Version;configuration='Development';platform='Win64';commit=(& git -C $root rev-parse HEAD);trainingPort=8099}
+$metadata | ConvertTo-Json | Set-Content (Join-Path $game.Directory.FullName 'Maskyr-build.json') -Encoding utf8
+@'
+MASKYR - Local MVP preview (Windows x64)
+Start the matching server stack from the repository with scripts/start-maskyr.ps1 -ServerOnly.
+Then run Maskyr.exe. Enter starts training; Left/Right selects character; P changes palette.
+This is a portable Development package, not a signed installer or production multiplayer release.
+'@ | Set-Content (Join-Path $game.Directory.FullName 'README-PLAY.txt') -Encoding utf8
+$zip="$Output.zip"
+if(Test-Path $zip){throw "Archive already exists: $zip"}
+Compress-Archive -Path (Join-Path $Output '*') -DestinationPath $zip -CompressionLevel Optimal
+$hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+"$hash  $([IO.Path]::GetFileName($zip))" | Set-Content "$zip.sha256" -Encoding ascii
+Write-Output "Packaged game: $($game.FullName)"
+Write-Output "Archive: $zip"

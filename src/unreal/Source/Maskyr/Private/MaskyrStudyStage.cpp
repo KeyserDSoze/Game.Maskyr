@@ -144,6 +144,12 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
     return true;
 }
+void AMaskyrStudyStage::ResetMatchBodies()
+{
+    for(auto& Pair:SkinnedBodies)if(IsValid(Pair.Value.Get()))Pair.Value->DestroyComponent();
+    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();
+    BeginBodies();EndBodies();
+}
 void AMaskyrStudyStage::BeginBodies()
 {for(auto& Group:Pending)Group.Reset();SeenBodies.Reset();}
 void AMaskyrStudyStage::AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool Detail,const FTransform& World)

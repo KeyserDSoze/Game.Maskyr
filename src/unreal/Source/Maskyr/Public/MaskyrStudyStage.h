@@ -27,6 +27,7 @@ public:
     bool HasSkinned() const{return bSkinned;}
     bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false);
     void BeginBodies();
+    void ResetMatchBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
     bool EndBodies();
     int32 InstanceCount() const;

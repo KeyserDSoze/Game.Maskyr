@@ -27,7 +27,7 @@ void AMaskyrPracticeView::EnterGameMenu()
     CancelTraining();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;
     bTerminal=bFailed=false;bGameMenu=true;
-    if(IsValid(Stage)){Stage->BeginBodies();Stage->EndBodies();}
+    if(IsValid(Stage))Stage->ResetMatchBodies();
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     VerticalCharacter=Choices[TrainingChoice];
     SetActorLocationAndRotation(FVector(-1800,-1600,1300),FVector(1800,1600,-1300).Rotation());

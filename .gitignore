@@ -36,3 +36,10 @@ coverage/
 # Reproducible local imports from source-controlled glTF
 /src/unreal/Content/Maskyr/Characters/GeneratedAlpha/
 /src/unreal/Content/Maskyr/Animations/GeneratedAlpha/
+
+# Generated native game release inputs and output
+/src/unreal/Content/Maskyr/Characters/GeneratedSocial/
+/src/unreal/Content/Maskyr/Animations/GeneratedSocial/
+/src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap
+/src/unreal/Content/Maskyr/Training/district.json
+/dist/
