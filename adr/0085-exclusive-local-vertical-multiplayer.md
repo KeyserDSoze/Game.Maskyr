@@ -1,0 +1,3 @@
+# ADR 0085 — Exclusive local vertical multiplayer
+
+Select Reference or Unreal explicitly for a development harness instance; v1 remains default, never expose both routes for the same practice admission. Use existing scoped one-use admission, four distinct trusted slots and bounded room/mailbox/peer lifecycle, one native exchange outstanding, strict v2 projection. Abort on disconnect; report completed practice lease without score/XP. No ranked/reconnect. Common roster with 24 civilian circuits and conservative swept fall recovery. Client uses verified canonical blockout layout, real map collision for camera and private telegraph only for own player. No native fallback or native acceptance claim. #113–#116.

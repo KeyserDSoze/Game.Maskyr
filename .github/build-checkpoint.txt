@@ -1,2 +1,2 @@
-build-checkpoint-20261215-vertical-worker-116
-259d706ad40a4d3f5aee84c6c4e64b4f842ba955
+build-checkpoint-20261215-vertical-live-room-crowd-client-113-116
+Feature revision: eb5812717393ede8a6ee9b45a71f675502832d71

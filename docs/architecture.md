@@ -77,3 +77,6 @@ See [vertical city and assassination](vertical-city-and-assassination.md) and AD
 
 ## Vertical study implementation (#111 #112)
 Canonical vertical district plus separate spatial ABI v1 (coexists with planar ABI v2), managed adapter and offline embedded probes. VerticalPracticeArena composes MatchSession, traversal/jump and contextual timeline; explicit v2 study intent/snapshot codecs and generated native fixtures. No live v2 socket or room selection; no fallback to managed reference world. See docs/vertical-city-and-assassination.md and ADR 0084.
+
+## Local vertical multiplayer increment
+Explicit exclusive Reference/Unreal v2 provider, four-slot practice admission and room ownership, versioned worker exchange, bounded output and terminal lease closure; no v2 ranked or progression. Separate native client mode with canonical map evidence, public motion and private parry. Moving authored crowd and interrupted fall recovery use the same physical port. See ADR 0085 and #113–#116.

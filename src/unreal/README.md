@@ -144,3 +144,15 @@ With the staged Win64 engine DLL (MASKYR_UNREAL_LIBRARY) and published worker:
     .\scripts\unreal-dev.ps1 probe-spatial-match
     
 Rebuild/stage the DLL to include Maskyr_SpatialABI=1. The first probe executes both street/roof/interior/exit routes; the second runs the same C# parry/counter/jump scenario on native collision. No gameplay client attached yet. Offline C# --vertical-wire-fixtures generates eight sequences; test-native runs the VerticalWire decoder against them. The generator creates 33 collision boxes and markers for 16 links, does not overwrite existing map or bake navigation. No native probe, map generation, screenshot or actual C++ compilation evidence yet. v1 play-menu/play-local remain unchanged.
+
+## Local vertical multiplayer study (#113–#116)
+Generate the district first with scripts/unreal-dev.ps1 generate-vertical. This produces the local .umap and SHA256-bound layout report. For explicit reference simulation (no native collision, intended for developer comparison only), in the local stack terminal:
+
+    $env:Harness__VerticalProvider='Reference'
+    .\\scripts\\multiplayer.ps1 start
+
+For native spatial simulation use Unreal instead of Reference, and set Harness__UnrealWorkerExecutable, Harness__UnrealLibrary, Harness__UnrealProject to the existing published worker, staged engine DLL and .uproject. Native selection fails on missing files/ABI, never falls back. Do not enable ranked or reconnect. Start the generated-map four-client launcher from a second terminal:
+
+    .\\scripts\\unreal-dev.ps1 play-vertical -Mode manhunt
+
+The launcher checks the exclusive v2 health endpoint, map presence and layout hash evidence, waits for all four windows, then acquires four synthetic local identities and practice tickets via the existing browser/OIDC broker. No tokens on command line. WASD walk, Shift run, Space jump, R nearby authored link, Q target lock, E strike, F parry, arrows orbit, Z/X zoom, Tab neutral controls. HUD private telegraph, role and stagger; map geometry camera collision and public rigid motion pose. No abilities, ranked, persistent scores, reconnect, final art or free climbing in this study. Native compilation and actual execution remain pending.
