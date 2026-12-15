@@ -36,6 +36,16 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Occluded loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(3,0),false}));
     TestFalse(TEXT("Too far loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(17,0),true}));
     TestTrue(TEXT("Focus bounded"),FVector::Dist(C.LockFocus(FVector::ZeroVector,FVector(1200,0,0)),FVector::ZeroVector)<=300.001);
+    const FMaskyrLockCandidate Social[]={{7,FVector2D(0,0),true},{8,FVector2D(6,0),true},
+        {9,FVector2D(1.7,.1),true},{10,FVector2D(1,0),false},{11,FVector2D(-1,0),true}};
+    TestEqual(TEXT("Walk-and-talk acquires nearby visible figure without a lock"),
+        FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,0,MakeArrayView(Social)),9);
+    TestEqual(TEXT("Far locked figure cannot initiate social action"),
+        FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,8,MakeArrayView(Social)),0);
+    TestEqual(TEXT("Explicit nearby lock takes precedence over aim"),
+        FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,11,MakeArrayView(Social)),11);
+    TestEqual(TEXT("Hidden lock does not silently select another figure"),
+        FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,10,MakeArrayView(Social)),0);
     return true;
 }
 #endif
