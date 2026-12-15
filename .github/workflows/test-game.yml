@@ -1,0 +1,43 @@
+name: Native game local service verification
+on:
+  push:
+    branches: [main]
+    paths: ['.github/test-game-checkpoint.txt']
+    tags: ['test-game-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile and run training regressions
+        run: |
+          dotnet build Game.Maskyr.slnx -c Release
+          dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --filter FullyQualifiedName~TrainingBotTests
+          dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --no-build --filter 'FullyQualifiedName~SoloTrainingTests|FullyQualifiedName~TrainingDirectoryTests'
+          node scripts/smoke-solo-training.mjs
+      - name: Parse PowerShell release and local launch scripts
+        shell: pwsh
+        run: |
+          foreach($file in @('scripts/package-maskyr.ps1','scripts/start-maskyr.ps1','scripts/stop-maskyr.ps1')){
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
+            if($errors.Count){$errors | Write-Output; throw "Parse failed: $file"}
+          }
+      - name: Validate full Compose configuration and start training container
+        run: |
+          docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml config --quiet
+          docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml up -d --build --wait --wait-timeout 180 training
+      - name: Test native client transport and second match against Docker
+        run: node scripts/smoke-native-training.mjs
+      - name: Stop Compose
+        if: always()
+        run: docker compose -f scripts/compose.yaml -f scripts/compose.identity.yaml -f scripts/compose.game.yaml down

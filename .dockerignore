@@ -4,6 +4,15 @@
 !src/
 !src/backend/
 !src/backend/**
+!src/tools/
+!src/tools/MatchHarness/
+!src/tools/MatchHarness/**
+!src/unity/
+!src/unity/Assets/
+!src/unity/Assets/Maskyr/
+!src/unity/Assets/Maskyr/Runtime/
+!src/unity/Assets/Maskyr/Runtime/Rules/
+!src/unity/Assets/Maskyr/Runtime/Rules/**
 **/bin/
 **/obj/
 **/.env

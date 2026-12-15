@@ -12,6 +12,7 @@ internal static class NativeTrainingHost
         if(args.Length!=2||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
             throw new ArgumentException("Expected --native-training <port>.");
         var directory=new TrainingDirectory();
+        using var capacity=new SemaphoreSlim(8,8);
         var builder=WebApplication.CreateBuilder(Array.Empty<string>());
         builder.WebHost.ConfigureKestrel(o=>o.Listen(IPAddress.Any,port));
         var app=builder.Build();
@@ -42,7 +43,9 @@ internal static class NativeTrainingHost
         app.MapGet("/vertical/match/{id:guid}",async(HttpContext context,Guid id)=>
         {
             if(!context.WebSockets.IsWebSocketRequest){context.Response.StatusCode=400;return;}
-            await SoloTrainingHost.ServeAsync(context,hello=>directory.TryClaim(id,hello.Ticket,hello.Character,out var session)?session:null,directory.Release);
+            if(!capacity.Wait(0)){context.Response.StatusCode=503;return;}
+            try{await SoloTrainingHost.ServeAsync(context,hello=>directory.TryClaim(id,hello.Ticket,hello.Character,out var session)?session:null,directory.Release);}
+            finally{capacity.Release();}
         });
         await app.RunAsync();
     }
