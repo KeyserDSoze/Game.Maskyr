@@ -67,4 +67,29 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingResultTest,"Maskyr.Native.TrainingResult",
+    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrTrainingResultTest::RunTest(const FString& Parameters)
+{
+    const FString Wire=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"merchant\",\"score\":100,\"bot\":false},{\"slot\":2,\"character\":\"noble\",\"score\":100,\"bot\":true},{\"slot\":3,\"character\":\"merchant\",\"score\":-100,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2]}");
+    FMaskyrTrainingResult R,Invalid;
+    if(!TestTrue(TEXT("Valid tied result"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,100,4,R)))return false;
+    TestEqual(TEXT("Four entries"),R.Rows.Num(),4);
+    TestEqual(TEXT("Own first stable tie"),R.Rows[0].Slot,1);
+    TestEqual(TEXT("Tied rank"),R.Rows[1].Rank,1);
+    TestEqual(TEXT("Third rank"),R.Rows[2].Rank,3);
+    TestEqual(TEXT("Lowest slot"),R.Rows[3].Slot,3);
+    TestFalse(TEXT("Wrong own score"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,0,4,Invalid));
+    TestFalse(TEXT("Wrong own look"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,100,0,Invalid));
+    TestFalse(TEXT("Duplicate slot"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"slot\":4"),TEXT("\"slot\":3")),100,4,Invalid));
+    TestFalse(TEXT("Missing tied winner"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("[1,2]"),TEXT("[1]")),100,4,Invalid));
+    TestFalse(TEXT("Duplicate winner"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("[1,2]"),TEXT("[1,1]")),100,4,Invalid));
+    TestFalse(TEXT("Fractions invalid"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"score\":-100"),TEXT("\"score\":-100.5")),100,4,Invalid));
+    TestFalse(TEXT("Unsupported character"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("pilgrim"),TEXT("unknown")),100,4,Invalid));
+    TestFalse(TEXT("No bot in human slot"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("false"),TEXT("true")),100,4,Invalid));
+    TestFalse(TEXT("No extra entity mapping"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"slot\":4"),TEXT("\"entityId\":99,\"slot\":4")),100,4,Invalid));
+    TestEqual(TEXT("Failed decode leaves output untouched"),Invalid.Rows.Num(),0);
+    return true;
+}
 #endif
