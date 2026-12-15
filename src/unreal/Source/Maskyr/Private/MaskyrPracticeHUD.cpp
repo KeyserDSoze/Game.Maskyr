@@ -48,6 +48,28 @@ void AMaskyrPracticeHUD::DrawHUD()
             Line(Local(TEXT("F1–F4 — Practice mode: "),TEXT("F1–F4 — Modalita: "))+View->SelectedMode());
             Line(Local(TEXT("P — Join practice queue"),TEXT("P — Coda allenamento")));
             if(M.bRankedEnabled)Line(Local(TEXT("R — Join competitive queue"),TEXT("R — Coda competitiva")));
+            Line(Local(TEXT("L — Create lobby | J — Join from clipboard"),TEXT("L — Crea lobby | J — Unisciti da appunti")));
+            Line(Local(TEXT("H — Recent history | T — Refresh result"),TEXT("H — Cronologia | T — Aggiorna risultato")));
+            if(M.bResultPending)Line(Local(TEXT("Result not yet confirmed"),TEXT("Risultato non ancora confermato")),Gold);
+            if(M.Receipt.IsSet())
+            {
+                const auto& R=M.Receipt.GetValue();
+                Line(FString::Printf(TEXT("%s %s | XP +%d"),*Local(TEXT("Saved result:"),TEXT("Risultato salvato:")),*R.State,R.Xp),Gold);
+                if(M.bHasRating)Line(FString::Printf(TEXT("MMR %d (%+d)"),M.RatingAfter,M.RatingDelta),Gold);
+            }
+            for(const auto& R:M.History)
+            {
+                if(Y+28*S>H-25)break;
+                Line(FString::Printf(TEXT("%s | %s | %s | XP +%d"),*R.Mode,*R.Kind,*R.State,R.Xp));
+            }
+        }
+        else if(M.State==TEXT("lobby")&&M.Lobby.IsSet())
+        {
+            const auto& L=M.Lobby.GetValue();
+            Line(FString::Printf(TEXT("%s | %s | %d/4"),*Local(TEXT("Private lobby"),TEXT("Lobby privata")),*L.Mode,L.Members),Gold);
+            if(L.bOwner&&!L.Invite.IsEmpty())Line(Local(TEXT("C — Copy invite code"),TEXT("C — Copia codice invito")));
+            if(L.bOwner&&L.Members==4)Line(Local(TEXT("ENTER — Start match"),TEXT("INVIO — Avvia partita")));
+            Line(Local(TEXT("ESC — Leave lobby"),TEXT("ESC — Lascia lobby")));
         }
         else if(M.State==TEXT("queued"))Line(Local(TEXT("Waiting for allocation | ESC cancel"),TEXT("In attesa di assegnazione | ESC annulla")));
         else Line(Local(TEXT("ENTER — Return to profile"),TEXT("INVIO — Torna al profilo")));

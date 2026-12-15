@@ -13,6 +13,7 @@
 
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -202,10 +203,28 @@ void AMaskyrPracticeView::MenuTick(double Now)
             if(PC->WasInputKeyJustPressed(EKeys::F2))MenuMode=TEXT("wanted");
             if(PC->WasInputKeyJustPressed(EKeys::F3))MenuMode=TEXT("assassinate");
             if(PC->WasInputKeyJustPressed(EKeys::F4))MenuMode=TEXT("manhunt");
-            if(PC->WasInputKeyJustPressed(EKeys::S)&&Menu.bDirty)Command=Menu.SaveCommand();
+            if(PC->WasInputKeyJustPressed(EKeys::H))Command=TEXT("{\"action\":\"history\"}");
+            else if(PC->WasInputKeyJustPressed(EKeys::T))Command=TEXT("{\"action\":\"result\"}");
+            else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::L))
+                Command=FString::Printf(TEXT("{\"action\":\"create-lobby\",\"mode\":\"%s\"}"),*MenuMode);
+            else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::J))
+            {
+                FString Invite;FPlatformApplicationMisc::ClipboardPaste(Invite);Invite.TrimStartAndEndInline();
+                if(FMaskyrMenuState::InviteCode(Invite))
+                    Command=FString::Printf(TEXT("{\"action\":\"join-lobby\",\"invite\":\"%s\"}"),*Invite);
+                else Menu.bError=true;
+            }
+            else if(PC->WasInputKeyJustPressed(EKeys::S)&&Menu.bDirty)Command=Menu.SaveCommand();
             else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::P))
                 Command=FString::Printf(TEXT("{\"action\":\"join\",\"mode\":\"%s\"}"),*MenuMode);
             else if(!Menu.bDirty&&Menu.bRankedEnabled&&PC->WasInputKeyJustPressed(EKeys::R))Command=TEXT("{\"action\":\"ranked\"}");
+        }
+        else if(Menu.State==TEXT("lobby")&&Menu.Lobby.IsSet())
+        {
+            if(PC->WasInputKeyJustPressed(EKeys::Escape))Command=TEXT("{\"action\":\"leave\"}");
+            else if(Menu.Lobby->bOwner&&Menu.Lobby->Members==4&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"start-lobby\"}");
+            else if(Menu.Lobby->bOwner&&!Menu.Lobby->Invite.IsEmpty()&&PC->WasInputKeyJustPressed(EKeys::C))
+                FPlatformApplicationMisc::ClipboardCopy(*Menu.Lobby->Invite);
         }
         else if(Menu.State==TEXT("queued")&&PC->WasInputKeyJustPressed(EKeys::Escape))Command=TEXT("{\"action\":\"leave\"}");
         else if(Menu.State==TEXT("match")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"return\"}");
@@ -331,7 +350,7 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
     const auto& F=Latest.GetValue();
     if(F.State==TEXT("waiting"))Status=Local(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
     else if(F.State==TEXT("running"))Status=FString::Printf(TEXT("%s  %d:%02d  %s %d"),
-        *Local(TEXT("Practice"),TEXT("Allenamento")),F.RemainingMs/60000,(F.RemainingMs/1000)%60,
+        *(bRanked?Local(TEXT("Ranked"),TEXT("Competitiva")):Local(TEXT("Practice"),TEXT("Allenamento"))),F.RemainingMs/60000,(F.RemainingMs/1000)%60,
         *Local(TEXT("Score"),TEXT("Punti")),F.Score);
     else
     {
