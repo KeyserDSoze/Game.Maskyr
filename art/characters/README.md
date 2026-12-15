@@ -14,3 +14,7 @@ Reproduce: node art/characters/regenerate.mjs. Structural regression: node art/c
 Four distinct original skinned sources are staged: merchant (wide felt hat, double-breasted vest and travelling purse), scholar (tall cap, collar and folio), artisan (apron, rolled cuffs and close cap), pilgrim (mantle and scarf). All share the same 21-joint rig, eleven clips, eight PBR materials and alpha proportions as the original active four. The generator and structural regression cover all eight; the Blender front/back preview command now expects sixteen images. Existing four source models are byte-for-byte unchanged by the generator extension.
 
 Candidates are **not selectable or spawned in a live match yet**. They must be enabled together with versioned trusted loadout selection, client validation, both rendering paths and engine acceptance. NPC-exclusive appearances would be a stealth information leak. Existing active FBX/Unreal import stays four. See #121 and #118.
+
+## Expanded local practice pack
+
+The eight source meshes are now eligible for explicit social-v2 local practice selection. Import with the separate GeneratedSocial root (eight meshes, shared 21-joint skeleton, thirteen clips). social-motion.gltf contains the noble rig with the original eleven clips plus talk_idle and talk_walk. The existing eight individual glTF sources and legacy import pack remain unchanged. Regenerate writes all nine source files; structural tests cover each. Actual native asset import and visual acceptance remain required.

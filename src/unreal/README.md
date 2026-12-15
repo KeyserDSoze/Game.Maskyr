@@ -162,3 +162,23 @@ Four actual glTF alpha models and eleven shared motions are versioned in art/cha
 
 ## Social stealth controls
 In the experimental vertical study use Q to lock a nearby public figure and G to walk and talk, join/replace a group member or form a pair. G again disengages; manual movement or combat also releases the formation. Private HUD shows walk-and-talk/leave prompt. Same role-neutral membership rules for NPC automatic changes. Set Harness__CrowdAppearanceLimit=4, 6 or 8 before starting the local vertical host (default 6); the current available catalog still limits actual figures to four. Saved profile character choices are frozen at admission. Restart/rebuild v2 client and worker together; this increment extends the experimental v2 self schema.
+
+## Expanded social catalog and conversation pack (#123 #124)
+
+In the local vertical host terminal before startup:
+
+```powershell
+$env:Harness__VerticalProvider='Reference'
+$env:Harness__VerticalCatalog='social-v2'
+$env:Harness__CrowdAppearanceLimit='8'
+```
+
+Use Unreal provider instead for actual native spatial simulation. Keep ranked/reconnect disabled. In the launcher terminal (with the verified generated map, Unreal editor and local services):
+
+```powershell
+.\scripts\unreal-dev.ps1 import-character-pack -SocialCatalog
+.\scripts\unreal-dev.ps1 generate-audio
+.\scripts\unreal-dev.ps1 play-vertical -SocialCatalog -Skinned -Sound -Characters merchant,scholar,artisan,pilgrim
+```
+
+The first command requires Blender and creates a fresh GeneratedSocial root, preserving GeneratedAlpha. Validate its printed manifest with validate-skeletal -SocialCatalog -AssetManifest <path>. Without -Skinned, use the eight-look procedural renderer. Without -Characters, use the saved legacy selection for each authenticated account. All eight are eligible for temporary local practice choices, including duplicates; no progression or ranked unlock changes. The launcher validates host/catalog compatibility before requesting tickets. Default catalog and wire v1 stay unchanged; do not mix old clients into an expanded room. G joins or releases a group; manual movement cancels following. Talk0..2 are synthesized nonverbal ambience, not recorded dialogue. Engine import, native build, actual four-client play and visual/audio approval remain unverified.
