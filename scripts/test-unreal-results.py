@@ -24,6 +24,9 @@ class ResultTests(unittest.TestCase):
         value=receipt();value.update(state="aborted",score=None,outcome=None,awardedXp=0,totalXpAfter=None,hasScore=False,hasTotalXpAfter=False)
         self.assertEqual(m.receipt(value,MATCH,True)["state"],"aborted")
         with self.assertRaises(ValueError):m.history({"items":[receipt(),receipt()]})
+    def test_unscored_legacy_practice_is_not_a_win(self):
+        value=receipt();value.update(kind="practice",score=None,outcome=None,awardedXp=0,totalXpAfter=None,hasScore=False,hasTotalXpAfter=False)
+        self.assertIsNone(m.receipt(value,MATCH,False)["score"])
     def test_unconfirmed_is_not_a_receipt(self):
         value=receipt();value["state"]="unconfirmed"
         with self.assertRaises(ValueError):m.receipt(value,MATCH,True)

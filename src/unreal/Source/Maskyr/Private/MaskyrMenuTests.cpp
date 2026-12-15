@@ -24,6 +24,13 @@ bool FMaskyrMenuTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Member count"),Menu.Lobby->Members,4);
     TestFalse(TEXT("Invalid invite"),FMaskyrMenuState::InviteCode(TEXT("invalid")));
     TestFalse(TEXT("Member cannot receive owner capability"),Menu.Read(Member.LeftChop(2)+TEXT(",\"invite\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}}")));
+    const FString Receipt=Ready.LeftChop(1)+TEXT(",\"resultPending\":false,\"receipt\":{\"matchId\":\"e49d01b8-8ee8-48d0-bda9-61be3226300a\",\"mode\":\"deathmatch\",\"kind\":\"ranked\",\"state\":\"completed\",\"closedAt\":\"2026-12-15T10:00:00Z\",\"score\":300,\"outcome\":\"Victory\",\"xp\":100,\"totalXpAfter\":1000},\"rating\":{\"before\":1000,\"after\":1016,\"delta\":16}}");
+    TestTrue(TEXT("Confirmed own receipt and rating"),Menu.Read(Receipt));
+    TestEqual(TEXT("XP from receipt"),Menu.Receipt->Xp,100);
+    TestEqual(TEXT("Rating delta"),Menu.RatingDelta,16);
+    TestFalse(TEXT("Wrong rating delta"),Menu.Read(Receipt.Replace(TEXT("\"delta\":16"),TEXT("\"delta\":17"))));
+    TestFalse(TEXT("No practice XP"),Menu.Read(Receipt.Replace(TEXT("\"kind\":\"ranked\""),TEXT("\"kind\":\"practice\""))));
+    TestFalse(TEXT("No provisional result treated as receipt"),Menu.Read(Receipt.Replace(TEXT("\"resultPending\":false"),TEXT("\"resultPending\":true"))));
     return true;
 }
 #endif

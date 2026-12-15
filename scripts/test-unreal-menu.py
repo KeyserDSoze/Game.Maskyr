@@ -83,5 +83,24 @@ class MenuTests(unittest.TestCase):
         self.assertNotIn("token",self.state.snapshot())
         self.assertNotIn("refresh_token",self.state.snapshot())
 
+class ControllerTests(unittest.TestCase):
+    def test_completed_handoff_takes_precedence_over_late_command(self):
+        api=Api()
+        state=menu.Menu(api)
+        state.execute({"action":"login"})
+        state.execute({"action":"join","mode":"wanted"})
+        api.assigned=True
+        control=menu.Controller(state)
+        try:
+            control.request({"action":"poll"})
+            control.future.result(timeout=3)
+            reply=control.request({"action":"leave"})
+            self.assertEqual(reply["handoff"]["matchId"],MATCH)
+            self.assertFalse(reply["busy"])
+            self.assertIsNone(control.future)
+            self.assertNotIn("handoff",control.request({"action":"poll"}))
+        finally:
+            control.close()
+
 if __name__=="__main__":
     unittest.main()
