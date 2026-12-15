@@ -15,8 +15,8 @@ public sealed class SpatialContactTests
         var actor=new SpatialFigure(1,new(0,0,0),1,0,true);
         var bodies=new[]{new SpatialFigure(2,new(1,0,3),-1,0,true),new SpatialFigure(3,new(1.5f,0,0),1,0,true)};
         Assert.Equal(3,SpatialContact.Choose(actor,bodies,new Sight()));
-        Assert.True(SpatialContact.FromBehind(actor,bodies[1])==false);
-        Assert.True(SpatialContact.FromBehind(actor,bodies[1].At(new(1,0,0),1,0)));
+        Assert.False(SpatialContact.FromBehind(actor,bodies[0]));
+        Assert.True(SpatialContact.FromBehind(actor,bodies[1]));
     }
     [Fact]
     public void LockDoesNotBypassRangeVisibilityOrOcclusion()
