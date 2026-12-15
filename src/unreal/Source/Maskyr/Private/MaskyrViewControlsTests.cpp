@@ -1,0 +1,31 @@
+#include "MaskyrViewControls.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrViewControlsTest,"Maskyr.Native.ViewControls",
+    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
+{
+    FMaskyrViewControls C;
+    C.Yaw=0;
+    TestTrue(TEXT("Forward X"),C.Axes(1,0,true).Equals(FVector2D(1,0),.001));
+    TestTrue(TEXT("Right Y"),C.Axes(0,1,true).Equals(FVector2D(0,1),.001));
+    C.Yaw=90;
+    TestTrue(TEXT("Rotated forward"),C.Axes(1,0,true).Equals(FVector2D(0,1),.001));
+    TestTrue(TEXT("Diagonal normalized"),FMath::IsNearlyEqual(C.Axes(1,1,true).Size(),1.0,.001));
+    TestTrue(TEXT("Unfocused neutral"),C.Axes(1,1,false).IsNearlyZero());
+    C.bMenu=true;
+    TestTrue(TEXT("Menu neutral"),C.Axes(1,1,true).IsNearlyZero());
+    C.bMenu=false;
+    C.Adjust(1,1,100);
+    TestTrue(TEXT("Yaw bounded"),C.Yaw>=-180&&C.Yaw<=180);
+    TestEqual(TEXT("Zoom maximum"),C.Distance,1400.0);
+    C.Adjust(-1,-1,100);
+    TestEqual(TEXT("Zoom minimum"),C.Distance,450.0);
+    TestTrue(TEXT("Finite camera"),!C.Camera(FVector(0,0,100)).ContainsNaN());
+    const double Old=C.Distance;
+    C.Adjust(1,1,TNumericLimits<double>::Infinity());
+    TestEqual(TEXT("Invalid delta ignored"),C.Distance,Old);
+    return true;
+}
+#endif
