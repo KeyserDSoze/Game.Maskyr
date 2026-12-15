@@ -99,7 +99,8 @@ bool FMaskyrPracticeWire::Decode(const FString& Json,const FString& Expected,con
     if(Prev&&(Prev->State==TEXT("finished")||Prev->State==TEXT("aborted")||Prev->State==TEXT("unconfirmed")))return false;
     if(Waiting||(Aborted&&Items->Num()==0))
     {
-        if(Items->Num()!=0||!Empty(O,TEXT("self"))||F.Tick!=0||(Waiting&&Prev&&Prev->OwnId!=0))return false;
+        if(Items->Num()!=0||!Empty(O,TEXT("self"))||F.Tick!=0||(Waiting&&Prev&&Prev->OwnId!=0)||
+           (Prev&&Prev->State==TEXT("settling")))return false;
         Out=MoveTemp(F);return true;
     }
     if(Items->Num()==0)return false;

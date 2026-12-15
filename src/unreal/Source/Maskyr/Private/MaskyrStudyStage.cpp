@@ -17,7 +17,8 @@ int32 AMaskyrStudyStage::Key(const FMaskyrStudyPart& P)
 bool AMaskyrStudyStage::InitMaterials()
 {
     if(Materials.Num()!=0)return Materials.Num()==static_cast<int32>(EMaskyrStudyTone::Count);
-    auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy"));
+    auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrStudyDetailV3.M_MaskyrStudyDetailV3"));
+    if(!Base)Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy"));
     if(!Base)Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     if(!Base)return false;
     auto* SmokeBase=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrSmoke.M_MaskyrSmoke"));

@@ -1,5 +1,6 @@
 """Local development companion: browser OIDC, own profile, queue and one-shot ticket handoff."""
 import argparse
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import importlib.util
@@ -100,6 +101,7 @@ class Menu:
         self.ranked=False
         self.match=None
         self.resumed=False
+        self.heartbeat=0
         self.handoff=None
         self.error=False
 
@@ -130,6 +132,10 @@ class Menu:
         token=value.get("token")
         require(valid_match(match) and (expected is None or match==expected) and
                 isinstance(token,str) and re.fullmatch(r"[a-fA-F0-9]{64}",token))
+        expiry=value.get("expiresAt")
+        require(isinstance(expiry,str))
+        expires=datetime.fromisoformat(expiry.replace("Z","+00:00"))
+        require(expires.tzinfo is not None and 0<(expires-datetime.now(timezone.utc)).total_seconds()<=50)
         self.match=match
         self.handoff={"matchId":match,"token":token,"mode":self.mode,"ranked":self.ranked}
         self.state="match"
@@ -149,6 +155,8 @@ class Menu:
                         raise
             if status["state"] in ("idle","limited","full"):
                 self.state="ready"
+            elif status["state"]=="queued" and time.monotonic()-self.heartbeat>=30:
+                self.api.call("/api/players/me/ranked-queue","POST");self.heartbeat=time.monotonic()
         else:
             status=self.api.call("/api/matchmaking/me")
             if status.get("state")=="assigned":
@@ -158,6 +166,8 @@ class Menu:
                 self.state="ready"
             else:
                 require(status.get("state")=="queued" and status.get("mode")==self.mode)
+                if time.monotonic()-self.heartbeat>=30:
+                    self.api.call("/api/matchmaking/join?mode="+self.mode,"POST");self.heartbeat=time.monotonic()
 
     def execute(self,command):
         require(isinstance(command,dict))
@@ -194,6 +204,7 @@ class Menu:
             self.mode,self.ranked=mode,ranked
             self.match,self.resumed=None,False
             self.state="queued"
+            self.heartbeat=time.monotonic()
         elif action=="poll":
             self.poll()
         elif action=="leave":
@@ -205,7 +216,17 @@ class Menu:
             require(self.resume_enabled and self.state=="match" and not self.resumed and valid_match(self.match))
             self.resumed=True
             path="/api/players/me/ranked-resume" if self.ranked else "/api/matchmaking/resume"
-            self.ticket(self.api.call(path,"POST",{"matchId":self.match}),self.match)
+            deadline=time.monotonic()+3
+            while True:
+                try:
+                    self.ticket(self.api.call(path,"POST",{"matchId":self.match}),self.match)
+                    break
+                except urllib.error.HTTPError as error:
+                    # Only explicit conflict may mean detach has not yet been observed.
+                    # Never retry ambiguous transport failures or a successfully issued ticket.
+                    if error.code!=409 or time.monotonic()>=deadline:
+                        raise
+                    time.sleep(.2)
         elif action=="return":
             require(self.state=="match")
             self.profile()

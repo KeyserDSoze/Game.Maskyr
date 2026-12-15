@@ -185,7 +185,7 @@ void AMaskyrPracticeView::MenuTick(double Now)
         FMaskyrGait Gait;
         Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,FTransform(FRotator(0,-135,0),FVector(-400,-400,100)));
         if(!Stage->EndBodies()){Fail();return;}
-        const FVector P(-400,-400,130),C(-800,-800,260);
+        const FVector P(-500,-290,130),C(-800,-800,260);
         SetActorLocationAndRotation(C,(P-C).Rotation());
     }
     auto* PC=GetWorld()->GetFirstPlayerController();
@@ -243,6 +243,7 @@ void AMaskyrPracticeView::ReturnToMenu()
 {
     CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
+    if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
     HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
@@ -295,6 +296,7 @@ void AMaskyrPracticeView::OnConnected()
 {
     check(IsInGameThread());
     if(bFailed||bTerminal||!Socket.IsValid())return;
+    if(!FMaskyrPracticeWire::Ticket(Ticket)){Fail();return;}
     bConnected=true;LastReceive=FPlatformTime::Seconds();
     Socket->Send(FString::Printf(TEXT("{\"version\":1,\"ticket\":\"%s\"}"),*Ticket));
     Ticket.Empty();
@@ -489,6 +491,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         else if(bResumePending)
         {
             CloseSocket();bResumePending=false;
+            if(!RenderBodies(0,Now)){Fail();return;}
             if(!SendMenu(TEXT("{\"action\":\"resume\"}")))Fail();
             return;
         }
@@ -520,13 +523,13 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     PresentationMs=FMath::Lerp(PresentationMs,(FPlatformTime::Seconds()-Start)*1000.0,.1);
     FrameMs=FMath::Lerp(FrameMs,static_cast<double>(DeltaSeconds)*1000.0,.1);
     // Public, ownerless smoke boundary study, not final particles or occlusion.
-    if(Latest.IsSet()&&!bFailed&&Latest->State==TEXT("running"))
+    if(Latest.IsSet()&&!bFailed&&!bResuming&&Latest->State==TEXT("running"))
         for(const auto& Smoke:Latest->Smoke)
             if(Smoke.EndsAtMs>Latest->Tick*1000/30)
                 DrawDebugCircle(GetWorld(),FVector(Smoke.Position.X*100,Smoke.Position.Y*100,12),
                     300,32,FColor::Silver,false,-1,0,3,FVector::ForwardVector,FVector::RightVector,false);
     // Only the owning client ever receives this temporary reveal ID.
-    if(!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running")&&Latest->RevealedId>0)
+    if(!bFailed&&!bTerminal&&!bResuming&&Latest.IsSet()&&Latest->State==TEXT("running")&&Latest->RevealedId>0)
         if(const auto* V=Visuals.Find(Latest->RevealedId);V&&V->bVisible)
             DrawDebugSphere(GetWorld(),V->Position+FVector(0,0,110),20,12,FColor::Yellow,false,-1,0,2);
     if(bFailed||bTerminal||bResuming||!bConnected||!Socket.IsValid()||!Latest.IsSet()||

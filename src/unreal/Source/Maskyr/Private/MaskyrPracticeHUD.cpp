@@ -29,7 +29,7 @@ void AMaskyrPracticeHUD::DrawHUD()
     if(View->IsMainMenu())
     {
         const auto& M=View->MenuView();
-        DrawRect(Ink,12,58,W-24,H-80);
+        DrawRect(Ink,12,58,W>=1000?W*.61f:W-24,H-80);
         float Y=70;
         auto Line=[&](const FString& Text,FLinearColor Color=FLinearColor::White)
         {DrawText(Text,Color,24,Y,nullptr,S,false);Y+=28*S;};
@@ -53,7 +53,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         else Line(Local(TEXT("ENTER — Return to profile"),TEXT("INVIO — Torna al profilo")));
         return;
     }
-    if(View->HasMainMenu()&&View->DisplayFrame()&&View->DisplayFrame()->State!=TEXT("running")&&View->DisplayFrame()->State!=TEXT("waiting"))
+    if(View->HasMainMenu()&&(!View->DisplayFrame()||(View->DisplayFrame()->State!=TEXT("running")&&View->DisplayFrame()->State!=TEXT("waiting"))))
         DrawText(Local(TEXT("ENTER — Return when match ends"),TEXT("INVIO — Torna a fine partita")),Gold,20,50*S,nullptr,S*.8f,false);
     if(View->ShowDiagnostics())DrawText(View->Diagnostics(),Gold,20,50*S,nullptr,S*.8f,false);
     if(View->IsLocalMenuOpen())

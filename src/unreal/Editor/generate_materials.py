@@ -1,5 +1,7 @@
 """Original procedural material inputs; no external textures or paid content."""
 import unreal
+import runpy
+from pathlib import Path
 
 DIRECTORY = "/Game/Generated/Materials"
 
@@ -44,4 +46,5 @@ def ensure_material(name, translucent=False):
 
 ensure_material("M_MaskyrStudy")
 ensure_material("M_MaskyrSmoke", True)
+runpy.run_path(str(Path(__file__).with_name("generate_surface_detail.py")))
 unreal.log("MASKYR_MATERIALS_GENERATED")
