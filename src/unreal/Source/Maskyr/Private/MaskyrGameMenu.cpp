@@ -9,6 +9,9 @@
 #include "Serialization/JsonSerializer.h"
 #include "Misc/App.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -41,7 +44,9 @@ void AMaskyrPracticeView::EnterGameMenu()
 void AMaskyrPracticeView::GameMenuTick()
 {
     auto* PC=GetWorld()->GetFirstPlayerController();
-    UpdateTrainingPreview(FPlatformTime::Seconds());
+    const double Now=FPlatformTime::Seconds();
+    UpdateTrainingPreview(Now);
+    if(ReviewCaptureTick(Now))return;
     if(!PC||!FApp::HasFocus()||TrainingRequest.IsValid())return;
     if(bOptionsOpen)
     {
@@ -114,4 +119,18 @@ void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
         Stage->AddBody(TrainingChoice,Gait.Sample(1000,0,Now),true,World);
     }
     Stage->EndBodies();
+}
+
+bool AMaskyrPracticeView::ReviewCaptureTick(double Now)
+{
+    if(ReviewCaptureFile.IsEmpty())return false;
+    if(ReviewCaptureStarted==0)ReviewCaptureStarted=Now;
+    if(!bReviewCaptureRequested&&Now-ReviewCaptureStarted>=3.0&&IsValid(Stage)&&PreviewChoice==TrainingChoice)
+    {
+        FScreenshotRequest::RequestScreenshot(ReviewCaptureFile,true,false);
+        bReviewCaptureRequested=true;
+    }
+    if((bReviewCaptureRequested&&FPaths::FileExists(ReviewCaptureFile))||Now-ReviewCaptureStarted>15.)
+        FPlatformMisc::RequestExit(false);
+    return true;
 }

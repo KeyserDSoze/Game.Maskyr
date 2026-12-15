@@ -24,6 +24,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "CollisionQueryParams.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
@@ -103,6 +104,15 @@ void AMaskyrPracticeView::BeginPlay()
         TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
     if((bSocialCatalog&&!bVertical)||(!VerticalCharacter.IsEmpty()&&(!bSocialCatalog||!SocialCharacters.Contains(VerticalCharacter))))
     {Fail();return;}
+    if(bNativeGame)
+    {
+        const int32 Choice=SocialCharacters.IndexOfByKey(VerticalCharacter);
+        if(Choice!=INDEX_NONE)TrainingChoice=Choice;
+        FString Requested;
+        if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"))&&FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)&&
+            !FPaths::IsRelative(Requested)&&Requested.EndsWith(TEXT(".png"))&&!FPaths::FileExists(Requested))
+            ReviewCaptureFile=Requested;
+    }
     if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))

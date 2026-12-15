@@ -118,6 +118,10 @@ private:
     FMaskyrDustField Dust;
     FMaskyrClientOptions Options;
     bool bOptionsOpen=false;
+    FString ReviewCaptureFile;
+    double ReviewCaptureStarted=0;
+    bool bReviewCaptureRequested=false;
+    bool ReviewCaptureTick(double Now);
     void LoadClientOptions();
     void ApplyClientOptions(bool bSave);
     FVector PreviousCameraOrigin=FVector::ZeroVector;

@@ -46,7 +46,7 @@ jobs:
       - name: Parse PowerShell presentation and package launchers
         shell: pwsh
         run: |
-          foreach($file in @('scripts/unreal-dev.ps1','scripts/package-maskyr.ps1')){
+          foreach($file in @('scripts/unreal-dev.ps1','scripts/package-maskyr.ps1','scripts/capture-native-menu.ps1')){
             $tokens=$null; $errors=$null
             [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $file).Path,[ref]$tokens,[ref]$errors)
             if($errors.Count){$errors | Write-Output; throw "Parse failed: $file"}
