@@ -1,14 +1,18 @@
 // Original project-owned alpha character source. No external meshes, textures or motion.
 export const archetypes=["noble","alchemist","mercenary","phantom"];
+export const candidateArchetypes=["merchant","scholar","artisan","pilgrim"];
 export const clips=["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun"];
 export function buildCharacter(name){
-    const archetypes=["noble","alchemist","mercenary","phantom"];
-    if(!archetypes.includes(name))throw Error("Unknown archetype");
+    if(![...archetypes,...candidateArchetypes].includes(name))throw Error("Unknown archetype");
     const palette={
         noble:[[.16,.22,.37],[.36,.055,.075],[.76,.58,.25]],
         alchemist:[[.12,.29,.21],[.29,.19,.09],[.65,.55,.31]],
         mercenary:[[.30,.16,.09],[.13,.14,.16],[.48,.49,.50]],
-        phantom:[[.10,.115,.15],[.19,.17,.24],[.42,.39,.45]]
+        phantom:[[.10,.115,.15],[.19,.17,.24],[.42,.39,.45]],
+        merchant:[[.46,.21,.08],[.16,.33,.31],[.73,.46,.17]],
+        scholar:[[.24,.15,.38],[.47,.40,.26],[.53,.39,.14]],
+        artisan:[[.11,.34,.42],[.43,.30,.15],[.63,.65,.59]],
+        pilgrim:[[.54,.48,.31],[.20,.26,.12],[.50,.35,.17]]
     }[name];
     const colors=[palette[0],palette[1],palette[2],[.52,.31,.20],[.095,.055,.035],[.16,.10,.065],[.035,.035,.04],[.74,.72,.64]];
     const materials=colors.map((c,i)=>({name:["Outer cloth","Inner cloth","Trim and hardware","Skin","Hair","Leather","Dark detail","Linen"][i],
@@ -100,10 +104,36 @@ export function buildCharacter(name){
         ell(5,[0,1.33,.092],.19,.21,.062,chest,16);
         for(let i=0;i<4;i++)ell(2,[0,1.16+i*.09,.158],.11,.017,.012,chest,8);
         profile(2,[0,0,-.01],[0,1,0],[[1.79,.105,.093,head],[1.83,.11,.10,head],[1.9,.065,.069,head],[1.915,.004,.004,head]],16);
-    }else{
+    }else if(name==="phantom"){
         profile(0,[0,0,-.065],[0,1,0],[[1.49,.175,.09,chest],[1.57,.126,.112,neck],[1.68,.112,.106,head],[1.82,.12,.107,head],[1.92,.085,.075,head],[1.99,.004,.005,head]],16);
         ell(1,[0,1.62,.087],.085,.06,.035,neck);
         ell(1,[0,1.31,-.106],.211,.29,.046,chest);
+    }else if(name==="merchant"){
+        // Wide felt hat, double-breasted vest and travelling purse.
+        profile(0,[0,0,0],[0,1,0],[[1.81,.18,.15,head],[1.84,.18,.15,head],[1.86,.11,.095,head],[1.93,.085,.075,head],[1.95,.008,.008,head]],20);
+        for(const side of [-1,1]){
+            for(let i=0;i<4;i++)ell(2,[side*.063,1.12+i*.092,.133],.015,.014,.01,chest,8);
+        }
+        ell(5,[.185,.91,.095],.112,.10,.079,pelvis);
+        ell(2,[.185,.98,.158],.025,.022,.012,pelvis,8);
+    }else if(name==="scholar"){
+        // Tall soft cap, linen collar and a closed folio strapped to the belt.
+        profile(1,[0,0,-.01],[0,1,0],[[1.80,.114,.10,head],[1.86,.117,.103,head],[1.98,.08,.07,head],[2.015,.008,.008,head]],16);
+        profile(7,[0,0,0],[0,1,0],[[1.48,.13,.09,chest],[1.53,.145,.105,chest],[1.59,.08,.068,neck]],16);
+        profile(5,[-.17,.82,.13],[0,1,0],[[0,.07,.042,pelvis],[.02,.083,.05,pelvis],[.21,.083,.05,pelvis],[.23,.07,.042,pelvis]],8);
+        ell(7,[-.17,.93,.179],.062,.085,.008,pelvis,10);
+    }else if(name==="artisan"){
+        // Work apron, rolled cuffs and close linen cap.
+        profile(5,[0,0,.07],[0,1,0],[[.67,.16,.07,pelvis],[.83,.18,.081,pelvis],[1.04,.17,.085,pelvis],[1.29,.155,.078,spine,chest,.5],[1.40,.12,.065,chest]],16);
+        profile(7,[0,0,0],[0,1,0],[[1.80,.102,.09,head],[1.83,.105,.094,head],[1.885,.066,.06,head],[1.90,.006,.006,head]],16);
+        for(const side of [-1,1])ell(7,[side*.338,1.20,.005],.08,.042,.08,limbs[side].elbow,10);
+        ell(2,[.17,.90,.11],.042,.085,.034,pelvis,8);
+    }else if(name==="pilgrim"){
+        // Broad rounded travelling mantle and knotted scarf.
+        profile(1,[0,0,-.025],[0,1,0],[[1.12,.18,.10,spine,chest,.3],[1.28,.25,.13,chest],[1.43,.274,.14,chest],[1.51,.18,.10,chest],[1.57,.087,.07,neck]],18);
+        profile(0,[0,0,-.018],[0,1,0],[[1.79,.15,.14,head],[1.82,.152,.142,head],[1.88,.109,.10,head],[1.94,.04,.045,head],[1.955,.006,.006,head]],18);
+        ell(2,[0,1.50,.13],.038,.052,.025,chest,10);
+        ell(5,[-.18,.88,-.08],.095,.13,.074,pelvis);
     }
     const chunks=[],views=[],accessors=[];let offset=0;
     function accessor(values,type,component,components,target,minmax=false){
