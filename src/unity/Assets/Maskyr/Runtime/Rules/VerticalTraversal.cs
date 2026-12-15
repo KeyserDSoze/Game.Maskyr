@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Maskyr.Rules
+{
+    // Metres. X/Z remain horizontal as in v1; Height is independent, not a floor ID.
+    public readonly struct SpatialPoint:IEquatable<SpatialPoint>
+    {
+        public readonly float X,Z,Height;
+        public SpatialPoint(float x,float z,float height){X=x;Z=z;Height=height;}
+        public bool Finite=>!float.IsNaN(X)&&!float.IsInfinity(X)&&!float.IsNaN(Z)&&!float.IsInfinity(Z)&&
+            !float.IsNaN(Height)&&!float.IsInfinity(Height);
+        public float HorizontalLength=>(float)Math.Sqrt(X*X+Z*Z);
+        public float Distance(SpatialPoint p)
+        {double x=X-p.X,z=Z-p.Z,h=Height-p.Height;return (float)Math.Sqrt(x*x+z*z+h*h);}
+        public SpatialPoint Toward(SpatialPoint p,float t)=>new SpatialPoint(X+(p.X-X)*t,Z+(p.Z-Z)*t,Height+(p.Height-Height)*t);
+        public bool Equals(SpatialPoint other)=>X.Equals(other.X)&&Z.Equals(other.Z)&&Height.Equals(other.Height);
+        public override bool Equals(object obj)=>obj is SpatialPoint p&&Equals(p);
+        public override int GetHashCode()=>unchecked((X.GetHashCode()*397^Z.GetHashCode())*397^Height.GetHashCode());
+    }
+    public readonly struct SpatialBounds
+    {
+        public readonly float MinX,MaxX,MinZ,MaxZ,MinHeight,MaxHeight;
+        public SpatialBounds(float minX,float maxX,float minZ,float maxZ,float minHeight,float maxHeight)
+        {
+            if(!new SpatialPoint(minX,minZ,minHeight).Finite||!new SpatialPoint(maxX,maxZ,maxHeight).Finite||
+               !(maxX>minX&&maxX-minX<=500&&maxZ>minZ&&maxZ-minZ<=500&&maxHeight>minHeight&&maxHeight-minHeight<=100))
+                throw new ArgumentException("Invalid bounded spatial map.");
+            MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;MinHeight=minHeight;MaxHeight=maxHeight;
+        }
+        public bool Contains(SpatialPoint p)=>p.Finite&&p.X>=MinX&&p.X<=MaxX&&p.Z>=MinZ&&p.Z<=MaxZ&&p.Height>=MinHeight&&p.Height<=MaxHeight;
+        public bool Valid=>MaxX>MinX&&MaxZ>MinZ&&MaxHeight>MinHeight;
+    }
+    // A logical walk region, never a substitute for collision or floor support.
+    public readonly struct WalkSurface
+    {
+        public readonly int Id;
+        public readonly float MinX,MaxX,MinZ,MaxZ,Height;
+        public WalkSurface(int id,float minX,float maxX,float minZ,float maxZ,float height)
+        {
+            if(id<=0||!new SpatialPoint(minX,minZ,height).Finite||!new SpatialPoint(maxX,maxZ,height).Finite||
+               !(maxX>minX&&maxZ>minZ))throw new ArgumentException("Invalid walk surface.");
+            Id=id;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;
+        }
+        public bool Contains(SpatialPoint p)=>p.Finite&&Math.Abs(p.Height-Height)<=.001f&&p.X>=MinX&&p.X<=MaxX&&p.Z>=MinZ&&p.Z<=MaxZ;
+        public bool Inside(SpatialBounds bounds)=>Id>0&&MaxX>MinX&&MaxZ>MinZ&&
+            bounds.Contains(new SpatialPoint(MinX,MinZ,Height))&&bounds.Contains(new SpatialPoint(MaxX,MaxZ,Height));
+    }
+    public enum TraversalKind {Door,Climb,Jump,Hatch,Drop}
+    public sealed class TraversalLink
+    {
+        public readonly int Id,From,To,DurationTicks;
+        public readonly TraversalKind Kind;
+        public readonly SpatialPoint Entry,Exit;
+        private readonly SpatialPoint[] via;
+        public TraversalLink(int id,int from,int to,TraversalKind kind,SpatialPoint entry,SpatialPoint exit,int durationTicks,params SpatialPoint[] waypoints)
+        {
+            if(id<=0||from<=0||to<=0||!Enum.IsDefined(typeof(TraversalKind),kind)||!entry.Finite||!exit.Finite||
+               durationTicks<1||durationTicks>300||waypoints==null||waypoints.Length>8||waypoints.Any(p=>!p.Finite)||
+               (from==to&&kind!=TraversalKind.Jump))throw new ArgumentException("Invalid traversal link.");
+            float h=exit.Height-entry.Height,dist=entry.Distance(exit);
+            bool valid=kind==TraversalKind.Door?Math.Abs(h)<=.2f&&dist<=4.5f&&dist>.05f:
+                kind==TraversalKind.Climb?Math.Abs(h)>=.25f&&Math.Abs(h)<=12&&dist<=14:
+                kind==TraversalKind.Jump?Math.Abs(h)<=2.5f&&dist<=5&&dist>.05f:
+                h<=-.25f&&h>=-8&&dist<=9;
+            if(!valid)throw new ArgumentException("Unsupported traversal geometry.");
+            Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
+        }
+        internal SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
+        internal bool Inside(SpatialBounds bounds)=>bounds.Contains(Entry)&&bounds.Contains(Exit)&&via.All(bounds.Contains);
+    }
+    public sealed class TraversalMap
+    {
+        private readonly Dictionary<int,WalkSurface> surfaces=new();
+        private readonly Dictionary<int,TraversalLink> links=new();
+        public readonly string Id;
+        public readonly SpatialBounds Bounds;
+        public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions)
+        {
+            if(string.IsNullOrWhiteSpace(id)||id.Length>64||!bounds.Valid)throw new ArgumentException("Invalid map.");
+            Id=id;Bounds=bounds;
+            foreach(var surface in regions)
+            {
+                if(surfaces.Count>=4096||!surface.Inside(bounds)||surfaces.ContainsKey(surface.Id))throw new ArgumentException("Invalid surface.");
+                surfaces.Add(surface.Id,surface);
+            }
+            if(surfaces.Count==0)throw new ArgumentException("Empty map.");
+            foreach(var link in transitions)
+            {
+                if(link==null||links.Count>=16384||links.ContainsKey(link.Id)||!link.Inside(bounds)||
+                   !Contains(link.From,link.Entry)||!Contains(link.To,link.Exit))throw new ArgumentException("Invalid traversal anchors.");
+                links.Add(link.Id,link);
+            }
+        }
+        public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
+#nullable enable
+        public bool TryLink(int id,out TraversalLink? link)=>links.TryGetValue(id,out link);
+#nullable restore
+    }
+    // Trusted engine boundary. TrySweep must be atomic: on false the capsule stays at from.
+    // HasSupport checks actual support at the candidate foot position, without moving the body.
+    public interface ISpatialTraversalWorld
+    {
+        bool TrySweep(int entity,SpatialPoint from,SpatialPoint to);
+        bool HasSupport(int entity,SpatialPoint point);
+    }
+    public enum TraversalState {Grounded,Traversing,Interrupted}
+    // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
+    public sealed class TraversalBody
+    {
+        public const float WalkSpeed=1.5f,RunSpeed=3.2f;
+        private readonly int entity;
+        private readonly TraversalMap map;
+        private readonly ISpatialTraversalWorld world;
+        private SpatialPoint[] path=Array.Empty<SpatialPoint>();
+        private float[] cumulative=Array.Empty<float>();
+        private int progress,duration,destination;
+        public SpatialPoint Position {get;private set;}
+        public int SurfaceId {get;private set;}
+        public TraversalState State {get;private set;}
+        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start)
+        {
+            this.map=map??throw new ArgumentNullException(nameof(map));
+            this.world=world??throw new ArgumentNullException(nameof(world));
+            if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
+            entity=id;SurfaceId=surface;Position=start;
+        }
+        public bool TryWalk(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
+            float length=(float)Math.Sqrt(x*x+z*z),step=(running?RunSpeed:WalkSpeed)/AuthoritativeArena.TickRate;
+            if(length>1){x/=length;z/=length;}
+            var next=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height);
+            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))return false;
+            Position=next;return true;
+        }
+        public bool TryStart(int linkId)
+        {
+            if(State!=TraversalState.Grounded||!map.TryLink(linkId,out var link)||link==null||
+               link.From!=SurfaceId||Position.Distance(link.Entry)>.2f||!world.HasSupport(entity,Position))return false;
+            var points=link.PathFrom(Position);
+            var lengths=new float[points.Length];
+            for(int i=1;i<points.Length;i++)lengths[i]=lengths[i-1]+points[i-1].Distance(points[i]);
+            // Authored paths are finite and bounded; no unreasonably fast/long traversal.
+            if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
+                 lengths[lengths.Length-1]*AuthoritativeArena.TickRate/link.DurationTicks<=10))return false;
+            path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
+            State=TraversalState.Traversing;return true;
+        }
+        public TraversalState Step()
+        {
+            if(State!=TraversalState.Traversing)return State;
+            float from=cumulative[cumulative.Length-1]*progress/duration;
+            float to=cumulative[cumulative.Length-1]*(progress+1)/duration;
+            // Do not skip corners when a tick crosses multiple authored segments.
+            for(int i=1;i<path.Length;i++)
+            {
+                if(cumulative[i]<=from||cumulative[i]==cumulative[i-1])continue;
+                float t=Math.Min(to,cumulative[i]);
+                if(t<=from)break;
+                var next=progress+1==duration&&i==path.Length-1?path[i]:
+                    path[i-1].Toward(path[i],(t-cumulative[i-1])/(cumulative[i]-cumulative[i-1]));
+                if(!map.Bounds.Contains(next)||(progress+1==duration&&i==path.Length-1&&
+                   (!map.Contains(destination,next)||!world.HasSupport(entity,next)))||!world.TrySweep(entity,Position,next))
+                {State=TraversalState.Interrupted;SurfaceId=0;return State;}
+                Position=next;from=t;
+                if(t>=to)break;
+            }
+            progress++;
+            if(progress==duration){SurfaceId=destination;State=TraversalState.Grounded;}
+            return State;
+        }
+        // No teleport on interruption. Engine must establish support at the actual position.
+        public bool TryRecover(int surface)
+        {
+            if(State!=TraversalState.Interrupted||!map.Contains(surface,Position)||!world.HasSupport(entity,Position))return false;
+            SurfaceId=surface;State=TraversalState.Grounded;return true;
+        }
+    }
+}
