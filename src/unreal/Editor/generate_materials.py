@@ -47,4 +47,5 @@ def ensure_material(name, translucent=False):
 ensure_material("M_MaskyrStudy")
 ensure_material("M_MaskyrSmoke", True)
 runpy.run_path(str(Path(__file__).with_name("generate_surface_detail.py")))
+runpy.run_path(str(Path(__file__).with_name("generate_art_surfaces.py")))
 unreal.log("MASKYR_MATERIALS_GENERATED")

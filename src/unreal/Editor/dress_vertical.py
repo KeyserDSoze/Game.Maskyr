@@ -33,6 +33,8 @@ for a in canonical:
     if not a.get_actor_enable_collision() or any(abs(v-e*100)>1 for v,e in zip((c.x,c.y,c.z),expected["center"])) or any(abs(2*v-e*100)>1 for v,e in zip((s.x,s.y,s.z),expected["size"])):
         raise RuntimeError("Canonical collision changed")
 base=unreal.load_asset("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy")
+families={k:unreal.load_asset("/Game/Generated/Materials/M_Art2_"+k) for k in ("Limestone","Timber","Textile")}
+if not all(families.values()):raise RuntimeError("Generate art revision 2 materials first")
 cube=unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
 if not base or not cube:raise RuntimeError("Generate materials first")
 tools=unreal.AssetToolsHelpers.get_asset_tools()
@@ -43,11 +45,18 @@ for name,color in planner["TONES"].items():
     if not m:
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
-    unreal.MaterialEditingLibrary.set_material_instance_parent(m,base)
+    family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,base if name=="Iron" else families[family])
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.72 if name=="Iron" else .86)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
+# Apply textured stone/timber to original boxes without changing their shape or collision.
+for a in canonical:
+    i=int(a.get_actor_label().rsplit("_",1)[1]);size=data["boxes"][i]["size"]
+    tone="Paving" if i==0 else "Sandstone" if i<5 else "Timber" if size[2]<=.21 else "Limestone"
+    a.get_editor_property("static_mesh_component").set_material(0,materials[tone])
 old=[a for a in existing if a.get_actor_label().startswith("Maskyr_Dress_")]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
