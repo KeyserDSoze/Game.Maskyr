@@ -31,6 +31,12 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Parallel walking conversation"),FMaskyrSocialPresentation::Pair(A,B));
     B.Speed=3.2f;TestFalse(TEXT("Running is not a conversation"),FMaskyrSocialPresentation::Pair(A,B));
     B.Speed=.65f;B.bWindup=true;TestFalse(TEXT("Combat is not a conversation"),FMaskyrSocialPresentation::Pair(A,B));
+    TestTrue(TEXT("Walk to conversation preserves step phase"),FMaskyrSkeletalPose::PreservePhase(C::Walk,C::TalkWalk));
+    TestTrue(TEXT("Run to walk preserves step phase"),FMaskyrSkeletalPose::PreservePhase(C::Run,C::Walk));
+    TestFalse(TEXT("Combat always starts at beginning"),FMaskyrSkeletalPose::PreservePhase(C::Walk,C::Strike));
+    TestFalse(TEXT("Invalid or one-shot does not preserve phase"),FMaskyrSkeletalPose::PreservePhase(C::Strike,C::TalkWalk));
+    TestTrue(TEXT("Stable per-body phase"),FMaskyrSkeletalPose::InitialPhase(19)==FMaskyrSkeletalPose::InitialPhase(19));
+    TestTrue(TEXT("Distinct per-body phase"),FMaskyrSkeletalPose::InitialPhase(19)!=FMaskyrSkeletalPose::InitialPhase(20));
     return true;
 }
 #endif
