@@ -31,4 +31,16 @@ public sealed class VerticalBridgeTests
         Assert.False(box.Offer(1,new VerticalIntent(4,0,0,false)));
         Assert.True(Assert.Single(box.Take()).Detach);
     }
+    [Fact]
+    public void ReactiveDefenseSupersedesOrdinaryPendingAction()
+    {
+        var box=new VerticalMailbox();
+        Assert.True(box.Offer(2,new VerticalIntent(1,0,0,false,VerticalAction.Strike,7)));
+        Assert.True(box.Offer(2,new VerticalIntent(2,0,0,false,VerticalAction.Parry)));
+        Assert.True(box.Offer(2,new VerticalIntent(3,1,0,true,VerticalAction.Jump)));
+        var input=Assert.Single(box.Take()).Intent;
+        Assert.Equal(VerticalAction.Parry,input.Action);
+        Assert.Equal(0,input.Target);
+        Assert.Equal(3,input.Sequence);
+    }
 }
