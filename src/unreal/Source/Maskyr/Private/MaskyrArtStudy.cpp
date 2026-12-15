@@ -73,10 +73,10 @@ void FMaskyrArtStudy::Avatar(int32 Appearance,const FMaskyrGaitPose& P,bool Deta
     Part(Out,S::Box,T::Leather,FVector(0,0,3+B),FVector(33,45,9));
     for(int32 Side:{-1,1})
     {
-        const double Leg=Side*P.Leg,Arm=Side*P.Arm;
+        const double Leg=Side*P.Leg,Arm=Side*P.Arm+(Side==P.GestureSide?P.GestureArm:0);
         const FVector Hip(0,Side*11,-2+B),Shoulder(0,Side*26,47+B);
         const double Knee=Leg>0?P.Knee*FMath::Abs(Leg)/45.0:0;
-        const double Elbow=P.Elbow*(.45+.55*FMath::Abs(Arm)/30.0);
+        const double Elbow=P.Elbow*(.45+.55*FMath::Abs(Arm)/30.0)+(Side==P.GestureSide?P.GestureElbow:0);
         if(Detail)
         {
             Limb(Out,Hip,37,17,Leg,Coat);

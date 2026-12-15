@@ -83,7 +83,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
     if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
     const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
-    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
@@ -99,8 +99,9 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
         Skeleton=Mesh->GetSkeleton();Meshes.Add(Mesh);
     }
-    for(const TCHAR* Name:Clips)
+    for(int32 I=0;I<(bExpanded?13:11);++I)
     {
+        const TCHAR* Name=Clips[I];
         const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
         auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path);
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
@@ -108,7 +109,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;return true;
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -130,11 +131,15 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     SeenBodies.Add(Id);
     C->SetVisibility(true);C->SetComponentTickEnabled(true);
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
-    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup,bStaggered);
+    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup,bStaggered,bConversing&&SkinnedClips.Num()==13);
     const auto* Old=Playing.Find(Id);
     if(!Old||*Old!=Clip)
     {
-        C->PlayAnimation(SkinnedClips[static_cast<int32>(Clip)],FMaskyrSkeletalPose::Loops(Clip));Playing.Add(Id,Clip);
+        auto* Animation=SkinnedClips[static_cast<int32>(Clip)].Get();
+        C->PlayAnimation(Animation,FMaskyrSkeletalPose::Loops(Clip));
+        if(Clip==EMaskyrSkeletalClip::TalkIdle||Clip==EMaskyrSkeletalClip::TalkWalk)
+            C->SetPosition(Animation->GetPlayLength()*(static_cast<uint32>(Id)*2654435761u%997u)/997.f,false);
+        Playing.Add(Id,Clip);
     }
     C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
     return true;

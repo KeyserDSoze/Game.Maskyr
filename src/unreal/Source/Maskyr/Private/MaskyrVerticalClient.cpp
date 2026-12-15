@@ -73,7 +73,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
-            if(Snap)V.Gait.Reset(B.Id);
+            V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
+            if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();}
         }
         bTerminal=Frame.State==TEXT("finished");
         Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*LocalV(TEXT("Vertical study"),TEXT("Studio verticale")),
@@ -178,6 +179,16 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             V->bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(Origin,V->Position),V->bDetailed);
             V->Gait.Advance(Running&&B.Motion==TEXT("grounded")?FMath::Min(B.Speed,3.2f):0,Dt);
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
+            const bool Social=Running&&V->bConversing&&FMaskyrSocialPresentation::Eligible(B);
+            V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
+            if(Running&&FMaskyrSocialPresentation::Eligible(B))
+            {
+                const double Phase=Now-ConnectedAt+static_cast<double>(static_cast<uint32>(B.Id)*2654435761u%997u)/113.0;
+                const double Phrase=.5+.5*FMath::Sin(Phase*1.7);
+                const double Gesture=V->SocialBlend*Phrase*Phrase;
+                Pose.GestureSide=(B.Id&1)?1:-1;Pose.GestureArm=-26*Gesture;Pose.GestureElbow=42*Gesture;
+                Pose.HeadYaw+=7*V->SocialBlend*FMath::Sin(Phase*1.2);
+            }
             if(Running&&B.Motion==TEXT("traversing")){Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&B.Motion==TEXT("airborne")){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
             if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
@@ -185,7 +196,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FTransform BodyTransform(V->Rotation,V->Position);
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

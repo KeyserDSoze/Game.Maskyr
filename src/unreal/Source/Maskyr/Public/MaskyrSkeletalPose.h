@@ -1,31 +1,59 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,Count};
 
 // No player/NPC classification, own-only state or hidden role enters this selector.
 class FMaskyrSkeletalPose
 {
 public:
-    static EMaskyrSkeletalClip Select(const FString& Motion,float Speed,bool bWindup,bool bStaggered)
+    static EMaskyrSkeletalClip Select(const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bConversing=false)
     {
         using C=EMaskyrSkeletalClip;
         if(bStaggered)return C::Stun;
         if(bWindup)return C::Strike;
         if(Motion==TEXT("traversing"))return C::Climb;
         if(Motion==TEXT("airborne")||Motion==TEXT("interrupted"))return C::Jump;
+        if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
         return Speed>=2.2f?C::Run:Speed>=.08f?C::Walk:C::Idle;
     }
     static bool Loops(EMaskyrSkeletalClip Clip)
     {
         using C=EMaskyrSkeletalClip;
-        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun;
+        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun||Clip==C::TalkIdle||Clip==C::TalkWalk;
     }
     static float Rate(EMaskyrSkeletalClip Clip,float Speed)
     {
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
-        return Clip==C::Walk?FMath::Clamp(Speed/1.5f,.5f,1.6f):
+        return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/1.5f,.5f,1.6f):
             Clip==C::Run?FMath::Clamp(Speed/3.2f,.5f,1.6f):1.f;
+    }
+};
+
+ 
+// Infer plausible conversations from the same public pose of every figure.
+// A pair can be unrelated; this is deliberately not authoritative membership.
+class FMaskyrSocialPresentation
+{
+public:
+    static bool Eligible(const FMaskyrVerticalBody& B)
+    {
+        return B.Id>0&&B.bVisible&&!B.bWindup&&!B.bStaggered&&B.Motion==TEXT("grounded")&&
+            !B.Position.ContainsNaN()&&!B.Facing.ContainsNaN()&&FMath::IsFinite(B.Speed)&&B.Speed>=0&&B.Speed<=1.7f;
+    }
+    static bool Pair(const FMaskyrVerticalBody& A,const FMaskyrVerticalBody& B)
+    {
+        if(A.Id==B.Id||!Eligible(A)||!Eligible(B)||FMath::Abs(A.Position.Z-B.Position.Z)>.2)return false;
+        const FVector2D Delta(B.Position.X-A.Position.X,B.Position.Y-A.Position.Y);
+        const double D=Delta.Size();if(D<.6||D>2.6)return false;
+        const FVector2D N=Delta/D,AF=A.Facing.GetSafeNormal(),BF=B.Facing.GetSafeNormal();
+        if(AF.IsNearlyZero()||BF.IsNearlyZero())return false;
+        if(A.Speed<=.18f&&B.Speed<=.18f)
+            return FVector2D::DotProduct(AF,N)>=.35&&FVector2D::DotProduct(BF,-N)>=.35;
+        return A.Speed>=.15f&&B.Speed>=.15f&&FMath::Abs(A.Speed-B.Speed)<=.35f&&
+            FVector2D::DotProduct(AF,BF)>=.7&&FMath::Abs(FVector2D::DotProduct(AF,N))<=.7&&
+            FMath::Abs(FVector2D::DotProduct(BF,N))<=.7;
     }
 };

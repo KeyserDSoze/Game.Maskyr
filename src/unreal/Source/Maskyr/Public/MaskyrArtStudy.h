@@ -18,6 +18,8 @@ struct FMaskyrStudyObstacle {FVector Center,Size;};
 struct FMaskyrGaitPose
 {
     double Leg=0,Arm=0,Knee=0,Elbow=0,Bob=0,HeadYaw=0,BodyRoll=0,Breath=0;
+    double GestureArm=0,GestureElbow=0;
+    int32 GestureSide=1;
 };
 struct FMaskyrGait
 {
