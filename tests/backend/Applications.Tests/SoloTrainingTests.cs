@@ -41,7 +41,7 @@ public sealed class SoloTrainingTests
         Assert.NotNull(result);
         Assert.Equal(4,result!.Scores.Length);
         Assert.Equal(3,result.Scores.Count(s=>s.Bot));
-        Assert.Single(result.Scores.Where(s=>!s.Bot));
+        Assert.Single(result.Scores,s=>!s.Bot);
         Assert.Null(session.Result(new string('b',64)));
         Assert.NotEmpty(result.Winners);
     }
