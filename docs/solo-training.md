@@ -49,3 +49,6 @@ dotnet run --project src/tools/MatchHarness -c Release -- --solo-training-probe
 ```
 
 The targeted opt-in CI workflow is triggered only by .github/test-training-checkpoint.txt or test-training-* tags. It compiles, runs TrainingBotTests and SoloTrainingTests, simulates a full match, checks the launcher/JavaScript and exercises an actual loopback WebSocket and assets. Full backend and native Unreal suites remain independent. Actual human playtest, visual quality, bot difficulty, intentional climbing and all-mode training are follow-up acceptance gates.
+
+## Native game distribution supersedes diagnostic launch
+The preferred playable client is now the native main menu in the Windows package, with Docker Compose training service and repeatable matches. See [native game MVP](native-game-mvp.md). The browser route remains diagnostic; it is not the shipping client. Existing standalone training launcher remains useful for headless and local debugging.

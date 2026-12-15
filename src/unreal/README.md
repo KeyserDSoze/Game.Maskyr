@@ -186,3 +186,6 @@ The first command requires Blender and creates a fresh GeneratedSocial root, pre
 ## Solo training MVP (#127)
 
 One person can now launch a local Deathmatch with three AI participants and 24 social civilians, without multiplayer services. For the simplest proof use `python scripts/solo-training.py --character merchant --palette 6` (browser, .NET 10 SDK). For native presentation after generating the vertical map, use `scripts/unreal-dev.ps1 play-training -TrainingCharacter merchant -TrainingPalette 6`; optionally add -Skinned -Sound after importing GeneratedSocial and audio. The standalone host uses managed reference collision, not the native spatial worker. See [solo training guide](../../docs/solo-training.md) for controls, constraints and verification.
+
+## Native packaged game MVP (#129)
+Use `scripts/start-maskyr.ps1 -BuildPackage` to prepare assets, cook/package Win64 Development, start the Compose stack and launch the actual game. Existing packaged binaries can be supplied with -GameExe; -ServerOnly starts just services. Training is selected inside Unreal's main menu and uses the managed authoritative training service on local Docker port 8099. See [native game MVP](../../docs/native-game-mvp.md) for prerequisites, controls and explicit release-game-v* tag workflow. Actual native package and human playtest remain required.
