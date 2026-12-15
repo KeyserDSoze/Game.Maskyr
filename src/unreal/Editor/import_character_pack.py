@@ -15,7 +15,7 @@ clips=("idle","walk","run","strike","hit","down","respawn","parry","climb","jump
 if expanded:clips+=("talk_idle","talk_walk")
 assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
-pack="GeneratedSocial" if expanded else "GeneratedAlpha"
+pack="GeneratedSocialV2" if expanded else "GeneratedAlpha"
 meshroot="/Game/Maskyr/Characters/"+pack
 animroot="/Game/Maskyr/Animations/"+pack
 if assets.does_directory_exist(meshroot) or assets.does_directory_exist(animroot):

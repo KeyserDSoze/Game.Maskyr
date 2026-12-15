@@ -41,8 +41,8 @@ if(!(Test-Path $map)){
 $geometry=Get-Content $report -Raw | ConvertFrom-Json
 if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne 33 -or $geometry.links -ne 16){throw 'Invalid map evidence'}
 RunDev @('dress-vertical')
-$meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocial'
-$animations=Join-Path $content 'Maskyr/Animations/GeneratedSocial'
+$meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocialV2'
+$animations=Join-Path $content 'Maskyr/Animations/GeneratedSocialV2'
 if((Test-Path $meshes) -xor (Test-Path $animations)){throw 'Incomplete GeneratedSocialV2 pack; preserve it and use a clean generated workspace'}
 if(!(Test-Path $meshes) -and !(Test-Path $animations)){
     if(!$Blender){throw 'Set MASKYR_BLENDER to Blender executable to import the social pack'}
