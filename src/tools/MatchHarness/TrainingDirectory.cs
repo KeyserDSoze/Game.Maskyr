@@ -46,8 +46,8 @@ internal sealed class TrainingDirectory
         lock(gate)
         {
             PruneCompleted();
-            if(connected&&current?.MatchId==id)return current.Result(ticket);
-            return completed?.MatchId==id?completed.Result(ticket):null;
+            if(connected&&current is { } active&&active.MatchId==id)return active.Result(ticket);
+            return completed is { } retained&&retained.MatchId==id?retained.Result(ticket):null;
         }
     }
     internal void Release(Guid id)
@@ -55,9 +55,9 @@ internal sealed class TrainingDirectory
         lock(gate)
         {
             PruneCompleted();
-            if(current?.MatchId!=id)return;
+            if(current is not { } active||active.MatchId!=id)return;
             // Keep at most one terminal local receipt. An interrupted match never replaces it.
-            if(connected&&current.Finished){completed=current;completedAt=clock.GetTimestamp();}
+            if(connected&&active.Finished){completed=active;completedAt=clock.GetTimestamp();}
             current=null;connected=false;
         }
     }
