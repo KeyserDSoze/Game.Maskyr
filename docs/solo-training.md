@@ -34,7 +34,7 @@ Generate the vertical map and verify its layout as documented in src/unreal/READ
 .\scripts\unreal-dev.ps1 play-training -TrainingCharacter merchant -TrainingPalette 6
 ```
 
-If the map already exists and has matching evidence, do not overwrite it. Optionally import GeneratedSocial (eight meshes and thirteen clips) and generate original audio first, then add -Skinned -Sound to play-training. One Unreal client connects to the same managed reference training host; the native physics worker is not enabled by this launcher. Both clients use the same domain rules, but browser geometry is simplified and no native compile/render evidence is implied. Closing the Unreal window stops the launcher and host.
+If the map already exists and has matching evidence, do not overwrite it. Optionally import GeneratedSocialV2 (eight meshes and thirteen clips) and generate original audio first, then add -Skinned -Sound to play-training. One Unreal client connects to the same managed reference training host; the native physics worker is not enabled by this launcher. Both clients use the same domain rules, but browser geometry is simplified and no native compile/render evidence is implied. Closing the Unreal window stops the launcher and host.
 
 ## AI participation and fairness
 
@@ -52,3 +52,7 @@ The targeted opt-in CI workflow is triggered only by .github/test-training-check
 
 ## Native game distribution supersedes diagnostic launch
 The preferred playable client is now the native main menu in the Windows package, with Docker Compose training service and repeatable matches. See [native game MVP](native-game-mvp.md). The browser route remains diagnostic; it is not the shipping client. Existing standalone training launcher remains useful for headless and local debugging.
+
+
+## Difficulty and reproducible telemetry
+The standalone/browser diagnostic retains the original Standard policy. The native local allocation accepts Beginner/Standard/Expert and pins the policy for the session. Expert probes authored public climb and descent links without privileged target IDs or physics bypass. Run the nine-case benchmark as documented in [native training review](native-training-review.md). More deliberate behavior and parry timing are not evidence of human difficulty calibration; CPU reference and native physics are distinct.

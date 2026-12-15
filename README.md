@@ -6,7 +6,7 @@ Maskyr is an original online social-stealth PvP game: blend into crowds, read be
 
 ## First playable vertical slice
 
-- One original, visually polished map; exactly four playable character archetypes.
+- One original district and eight selectable original appearances in the local social-v2 study; four participants. Visual approval is still pending.
 - Configurable crowd density; believable NPCs and indistinguishable presentation.
 - Modular game modes and skills; Deathmatch is the proposed first mode.
 - Social sign-in, matchmaking, authoritative matches and persistent player progression.
@@ -16,11 +16,15 @@ Maskyr is an original online social-stealth PvP game: blend into crowds, read be
 
 ## Engineering
 
-Unity client and dedicated match server; ASP.NET Core **.NET 10** control plane; PostgreSQL; local Docker Compose. Unity's own supported runtime is separate from .NET 10. DDD repository layout inspired by [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
+Unreal Engine 5.9 is the actual game client and native spatial-engine direction; Unity remains a reference prototype. ASP.NET Core **.NET 10** control plane; PostgreSQL; local Docker Compose. Unity's own supported runtime is separate from .NET 10. DDD repository layout inspired by [Rystem.CommunicationServices](https://github.com/KeyserDSoze/Rystem.CommunicationServices).
 
 Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [game design](docs/game-design.md), [testing](docs/testing.md), [ADR 0001](adr/0001-foundation.md) and [local development](scripts/README.md).
 
-## Status
+## Current playable target
+
+The Win64 Unreal Development package is the intended game, with Docker-hosted one-human/three-AI Deathmatch training, a selectable 4/6/8-look crowd, three AI policies, native menu/graphics options and a terminal-only local scorecard. See [native Windows MVP](docs/native-game-mvp.md), [art revision 2](docs/native-art-revision-2.md) and [training policies and capture](docs/native-training-review.md). The managed reference simulation and transport have targeted CI coverage; actual Unreal compilation, packaging, screenshots, human playtest, integrated authenticated multiplayer and release approval remain gates. The browser overhead view is diagnostic only.
+
+## Foundation history
 
 Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, xUnit domain, HTTP and PostgreSQL integration tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. Player UUID persistence, versioned schema migration and JWT bearer validation are implemented; an opt-in local Keycloak OIDC stack and versioned progression rules are implemented; full social OAuth login, a playable Unity build and authoritative match-server integration remain pending. PostgreSQL XP ledger and authenticated progression read API are implemented; verification is tracked in CI.
 
