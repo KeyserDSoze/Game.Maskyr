@@ -74,7 +74,8 @@ namespace Maskyr.Rules
         private readonly string mode;
         private readonly MatchSession match;
         private readonly ContextualCombat combat;
-        private readonly SocialGroups social=new();
+        private readonly SocialGroups social;
+        private int nextSocialTick;
         private readonly Random socialRandom;
         private readonly bool movingCrowd,canonicalRoster;
         private readonly List<Body> civilianBodies=new();
@@ -95,7 +96,7 @@ namespace Maskyr.Rules
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
-            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));
+            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));social=new SocialGroups(seed);nextSocialTick=120;
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
             if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
@@ -152,7 +153,8 @@ namespace Maskyr.Rules
                     social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
             }
             // Ambient exchanges use exactly the same range, support and occlusion policy.
-            if(Tick%120!=0)return;
+            if(Tick<nextSocialTick)return;
+            nextSocialTick=Tick+socialRandom.Next(75,166);
             var borrowers=civilianBodies.Where(b=>Available(b)&&social.IsBorrower(b.Id)).ToArray();
             if(borrowers.Length>0&&socialRandom.Next(2)==0)
             {
@@ -191,10 +193,8 @@ namespace Maskyr.Rules
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
             if(length>.06f)
             {
-                float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
-                var before=b.Motion.Position;
-                b.Motion.TryWalk(dx*scale,dz*scale,false);
-                social.ReportSteering(b.Id,Tick,before.Distance(b.Motion.Position)<.001f);
+                bool moved=SocialSteering.TryStep(b.Motion.Position,goal,b.Id,(x,z)=>b.Motion.TryWalk(x,z,false));
+                social.ReportSteering(b.Id,Tick,!moved);
             }
             else
             {
@@ -260,7 +260,7 @@ namespace Maskyr.Rules
                 if(b.Slot>0)
                 {
                     var input=inputs[b.Slot];
-                    if(Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Remove(b.Id);
+                    if(Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Disengage(b.Id,Tick);
                 }
                 if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;
