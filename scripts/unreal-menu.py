@@ -222,7 +222,8 @@ class Controller:
         self.last=menu.snapshot()
     def request(self,command):
         with self.lock:
-            if self.future is not None and self.future.done():
+            completed=self.future is not None and self.future.done()
+            if completed:
                 try:
                     self.future.result()
                 except Exception:
@@ -236,7 +237,7 @@ class Controller:
                 return dict(self.last,busy=True)
             result=dict(self.last)
             self.last.pop("handoff",None)
-            if command!={"action":"poll"} or self.menu.state=="queued":
+            if command!={"action":"poll"} or (self.menu.state=="queued" and not completed):
                 self.future=self.pool.submit(self.menu.execute,command)
                 result["busy"]=True
             return result

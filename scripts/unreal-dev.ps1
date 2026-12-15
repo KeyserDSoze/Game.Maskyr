@@ -1,9 +1,11 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
-    [switch]$Sound
+    [switch]$Sound,
+    [switch]$Ranked,
+    [switch]$Resume
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -57,6 +59,14 @@ function Run-Tests([string]$name,[string]$filter,[string[]]$extra){
 }
 switch($Action){
     'build' {Build-Target 'MaskyrEditor'; Build-Target 'Maskyr'; Build-Target 'MaskyrServer'; Build-Target 'MaskyrLibrary'}
+    'play-menu' {
+        Build-Target 'MaskyrEditor'
+        $arguments=@('--editor',$editor)
+        if($Ranked){$arguments+='--ranked'}
+        if($Resume){$arguments+='--resume'}
+        & python (Join-Path $root 'scripts/unreal-menu.py') @arguments
+        if($LASTEXITCODE -ne 0){throw 'Local Unreal menu failed'}
+    }
     'play-local' {
         Build-Target 'MaskyrEditor'
         $arguments=@('--editor',$editor,'--mode',$Mode)

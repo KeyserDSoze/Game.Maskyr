@@ -77,13 +77,28 @@ void AMaskyrPracticeView::BeginPlay()
     ReadyKey=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_READY_KEY"));
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
-    if(!FMaskyrPracticeWire::Mode(Mode)||MatchPort<1||MatchPort>65535||
+    bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
+    if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
+    if(bMenuMode)
+    {
+        const FString Port=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_MENU_PORT"));
+        MenuKey=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_MENU_KEY"));
+        FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_MENU_KEY"),TEXT(""));
+        MenuPort=FCString::Atoi(*Port);
+        if(MenuPort<1||MenuPort>65535||Port!=FString::FromInt(MenuPort)||!FMaskyrPracticeWire::Ticket(MenuKey)||
+           !InitialTicket.IsEmpty()||!Match.IsEmpty()||!BrokerText.IsEmpty()||!ReadyKey.IsEmpty()||
+           !BuildMap(TEXT("hollow-courtyard-v1")))
+        {Fail();return;}
+        bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
+        SetActorLocationAndRotation(FVector(-650,-700,280),FRotator(-15,45,0));
+        return;
+    }
     if(!BrokerText.IsEmpty()||!ReadyKey.IsEmpty())
     {
         BrokerPort=FCString::Atoi(*BrokerText);
@@ -107,15 +122,131 @@ bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTic
     FGuid MatchId;
     if(!FGuid::ParseExact(Match,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid()||
        !FMaskyrPracticeWire::Ticket(InTicket)||Socket.IsValid())return false;
-    Ticket=InTicket;Status=Local(TEXT("Connecting"),TEXT("Connessione"));
+    ActiveMatch=Match;Ticket=InTicket;Status=bResuming?Local(TEXT("Reconnecting"),TEXT("Riconnessione")):Local(TEXT("Connecting"),TEXT("Connessione"));
     Socket=FWebSocketsModule::Get().CreateWebSocket(
-        FString::Printf(TEXT("ws://127.0.0.1:%d/match/%s"),MatchPort,*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
+        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);
     Socket->OnMessage().AddUObject(this,&AMaskyrPracticeView::OnMessage);
     Socket->OnConnectionError().AddUObject(this,&AMaskyrPracticeView::OnError);
     Socket->OnClosed().AddUObject(this,&AMaskyrPracticeView::OnClosed);
     ConnectedAt=LastReceive=FPlatformTime::Seconds();
     Socket->Connect();return true;
+}
+
+bool AMaskyrPracticeView::SendMenu(const FString& Command)
+{
+    if(MenuRequest.IsValid()||Command.IsEmpty()||MenuKey.IsEmpty())return false;
+    MenuRequest=FHttpModule::Get().CreateRequest();
+    MenuRequest->SetURL(FString::Printf(TEXT("http://127.0.0.1:%d/menu"),MenuPort));
+    MenuRequest->SetVerb(TEXT("POST"));
+    MenuRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+MenuKey);
+    MenuRequest->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
+    MenuRequest->SetContentAsString(Command);
+    MenuRequest->SetTimeout(5);
+    MenuRequest->OnProcessRequestComplete().BindUObject(this,&AMaskyrPracticeView::OnMenuResponse);
+    if(!MenuRequest->ProcessRequest()){CancelMenu();return false;}
+    return true;
+}
+void AMaskyrPracticeView::OnMenuResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess)
+{
+    check(IsInGameThread());
+    if(MenuRequest!=Request)return;
+    MenuRequest.Reset();
+    if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContent().Num()>8192||
+       !Menu.Read(Response->GetContentAsString()))
+    {if(bResuming)Fail();else {Menu.bError=true;Menu.bBusy=false;NextMenu=FPlatformTime::Seconds()+2;}return;}
+    NextMenu=FPlatformTime::Seconds()+.75;
+    if(Menu.Handoff.IsSet())
+    {
+        FMaskyrMenuHandoff H=MoveTemp(Menu.Handoff.GetValue());Menu.Handoff.Reset();
+        if(bResuming&&(H.Match!=ActiveMatch||H.Mode!=Mode||H.bRanked!=bRanked)){Fail();return;}
+        if(!bInMenu&&!bResuming){Fail();return;}
+        if(!bResuming){Latest.Reset();HighestSent=0;bResumeAttempted=false;}
+        Mode=H.Mode;bRanked=H.bRanked;bInMenu=false;bFailed=false;bTerminal=false;
+        if(!ConnectMatch(H.Match,H.Ticket))Fail();
+    }
+    else if(bResuming&&Menu.bError&&!Menu.bBusy)Fail();
+}
+void AMaskyrPracticeView::CancelMenu()
+{
+    if(MenuRequest.IsValid())
+    {
+        MenuRequest->OnProcessRequestComplete().Unbind();
+        MenuRequest->CancelRequest();MenuRequest.Reset();
+    }
+}
+void AMaskyrPracticeView::MenuTick(double Now)
+{
+    if(!IsValid(Stage))return;
+    if(bInMenu)
+    {
+        // Preview only: no server identity or gameplay role attached to this model.
+        Stage->BeginBodies();
+        FMaskyrGait Gait;
+        Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,FTransform(FRotator(0,-135,0),FVector(-400,-400,100)));
+        if(!Stage->EndBodies()){Fail();return;}
+        const FVector P(-400,-400,130),C(-800,-800,260);
+        SetActorLocationAndRotation(C,(P-C).Rotation());
+    }
+    auto* PC=GetWorld()->GetFirstPlayerController();
+    FString Command;
+    if(bInMenu&&PC&&FApp::HasFocus()&&!Menu.bBusy&&!MenuRequest.IsValid())
+    {
+        if(Menu.State==TEXT("signed-out")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"login\"}");
+        else if(Menu.State==TEXT("ready"))
+        {
+            if(PC->WasInputKeyJustPressed(EKeys::C))Menu.Cycle();
+            const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+            for(int32 I=0;I<8;++I)if(PC->WasInputKeyJustPressed(Keys[I]))Menu.Toggle(I+1);
+            if(PC->WasInputKeyJustPressed(EKeys::F1))MenuMode=TEXT("deathmatch");
+            if(PC->WasInputKeyJustPressed(EKeys::F2))MenuMode=TEXT("wanted");
+            if(PC->WasInputKeyJustPressed(EKeys::F3))MenuMode=TEXT("assassinate");
+            if(PC->WasInputKeyJustPressed(EKeys::F4))MenuMode=TEXT("manhunt");
+            if(PC->WasInputKeyJustPressed(EKeys::S)&&Menu.bDirty)Command=Menu.SaveCommand();
+            else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::P))
+                Command=FString::Printf(TEXT("{\"action\":\"join\",\"mode\":\"%s\"}"),*MenuMode);
+            else if(!Menu.bDirty&&Menu.bRankedEnabled&&PC->WasInputKeyJustPressed(EKeys::R))Command=TEXT("{\"action\":\"ranked\"}");
+        }
+        else if(Menu.State==TEXT("queued")&&PC->WasInputKeyJustPressed(EKeys::Escape))Command=TEXT("{\"action\":\"leave\"}");
+        else if(Menu.State==TEXT("match")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"return\"}");
+    }
+    if(!Command.IsEmpty())
+    {if(!SendMenu(Command))Menu.bError=true;}
+    else if(Now>=NextMenu&&!MenuRequest.IsValid())
+    {if(!SendMenu(TEXT("{\"action\":\"poll\"}"))){if(bResuming)Fail();else Menu.bError=true;}}
+}
+void AMaskyrPracticeView::CloseSocket()
+{
+    if(Socket.IsValid())
+    {
+        Socket->OnConnected().RemoveAll(this);Socket->OnMessage().RemoveAll(this);
+        Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
+        Socket->Close();Socket.Reset();
+    }
+    bConnected=false;Ticket.Empty();
+}
+void AMaskyrPracticeView::TransportLost()
+{
+    if(bTerminal||bFailed||bResumePending)return;
+    if(bMenuMode&&Menu.bResumeEnabled&&!bResumeAttempted&&!bResuming&&Latest.IsSet()&&Latest->State==TEXT("running"))
+    {
+        bResumeAttempted=true;bResumePending=true;bResuming=true;bConnected=false;
+        ResumeDeadline=FPlatformTime::Seconds()+10;PendingAbility=0;bPendingStrike=false;
+        Freeze();
+        if(IsValid(Audio))Audio->Stop();
+        Status=Local(TEXT("Reconnecting to retained match"),TEXT("Riconnessione alla partita"));
+        return;
+    }
+    Fail();
+}
+void AMaskyrPracticeView::ReturnToMenu()
+{
+    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();
+    if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
+    bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
+    HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;
+    bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
+    if(!SendMenu(TEXT("{\"action\":\"return\"}")))Menu.bError=true;
 }
 
 void AMaskyrPracticeView::PollReady()
@@ -169,23 +300,24 @@ void AMaskyrPracticeView::OnConnected()
     Ticket.Empty();
 }
 void AMaskyrPracticeView::OnError(const FString& Error)
-{check(IsInGameThread());if(!bTerminal)Fail();}
+{check(IsInGameThread());if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
-{check(IsInGameThread());bConnected=false;if(!bTerminal)Fail();}
+{check(IsInGameThread());bConnected=false;if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::Fail()
 {
-    CancelReady();bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
+    CancelReady();CancelMenu();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
     Freeze();
 }
 void AMaskyrPracticeView::OnMessage(const FString& Message)
 {
     check(IsInGameThread());
-    if(bFailed||bTerminal)return;
+    if(bFailed||bTerminal||bResumePending)return;
     FMaskyrPracticeObservation Frame;
-    if(!FMaskyrPracticeWire::Decode(Message,Mode,Latest.IsSet()?&Latest.GetValue():nullptr,HighestSent,Frame))
+    if(!FMaskyrPracticeWire::Decode(Message,Mode,Latest.IsSet()?&Latest.GetValue():nullptr,HighestSent,Frame,bRanked))
     {Fail();return;}
     if(!Apply(Frame)){Fail();return;}
+    bResuming=false;
     LastReceive=FPlatformTime::Seconds();
     Latest=MoveTemp(Frame);
     const auto& F=Latest.GetValue();
@@ -195,8 +327,10 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
         *Local(TEXT("Score"),TEXT("Punti")),F.Score);
     else
     {
-        bTerminal=true;PendingAbility=0;bPendingStrike=false;
-        if(F.State==TEXT("aborted"))Status=Local(TEXT("Match aborted"),TEXT("Partita interrotta"));
+        bTerminal=F.State!=TEXT("settling");PendingAbility=0;bPendingStrike=false;
+        if(F.State==TEXT("settling"))Status=Local(TEXT("Confirming ranked result"),TEXT("Conferma risultato competitivo"));
+        else if(F.State==TEXT("unconfirmed"))Status=Local(TEXT("Ranked result unconfirmed"),TEXT("Risultato competitivo non confermato"));
+        else if(F.State==TEXT("aborted"))Status=Local(TEXT("Match aborted"),TEXT("Partita interrotta"));
         else if(F.Outcome==TEXT("win"))Status=Local(TEXT("Victory"),TEXT("Vittoria"));
         else if(F.Outcome==TEXT("loss"))Status=Local(TEXT("Defeat"),TEXT("Sconfitta"));
         else Status=Local(TEXT("Draw"),TEXT("Pareggio"));
@@ -264,7 +398,7 @@ bool AMaskyrPracticeView::Apply(const FMaskyrPracticeObservation& F)
         auto& V=Visuals.FindOrAdd(B.Id);
         const FVector P=BodyPosition(B);const FQuat R=BodyRotation(B);
         V.Appearance=B.Appearance;V.Speed=B.Speed;
-        const bool Snap=bNew||B.bVisible!=V.bVisible||Gap>6||
+        const bool Snap=bResuming||bNew||B.bVisible!=V.bVisible||Gap>6||
             FVector::DistSquared(V.Target,P)>22500||F.State!=TEXT("running");
         if(Snap)
         {
@@ -294,7 +428,7 @@ void AMaskyrPracticeView::Freeze()
 bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
 {
     if(!IsValid(Stage))return Visuals.IsEmpty();
-    const bool bAnimate=!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running");
+    const bool bAnimate=!bFailed&&!bTerminal&&!bResuming&&Latest.IsSet()&&Latest->State==TEXT("running");
     TArray<FMaskyrStepRequest> Steps;
     for(auto& Pair:Visuals)
     {
@@ -343,6 +477,23 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
+    if(bInMenu){MenuTick(Now);return;}
+    if(bMenuMode&&(bFailed||bTerminal))
+    {
+        auto* Owner=GetWorld()->GetFirstPlayerController();
+        if(Owner&&FApp::HasFocus()&&Owner->WasInputKeyJustPressed(EKeys::Enter)){ReturnToMenu();return;}
+    }
+    if(bResuming)
+    {
+        if(Now>=ResumeDeadline){Fail();}
+        else if(bResumePending)
+        {
+            CloseSocket();bResumePending=false;
+            if(!SendMenu(TEXT("{\"action\":\"resume\"}")))Fail();
+            return;
+        }
+        else if(!Socket.IsValid()){MenuTick(Now);return;}
+    }
     if(bAwaitingTicket)
     {
         if(Now-ReadyStarted>600)Fail();
@@ -350,13 +501,9 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         return;
     }
     if(!bTerminal&&!bFailed&&(!bConnected?Now-ConnectedAt>10:
-        Latest.IsSet()&&Latest->State==TEXT("running")?Now-LastReceive>10:Now-ConnectedAt>130))Fail();
-    if(bFailed&&Socket.IsValid())
-    {
-        Socket->OnConnected().RemoveAll(this);Socket->OnMessage().RemoveAll(this);
-        Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
-        Socket->Close();Socket.Reset();
-    }
+        Latest.IsSet()&&(Latest->State==TEXT("running")||Latest->State==TEXT("settling"))?Now-LastReceive>10:Now-ConnectedAt>130))TransportLost();
+    if(bFailed&&Socket.IsValid())CloseSocket();
+    if(bResumePending)return;
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool bFocused=FApp::HasFocus();
     if(PC&&bFocused)
@@ -382,7 +529,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     if(!bFailed&&!bTerminal&&Latest.IsSet()&&Latest->State==TEXT("running")&&Latest->RevealedId>0)
         if(const auto* V=Visuals.Find(Latest->RevealedId);V&&V->bVisible)
             DrawDebugSphere(GetWorld(),V->Position+FVector(0,0,110),20,12,FColor::Yellow,false,-1,0,2);
-    if(bFailed||bTerminal||!bConnected||!Socket.IsValid()||!Latest.IsSet()||
+    if(bFailed||bTerminal||bResuming||!bConnected||!Socket.IsValid()||!Latest.IsSet()||
        Latest->State!=TEXT("running")||!Latest->bAlive||!PC)
     {bPendingStrike=false;PendingAbility=0;return;}
     if(bFocused&&!Controls.bMenu)
@@ -397,6 +544,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     const double Forward=int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S));
     const double Right=int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A));
     const FVector2D Axes=Controls.Axes(Forward,Right,bFocused);
+    if(!FMaskyrPracticeWire::AbilityAllowed(Latest->EquippedMask,PendingAbility))PendingAbility=0;
     FString Input;
     if(!FMaskyrPracticeWire::Input(HighestSent,Latest->Ack,static_cast<float>(Axes.X),static_cast<float>(Axes.Y),bPendingStrike,PendingAbility,Input)){Fail();return;}
     bPendingStrike=false;PendingAbility=0;Socket->Send(Input);
@@ -425,7 +573,7 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
-    CancelReady();Ticket.Empty();Clear();Super::EndPlay(Reason);
+    CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
 {DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}

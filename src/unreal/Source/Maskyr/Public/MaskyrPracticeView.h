@@ -6,6 +6,7 @@
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
+#include "MaskyrMenuState.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
@@ -25,6 +26,10 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     const FString& DisplayStatus() const{return Status;}
+    bool IsMainMenu() const{return bInMenu;}
+    bool HasMainMenu() const{return bMenuMode;}
+    const FMaskyrMenuState& MenuView() const{return Menu;}
+    const FString& SelectedMode() const{return MenuMode;}
     bool IsLocalMenuOpen() const{return Controls.bMenu;}
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
     FString Diagnostics() const;
@@ -48,7 +53,12 @@ private:
     UPROPERTY() TObjectPtr<AMaskyrStudyStage> Stage;
     UPROPERTY() TObjectPtr<AMaskyrAudioScene> Audio;
     TSharedPtr<IWebSocket> Socket;
-    FHttpRequestPtr ReadyRequest;
+    FHttpRequestPtr ReadyRequest,MenuRequest;
+    FMaskyrMenuState Menu;
+    FString MenuKey,MenuMode=TEXT("deathmatch"),ActiveMatch;
+    int32 MenuPort=0;
+    double NextMenu=0,ResumeDeadline=0;
+    bool bMenuMode=false,bInMenu=false,bRanked=false,bResumePending=false,bResuming=false,bResumeAttempted=false;
     FString ReadyKey;
     int32 BrokerPort=0,MatchPort=0;
     double ReadyStarted=0,NextReady=0;
@@ -63,6 +73,13 @@ private:
     double LastReceive=0,NextInput=0,ConnectedAt=0;
     int32 HighestSent=0,PendingAbility=0;
     bool bPendingStrike=false,bFailed=false,bConnected=false,bTerminal=false;
+    void MenuTick(double Now);
+    bool SendMenu(const FString& Command);
+    void OnMenuResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    void CancelMenu();
+    void CloseSocket();
+    void TransportLost();
+    void ReturnToMenu();
     void PollReady();
     void OnReadyResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     bool ConnectMatch(const FString& Match,const FString& InTicket);

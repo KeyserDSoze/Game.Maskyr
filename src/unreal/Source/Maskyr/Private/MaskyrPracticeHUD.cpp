@@ -26,6 +26,35 @@ void AMaskyrPracticeHUD::DrawHUD()
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
     DrawRect(Ink,12,10,W-24,36*S);
     DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
+    if(View->IsMainMenu())
+    {
+        const auto& M=View->MenuView();
+        DrawRect(Ink,12,58,W-24,H-80);
+        float Y=70;
+        auto Line=[&](const FString& Text,FLinearColor Color=FLinearColor::White)
+        {DrawText(Text,Color,24,Y,nullptr,S,false);Y+=28*S;};
+        Line(Local(TEXT("MASKYR — LOCAL DEVELOPMENT"),TEXT("MASKYR — SVILUPPO LOCALE")),Gold);
+        if(M.bError)Line(Local(TEXT("Request failed. Check local services or retry."),TEXT("Richiesta fallita. Controlla i servizi o riprova.")),Gold);
+        if(M.bBusy)Line(Local(TEXT("Please complete the current action / browser login"),TEXT("Completa l'azione o l'accesso nel browser")));
+        if(M.State==TEXT("signed-out"))Line(Local(TEXT("ENTER — Sign in with browser"),TEXT("INVIO — Accedi dal browser")));
+        else if(M.State==TEXT("ready"))
+        {
+            Line(FString::Printf(TEXT("%s %d | XP %lld"),*Local(TEXT("Level"),TEXT("Livello")),M.Level,static_cast<long long>(M.Xp)));
+            Line(Local(TEXT("C — Character: "),TEXT("C — Personaggio: "))+M.Character);
+            Line(Local(TEXT("Unlocked: "),TEXT("Sbloccati: "))+FString::Join(M.Characters,TEXT(", ")));
+            Line(Local(TEXT("1–8 — Skills (one or two): "),TEXT("1–8 — Abilita (una o due): "))+FString::Join(M.Equipped,TEXT(", ")));
+            Line(FString::Join(M.Skills,TEXT(", ")));
+            Line(Local(TEXT("S — Save selection"),TEXT("S — Salva selezione")),M.bDirty?Gold:FLinearColor::White);
+            Line(Local(TEXT("F1–F4 — Practice mode: "),TEXT("F1–F4 — Modalita: "))+View->SelectedMode());
+            Line(Local(TEXT("P — Join practice queue"),TEXT("P — Coda allenamento")));
+            if(M.bRankedEnabled)Line(Local(TEXT("R — Join competitive queue"),TEXT("R — Coda competitiva")));
+        }
+        else if(M.State==TEXT("queued"))Line(Local(TEXT("Waiting for allocation | ESC cancel"),TEXT("In attesa di assegnazione | ESC annulla")));
+        else Line(Local(TEXT("ENTER — Return to profile"),TEXT("INVIO — Torna al profilo")));
+        return;
+    }
+    if(View->HasMainMenu()&&View->DisplayFrame()&&View->DisplayFrame()->State!=TEXT("running")&&View->DisplayFrame()->State!=TEXT("waiting"))
+        DrawText(Local(TEXT("ENTER — Return when match ends"),TEXT("INVIO — Torna a fine partita")),Gold,20,50*S,nullptr,S*.8f,false);
     if(View->ShowDiagnostics())DrawText(View->Diagnostics(),Gold,20,50*S,nullptr,S*.8f,false);
     if(View->IsLocalMenuOpen())
     {
@@ -45,12 +74,13 @@ void AMaskyrPracticeHUD::DrawHUD()
     {
         const float X=Start+(I%Columns)*(CardW+Gap),CY=Y+(I/Columns)*(CardH+Gap);
         const int32 Ms=Frame->Cooldowns[I];
-        const bool Ready=Ms==0&&Frame->bAlive;
+        const bool Equipped=FMaskyrPracticeWire::AbilityAllowed(Frame->EquippedMask,I+1);
+        const bool Ready=Ms==0&&Frame->bAlive&&Equipped;
         DrawRect(Ink,X,CY,CardW,CardH);
         DrawRect(Ready?Gold:FLinearColor(.35f,.35f,.35f,1),X,CY,CardW,2*S);
         const FString Name=Local(EnNames[I],ItNames[I]);
         DrawText(FString::Printf(TEXT("%d %s"),I+1,*Name),FLinearColor::White,X+4*S,CY+5*S,nullptr,S*.78f,false);
-        DrawText(Ms==0?(Frame->bAlive?Local(TEXT("Ready"),TEXT("Pronto")):TEXT("—")):FString::Printf(TEXT("%.1fs"),Ms/1000.f),
+        DrawText(!Equipped?Local(TEXT("Locked"),TEXT("Bloccata")):Ms==0?(Frame->bAlive?Local(TEXT("Ready"),TEXT("Pronto")):TEXT("—")):FString::Printf(TEXT("%.1fs"),Ms/1000.f),
             Ready?Gold:FLinearColor::White,X+4*S,CY+21*S,nullptr,S*.8f,false);
         DrawRect(Gold,X+2*S,CY+CardH-5*S,(CardW-4*S)*(1.f-FMath::Clamp(Ms/static_cast<float>(Duration[I]),0.f,1.f)),2*S);
     }
