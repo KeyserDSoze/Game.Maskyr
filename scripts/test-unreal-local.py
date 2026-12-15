@@ -50,5 +50,19 @@ class LauncherTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 local.client_environment(source,bad,MATCH,"deathmatch",8090)
 
+    def test_vertical_layout_requires_matching_geometry_evidence(self):
+        import hashlib
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            layout=root/"district.json";report=root/"geometry.json"
+            layout.write_bytes(b'{"version":2}')
+            report.write_text(json.dumps({"layoutSha256":hashlib.sha256(layout.read_bytes()).hexdigest(),
+                "boxes":33,"links":16,"map":"/Game/Maskyr/Maps/HollowDistrictStudy","navigationBuilt":False}))
+            self.assertEqual(layout.resolve(),local.vertical_layout(layout,report))
+            layout.write_bytes(b'{"version":1}')
+            with self.assertRaises(RuntimeError):local.vertical_layout(layout,report)
+
 if __name__=="__main__":
     unittest.main()

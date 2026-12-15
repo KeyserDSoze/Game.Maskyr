@@ -43,6 +43,13 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Incoming attack telegraph"),bSawParry);
     TestTrue(TEXT("Escape stun"),bSawStun);
     TestTrue(TEXT("Airborne public height"),bSawAirborne);
+    const FString Waiting=TEXT("{\"version\":2,\"map\":\"hollow-district-v2-study\",\"mode\":\"deathmatch\",\"tick\":0,\"remainingMs\":480000,\"state\":\"waiting\",\"entities\":[],\"self\":null}");
+    FMaskyrVerticalObservation Wait,Abort,Live;
+    TestTrue(TEXT("Redacted waiting"),FMaskyrVerticalWire::Decode(Waiting,TEXT("deathmatch"),nullptr,0,Wait));
+    TestFalse(TEXT("Waiting cannot expose own state"),FMaskyrVerticalWire::Decode(Waiting.Replace(TEXT("null"),TEXT("{}")),TEXT("deathmatch"),nullptr,0,Abort));
+    Live=Wait;Live.State=TEXT("running");Live.OwnId=1;
+    TestFalse(TEXT("No regression to waiting"),FMaskyrVerticalWire::Decode(Waiting,TEXT("deathmatch"),&Live,0,Abort));
+    TestTrue(TEXT("Redacted abort"),FMaskyrVerticalWire::Decode(Waiting.Replace(TEXT("waiting"),TEXT("aborted")),TEXT("deathmatch"),&Live,0,Abort));
     int32 Seq=0;FString Intent;
     TestTrue(TEXT("Strike intent"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("strike"),42,0,Intent));
     TestEqual(TEXT("Sequence increments"),Seq,1);
