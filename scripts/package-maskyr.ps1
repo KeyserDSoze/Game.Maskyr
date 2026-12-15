@@ -40,6 +40,7 @@ if(!(Test-Path $map)){
 }
 $geometry=Get-Content $report -Raw | ConvertFrom-Json
 if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne 33 -or $geometry.links -ne 16){throw 'Invalid map evidence'}
+RunDev @('dress-vertical')
 $meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocial'
 $animations=Join-Path $content 'Maskyr/Animations/GeneratedSocial'
 if(!(Test-Path $meshes) -and !(Test-Path $animations)){

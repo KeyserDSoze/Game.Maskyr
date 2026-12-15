@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','preview-character-pack')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','dress-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','preview-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -196,6 +196,24 @@ switch($Action){
             $evidence=Get-Content $result -Raw | ConvertFrom-Json
             if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.boxes -ne 33 -or $evidence.links -ne 16){throw 'Vertical geometry evidence invalid'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT -ErrorAction SilentlyContinue}
+    }
+    'dress-vertical' {
+        Build-Target 'MaskyrEditor'
+        $directory=Join-Path $root 'TestResults/Unreal/vertical'
+        $layout=Join-Path $directory 'district.json'
+        $geometry=Join-Path $directory 'geometry.json'
+        $result=Join-Path $directory 'dressing.json'
+        if(!(Test-Path $layout) -or !(Test-Path $geometry)){throw 'Generate and verify vertical geometry first'}
+        Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_VERTICAL_LAYOUT=$layout
+        $env:MASKYR_VERTICAL_REPORT=$geometry
+        $env:MASKYR_DRESS_REPORT=$result
+        try {
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_vertical.py')))
+            if(!(Test-Path $result)){throw 'Dressing evidence missing'}
+            $e=Get-Content $result -Raw | ConvertFrom-Json
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or $e.canonicalBoxes -ne 33 -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt 400){throw 'Invalid dressing evidence'}
+        } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {
         Build-Target 'MaskyrEditor'
