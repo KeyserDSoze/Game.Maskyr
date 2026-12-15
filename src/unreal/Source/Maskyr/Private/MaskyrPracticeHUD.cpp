@@ -12,6 +12,14 @@ namespace
     {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
     const TCHAR* EnNames[]={TEXT("Disguise"),TEXT("Smoke"),TEXT("Decoy"),TEXT("Morph"),TEXT("Reveal"),TEXT("Poison"),TEXT("Silence"),TEXT("Blink")};
     const TCHAR* ItNames[]={TEXT("Travest."),TEXT("Fumo"),TEXT("Esca"),TEXT("Muta"),TEXT("Rivela"),TEXT("Veleno"),TEXT("Silenzio"),TEXT("Scatto")};
+    FString ResultLabel(const FMaskyrMenuReceipt& R)
+    {
+        if(R.State==TEXT("aborted"))return Local(TEXT("Aborted"),TEXT("Interrotta"));
+        if(!R.bHasScore)return Local(TEXT("No recorded score"),TEXT("Punteggio non registrato"));
+        FString Outcome=R.Outcome==TEXT("Victory")?Local(TEXT("Victory"),TEXT("Vittoria")):
+            R.Outcome==TEXT("Defeat")?Local(TEXT("Defeat"),TEXT("Sconfitta")):Local(TEXT("Draw"),TEXT("Pareggio"));
+        return FString::Printf(TEXT("%s %d"),*Outcome,R.Score);
+    }
     const int32 Duration[]={15000,10000,20000,16000,20000,18000,18000,18000};
 }
 void AMaskyrPracticeHUD::DrawHUD()
@@ -54,13 +62,13 @@ void AMaskyrPracticeHUD::DrawHUD()
             if(M.Receipt.IsSet())
             {
                 const auto& R=M.Receipt.GetValue();
-                Line(FString::Printf(TEXT("%s %s | XP +%d"),*Local(TEXT("Saved result:"),TEXT("Risultato salvato:")),*R.State,R.Xp),Gold);
+                Line(FString::Printf(TEXT("%s %s | XP +%d"),*Local(TEXT("Saved result:"),TEXT("Risultato salvato:")),*ResultLabel(R),R.Xp),Gold);
                 if(M.bHasRating)Line(FString::Printf(TEXT("MMR %d (%+d)"),M.RatingAfter,M.RatingDelta),Gold);
             }
             for(const auto& R:M.History)
             {
                 if(Y+28*S>H-25)break;
-                Line(FString::Printf(TEXT("%s | %s | %s | XP +%d"),*R.Mode,*R.Kind,*R.State,R.Xp));
+                Line(FString::Printf(TEXT("%s | %s | %s | XP +%d"),*R.Mode,*R.Kind,*ResultLabel(R),R.Xp));
             }
         }
         else if(M.State==TEXT("lobby")&&M.Lobby.IsSet())

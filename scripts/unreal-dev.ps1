@@ -128,12 +128,17 @@ switch($Action){
         if($LASTEXITCODE -ne 0 -or !(Test-Path $layout)){throw 'Canonical layout export failed'}
         & python (Join-Path $root 'scripts/unreal-layout.py') $layout
         if($LASTEXITCODE -ne 0){throw 'Canonical layout validation failed'}
+        $result=Join-Path $directory 'geometry.json'
+        Remove-Item $result -ErrorAction SilentlyContinue
         $env:MASKYR_LAYOUT_EXPORT=$layout
+        $env:MASKYR_LAYOUT_REPORT=$result
         try {
             $script=Join-Path $root 'src/unreal/Editor/generate_navigation_review.py'
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
-            if(!(Test-Path (Join-Path $root 'src/unreal/Content/Maskyr/Maps/HollowCourtyard.umap'))){throw 'Generated navigation map missing'}
-        } finally {Remove-Item Env:MASKYR_LAYOUT_EXPORT -ErrorAction SilentlyContinue}
+            if(!(Test-Path (Join-Path $root 'src/unreal/Content/Maskyr/Maps/HollowCourtyard.umap')) -or !(Test-Path $result)){throw 'Generated navigation geometry evidence missing'}
+            $evidence=Get-Content $result -Raw | ConvertFrom-Json
+            if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.obstacles -ne 11 -or $evidence.spawns -ne 4 -or $evidence.navigationBuilt -ne $false){throw 'Navigation geometry evidence invalid'}
+        } finally {Remove-Item Env:MASKYR_LAYOUT_EXPORT,Env:MASKYR_LAYOUT_REPORT -ErrorAction SilentlyContinue}
     }
     'test-navmesh' {
         if($NavMap -notmatch '^/Game/Maskyr/[A-Za-z0-9_/]+$'){throw 'Supply an authored /Game/Maskyr/... map with built Recast NavMesh'}

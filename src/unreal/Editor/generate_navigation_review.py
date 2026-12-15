@@ -2,6 +2,7 @@
 
 No approved authored map is overwritten. Recast build and audit remain separate.
 """
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,8 @@ import unreal
 
 layout=Path(os.environ["MASKYR_LAYOUT_EXPORT"])
 plan=runpy.run_path(str(Path(__file__).resolve().parents[3]/"scripts/unreal-layout.py"))["plan"]
-data=plan(json.loads(layout.read_text(encoding="utf-8-sig")))
+raw=layout.read_bytes()
+data=plan(json.loads(raw.decode("utf-8-sig")))
 path="/Game/Maskyr/Maps/HollowCourtyard"
 assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
 level=unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -36,6 +38,9 @@ def box(name,part):
     actor.set_actor_scale3d(unreal.Vector(*(v/100 for v in part["size"])))
     if not actor.get_actor_enable_collision():
         raise RuntimeError("Collision disabled")
+    origin,extent=actor.get_actor_bounds(True)
+    if any(abs(actual-expected)>1 for actual,expected in zip((origin.x,origin.y,origin.z),part["center"])) or any(abs(actual*2-expected)>1 for actual,expected in zip((extent.x,extent.y,extent.z),part["size"])):
+        raise RuntimeError("Generated collision bounds differ from canonical geometry")
     return actor
 box("Maskyr_Nav_Floor",data["floor"])
 for i,part in enumerate(data["boxes"]):
@@ -61,4 +66,5 @@ if actual.x<1210 or actual.y<1010 or actual.z<290:
     raise RuntimeError("Navigation bounds too small")
 if not level.save_current_level():
     raise RuntimeError("Cannot save generated navigation map")
+Path(os.environ["MASKYR_LAYOUT_REPORT"]).write_text(json.dumps({"layoutSha256":hashlib.sha256(raw).hexdigest(),"obstacles":len(data["boxes"]),"spawns":len(data["spawns"]),"map":path,"navigationBuilt":False}),encoding="utf-8")
 unreal.log("MASKYR_NAV_GEOMETRY_GENERATED; Build Paths and run authored NavMesh audit before acceptance")

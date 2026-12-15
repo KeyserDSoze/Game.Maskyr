@@ -59,6 +59,8 @@ class PlayerApi:
         self.until=time.monotonic()+min(3600,reply["expires_in"])
     def login(self):
         login.wait_provider()
+        self.access=self.refresh=None
+        self.until=0
         self.accept(login.exchange(*login.authorize()))
         profile=self.call("/api/players/me","POST")
         require(valid_match(profile.get("id")))
@@ -69,7 +71,9 @@ class PlayerApi:
             request=login.post_form(login.ISSUER+"/protocol/openid-connect/token",
                 {"grant_type":"refresh_token","client_id":login.CLIENT,"refresh_token":self.refresh})
             with local.smoke.http.open(request,timeout=10) as response:
-                self.accept(json.loads(response.read(65537)))
+                raw=response.read(65537)
+                require(len(raw)<=65536)
+                self.accept(json.loads(raw))
         return self.access
     def call(self,path,method="GET",body=None):
         data=b"" if method=="POST" else None
@@ -351,6 +355,9 @@ class Controller:
                 return dict(self.last,busy=True)
             result=dict(self.last)
             self.last.pop("handoff",None)
+            # Admission has already been issued. A stale UI action must not race it.
+            if "handoff" in result:
+                return result
             if command!={"action":"poll"} or (self.menu.state in ("queued","lobby") and not completed):
                 self.future=self.pool.submit(self.menu.execute,command)
                 result["busy"]=True
