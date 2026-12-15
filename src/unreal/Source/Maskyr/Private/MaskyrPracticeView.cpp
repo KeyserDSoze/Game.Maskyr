@@ -22,6 +22,10 @@
 #include "Internationalization/Culture.h"
 #include "IWebSocket.h"
 #include "WebSocketsModule.h"
+#include "HttpModule.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 namespace
 {
@@ -64,29 +68,95 @@ void AMaskyrPracticeView::BeginPlay()
     Status=Local(TEXT("Connecting"),TEXT("Connessione"));
     // The launcher gives each local process its own one-use ticket.
     // Never use URL query parameters, command line, or log output for the ticket.
-    Ticket=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_TICKET"));
+    FString InitialTicket=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_TICKET"));
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_TICKET"),TEXT(""));
     const FString Match=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_MATCH"));
     Mode=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_MODE"));
     const FString PortText=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_PORT"));
-    const int32 Port=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
-    FGuid MatchId;
-    if(!FGuid::ParseExact(Match,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid()||
-       !FMaskyrPracticeWire::Ticket(Ticket)||!FMaskyrPracticeWire::Mode(Mode)||
-       Port<1||Port>65535||(!PortText.IsEmpty()&&PortText!=FString::FromInt(Port)))
+    const FString BrokerText=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_BROKER_PORT"));
+    ReadyKey=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_CLIENT_READY_KEY"));
+    FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
+    MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
+    if(!FMaskyrPracticeWire::Mode(Mode)||MatchPort<1||MatchPort>65535||
+       (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
+    if(!BrokerText.IsEmpty()||!ReadyKey.IsEmpty())
+    {
+        BrokerPort=FCString::Atoi(*BrokerText);
+        if(!InitialTicket.IsEmpty()||!Match.IsEmpty()||BrokerPort<1||BrokerPort>65535||
+           BrokerText!=FString::FromInt(BrokerPort)||!FMaskyrPracticeWire::Ticket(ReadyKey))
+        {Fail();return;}
+        // Prebuild the study mesh/material resources before signaling readiness.
+        if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
+        SetActorLocationAndRotation(FVector(-1800,-1600,1300),FRotator(-30,42,0));
+        Status=Local(TEXT("Preparing four local clients"),TEXT("Preparazione dei quattro client locali"));
+        ReadyStarted=FPlatformTime::Seconds();NextReady=ReadyStarted+2;
+        bAwaitingTicket=true;
+        return;
+    }
+    if(!ConnectMatch(Match,InitialTicket))Fail();
+}
+
+bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTicket)
+{
+    FGuid MatchId;
+    if(!FGuid::ParseExact(Match,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid()||
+       !FMaskyrPracticeWire::Ticket(InTicket)||Socket.IsValid())return false;
+    Ticket=InTicket;Status=Local(TEXT("Connecting"),TEXT("Connessione"));
     Socket=FWebSocketsModule::Get().CreateWebSocket(
-        FString::Printf(TEXT("ws://127.0.0.1:%d/match/%s"),Port,*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
+        FString::Printf(TEXT("ws://127.0.0.1:%d/match/%s"),MatchPort,*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);
     Socket->OnMessage().AddUObject(this,&AMaskyrPracticeView::OnMessage);
     Socket->OnConnectionError().AddUObject(this,&AMaskyrPracticeView::OnError);
     Socket->OnClosed().AddUObject(this,&AMaskyrPracticeView::OnClosed);
     ConnectedAt=LastReceive=FPlatformTime::Seconds();
-    Socket->Connect();
+    Socket->Connect();return true;
+}
+
+void AMaskyrPracticeView::PollReady()
+{
+    if(ReadyRequest.IsValid()||!bAwaitingTicket)return;
+    ReadyRequest=FHttpModule::Get().CreateRequest();
+    ReadyRequest->SetURL(FString::Printf(TEXT("http://127.0.0.1:%d/ready"),BrokerPort));
+    ReadyRequest->SetVerb(TEXT("POST"));
+    ReadyRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+ReadyKey);
+    ReadyRequest->SetContentAsString(TEXT(""));
+    ReadyRequest->SetTimeout(5);
+    ReadyRequest->OnProcessRequestComplete().BindUObject(this,&AMaskyrPracticeView::OnReadyResponse);
+    if(!ReadyRequest->ProcessRequest()){CancelReady();Fail();}
+}
+void AMaskyrPracticeView::OnReadyResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess)
+{
+    check(IsInGameThread());
+    if(!bAwaitingTicket||ReadyRequest!=Request)return;
+    ReadyRequest.Reset();
+    if(!bSuccess||!Response.IsValid()){Fail();return;}
+    if(Response->GetResponseCode()==202)
+    {
+        NextReady=FPlatformTime::Seconds()+1;return;
+    }
+    if(Response->GetResponseCode()!=200||Response->GetContent().Num()>2048){Fail();return;}
+    TSharedPtr<FJsonObject> Object;
+    FString Match,Token;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Object)||
+       !Object.IsValid()||Object->Values.Num()!=2||
+       !Object->TryGetStringField(TEXT("matchId"),Match)||!Object->TryGetStringField(TEXT("token"),Token))
+    {Fail();return;}
+    CancelReady();
+    if(!ConnectMatch(Match,Token))Fail();
+}
+void AMaskyrPracticeView::CancelReady()
+{
+    bAwaitingTicket=false;ReadyKey.Empty();
+    if(ReadyRequest.IsValid())
+    {
+        ReadyRequest->OnProcessRequestComplete().Unbind();
+        ReadyRequest->CancelRequest();ReadyRequest.Reset();
+    }
 }
 
 void AMaskyrPracticeView::OnConnected()
@@ -103,7 +173,7 @@ void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
 {check(IsInGameThread());bConnected=false;if(!bTerminal)Fail();}
 void AMaskyrPracticeView::Fail()
 {
-    bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
+    CancelReady();bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
     Freeze();
 }
@@ -144,10 +214,12 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
 
 bool AMaskyrPracticeView::BuildMap(const FString& Map)
 {
-    if(BuiltMap==Map)return true;
-    if(!IsValid(Stage)||!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1")))return false;
-    BuiltMap=Map;
-    if(!IsValid(Audio))
+    if(BuiltMap!=Map)
+    {
+        if(!IsValid(Stage)||!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1")))return false;
+        BuiltMap=Map;
+    }
+    if(Socket.IsValid()&&!IsValid(Audio))
     {
         Audio=GetWorld()->SpawnActor<AMaskyrAudioScene>();
         if(IsValid(Audio))Audio->Configure(Map==TEXT("hollow-courtyard-v1"));
@@ -270,6 +342,12 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
+    if(bAwaitingTicket)
+    {
+        if(Now-ReadyStarted>600)Fail();
+        else if(Now>=NextReady)PollReady();
+        return;
+    }
     if(!bTerminal&&!bFailed&&(!bConnected?Now-ConnectedAt>10:
         Latest.IsSet()&&Latest->State==TEXT("running")?Now-LastReceive>10:Now-ConnectedAt>130))Fail();
     if(bFailed&&Socket.IsValid())
@@ -326,7 +404,7 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
-    Ticket.Empty();Clear();Super::EndPlay(Reason);
+    CancelReady();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
 {DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}

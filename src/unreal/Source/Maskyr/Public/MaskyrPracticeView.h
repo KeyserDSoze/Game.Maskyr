@@ -5,6 +5,8 @@
 #include "MaskyrPracticeWire.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
+#include "Interfaces/IHttpRequest.h"
+#include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
 
 class IWebSocket;
@@ -42,6 +44,11 @@ private:
     UPROPERTY() TObjectPtr<AMaskyrStudyStage> Stage;
     UPROPERTY() TObjectPtr<AMaskyrAudioScene> Audio;
     TSharedPtr<IWebSocket> Socket;
+    FHttpRequestPtr ReadyRequest;
+    FString ReadyKey;
+    int32 BrokerPort=0,MatchPort=0;
+    double ReadyStarted=0,NextReady=0;
+    bool bAwaitingTicket=false;
     TMap<int32,FVisual> Visuals;
     TArray<TWeakObjectPtr<AActor>> Lights;
     TOptional<FMaskyrPracticeObservation> Latest;
@@ -50,6 +57,10 @@ private:
     double LastReceive=0,NextInput=0,ConnectedAt=0;
     int32 HighestSent=0,PendingAbility=0;
     bool bPendingStrike=false,bFailed=false,bConnected=false,bTerminal=false;
+    void PollReady();
+    void OnReadyResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    bool ConnectMatch(const FString& Match,const FString& InTicket);
+    void CancelReady();
     void OnConnected();
     void OnMessage(const FString& Message);
     void OnError(const FString& Error);
