@@ -22,6 +22,20 @@ struct FMaskyrScorePulse
     float Opacity(double Now)const
     {return Delta&&Now>=Started?static_cast<float>(FMath::Clamp(1.-(Now-Started)/2.5,0.,1.)):0.f;}
 };
+struct FMaskyrIncomingCue
+{
+    int32 Start=0,Deadline=0;
+    void Reset(){Start=Deadline=0;}
+    void Observe(int32 Tick,int32 Until,bool bAlive)
+    {
+        if(!bAlive||Until<=Tick){Reset();return;}
+        if(Until!=Deadline){Start=Tick;Deadline=Until;}
+    }
+    float Fraction(int32 Tick)const
+    {
+        return Deadline>Start?FMath::Clamp(static_cast<float>(Deadline-Tick)/(Deadline-Start),0.f,1.f):0.f;
+    }
+};
 class FMaskyrPresentation
 {
 public:

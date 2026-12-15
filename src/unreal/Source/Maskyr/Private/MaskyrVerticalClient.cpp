@@ -73,6 +73,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     {Fail();return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
+    IncomingCue.Observe(Frame.Tick,Frame.IncomingUntil,Frame.State==TEXT("running")&&Frame.bAlive);
     if(Frame.State==TEXT("aborted"))
     {
         Visuals.Empty();Freeze();bTerminal=true;NearbyLink=0;VerticalAction=TEXT("none");
@@ -119,7 +120,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         if(bNativeGame&&!Controls.bMenu)
         {
             float MouseX=0,MouseY=0;PC->GetInputMouseDelta(MouseX,MouseY);
-            Controls.MouseOrbit(MouseX,-MouseY);
+            Controls.MouseOrbit(MouseX*Options.MouseScale(),-MouseY*Options.MouseScale());
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))Controls.Adjust(0,-1,.18);
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))Controls.Adjust(0,1,.18);
         }

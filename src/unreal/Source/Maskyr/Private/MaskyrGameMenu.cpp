@@ -26,7 +26,7 @@ void AMaskyrPracticeView::CancelTraining()
 void AMaskyrPracticeView::EnterGameMenu()
 {
     CancelTraining();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();bCameraOriginReady=false;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
     if(IsValid(Stage))Stage->ResetMatchBodies();
@@ -43,6 +43,22 @@ void AMaskyrPracticeView::GameMenuTick()
     auto* PC=GetWorld()->GetFirstPlayerController();
     UpdateTrainingPreview(FPlatformTime::Seconds());
     if(!PC||!FApp::HasFocus()||TrainingRequest.IsValid())return;
+    if(bOptionsOpen)
+    {
+        if(PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=false;return;}
+        bool Changed=true;
+        if(PC->WasInputKeyJustPressed(EKeys::One))Options.Quality=0;
+        else if(PC->WasInputKeyJustPressed(EKeys::Two))Options.Quality=1;
+        else if(PC->WasInputKeyJustPressed(EKeys::Three))Options.Quality=2;
+        else if(PC->WasInputKeyJustPressed(EKeys::F))Options.CycleFrameLimit();
+        else if(PC->WasInputKeyJustPressed(EKeys::V))Options.bVSync=!Options.bVSync;
+        else if(PC->WasInputKeyJustPressed(EKeys::M))Options.Sensitivity=(Options.Sensitivity+1)%3;
+        else if(PC->WasInputKeyJustPressed(EKeys::H))Options.bHints=!Options.bHints;
+        else Changed=false;
+        if(Changed)ApplyClientOptions(true);
+        return;
+    }
+    if(PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=true;return;}
     if(PC->WasInputKeyJustPressed(EKeys::Left)||PC->WasInputKeyJustPressed(EKeys::Right))
     {
         TrainingChoice=(TrainingChoice+(PC->WasInputKeyJustPressed(EKeys::Right)?1:7))%8;

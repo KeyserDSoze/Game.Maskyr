@@ -1,0 +1,40 @@
+#include "MaskyrPracticeView.h"
+#include "Engine/Engine.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Misc/ConfigCacheIni.h"
+
+namespace {const TCHAR* Section=TEXT("Maskyr.Client");}
+void AMaskyrPracticeView::LoadClientOptions()
+{
+    if(GConfig)
+    {
+        GConfig->GetInt(Section,TEXT("Quality"),Options.Quality,GGameUserSettingsIni);
+        GConfig->GetInt(Section,TEXT("FrameLimit"),Options.FrameLimit,GGameUserSettingsIni);
+        GConfig->GetInt(Section,TEXT("Sensitivity"),Options.Sensitivity,GGameUserSettingsIni);
+        GConfig->GetBool(Section,TEXT("VSync"),Options.bVSync,GGameUserSettingsIni);
+        GConfig->GetBool(Section,TEXT("Hints"),Options.bHints,GGameUserSettingsIni);
+    }
+    ApplyClientOptions(false);
+}
+void AMaskyrPracticeView::ApplyClientOptions(bool bSave)
+{
+    Options.Normalize();
+    if(GEngine)
+        if(auto* Settings=GEngine->GetGameUserSettings())
+        {
+            Settings->SetOverallScalabilityLevel(Options.Quality);
+            Settings->SetFrameRateLimit(static_cast<float>(Options.FrameLimit));
+            Settings->SetVSyncEnabled(Options.bVSync);
+            Settings->ApplyNonResolutionSettings();
+            if(bSave)Settings->SaveSettings();
+        }
+    if(bSave&&GConfig)
+    {
+        GConfig->SetInt(Section,TEXT("Quality"),Options.Quality,GGameUserSettingsIni);
+        GConfig->SetInt(Section,TEXT("FrameLimit"),Options.FrameLimit,GGameUserSettingsIni);
+        GConfig->SetInt(Section,TEXT("Sensitivity"),Options.Sensitivity,GGameUserSettingsIni);
+        GConfig->SetBool(Section,TEXT("VSync"),Options.bVSync,GGameUserSettingsIni);
+        GConfig->SetBool(Section,TEXT("Hints"),Options.bHints,GGameUserSettingsIni);
+        GConfig->Flush(false,GGameUserSettingsIni);
+    }
+}

@@ -5,6 +5,7 @@
 #include "MaskyrPracticeWire.h"
 #include "MaskyrVerticalWire.h"
 #include "MaskyrPresentation.h"
+#include "MaskyrClientOptions.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
@@ -32,6 +33,9 @@ public:
     bool IsVerticalStudy() const{return bVertical;}
     bool IsGameMenu() const{return bGameMenu;}
     bool IsNativeGame() const{return bNativeGame;}
+    bool IsOptionsOpen() const{return bOptionsOpen;}
+    const FMaskyrClientOptions& ClientOptions() const{return Options;}
+    float IncomingFraction() const{return VerticalLatest.IsSet()?IncomingCue.Fraction(VerticalLatest->Tick):0.f;}
     bool IsTrainingBusy() const{return TrainingRequest.IsValid();}
     int32 TrainingPaletteValue() const{return TrainingPalette;}
     const FString& TrainingCharacter() const{return VerticalCharacter;}
@@ -110,6 +114,11 @@ private:
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
     FMaskyrScorePulse ScorePulse;
+    FMaskyrIncomingCue IncomingCue;
+    FMaskyrClientOptions Options;
+    bool bOptionsOpen=false;
+    void LoadClientOptions();
+    void ApplyClientOptions(bool bSave);
     FVector PreviousCameraOrigin=FVector::ZeroVector;
     bool bCameraOriginReady=false;
     double FrameMs=0,PresentationMs=0,FeedbackUntil=0;

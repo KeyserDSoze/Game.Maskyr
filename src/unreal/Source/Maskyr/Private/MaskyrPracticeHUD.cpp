@@ -44,6 +44,24 @@ void AMaskyrPracticeHUD::DrawHUD()
         {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
         auto Card=[&](float X,float Y,float Width,float Height)
         {DrawRect(Panel,X,Y,Width,Height);DrawRect(Gold,X,Y,Width,2*U);};
+        if(View->IsGameMenu()&&View->IsOptionsOpen())
+        {
+            const auto& O=View->ClientOptions();
+            const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,490*U);
+            Card(X,Y,Width,340*U);
+            Text(Local(TEXT("OPTIONS"),TEXT("IMPOSTAZIONI")),X+20*U,Y+18*U,1.8f,Gold);
+            const TCHAR* EnQuality[]={TEXT("Low"),TEXT("Medium"),TEXT("High")};
+            const TCHAR* ItQuality[]={TEXT("Bassa"),TEXT("Media"),TEXT("Alta")};
+            const TCHAR* EnMouse[]={TEXT("Low"),TEXT("Normal"),TEXT("High")};
+            const TCHAR* ItMouse[]={TEXT("Bassa"),TEXT("Normale"),TEXT("Alta")};
+            Text(FString::Printf(TEXT("1 / 2 / 3  |  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),X+20*U,Y+72*U,1.f,Ivory);
+            Text(FString::Printf(TEXT("F  |  FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),X+20*U,Y+111*U,1.f,Ivory);
+            Text(FString::Printf(TEXT("V  |  VSync: %s"),O.bVSync?TEXT("ON"):TEXT("OFF")),X+20*U,Y+150*U,1.f,Ivory);
+            Text(FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilita mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),X+20*U,Y+189*U,1.f,Ivory);
+            Text(FString::Printf(TEXT("H  |  %s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),X+20*U,Y+228*U,1.f,Ivory);
+            Text(Local(TEXT("ESC  Return | Changes saved"),TEXT("ESC  Indietro | Modifiche salvate")),X+20*U,Y+291*U,.9f,Gold);
+            return;
+        }
         if(View->IsGameMenu())
         {
             const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,460*U);
@@ -57,7 +75,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             Text(FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),X+20*U,Y+255*U,1.f,Ivory);
             DrawRect(FLinearColor(.24f,.18f,.095f,.95f),X+20*U,Y+290*U,Width-40*U,36*U);
             Text(View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):Local(TEXT("ENTER   START TRAINING"),TEXT("INVIO   INIZIA ALLENAMENTO")),X+30*U,Y+299*U,1.f,Gold);
-            Text(Local(TEXT("ESC  Exit"),TEXT("ESC  Esci")),X+20*U,Y+341*U,.8f,Muted);
+            Text(Local(TEXT("O  Options  |  ESC  Exit"),TEXT("O  Impostazioni  |  ESC  Esci")),X+20*U,Y+341*U,.8f,Muted);
             Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
             return;
         }
@@ -112,6 +130,8 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
             Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
+            if(F->IncomingUntil>F->Tick&&F->bAlive&&F->StunnedUntil<=F->Tick)
+                DrawRect(HintColor,(W-Width)*.5f,Y+39*U,Width*View->IncomingFraction(),3*U);
         }
         FVector Anchor;FVector2D Screen;
         if(View->LockedScreenAnchor(Anchor)&&PlayerOwner->ProjectWorldLocationToScreen(Anchor,Screen)&&
@@ -128,9 +148,12 @@ void AMaskyrPracticeHUD::DrawHUD()
         }
         DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
         DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
+        if(!View->IsNativeGame()||View->ClientOptions().bHints)
+        {
         DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Space  Jump  |  G  Social  |  R  Traverse  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta  |  G  Sociale  |  R  Attraversa  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        }
         if(View->IsLocalMenuOpen())
         {
             Card(W*.2f,H*.3f,W*.6f,88*U);
