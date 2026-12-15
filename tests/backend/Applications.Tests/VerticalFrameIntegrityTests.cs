@@ -17,4 +17,21 @@ public sealed class VerticalFrameIntegrityTests
         state.Accept(next);
         Assert.Throws<System.IO.InvalidDataException>(()=>{state.Accept(next);});
     }
+
+    [Fact]
+    public void ExpandedRosterCannotOverrepresentOneCivilianAppearance()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",19,new[]{0,0,1,1},8,8);
+        var frames=sim.Initial.Frames;
+        var owners=frames.Select(bytes=>System.Text.Json.Nodes.JsonNode.Parse(bytes)!["self"]!["entityId"]!.GetValue<int>()).ToHashSet();
+        var parsed=frames.Select(bytes=>System.Text.Json.Nodes.JsonNode.Parse(bytes)!).ToArray();
+        foreach(var root in parsed)
+        {
+            var bodies=root["entities"]!.AsArray();
+            var civilian=bodies.First(b=>!owners.Contains(b!["entityId"]!.GetValue<int>())&&b["appearance"]!.GetValue<int>()==0)!;
+            civilian["appearance"]=1;
+        }
+        var modified=new VerticalRoomFrame(0,parsed.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray());
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch",8,8).Accept(modified));
+    }
 }
