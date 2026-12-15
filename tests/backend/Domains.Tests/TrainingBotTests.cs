@@ -4,8 +4,8 @@ namespace Game.Maskyr.Domains.Tests;
 
 public sealed class TrainingBotTests
 {
-    private static VerticalPrivateBody Own(int ack=0,int incoming=0,bool social=false,bool alive=true)=>
-        new(1,ack,0,incoming,0,2,0,new SpatialPoint(0,-12,0),alive,false,social);
+    private static VerticalPrivateBody Own(int ack=0,int incoming=0,bool social=false,bool alive=true,int score=0)=>
+        new(1,ack,score,incoming,0,2,0,new SpatialPoint(0,-12,0),alive,false,social);
     private static VerticalPublicBody Body(int id,int look,float x,float z,bool visible=true)=>
         new(id,look,new SpatialPoint(x,z,0),0,1,0,visible,TraversalState.Grounded,false,false);
 
@@ -66,5 +66,29 @@ public sealed class TrainingBotTests
         Assert.All(Enumerable.Range(2,3),s=>Assert.True(a.PrivateFor(s).Ack>0));
         Assert.Contains(Enumerable.Range(2,3),s=>a.PrivateFor(s).Position.Distance(before[s-2].Position)>1f);
         Assert.Equal(28,a.PublicSnapshot().Length);
+    }
+
+    [Fact]
+    public void PublicAttackEvidenceOutweighsACloserIdenticalCivilian()
+    {
+        var bot=new TrainingBot(19,2);
+        var bodies=new[]{Body(1,0,0,-12),Body(4,2,0,-10.8f),
+            new VerticalPublicBody(5,2,new SpatialPoint(.2f,-10.2f,0),0,-1,0,true,TraversalState.Grounded,true,false)};
+        var command=bot.Decide(0,Own(),bodies);
+        Assert.Equal(VerticalAction.Strike,command.Action);
+        Assert.Equal(5,command.Target);
+    }
+
+    [Fact]
+    public void OwnPenaltyTriggersMemoryInsteadOfRepeatedlyAttackingSameDouble()
+    {
+        var bot=new TrainingBot(19,2);
+        var bodies=new[]{Body(1,0,0,-12),Body(4,2,0,-10.8f),Body(5,2,.2f,-10.2f)};
+        Assert.Equal(4,bot.Decide(0,Own(),bodies).Target);
+        var recovery=bot.Decide(10,Own(1,score:-100),bodies);
+        Assert.NotEqual(VerticalAction.Strike,recovery.Action);
+        var second=bot.Decide(150,Own(2,score:-100),bodies);
+        Assert.Equal(VerticalAction.Strike,second.Action);
+        Assert.Equal(5,second.Target);
     }
 }
