@@ -27,6 +27,15 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     const double Old=C.Distance;
     C.Adjust(1,1,std::numeric_limits<double>::infinity());
     TestEqual(TEXT("Invalid delta ignored"),C.Distance,Old);
+    C.Yaw=0;
+    TestTrue(TEXT("Walk pace"),FMath::IsNearlyEqual(C.Axes(1,1,true,false).Size(),1.5/3.2,.001));
+    TestTrue(TEXT("Run pace"),FMath::IsNearlyEqual(C.Axes(1,1,true,true).Size(),1.0,.001));
+    const FMaskyrLockCandidate Bodies[]={{7,FVector2D(0,0),true},{8,FVector2D(6,1),true},{9,FVector2D(4,0),true},{10,FVector2D(2,0),false}};
+    TestEqual(TEXT("Role-neutral lock, closest aligned"),FMaskyrViewControls::ChooseLock(7,FVector2D::ZeroVector,0,Bodies),9);
+    TestTrue(TEXT("Retains within release range"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(13,0),true}));
+    TestFalse(TEXT("Occluded loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(3,0),false}));
+    TestFalse(TEXT("Too far loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(17,0),true}));
+    TestTrue(TEXT("Focus bounded"),FVector::Dist(C.LockFocus(FVector::ZeroVector,FVector(1200,0,0)),FVector::ZeroVector)<=300.001);
     return true;
 }
 #endif
