@@ -60,6 +60,25 @@ def murmur(seed):
         texture=.05*math.sin(phase)+.035*math.sin(2*phase)+.022*math.sin(4*phase)+.06*low
         yield texture*phrase*env
 
+def cue(kind):
+    duration={"CueThreat":.24,"CueGain":.42,"CueLoss":.38,"CueSwing":.28}[kind]
+    count=round(RATE*duration)
+    rng=random.Random(920)
+    low=0.
+    for i in range(count):
+        t=i/RATE;p=i/(count-1)
+        env=math.sin(math.pi*p)**2
+        if kind=="CueSwing":
+            low=.65*low+.35*rng.uniform(-1,1)
+            sound=.50*low+.10*math.sin(TAU*(240*t+480*t*t))
+        elif kind=="CueThreat":
+            sound=.20*math.sin(TAU*(150*t+80*t*t))+.09*math.sin(TAU*310*t)
+        elif kind=="CueGain":
+            sound=.13*math.sin(TAU*392*t)+.12*math.sin(TAU*523.25*t)*p+.07*math.sin(TAU*659.25*t)*p
+        else:
+            sound=.17*math.sin(TAU*(240*t-110*t*t))+.08*math.sin(TAU*145*t)
+        yield sound*env
+
 def generate(directory):
     directory=Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
@@ -74,6 +93,8 @@ def generate(directory):
         path=directory/(name+".wav")
         write(path,murmur(1703+i*37))
         files[name]=path
+    for name in ("CueThreat","CueGain","CueLoss","CueSwing"):
+        path=directory/(name+".wav");write(path,cue(name));files[name]=path
     for i,name in enumerate(("Water","Wind","Market")):
         path=directory/(name+".wav")
         write(path,bed(812+i*13,name))

@@ -55,7 +55,7 @@ foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar
 foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','stun','talk_idle','talk_walk')){
     if(!(Test-Path (Join-Path $animations "A_$name.uasset"))){throw "Missing animation: $name"}
 }
-foreach($name in @('Step0','Step1','Step2','Water','Wind','Market','Talk0','Talk1','Talk2')){
+foreach($name in @('Step0','Step1','Step2','Water','Wind','Market','Talk0','Talk1','Talk2','CueThreat','CueGain','CueLoss','CueSwing')){
     if(!(Test-Path (Join-Path $content "Generated/Audio/$name.uasset"))){throw "Missing audio: $name"}
 }
 $stageLayout=Join-Path $content 'Maskyr/Training/district.json'

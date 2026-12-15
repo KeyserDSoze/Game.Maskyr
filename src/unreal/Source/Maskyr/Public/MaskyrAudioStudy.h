@@ -30,13 +30,16 @@ public:
     void Configure(bool bCourtyard,bool bSocial=false);
     void PlaySteps(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
     void PlayConversations(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
+    void PlayOwnCue(int32 Index);
+    void PlaySwings(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
     void Stop();
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     UPROPERTY() TArray<TObjectPtr<USoundBase>> Steps;
     UPROPERTY() TArray<TObjectPtr<USoundBase>> Talk;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> Cues;
     UPROPERTY() TObjectPtr<USoundAttenuation> Attenuation;
-    TArray<TWeakObjectPtr<UAudioComponent>> Voices,Beds,TalkVoices;
+    TArray<TWeakObjectPtr<UAudioComponent>> Voices,Beds,TalkVoices,CueVoices,SwingVoices;
     int32 Sequence=0;
     bool bConfigured=false;
 };

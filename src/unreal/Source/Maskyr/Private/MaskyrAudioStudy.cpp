@@ -40,6 +40,12 @@ void AMaskyrAudioScene::Configure(bool bCourtyard,bool bSocial)
         if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Step%d.Step%d"),I,I)))Steps.Add(S);
     if(bSocial)for(int32 I=0;I<3;++I)
         if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Talk%d.Talk%d"),I,I)))Talk.Add(S);
+    if(bSocial)
+    {
+        const TCHAR* Names[]={TEXT("CueThreat"),TEXT("CueGain"),TEXT("CueLoss"),TEXT("CueSwing")};
+        for(const TCHAR* Name:Names)
+            Cues.Add(LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name)));
+    }
     auto Bed=[&](const TCHAR* Name,const FVector& P,float Gain)
     {
         auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name));
@@ -52,6 +58,11 @@ void AMaskyrAudioScene::Configure(bool bCourtyard,bool bSocial)
         Bed(TEXT("Water"),FVector(0,0,120),.45f);
         Bed(TEXT("Market"),FVector(-450,-700,110),.25f);
         Bed(TEXT("Market"),FVector(450,700,110),.25f);
+    }
+    else if(bSocial)
+    {
+        Bed(TEXT("Market"),FVector(-1000,-1000,120),.18f);
+        Bed(TEXT("Market"),FVector(1000,-1000,120),.18f);
     }
 }
 void AMaskyrAudioScene::PlaySteps(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests)
@@ -78,12 +89,30 @@ void AMaskyrAudioScene::PlayConversations(const FVector& Listener,TArray<FMaskyr
             TalkVoices.Add(A);
     }
 }
+void AMaskyrAudioScene::PlayOwnCue(int32 Index)
+{
+    if(Index<0||Index>2||!Cues.IsValidIndex(Index)||!Cues[Index])return;
+    CueVoices.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& A){return !A.IsValid()||!A->IsPlaying();});
+    if(CueVoices.Num()>=2)return;
+    if(auto* A=UGameplayStatics::SpawnSound2D(this,Cues[Index].Get(),.34f))CueVoices.Add(A);
+}
+void AMaskyrAudioScene::PlaySwings(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests)
+{
+    if(!Cues.IsValidIndex(3)||!Cues[3]||!Attenuation)return;
+    SwingVoices.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& A){return !A.IsValid()||!A->IsPlaying();});
+    FMaskyrAudioStudy::SelectConversation(Listener,Requests,4-SwingVoices.Num());
+    for(const auto& R:Requests)
+        if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,Cues[3].Get(),R.Position,FRotator::ZeroRotator,.4f,1,0,Attenuation))
+            SwingVoices.Add(A);
+}
 void AMaskyrAudioScene::Stop()
 {
     for(auto& A:Voices)if(A.IsValid())A->Stop();
     for(auto& A:Beds)if(A.IsValid())A->Stop();
     for(auto& A:TalkVoices)if(A.IsValid())A->Stop();
-    Voices.Empty();Beds.Empty();TalkVoices.Empty();
+    for(auto& A:CueVoices)if(A.IsValid())A->Stop();
+    for(auto& A:SwingVoices)if(A.IsValid())A->Stop();
+    Voices.Empty();Beds.Empty();TalkVoices.Empty();CueVoices.Empty();SwingVoices.Empty();
 }
 void AMaskyrAudioScene::EndPlay(const EEndPlayReason::Type Reason)
 {Stop();Super::EndPlay(Reason);}

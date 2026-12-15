@@ -73,6 +73,11 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     {Fail();return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
+    if(IsValid(Audio)&&Frame.State==TEXT("running")&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running"))
+    {
+        if(Frame.bAlive&&Frame.IncomingUntil>Frame.Tick&&Frame.IncomingUntil!=VerticalLatest->IncomingUntil)Audio->PlayOwnCue(0);
+        if(Frame.Score!=VerticalLatest->Score)Audio->PlayOwnCue(Frame.Score>VerticalLatest->Score?1:2);
+    }
     IncomingCue.Observe(Frame.Tick,Frame.IncomingUntil,Frame.State==TEXT("running")&&Frame.bAlive);
     if(Frame.State==TEXT("aborted"))
     {
@@ -87,6 +92,10 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         {
             const bool New=!Visuals.Contains(B.Id);
             auto& V=Visuals.FindOrAdd(B.Id);
+            const auto* Previous=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([&B](const FMaskyrVerticalBody& P){return P.Id==B.Id;}):nullptr;
+            if(Frame.State==TEXT("running")&&B.bVisible&&B.bWindup&&Previous&&Previous->bVisible&&!Previous->bWindup)
+                V.bSwingPending=true;
+            if(!B.bVisible)V.bSwingPending=false;
             const FVector Target=Center(B);const FQuat Rotation=FVector(B.Facing.X,B.Facing.Y,0).Rotation().Quaternion();
             bool Snap=New||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
@@ -209,13 +218,20 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Look=Aim-Safe;
             SetActorLocationAndRotation(Safe,Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation());
         }
-    TArray<FMaskyrStepRequest> TalkRequests,StepRequests;
+    TArray<FMaskyrStepRequest> TalkRequests,StepRequests,SwingRequests;
     Stage->BeginBodies();
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
         {
             auto* V=Visuals.Find(B.Id);if(!V||!B.bVisible)continue;
             V->bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(Origin,V->Position),V->bDetailed);
+            if(V->bSwingPending)
+            {
+                V->bSwingPending=false;
+                if(Running&&FVector::DistSquared(Origin,V->Position)<=600.*600.&&
+                    (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
+                    SwingRequests.Add({B.Id,V->Position});
+            }
             const bool Walking=Running&&B.Motion==TEXT("grounded")&&B.Speed>.08f;
             V->Gait.Advance(Walking?FMath::Min(B.Speed,3.2f):0,Dt);
             if(Walking&&V->Cadence.Advance(B.Speed*100.*FMath::Clamp(Dt,0.f,.1f))&&
@@ -252,7 +268,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     if(!Stage->EndBodies()){Fail();return;}
-    if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);}else if(bTerminal||bFailed)Audio->Stop();}
+    if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);Audio->PlaySwings(Origin,SwingRequests);}else if(bTerminal||bFailed)Audio->Stop();}
     // The native HUD draws the selected visible body's marker, never a hidden role.
     if(!bNativeGame&&Running&&LockedId)
         if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)

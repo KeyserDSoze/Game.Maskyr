@@ -65,7 +65,7 @@ private:
         FMaskyrStepCadence Cadence;
         float Speed=0,SocialBlend=0;
         double NextTalk=0;
-        bool bDetailed=false,bConversing=false;
+        bool bDetailed=false,bConversing=false,bSwingPending=false;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
