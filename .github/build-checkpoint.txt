@@ -1,2 +1,2 @@
-build-checkpoint-20261215-vertical-district-spatial-abi-v2-study-111-112
-Feature revision: bc90aed9ea19c53a0f20c0882d118da74146eb95
+build-checkpoint-20261215-vertical-district-spatial-abi-v2-study-111-112-retry-1
+Fix probe local names on ea303a9f6d2ef89e287e44c2927c39641c339290
