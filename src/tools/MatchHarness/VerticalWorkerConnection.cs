@@ -1,0 +1,111 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.MatchHarness;
+
+// Dedicated local study transport; never selected by the v1 factory.
+internal sealed class VerticalWorkerConnection:IDisposable
+{
+    private readonly Process process;
+    private readonly TcpClient socket;
+    private readonly NetworkStream stream;
+    private readonly VerticalMailbox mailbox=new();
+    private readonly SemaphoreSlim gate=new(1,1);
+    private int closed;
+    private JsonElement frame;
+    private int tick;
+    private int[] ownIds=Array.Empty<int>();
+    private int[] entityIds=Array.Empty<int>();
+    private VerticalWorkerConnection(Process process,TcpClient socket)
+    {this.process=process;this.socket=socket;stream=socket.GetStream();}
+    internal static async Task<VerticalWorkerConnection> StartAsync(string executable,string library,string project,string mode,int seed,CancellationToken ct)
+    {
+        if(!OperatingSystem.IsWindows()||!Environment.Is64BitProcess)throw new PlatformNotSupportedException("Native study requires Win64.");
+        if(!PracticeModeCatalog.Supports(mode)||!File.Exists(executable)||!File.Exists(library)||!File.Exists(project))
+            throw new ArgumentException("Invalid vertical configuration.");
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        var listener=new TcpListener(IPAddress.Loopback,0);
+        Process? child=null;TcpClient? peer=null;
+        try
+        {
+            listener.Start(1);
+            string secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            var info=new ProcessStartInfo(Path.GetFullPath(executable)){UseShellExecute=false,CreateNoWindow=true};
+            info.ArgumentList.Add("--vertical-worker");info.ArgumentList.Add(mode);
+            info.ArgumentList.Add(seed.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            foreach(var name in info.Environment.Keys.ToArray())
+                if(name.Contains("KEY",StringComparison.OrdinalIgnoreCase)||name.Contains("TOKEN",StringComparison.OrdinalIgnoreCase)||
+                   name.Contains("PASSWORD",StringComparison.OrdinalIgnoreCase)||name.Contains("CONNECTIONSTRING",StringComparison.OrdinalIgnoreCase))
+                    info.Environment.Remove(name);
+            info.Environment["MASKYR_SCENE_KEY"]=secret;
+            info.Environment["MASKYR_SCENE_PORT"]=((IPEndPoint)listener.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            info.Environment["MASKYR_UNREAL_LIBRARY"]=Path.GetFullPath(library);
+            info.Environment["MASKYR_UNREAL_PROJECT"]=Path.GetFullPath(project);
+            child=Process.Start(info)??throw new InvalidOperationException("Worker launch failed.");
+            peer=await listener.AcceptTcpClientAsync(timeout.Token);peer.NoDelay=true;
+            var connection=new VerticalWorkerConnection(child,peer);
+            var hello=await SceneBridgeCodec.ReadPacketAsync(connection.stream,timeout.Token);
+            if(!CryptographicOperations.FixedTimeEquals(hello,Encoding.ASCII.GetBytes(secret)))throw new InvalidDataException("Worker authentication failed.");
+            connection.Accept(await SceneBridgeCodec.ReadPacketAsync(connection.stream,timeout.Token),0);
+            return connection;
+        }
+        catch{peer?.Dispose();Stop(child);throw;}
+        finally{listener.Stop();}
+    }
+    private void Accept(byte[] bytes,int expected)
+    {
+        using var doc=JsonDocument.Parse(bytes,new JsonDocumentOptions{MaxDepth=8});
+        var root=doc.RootElement;
+        if(root.GetProperty("version").GetInt32()!=1||root.GetProperty("tick").GetInt32()!=expected||
+           root.GetProperty("remainingMs").GetInt64()!=480000L-(long)expected*1000/30)
+            throw new InvalidDataException("Worker clock mismatch.");
+        var entities=root.GetProperty("entities").EnumerateArray().ToArray();
+        var own=root.GetProperty("own").EnumerateArray().ToArray();
+        if(entities.Length!=4||own.Length!=4)throw new InvalidDataException("Invalid study roster.");
+        var ids=entities.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
+        var slots=own.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
+        if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=4||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||
+           (expected!=0&&(!ids.SequenceEqual(entityIds)||!slots.SequenceEqual(ownIds))))
+            throw new InvalidDataException("Worker identity mismatch.");
+        foreach(var p in own)
+        {
+            var body=entities.Single(e=>e.GetProperty("EntityId").GetInt32()==p.GetProperty("EntityId").GetInt32());
+            var a=p.GetProperty("Position");var b=body.GetProperty("Position");
+            foreach(string axis in new[]{"X","Z","Height"})
+                if(a.GetProperty(axis).GetSingle()!=b.GetProperty(axis).GetSingle())throw new InvalidDataException("Private pose mismatch.");
+            if(p.GetProperty("Alive").GetBoolean()!=body.GetProperty("Visible").GetBoolean())throw new InvalidDataException("Private visibility mismatch.");
+        }
+        mailbox.Observe(own.Select(p=>p.GetProperty("Ack").GetInt32()).ToArray());
+        ownIds=slots;entityIds=ids;tick=expected;frame=root.Clone();
+    }
+    internal async Task<JsonElement> StepAsync(VerticalCommand[] commands,int ownSlot,CancellationToken ct)
+    {
+        if(ownSlot<1||ownSlot>4||commands.Length>4||commands.Any(c=>c.Slot<1||c.Slot>4)||commands.Select(c=>c.Slot).Distinct().Count()!=commands.Length)
+            throw new ArgumentException("Invalid study command batch.");
+        await gate.WaitAsync(ct);
+        try
+        {
+            ObjectDisposedException.ThrowIf(closed!=0,this);
+            if(tick>=14400)throw new InvalidOperationException("Study finished.");
+            foreach(var c in commands){if(c.Detach)mailbox.Detach(c.Slot);else mailbox.Offer(c.Slot,c.Intent);}
+            using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            await SceneBridgeCodec.WritePacketAsync(stream,VerticalBridge.Encode(mailbox.Take()),timeout.Token);
+            Accept(await SceneBridgeCodec.ReadPacketAsync(stream,timeout.Token),tick+1);
+            return JsonSerializer.SerializeToElement(new{version=1,tick,remainingMs=frame.GetProperty("remainingMs"),
+                entities=frame.GetProperty("entities"),self=frame.GetProperty("own")[ownSlot-1]});
+        }
+        catch{Dispose();throw;}
+        finally{gate.Release();}
+    }
+    public void Dispose()
+    {if(Interlocked.Exchange(ref closed,1)!=0)return;socket.Dispose();Stop(process);}
+    private static void Stop(Process? child)
+    {if(child is null)return;try{if(!child.HasExited)child.Kill(true);}catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}finally{child.Dispose();}}
+}
