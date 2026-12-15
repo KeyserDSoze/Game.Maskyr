@@ -19,6 +19,7 @@
 namespace
 {
     const TCHAR* Choices[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+    const TCHAR* Difficulties[]={TEXT("beginner"),TEXT("standard"),TEXT("expert")};
     FString L(const TCHAR* En,const TCHAR* It)
     {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
 }
@@ -28,7 +29,7 @@ void AMaskyrPracticeView::CancelTraining()
 }
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    CancelTraining();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
+    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
@@ -70,13 +71,14 @@ void AMaskyrPracticeView::GameMenuTick()
         VerticalCharacter=Choices[TrainingChoice];
     }
     if(PC->WasInputKeyJustPressed(EKeys::P))TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;
+    if(PC->WasInputKeyJustPressed(EKeys::D))TrainingDifficulty=(TrainingDifficulty+1)%3;
     if(PC->WasInputKeyJustPressed(EKeys::Enter))RequestTraining();
     if(PC->WasInputKeyJustPressed(EKeys::Escape))PC->ConsoleCommand(TEXT("quit"));
 }
 void AMaskyrPracticeView::RequestTraining()
 {
     if(!bGameMenu||TrainingRequest.IsValid())return;
-    auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);
+    auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
     TrainingRequest=FHttpModule::Get().CreateRequest();
     TrainingRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session"));
@@ -91,13 +93,14 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
     if(Request!=TrainingRequest)return;
     TrainingRequest.Reset();
     if(!bGameMenu)return;
-    FString Match,Key,ReceivedMode;TSharedPtr<FJsonObject> Root;
+    FString Match,Key,ReceivedMode,ReceivedDifficulty;TSharedPtr<FJsonObject> Root;
     if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContentAsString().Len()>2048||
        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Root)||!Root.IsValid()||
        !Root->TryGetStringField(TEXT("matchId"),Match)||!Root->TryGetStringField(TEXT("ticket"),Key)||
-       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch"))
+       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch")||
+       !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
     {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
-    Mode=ReceivedMode;bGameMenu=false;
+    Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;
     if(IsValid(Stage))Stage->ResetMatchBodies();PreviewChoice=-1;
     if(!BuildMap(TEXT("hollow-district-v2-study"))||!ConnectMatch(Match,Key))
     {EnterGameMenu();Status=L(TEXT("Unable to start training"),TEXT("Impossibile avviare allenamento"));}
@@ -133,4 +136,46 @@ bool AMaskyrPracticeView::ReviewCaptureTick(double Now)
     if((bReviewCaptureRequested&&FPaths::FileExists(ReviewCaptureFile))||Now-ReviewCaptureStarted>15.)
         FPlatformMisc::RequestExit(false);
     return true;
+}
+
+void AMaskyrPracticeView::ResetTrainingResult()
+{
+    if(TrainingResultRequest.IsValid())
+    {
+        TrainingResultRequest->OnProcessRequestComplete().Unbind();
+        TrainingResultRequest->CancelRequest();TrainingResultRequest.Reset();
+    }
+    ResultKey.Empty();ResultAttempts=0;SoloResult.Reset();
+}
+void AMaskyrPracticeView::RequestTrainingResult()
+{
+    if(!bNativeGame||!bTerminal||bFailed||bGameMenu||!VerticalLatest.IsSet()||
+       VerticalLatest->State!=TEXT("finished")||!CanRetryTrainingResult()||
+       !FMaskyrPracticeWire::Ticket(ResultKey))return;
+    FGuid MatchId;
+    if(!FGuid::ParseExact(ActiveMatch,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid())return;
+    ++ResultAttempts;
+    TrainingResultRequest=FHttpModule::Get().CreateRequest();
+    TrainingResultRequest->SetURL(TEXT("http://127.0.0.1:8099/training/result/")+MatchId.ToString(EGuidFormats::DigitsWithHyphens));
+    TrainingResultRequest->SetVerb(TEXT("GET"));
+    TrainingResultRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+ResultKey);
+    TrainingResultRequest->SetTimeout(5);
+    TrainingResultRequest->OnProcessRequestComplete().BindUObject(this,&AMaskyrPracticeView::OnTrainingResult);
+    if(!TrainingResultRequest->ProcessRequest())
+    {
+        TrainingResultRequest->OnProcessRequestComplete().Unbind();TrainingResultRequest.Reset();
+        if(ResultAttempts>=3)ResultKey.Empty();
+    }
+}
+void AMaskyrPracticeView::OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess)
+{
+    if(Request!=TrainingResultRequest)return;
+    TrainingResultRequest.Reset();
+    if(!bNativeGame||!bTerminal||bGameMenu||bFailed||!VerticalLatest.IsSet()||VerticalLatest->State!=TEXT("finished"))
+    {ResultKey.Empty();return;}
+    FMaskyrTrainingResult Result;
+    if(bSuccess&&Response.IsValid()&&Response->GetResponseCode()==200&&Response->GetContent().Num()<=4096&&
+       FMaskyrVerticalWire::DecodeTrainingResult(Response->GetContentAsString(),VerticalLatest->Score,TrainingChoice,Result))
+    {SoloResult=MoveTemp(Result);ResultKey.Empty();}
+    else if(ResultAttempts>=3)ResultKey.Empty();
 }

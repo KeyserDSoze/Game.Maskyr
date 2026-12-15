@@ -112,6 +112,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
+    if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
 }
 void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
 {

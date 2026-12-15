@@ -39,6 +39,10 @@ public:
     bool IsTrainingBusy() const{return TrainingRequest.IsValid();}
     int32 TrainingPaletteValue() const{return TrainingPalette;}
     const FString& TrainingCharacter() const{return VerticalCharacter;}
+    int32 TrainingDifficultyValue() const{return TrainingDifficulty;}
+    const FMaskyrTrainingResult* TrainingResult() const{return SoloResult.IsSet()?&SoloResult.GetValue():nullptr;}
+    bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
+    bool CanRetryTrainingResult() const{return !ResultKey.IsEmpty()&&ResultAttempts<3&&!TrainingResultRequest.IsValid()&&!SoloResult.IsSet();}
     bool TrainingEnded() const{return bTerminal||bFailed;}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
@@ -94,7 +98,7 @@ private:
     bool bVertical=false,bSocialCatalog=false,bSoloTraining=false;
     FString VerticalCharacter;
     bool bNativeGame=false,bGameMenu=false;
-    int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1;
+    int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1,TrainingDifficulty=1;
     void UpdateTrainingPreview(double Now);
     FHttpRequestPtr TrainingRequest;
     void GameMenuTick();
@@ -102,6 +106,13 @@ private:
     void RequestTraining();
     void OnTrainingResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void CancelTraining();
+    FHttpRequestPtr TrainingResultRequest;
+    FString ResultKey;
+    int32 ResultAttempts=0;
+    TOptional<FMaskyrTrainingResult> SoloResult;
+    void RequestTrainingResult();
+    void OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    void ResetTrainingResult();
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
     TArray<FVerticalLink> VerticalLinks;

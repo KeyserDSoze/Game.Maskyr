@@ -378,7 +378,7 @@ void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
 {check(IsInGameThread());bConnected=false;if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::Fail()
 {
-    CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
+    ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
     Freeze();NearbyLink=0;VerticalAction=TEXT("none");
 }
@@ -645,6 +645,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         auto* Owner=GetWorld()->GetFirstPlayerController();
         if(Owner&&FApp::HasFocus()&&((bTerminal||bFailed)&&Owner->WasInputKeyJustPressed(EKeys::Enter)||Owner->WasInputKeyJustPressed(EKeys::Escape)))
         {EnterGameMenu();return;}
+        if(Owner&&FApp::HasFocus()&&bTerminal&&Owner->WasInputKeyJustPressed(EKeys::R))RequestTrainingResult();
     }
     if(bInMenu){MenuTick(Now);return;}
     if(bMenuMode&&(bFailed||bTerminal))
@@ -748,7 +749,7 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
-    CancelTraining();CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
+    CancelTraining();ResetTrainingResult();CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
 {DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}
