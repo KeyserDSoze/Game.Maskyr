@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Explicit local-only launcher: real synthetic OIDC identities, private practice lobby, four native clients."""
 import argparse
+import hashlib
+import json
 import importlib.util
 import os
 from pathlib import Path
@@ -78,10 +80,21 @@ def stop_children(children):
             child.kill()
             child.wait(timeout=5)
 
+def vertical_layout(layout, report):
+    try:
+        evidence=json.loads(report.read_text(encoding="utf-8-sig"))
+        digest=hashlib.sha256(layout.read_bytes()).hexdigest()
+        if evidence.get("layoutSha256")!=digest or evidence.get("boxes")!=33 or evidence.get("links")!=16 or evidence.get("map")!="/Game/Maskyr/Maps/HollowDistrictStudy":
+            raise ValueError("Mismatched geometry")
+        return layout.resolve()
+    except (OSError,ValueError,TypeError) as error:
+        raise RuntimeError("Generate and verify vertical geometry first") from error
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--editor",required=True,type=Path)
     parser.add_argument("--mode",choices=MODES,default="deathmatch")
+    parser.add_argument("--vertical",action="store_true")
     parser.add_argument("--sound",action="store_true",help="Enable sound in the primary window only")
     args=parser.parse_args()
     editor=args.editor.resolve()
@@ -92,6 +105,14 @@ def main():
     with smoke.http.open(f"http://127.0.0.1:{port}/health/live", timeout=5) as response:
         if response.status!=200:
             raise RuntimeError("Start local multiplayer services first")
+    layout=None
+    if args.vertical:
+        directory=ROOT/"TestResults/Unreal/vertical"
+        layout=vertical_layout(directory/"district.json",directory/"geometry.json")
+        if not (ROOT/"src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap").is_file():
+            raise RuntimeError("Generate vertical map first")
+        with smoke.http.open(f"http://127.0.0.1:{port}/health/vertical",timeout=5) as response:
+            if response.status!=200:raise RuntimeError("Explicit vertical provider required")
     children=[]
     joined=[]
     started=False
@@ -103,6 +124,10 @@ def main():
                 cmd=[str(editor),str(project),"/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
                      "-game","-MaskyrLocalPractice","-windowed","-ResX=640","-ResY=360",
                      f"-WinX={(i%2)*650}",f"-WinY={(i//2)*410}","-NoSplash","-NoVSync"]
+                if args.vertical:
+                    env["MASKYR_VERTICAL_LAYOUT"]=str(layout)
+                    cmd[2]="/Game/Maskyr/Maps/HollowDistrictStudy?game=/Script/Maskyr.MaskyrPracticeGameMode"
+                    cmd.append("-MaskyrVertical")
                 if i!=0 or not args.sound:
                     cmd.append("-nosound")
                 children.append(subprocess.Popen(cmd,env=env,cwd=project.parent))

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+#nullable enable
 namespace Maskyr.Rules
 {
     // Bounded authored civilian circuits. Uses the identical traversal body and
@@ -26,7 +27,7 @@ namespace Maskyr.Rules
             if(body.State!=TraversalState.Grounded){body.Step();return;}
             if(wait>0){wait--;return;}
             SpatialPoint goal;
-            TraversalLink link=null;
+            TraversalLink? link=null;
             if(links.Length==0)goal=returning?origin:patrol;
             else if(index>=links.Length)goal=origin;
             else

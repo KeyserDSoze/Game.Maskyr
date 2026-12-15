@@ -56,6 +56,7 @@ public class HarnessProgram
             throw new InvalidOperationException("The transport harness is local development only.");
         app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(15)});
         app.MapGet("/health/live",()=>Results.Ok("local-test-harness"));
+        if(vertical)app.MapGet("/health/vertical",()=>Results.Ok("vertical-study"));
         if(vertical)app.MapGet("/vertical/match/{matchId:guid}",async(HttpContext context,Guid matchId,VerticalSocketGateway gateway)=>
         {
             if(!context.WebSockets.IsWebSocketRequest||context.Request.Headers.ContainsKey("Origin")||

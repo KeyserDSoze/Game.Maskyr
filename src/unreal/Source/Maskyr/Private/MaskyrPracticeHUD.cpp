@@ -34,6 +34,18 @@ void AMaskyrPracticeHUD::DrawHUD()
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
     DrawRect(Ink,12,10,W-24,36*S);
     DrawText(View->DisplayStatus(),FLinearColor::White,20,16,nullptr,S,false);
+    if(View->IsVerticalStudy())
+    {
+        const auto* F=View->VerticalFrame();
+        DrawText(Local(TEXT("WASD walk | Shift run | Space jump | R traverse | Q lock | E strike | F parry"),TEXT("WASD cammina | Shift corri | Spazio salta | R attraversa | Q aggancia | E colpisci | F para")),Gold,20,H-36*S,nullptr,S*.75f,false);
+        if(F&&F->State==TEXT("running")&&F->bAlive)
+        {
+            if(View->NearbyTraversal()>0)DrawText(Local(TEXT("R - Traverse"),TEXT("R - Attraversa")),Gold,W*.42f,H*.72f,nullptr,S,false);
+            if(F->IncomingUntil>F->Tick)DrawText(Local(TEXT("F - PARRY NOW"),TEXT("F - PARA ORA")),FLinearColor::Yellow,W*.36f,H*.55f,nullptr,S*1.4f,false);
+            if(F->StunnedUntil>F->Tick)DrawText(Local(TEXT("Stunned"),TEXT("Stordito")),Gold,W*.43f,H*.6f,nullptr,S,false);
+        }
+        return;
+    }
     if(View->IsMainMenu())
     {
         const auto& M=View->MenuView();

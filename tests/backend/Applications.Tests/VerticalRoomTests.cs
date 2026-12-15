@@ -11,7 +11,7 @@ public sealed class VerticalRoomTests
     {
         int closed=0;string? state=null;
         using var room=new VerticalRoom("deathmatch",DateTimeOffset.UtcNow.AddMinutes(10),
-            ()=>Task.FromResult<IVerticalSimulation>(new ReferenceVerticalSimulation("deathmatch",17)),
+            _=>Task.FromResult<IVerticalSimulation>(new ReferenceVerticalSimulation("deathmatch",17)),
             s=>{closed++;state=s;});
         var first=room.Attach(1,Guid.NewGuid());
         Assert.NotNull(first);

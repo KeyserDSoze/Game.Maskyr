@@ -15,7 +15,7 @@ internal sealed class VerticalRoom:IDisposable
     private readonly Dictionary<int,VerticalPeer> peers=new();
     private readonly HashSet<Guid> identities=new();
     private readonly VerticalMailbox mailbox=new();
-    private readonly Func<Task<IVerticalSimulation>> start;
+    private readonly Func<CancellationToken,Task<IVerticalSimulation>> start;
     private readonly Action<string> close;
     private readonly CancellationTokenSource stop=new();
     private readonly DateTimeOffset waitUntil;
@@ -26,7 +26,7 @@ internal sealed class VerticalRoom:IDisposable
     internal string Mode{get;}
     internal DateTimeOffset ExpiresAt{get;}
     internal bool Running{get{lock(gate)return simulation is not null&&!terminal;}}
-    internal VerticalRoom(string mode,DateTimeOffset expires,Func<Task<IVerticalSimulation>> start,Action<string> close)
+    internal VerticalRoom(string mode,DateTimeOffset expires,Func<CancellationToken,Task<IVerticalSimulation>> start,Action<string> close)
     {
         Mode=mode;ExpiresAt=expires;this.start=start;this.close=close;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2);
@@ -43,7 +43,7 @@ internal sealed class VerticalRoom:IDisposable
             peer.Frames.Writer.TryWrite(Status("waiting"));
             if(peers.Count==4)
             {
-                try{starting=start();}
+                try{starting=start(stop.Token);}
                 catch(Exception){Finish("aborted");}
             }
             return peer;
@@ -128,7 +128,7 @@ internal sealed class VerticalDirectory(PracticeClosureQueue closures,VerticalSi
             if(!rooms.TryGetValue(a.MatchId,out var room))
             {
                 if(rooms.Count>=32)return null;
-                room=new VerticalRoom(a.Mode,a.MatchExpiresAt,()=>factory.CreateAsync(a.Mode,CancellationToken.None),
+                room=new VerticalRoom(a.Mode,a.MatchExpiresAt,ct=>factory.CreateAsync(a.Mode,ct),
                     state=>closures.Items.Writer.TryWrite(new PracticeClosure(a.MatchId,state)));
                 rooms.Add(a.MatchId,room);
             }

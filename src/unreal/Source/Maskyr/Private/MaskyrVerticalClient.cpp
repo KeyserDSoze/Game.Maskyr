@@ -1,0 +1,193 @@
+#include "MaskyrPracticeView.h"
+#include "MaskyrStudyStage.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/App.h"
+#include "Misc/FileHelper.h"
+#include "InputCoreTypes.h"
+#include "IWebSocket.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "Internationalization/Internationalization.h"
+#include "Internationalization/Culture.h"
+#include "DrawDebugHelpers.h"
+
+namespace
+{
+    FString LocalV(const TCHAR* En,const TCHAR* It)
+    {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
+    FVector Center(const FMaskyrVerticalBody& B){return B.Position*100+FVector(0,0,100);}
+}
+bool AMaskyrPracticeView::LoadVerticalLayout()
+{
+    FString Json;
+    const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
+    if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>65536)return false;
+    TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
+    const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
+       !Root->TryGetNumberField(TEXT("version"),Version)||Version!=2||!Root->TryGetStringField(TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
+       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()!=16)return false;
+    TSet<int32> Ids;
+    for(const auto& Item:*Links)
+    {
+        if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+        const auto O=Item->AsObject();double Id=0;
+        const TArray<TSharedPtr<FJsonValue>>* Entry=nullptr;
+        if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>1000||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
+           !O->TryGetArrayField(TEXT("entry"),Entry)||!Entry||Entry->Num()!=3)return false;
+        double N[3];
+        for(int32 I=0;I<3;++I)
+        {
+            if(!(*Entry)[I].IsValid()||(*Entry)[I]->Type!=EJson::Number)return false;
+            N[I]=(*Entry)[I]->AsNumber();if(!FMath::IsFinite(N[I]))return false;
+        }
+        if(FMath::Abs(N[0])>40||FMath::Abs(N[1])>30||N[2]<-2||N[2]>18)return false;
+        Ids.Add(static_cast<int32>(Id));VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2])});
+    }
+    return true;
+}
+void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
+{
+    FMaskyrVerticalObservation Frame;
+    if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame))
+    {Fail();return;}
+    LastReceive=FPlatformTime::Seconds();
+    if(Frame.State==TEXT("aborted"))
+    {
+        Visuals.Empty();Freeze();bTerminal=true;NearbyLink=0;VerticalAction=TEXT("none");
+        Status=LocalV(TEXT("Match aborted"),TEXT("Partita interrotta"));
+    }
+    else if(Frame.State==TEXT("waiting"))Status=LocalV(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
+    else
+    {
+        const int32 Gap=VerticalLatest.IsSet()?Frame.Tick-VerticalLatest->Tick:0;
+        for(const auto& B:Frame.Bodies)
+        {
+            const bool New=!Visuals.Contains(B.Id);
+            auto& V=Visuals.FindOrAdd(B.Id);
+            const FVector Target=Center(B);const FQuat Rotation=FVector(B.Facing.X,B.Facing.Y,0).Rotation().Quaternion();
+            bool Snap=New||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
+            V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
+            V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
+            V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
+            if(Snap)V.Gait.Reset(B.Id);
+        }
+        bTerminal=Frame.State==TEXT("finished");
+        Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*LocalV(TEXT("Vertical study"),TEXT("Studio verticale")),
+            Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
+        if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
+        if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %d"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),Frame.TargetAppearance+1);
+        if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
+    }
+    VerticalLatest=MoveTemp(Frame);
+}
+void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
+{
+    if(!IsValid(Stage))return;
+    auto* PC=GetWorld()->GetFirstPlayerController();
+    const bool Focused=PC&&FApp::HasFocus();
+    const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
+    const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
+    NearbyLink=0;
+    if(Focused)
+    {
+        Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
+            int32(PC->IsInputKeyDown(EKeys::X))-int32(PC->IsInputKeyDown(EKeys::Z)),FMath::Clamp(static_cast<double>(Dt),0.0,.25));
+        if(PC->WasInputKeyJustPressed(EKeys::Tab))Controls.bMenu=!Controls.bMenu;
+    }
+    if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
+    {
+        auto Line=[&](const FMaskyrVerticalBody& B)
+        {
+            return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<=16&&
+                FMath::Abs(Own->Position.Z-B.Position.Z)<=.75&&
+                !GetWorld()->LineTraceTestByChannel(Center(*Own),Center(B),ECC_Visibility);
+        };
+        const auto* Locked=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
+        if(!Locked||!Line(*Locked))LockedId=0;
+        if(Focused&&PC->WasInputKeyJustPressed(EKeys::Q))
+        {
+            if(LockedId)LockedId=0;
+            else
+            {
+                TArray<FMaskyrLockCandidate> Candidates;
+                for(const auto& B:VerticalLatest->Bodies)
+                    if(Line(B))Candidates.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
+                LockedId=FMaskyrViewControls::ChooseLock(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,Candidates);
+            }
+        }
+        double Nearest=.20;
+        if(Own->Motion==TEXT("grounded"))
+            for(const auto& L:VerticalLinks)
+            {
+                const double D=FVector::Dist(Own->Position,L.Entry);
+                if(D<=Nearest){Nearest=D;NearbyLink=L.Id;}
+            }
+        if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil==0)
+        {
+            if(PC->WasInputKeyJustPressed(EKeys::F))VerticalAction=TEXT("parry");
+            else if(VerticalAction==TEXT("none"))
+            {
+                if(PC->WasInputKeyJustPressed(EKeys::E))VerticalAction=TEXT("strike");
+                else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
+                else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R))VerticalAction=TEXT("traverse");
+            }
+        }
+    }
+    else{LockedId=0;VerticalAction=TEXT("none");}
+    if(!Focused||Controls.bMenu)VerticalAction=TEXT("none");
+    FVector Origin=GetActorLocation();
+    for(auto& Pair:Visuals)
+    {
+        auto& V=Pair.Value;
+        V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
+        const float T=V.Duration>0?V.Elapsed/V.Duration:1;
+        V.Position=FMath::Lerp(V.Start,V.Target,T);V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
+    }
+    if(Own)
+        if(const auto* V=Visuals.Find(Own->Id))
+        {
+            Origin=V->Position;FVector Aim=Origin+FVector(0,0,45);
+            if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
+            {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Aim,L->Position);}
+            FVector Desired=Controls.Camera(Origin);
+            FHitResult Hit;
+            // Keep camera on the near side of real map walls/ceilings.
+            if(GetWorld()->SweepSingleByChannel(Hit,Aim,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
+                Desired=Hit.Location+(Aim-Hit.Location).GetSafeNormal()*5;
+            if(FVector::DistSquared(Desired,Aim)<100)Desired=Origin+FVector(0,0,100);
+            SetActorLocationAndRotation(Desired,(Aim-Desired).Rotation());
+        }
+    Stage->BeginBodies();
+    if(VerticalLatest.IsSet())
+        for(const auto& B:VerticalLatest->Bodies)
+        {
+            auto* V=Visuals.Find(B.Id);if(!V||!B.bVisible)continue;
+            V->bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(Origin,V->Position),V->bDetailed);
+            V->Gait.Advance(Running&&B.Motion==TEXT("grounded")?FMath::Min(B.Speed,3.2f):0,Dt);
+            auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
+            if(Running&&B.Motion==TEXT("traversing")){Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
+            if(Running&&B.Motion==TEXT("airborne")){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
+            if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
+            if(Running&&B.bStaggered){Pose.BodyRoll=12;Pose.Bob=-12;}
+            Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(V->Rotation,V->Position));
+        }
+    if(!Stage->EndBodies()){Fail();return;}
+    if(Running&&LockedId)
+        if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
+            DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);
+    if(!Running||!Own||!Own->bVisible||!Socket.IsValid()||Now<NextInput)return;
+    NextInput=Now+1.0/30;
+    const bool Active=Focused&&!Controls.bMenu&&VerticalLatest->StunnedUntil==0;
+    const auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
+        Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);
+    FString Message;
+    const FString Action=Active?VerticalAction:TEXT("none");
+    const bool Run=Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
+    if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
+        Action==TEXT("strike")?LockedId:0,Action==TEXT("traverse")?NearbyLink:0,Message))
+    {Socket->Send(Message);VerticalAction=TEXT("none");}
+}

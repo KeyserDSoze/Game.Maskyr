@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','probe-spatial','probe-spatial-match','play-vertical')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -72,6 +72,11 @@ switch($Action){
         if($Resume){$arguments+='--resume'}
         & python (Join-Path $root 'scripts/unreal-menu.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local Unreal menu failed'}
+    }
+    'play-vertical' {
+        Build-Target 'MaskyrEditor'
+        & python (Join-Path $root 'scripts/unreal-local.py') --editor $editor --mode $Mode --vertical
+        if($LASTEXITCODE -ne 0){throw 'Local vertical client launch failed'}
     }
     'play-local' {
         Build-Target 'MaskyrEditor'

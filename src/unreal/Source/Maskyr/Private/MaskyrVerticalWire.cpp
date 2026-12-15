@@ -45,8 +45,16 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
        !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
        !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
        !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
-       F.RemainingMs!=480000-F.Tick*1000/30||F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running")))return false;
-    if(Prev&&(Prev->State==TEXT("finished")||Prev->Mode!=F.Mode||F.Tick<Prev->Tick))return false;
+       F.RemainingMs!=480000-F.Tick*1000/30)return false;
+    if(Prev&&(Prev->State==TEXT("finished")||Prev->State==TEXT("aborted")||Prev->Mode!=F.Mode))return false;
+    if(F.State==TEXT("waiting")||F.State==TEXT("aborted"))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
+        if(F.Tick!=0||!Type(O,TEXT("self"),EJson::Null)||!O->TryGetArrayField(TEXT("entities"),Items)||!Items||!Items->IsEmpty()||
+           (F.State==TEXT("waiting")&&Prev&&Prev->OwnId!=0))return false;
+        Out=MoveTemp(F);return true;
+    }
+    if(F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running"))||(Prev&&F.Tick<Prev->Tick))return false;
     const FObject* Self=nullptr;FVector OwnPos;
     if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=12||
        !Int(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||!Int(*Self,TEXT("ack"),0,HighestSent,F.Ack)||
@@ -58,7 +66,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     if((F.IncomingUntil!=0&&F.IncomingUntil<=F.Tick)||(F.StunnedUntil!=0&&F.StunnedUntil<=F.Tick)||
        (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
        (F.Mode==TEXT("manhunt")?(F.Round!=(F.Tick<7200?1:2)||F.TargetAppearance!=-1):(F.Round!=0||F.bHunter)))return false;
-    if(Prev&&(F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack))return false;
+    if(Prev&&Prev->OwnId!=0&&(F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack))return false;
     const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
     if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()<4||Items->Num()>304)return false;
     TSet<int32> Ids;bool bOwn=false;int32 LastId=0;
@@ -75,7 +83,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
-    if(Prev)
+    if(Prev&&Prev->OwnId!=0)
     {
         if(Prev->Bodies.Num()!=F.Bodies.Num())return false;
         for(int32 I=0;I<F.Bodies.Num();++I)

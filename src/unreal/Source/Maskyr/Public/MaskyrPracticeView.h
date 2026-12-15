@@ -3,6 +3,7 @@
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
 #include "MaskyrPracticeWire.h"
+#include "MaskyrVerticalWire.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
@@ -27,6 +28,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     const FString& DisplayStatus() const{return Status;}
+    bool IsVerticalStudy() const{return bVertical;}
+    const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
+    int32 NearbyTraversal() const{return NearbyLink;}
     bool IsMainMenu() const{return bInMenu;}
     bool HasMainMenu() const{return bMenuMode;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
@@ -72,6 +76,15 @@ private:
     TOptional<FMaskyrPracticeObservation> Latest;
     FString Ticket,Mode,Status;
     FString BuiltMap;
+    bool bVertical=false;
+    TOptional<FMaskyrVerticalObservation> VerticalLatest;
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
+    TArray<FVerticalLink> VerticalLinks;
+    int32 NearbyLink=0;
+    FString VerticalAction=TEXT("none");
+    bool LoadVerticalLayout();
+    void OnVerticalMessage(const FString& Message);
+    void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
     double FrameMs=0,PresentationMs=0,FeedbackUntil=0;
     TArray<FMaskyrFeedbackEvent> Feedback;

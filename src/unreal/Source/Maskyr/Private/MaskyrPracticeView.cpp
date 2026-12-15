@@ -19,6 +19,8 @@
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/FileHelper.h"
+#include "CollisionQueryParams.h"
 #include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
@@ -80,6 +82,8 @@ void AMaskyrPracticeView::BeginPlay()
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
+    bVertical=FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
+    if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
@@ -108,7 +112,7 @@ void AMaskyrPracticeView::BeginPlay()
            BrokerText!=FString::FromInt(BrokerPort)||!FMaskyrPracticeWire::Ticket(ReadyKey))
         {Fail();return;}
         // Prebuild the study mesh/material resources before signaling readiness.
-        if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
+        if(!BuildMap(bVertical?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
         const FVector Preview(-1800,-1600,1300);
         SetActorLocationAndRotation(Preview,(-Preview).Rotation());
         Status=Local(TEXT("Preparing four local clients"),TEXT("Preparazione dei quattro client locali"));
@@ -116,6 +120,7 @@ void AMaskyrPracticeView::BeginPlay()
         bAwaitingTicket=true;
         return;
     }
+    if(bVertical&&!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
     if(!ConnectMatch(Match,InitialTicket))Fail();
 }
 
@@ -126,7 +131,7 @@ bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTic
        !FMaskyrPracticeWire::Ticket(InTicket)||Socket.IsValid())return false;
     ActiveMatch=Match;Ticket=InTicket;Status=bResuming?Local(TEXT("Reconnecting"),TEXT("Riconnessione")):Local(TEXT("Connecting"),TEXT("Connessione"));
     Socket=FWebSocketsModule::Get().CreateWebSocket(
-        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
+        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bVertical?TEXT("/vertical/match/"):bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);
     Socket->OnMessage().AddUObject(this,&AMaskyrPracticeView::OnMessage);
     Socket->OnConnectionError().AddUObject(this,&AMaskyrPracticeView::OnError);
@@ -318,7 +323,7 @@ void AMaskyrPracticeView::OnConnected()
     if(bFailed||bTerminal||!Socket.IsValid())return;
     if(!FMaskyrPracticeWire::Ticket(Ticket)){Fail();return;}
     bConnected=true;LastReceive=FPlatformTime::Seconds();
-    Socket->Send(FString::Printf(TEXT("{\"version\":1,\"ticket\":\"%s\"}"),*Ticket));
+    Socket->Send(FString::Printf(TEXT("{\"version\":%d,\"ticket\":\"%s\"}"),bVertical?2:1,*Ticket));
     Ticket.Empty();
 }
 void AMaskyrPracticeView::OnError(const FString& Error)
@@ -335,6 +340,7 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
 {
     check(IsInGameThread());
     if(bFailed||bTerminal||bResumePending)return;
+    if(bVertical){OnVerticalMessage(Message);return;}
     FMaskyrPracticeObservation Frame;
     if(!FMaskyrPracticeWire::Decode(Message,Mode,Latest.IsSet()?&Latest.GetValue():nullptr,HighestSent,Frame,bRanked))
     {Fail();return;}
@@ -379,10 +385,10 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
 {
     if(BuiltMap!=Map)
     {
-        if(!IsValid(Stage)||!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1")))return false;
+        if(!IsValid(Stage)||(!bVertical&&!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1"))))return false;
         BuiltMap=Map;
     }
-    if(Socket.IsValid()&&!IsValid(Audio))
+    if(!bVertical&&Socket.IsValid()&&!IsValid(Audio))
     {
         Audio=GetWorld()->SpawnActor<AMaskyrAudioScene>();
         if(IsValid(Audio))Audio->Configure(Map==TEXT("hollow-courtyard-v1"));
@@ -587,8 +593,9 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         return;
     }
     if(!bTerminal&&!bFailed&&(!bConnected?Now-ConnectedAt>10:
-        Latest.IsSet()&&(Latest->State==TEXT("running")||Latest->State==TEXT("settling"))?Now-LastReceive>10:Now-ConnectedAt>130))TransportLost();
+        (bVertical?(VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running")):(Latest.IsSet()&&(Latest->State==TEXT("running")||Latest->State==TEXT("settling"))))?Now-LastReceive>10:Now-ConnectedAt>130))TransportLost();
     if(bFailed&&Socket.IsValid())CloseSocket();
+    if(bVertical){VerticalTick(DeltaSeconds,Now);return;}
     if(bResumePending)return;
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool bFocused=FApp::HasFocus();
