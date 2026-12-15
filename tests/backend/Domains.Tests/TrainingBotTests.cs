@@ -166,6 +166,8 @@ public sealed class TrainingBotTests
         Assert.Equal(VerticalAction.Traverse,first.Action);
         Assert.Equal(climb.Id,first.Link);
         Assert.NotEqual(VerticalAction.Traverse,expert.Decide(1,own,new[]{body}).Action);
+        Assert.NotEqual(VerticalAction.Traverse,expert.Decide(300,own,new[]{body}).Action); // no repeated roof loops
+        Assert.Equal(VerticalAction.Traverse,expert.Decide(1801,own,new[]{body}).Action);
         Assert.NotEqual(VerticalAction.Traverse,new TrainingBot(19,2,TrainingDifficulty.Standard,d.Links).Decide(0,own,new[]{body}).Action);
         Assert.NotEqual(VerticalAction.Traverse,new TrainingBot(19,2,TrainingDifficulty.Expert).Decide(0,own,new[]{body}).Action);
     }
