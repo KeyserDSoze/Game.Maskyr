@@ -1,2 +1,2 @@
-build-checkpoint-20261215-original-skinned-alpha-pack-118-117
-Feature revision: 874ec9c7f6692e42fc6c0c0928e0d3778f690a83
+build-checkpoint-20261215-social-crowd-palette-121-122
+Feature revision: ef5c449d9dcdd75c9497a6f96f96ea7fb77d2432

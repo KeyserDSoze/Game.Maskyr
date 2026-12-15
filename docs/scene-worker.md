@@ -51,3 +51,6 @@ An explicit --vertical-worker mode starts a native spatial scene with four playe
 
 ## Vertical live local study connection
 The explicit vertical provider now starts the separate native worker with the common four-player/24-civilian roster. The room holds one exchange in flight, validates identity, appearance, clock, bounded geometry, deadlines and ack, and maps internal worker JSON into exact public v2 fields plus the requested own self. 60s startup, 3s exchange, fail closed. No simultaneous v1 endpoint in this harness instance, ranked, reconnect or score settlement; completion/abort closes the existing practice lease. No native run evidence yet. #113 #114 #116.
+
+## Appearance and social initialization
+The vertical admission client requests a trusted local-only saved character selection; each slot freezes at admission. Once four are present, reference/native factory receives the ordered choices and configured cap (4/6/8). Native worker reads private initialization values, returns selected appearances and private social membership in its internal frame; the room verifies selected appearances and matching civilian doubles at tick zero. No client-supplied appearance or public roster. #121 #122.

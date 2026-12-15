@@ -87,6 +87,7 @@ namespace Maskyr.Rules
         }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
+            foreach(var id in readyAt.Where(p=>p.Value<=tick).Select(p=>p.Key).ToArray())readyAt.Remove(id);
             foreach(var g in groups)
                 for(int i=0;i<g.Members.Length;i++)
                 {
@@ -97,6 +98,7 @@ namespace Maskyr.Rules
                     if(bodies.TryGetValue(id,out var b)&&b.Available&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
                     {g.Members[i]=id;g.Displaced[i]=0;g.ReturnUntil[i]=0;}
                 }
+            groups.RemoveAll(g=>g.Members.Count(x=>x!=0)+g.Displaced.Count(x=>x!=0)<2);
         }
         public bool TryWanderGoal(int id,int tick,out SpatialPoint goal)
         {

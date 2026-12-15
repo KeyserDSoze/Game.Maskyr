@@ -275,3 +275,6 @@ All four recipient projections are checked before broadcast: tick/clock, canonic
 
 ## Original skinned glTF pack (#118)
 Actual model source files structurally checked after publication: embedded buffer sizes, unit normals, weight sums, index bounds and identical joint hierarchy. Node regression sources check regeneration parity and clip keyframes and are wired only to explicit full backend tests; build-only adds JavaScript syntax parsing and Python art script compilation. Native SkeletalPose automation covers public-state selection and rates. Blender preview, FBX conversion/import, actual UE renderer and screenshots have not run. Previous #117 build failure was test namespace/overload compilation, repaired in 49e9b39. Full tests deferred.
+
+## Match appearance palette and social groups (#121 #122)
+Regression sources: configurable 4/6/8 capacity with synthetic larger catalogs, repeated selections and civilian doubles, role-neutral pair/seat replacement and physical return, occlusion and unavailable bodies, integrated player social locomotion/disengage and stable identities, canonical homogeneous/mixed groups, four trusted selections pinned in slot order, managed and native social intent encoding. Full suites remain opt-in. No native compile, actual playtest or measured crowd performance claimed.

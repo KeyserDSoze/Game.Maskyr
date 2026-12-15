@@ -94,6 +94,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
         }
         foreach(var p in own)
         {
+            if(p.GetProperty("Social").GetBoolean()&&(!p.GetProperty("Alive").GetBoolean()||p.GetProperty("StunnedUntil").GetInt32()>expected))
+                throw new InvalidDataException("Invalid social membership.");
             var body=entities.Single(e=>e.GetProperty("EntityId").GetInt32()==p.GetProperty("EntityId").GetInt32());
             var a=p.GetProperty("Position");var b=body.GetProperty("Position");
             foreach(string axis in new[]{"X","Z","Height"})
