@@ -51,4 +51,24 @@ public sealed class VerticalSocialArenaTests
             before=now;
         }
     }
+
+    [Fact]
+    public void DisplacedCivilianResumesItsIndependentPatrolWhileSeatIsBorrowed()
+    {
+        var d=VerticalDistrict.Create();
+        var spawns=VerticalStudyRoster.Spawns();
+        var civilians=VerticalStudyRoster.Civilians();
+        var original=civilians[1];
+        spawns[0]=new SpatialSpawn(1,new SpatialPoint(original.X-1.6f,original.Z,0));
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,
+            spawns,civilians,movingCrowd:true,selectedAppearances:new[]{0,0,1,1});
+        int target=a.PublicSnapshot().Single(b=>b.Position.Equals(original)).EntityId;
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Social,target)));
+        a.Step();
+        Assert.True(a.PrivateFor(1).Social);
+        for(int i=0;i<10;i++)a.Step();
+        var body=a.PublicSnapshot().Single(b=>b.EntityId==target);
+        Assert.InRange(Math.Abs(body.Position.X-original.X),0f,.01f);
+        Assert.True(body.Position.Z<original.Z-.2f);
+    }
 }
