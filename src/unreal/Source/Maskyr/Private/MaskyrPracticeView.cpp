@@ -404,10 +404,10 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(!IsValid(Stage)||(!bVertical&&!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1"))))return false;
         BuiltMap=Map;
     }
-    if(!bVertical&&Socket.IsValid()&&!IsValid(Audio))
+    if((bVertical||Socket.IsValid())&&!IsValid(Audio))
     {
         Audio=GetWorld()->SpawnActor<AMaskyrAudioScene>();
-        if(IsValid(Audio))Audio->Configure(Map==TEXT("hollow-courtyard-v1"));
+        if(IsValid(Audio))Audio->Configure(Map==TEXT("hollow-courtyard-v1"),bVertical);
     }
     if(Lights.IsEmpty())
     {

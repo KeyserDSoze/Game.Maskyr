@@ -22,7 +22,12 @@ void FMaskyrAudioStudy::Select(const FVector& Listener,TArray<FMaskyrStepRequest
     });
     Requests.SetNum(FMath::Min(Requests.Num(),FMath::Clamp(Limit,0,12)));
 }
-void AMaskyrAudioScene::Configure(bool bCourtyard)
+void FMaskyrAudioStudy::SelectConversation(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests,int32 Limit)
+{
+    Requests.RemoveAll([&](const FMaskyrStepRequest& R){return FVector::DistSquared(Listener,R.Position)>600.0*600.0;});
+    Select(Listener,Requests,FMath::Clamp(Limit,0,4));
+}
+void AMaskyrAudioScene::Configure(bool bCourtyard,bool bSocial)
 {
     if(bConfigured)return;
     bConfigured=true;
@@ -33,6 +38,8 @@ void AMaskyrAudioScene::Configure(bool bCourtyard)
     Settings.FalloffDistance=1600;
     for(int32 I=0;I<3;++I)
         if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Step%d.Step%d"),I,I)))Steps.Add(S);
+    if(bSocial)for(int32 I=0;I<3;++I)
+        if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Talk%d.Talk%d"),I,I)))Talk.Add(S);
     auto Bed=[&](const TCHAR* Name,const FVector& P,float Gain)
     {
         auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name));
@@ -59,11 +66,24 @@ void AMaskyrAudioScene::PlaySteps(const FVector& Listener,TArray<FMaskyrStepRequ
             Voices.Add(A);
     }
 }
+void AMaskyrAudioScene::PlayConversations(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests)
+{
+    TalkVoices.RemoveAll([](const TWeakObjectPtr<UAudioComponent>& A){return !A.IsValid()||!A->IsPlaying();});
+    FMaskyrAudioStudy::SelectConversation(Listener,Requests,4-TalkVoices.Num());
+    if(Talk.IsEmpty()||!Attenuation)return;
+    for(const auto& R:Requests)
+    {
+        auto* S=Talk[R.Id%Talk.Num()].Get();
+        if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,S,R.Position,FRotator::ZeroRotator,.18f,1,0,Attenuation))
+            TalkVoices.Add(A);
+    }
+}
 void AMaskyrAudioScene::Stop()
 {
     for(auto& A:Voices)if(A.IsValid())A->Stop();
     for(auto& A:Beds)if(A.IsValid())A->Stop();
-    Voices.Empty();Beds.Empty();
+    for(auto& A:TalkVoices)if(A.IsValid())A->Stop();
+    Voices.Empty();Beds.Empty();TalkVoices.Empty();
 }
 void AMaskyrAudioScene::EndPlay(const EEndPlayReason::Type Reason)
 {Stop();Super::EndPlay(Reason);}

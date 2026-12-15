@@ -74,7 +74,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
-            if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();}
+            if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
         }
         bTerminal=Frame.State==TEXT("finished");
         Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*LocalV(TEXT("Vertical study"),TEXT("Studio verticale")),
@@ -171,6 +171,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(FVector::DistSquared(Desired,Aim)<100)Desired=Origin+FVector(0,0,100);
             SetActorLocationAndRotation(Desired,(Aim-Desired).Rotation());
         }
+    TArray<FMaskyrStepRequest> TalkRequests;
     Stage->BeginBodies();
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
@@ -193,6 +194,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(Running&&B.Motion==TEXT("airborne")){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
             if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
             if(Running&&B.bStaggered){Pose.BodyRoll=12;Pose.Bob=-12;}
+            if(Social&&V->SocialBlend>.7f&&IsValid(Audio)&&Now>=V->NextTalk)
+            {
+                const uint32 Seed=static_cast<uint32>(B.Id)*2654435761u;
+                V->NextTalk=Now+3.0+(Seed%301u)/100.0;
+                if(FVector::DistSquared(Origin,V->Position)<=600.0*600.0&&
+                   (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
+                    TalkRequests.Add({B.Id,V->Position});
+            }
             const FTransform BodyTransform(V->Rotation,V->Position);
             if(Stage->HasSkinned())
             {
@@ -201,6 +210,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     if(!Stage->EndBodies()){Fail();return;}
+    if(IsValid(Audio)){if(Running)Audio->PlayConversations(Origin,TalkRequests);else if(bTerminal||bFailed)Audio->Stop();}
     if(Running&&LockedId)
         if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);

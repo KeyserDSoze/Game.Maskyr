@@ -113,6 +113,7 @@ switch($Action){
         Build-Target 'MaskyrEditor'
         $arguments=@('--editor',$editor,'--mode',$Mode,'--vertical')
         if($Skinned){$arguments+='--skinned'}
+        if($Sound){$arguments+='--sound'}
         if($SocialCatalog){$arguments+='--social-catalog'}
         if($Characters){$arguments+=@('--characters')+$Characters}
         & python (Join-Path $root 'scripts/unreal-local.py') @arguments

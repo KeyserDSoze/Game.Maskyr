@@ -44,6 +44,22 @@ def bed(seed, kind):
         modulation=.65+.22*math.sin(a*3+phases[2])
         yield (.085*carrier+.025*texture)*modulation
 
+def murmur(seed):
+    # Abstract conversation-like ambience; no recorded voice, words or player microphone.
+    rng=random.Random(seed)
+    length=RATE*3//2
+    base=103+seed%31
+    phase=0.
+    low=0.
+    for i in range(length):
+        t=i/RATE
+        phase+=TAU*(base+9*math.sin(TAU*.81*t)+4*math.sin(TAU*2.7*t))/RATE
+        low=.86*low+.14*rng.uniform(-1,1)
+        phrase=(.35+.65*max(0.,math.sin(TAU*2.2*t+.45))**2)
+        env=math.sin(math.pi*i/(length-1))**2
+        texture=.05*math.sin(phase)+.035*math.sin(2*phase)+.022*math.sin(4*phase)+.06*low
+        yield texture*phrase*env
+
 def generate(directory):
     directory=Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
@@ -52,6 +68,11 @@ def generate(directory):
         name=f"Step{i}"
         path=directory/(name+".wav")
         write(path,step(431+i*19))
+        files[name]=path
+    for i in range(3):
+        name=f"Talk{i}"
+        path=directory/(name+".wav")
+        write(path,murmur(1703+i*37))
         files[name]=path
     for i,name in enumerate(("Water","Wind","Market")):
         path=directory/(name+".wav")

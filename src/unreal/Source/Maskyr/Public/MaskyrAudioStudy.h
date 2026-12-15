@@ -18,6 +18,7 @@ class FMaskyrAudioStudy
 {
 public:
     static void Select(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests,int32 Limit);
+    static void SelectConversation(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests,int32 Limit);
 };
 
 // Presentation only: all candidates originate from observed rendered distance.
@@ -26,14 +27,16 @@ class MASKYR_API AMaskyrAudioScene:public AActor
 {
     GENERATED_BODY()
 public:
-    void Configure(bool bCourtyard);
+    void Configure(bool bCourtyard,bool bSocial=false);
     void PlaySteps(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
+    void PlayConversations(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
     void Stop();
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     UPROPERTY() TArray<TObjectPtr<USoundBase>> Steps;
+    UPROPERTY() TArray<TObjectPtr<USoundBase>> Talk;
     UPROPERTY() TObjectPtr<USoundAttenuation> Attenuation;
-    TArray<TWeakObjectPtr<UAudioComponent>> Voices,Beds;
+    TArray<TWeakObjectPtr<UAudioComponent>> Voices,Beds,TalkVoices;
     int32 Sequence=0;
     bool bConfigured=false;
 };

@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as work:
         sound=unreal.load_asset(path)
         if not isinstance(sound,unreal.SoundWave):
             raise RuntimeError("Missing generated sound "+name)
-        sound.set_editor_property("looping",not name.startswith("Step"))
+        sound.set_editor_property("looping",not name.startswith(("Step","Talk")))
         if not assets.save_loaded_asset(sound,only_if_is_dirty=False):
             raise RuntimeError("Cannot save generated sound "+name)
 unreal.log("MASKYR_AUDIO_GENERATED")
