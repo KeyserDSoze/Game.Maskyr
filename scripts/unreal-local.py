@@ -95,8 +95,10 @@ def main():
     parser.add_argument("--editor",required=True,type=Path)
     parser.add_argument("--mode",choices=MODES,default="deathmatch")
     parser.add_argument("--vertical",action="store_true")
+    parser.add_argument("--skinned",action="store_true")
     parser.add_argument("--sound",action="store_true",help="Enable sound in the primary window only")
     args=parser.parse_args()
+    if args.skinned and not args.vertical:parser.error("--skinned requires --vertical")
     editor=args.editor.resolve()
     project=ROOT / "src/unreal/Maskyr.uproject"
     port=int(os.environ.get("MASKYR_HARNESS_PORT","8090"))
@@ -128,6 +130,7 @@ def main():
                     env["MASKYR_VERTICAL_LAYOUT"]=str(layout)
                     cmd[2]="/Game/Maskyr/Maps/HollowDistrictStudy?game=/Script/Maskyr.MaskyrPracticeGameMode"
                     cmd.append("-MaskyrVertical")
+                    if args.skinned:cmd.append("-MaskyrSkinned")
                 if i!=0 or not args.sound:
                     cmd.append("-nosound")
                 children.append(subprocess.Popen(cmd,env=env,cwd=project.parent))

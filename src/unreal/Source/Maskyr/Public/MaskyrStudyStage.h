@@ -2,10 +2,14 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "MaskyrArtStudy.h"
+#include "MaskyrSkeletalPose.h"
 #include "MaskyrStudyStage.generated.h"
 
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
+class USkeletalMesh;
+class USkeletalMeshComponent;
+class UAnimSequence;
 
 // One renderer for the scene and all public bodies. No gameplay collision.
 // The review map uses the same component batches and anatomy as live play.
@@ -19,6 +23,9 @@ public:
     UPROPERTY(EditAnywhere,Category="Maskyr") bool bReviewCrowd=false;
     virtual void BeginPlay() override;
     bool BuildMap(bool bCourtyard);
+    bool EnableSkinned();
+    bool HasSkinned() const{return bSkinned;}
+    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World);
     void BeginBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
     bool EndBodies();
@@ -32,7 +39,13 @@ private:
     TArray<TArray<FTransform>> Pending;
     TArray<FMaskyrStudyPart> Scratch;
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
-    bool bSmokeMaterial=false;
+    bool bSmokeMaterial=false,bSkinned=false;
+    UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> SkinnedMeshes;
+    UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SkinnedClips;
+    UPROPERTY() TMap<int32,TObjectPtr<USkeletalMeshComponent>> SkinnedBodies;
+    TMap<int32,EMaskyrSkeletalClip> Playing;
+    TMap<int32,int32> SkinAppearance;
+    TSet<int32> SeenBodies;
     bool InitMaterials();
     UInstancedStaticMeshComponent* Batch(TArray<TObjectPtr<UInstancedStaticMeshComponent>>& Batches,int32 Key);
     static int32 Key(const FMaskyrStudyPart& P);

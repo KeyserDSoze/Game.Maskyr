@@ -1,5 +1,9 @@
 #include "MaskyrStudyStage.h"
 #include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/Skeleton.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -75,8 +79,66 @@ bool AMaskyrStudyStage::BuildMap(bool bCourtyard)
     for(int32 I=0;I<BatchCount;++I)if(!Fill(StaticBatches,I,Groups[I]))return false;
     return true;
 }
+bool AMaskyrStudyStage::EnableSkinned()
+{
+    if(bSkinned)return true;
+    const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun")};
+    USkeleton* Skeleton=nullptr;
+    TArray<TObjectPtr<USkeletalMesh>> Meshes;
+    TArray<TObjectPtr<UAnimSequence>> Animations;
+    for(const TCHAR* Name:Names)
+    {
+        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Characters/GeneratedAlpha/%s/SK_%s.SK_%s"),Name,Name,Name);
+        auto* Mesh=LoadObject<USkeletalMesh>(nullptr,*Path);
+        if(!Mesh||!Mesh->GetSkeleton()||Mesh->GetRefSkeleton().GetNum()<21||
+           (Skeleton&&Skeleton!=Mesh->GetSkeleton()))return false;
+        const double Height=Mesh->GetBounds().BoxExtent.Z*2;
+        if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
+        Skeleton=Mesh->GetSkeleton();Meshes.Add(Mesh);
+    }
+    for(const TCHAR* Name:Clips)
+    {
+        const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/GeneratedAlpha/A_%s.A_%s"),Name,Name);
+        auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path);
+        if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
+        Animations.Add(Clip);
+    }
+    SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;return true;
+}
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World)
+{
+    if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
+    auto* Found=SkinnedBodies.Find(Id);
+    USkeletalMeshComponent* C=Found?Found->Get():nullptr;
+    if(!C)
+    {
+        // Explicit vertical alpha roster only (28 bodies). Fail rather than silently switch styles.
+        if(SkinnedBodies.Num()>=32)return false;
+        C=NewObject<USkeletalMeshComponent>(this);
+        if(!C)return false;
+        AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());
+        C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(SkinnedMeshes[Appearance]);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
+        C->SetCanEverAffectNavigation(false);C->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+        C->RegisterComponent();
+        SkinnedBodies.Add(Id,C);SkinAppearance.Add(Id,Appearance);
+    }
+    if(SkinAppearance.FindRef(Id)!=Appearance)return false;
+    SeenBodies.Add(Id);
+    C->SetVisibility(true);C->SetComponentTickEnabled(true);
+    FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
+    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup,bStaggered);
+    const auto* Old=Playing.Find(Id);
+    if(!Old||*Old!=Clip)
+    {
+        C->PlayAnimation(SkinnedClips[static_cast<int32>(Clip)],FMaskyrSkeletalPose::Loops(Clip));Playing.Add(Id,Clip);
+    }
+    C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
+    return true;
+}
 void AMaskyrStudyStage::BeginBodies()
-{for(auto& Group:Pending)Group.Reset();}
+{for(auto& Group:Pending)Group.Reset();SeenBodies.Reset();}
 void AMaskyrStudyStage::AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool Detail,const FTransform& World)
 {
     FMaskyrArtStudy::Avatar(Appearance,Pose,Detail,Scratch);
@@ -100,6 +162,8 @@ void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSe
 }
 bool AMaskyrStudyStage::EndBodies()
 {
+    for(auto& Pair:SkinnedBodies)if(!SeenBodies.Contains(Pair.Key))
+    {Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);}
     for(int32 I=0;I<BatchCount;++I)if(!Fill(BodyBatches,I,Pending[I]))return false;
     return true;
 }

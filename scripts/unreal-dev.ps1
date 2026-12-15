@@ -98,7 +98,9 @@ switch($Action){
     }
     'play-vertical' {
         Build-Target 'MaskyrEditor'
-        & python (Join-Path $root 'scripts/unreal-local.py') --editor $editor --mode $Mode --vertical
+        $arguments=@('--editor',$editor,'--mode',$Mode,'--vertical')
+        if($Skinned){$arguments+='--skinned'}
+        & python (Join-Path $root 'scripts/unreal-local.py') @arguments
         if($LASTEXITCODE -ne 0){throw 'Local vertical client launch failed'}
     }
     'play-local' {

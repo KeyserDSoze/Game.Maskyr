@@ -89,6 +89,7 @@ void AMaskyrPracticeView::BeginPlay()
     {Fail();return;}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
+    if(FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned"))&&(!bVertical||!Stage->EnableSkinned())){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
     if(bMenuMode)

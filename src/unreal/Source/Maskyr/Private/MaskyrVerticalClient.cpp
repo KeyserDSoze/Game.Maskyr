@@ -173,7 +173,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(Running&&B.Motion==TEXT("airborne")){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
             if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
             if(Running&&B.bStaggered){Pose.BodyRoll=12;Pose.Bob=-12;}
-            Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(V->Rotation,V->Position));
+            const FTransform BodyTransform(V->Rotation,V->Position);
+            if(Stage->HasSkinned())
+            {
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform)){Fail();return;}
+            }
+            else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     if(!Stage->EndBodies()){Fail();return;}
     if(Running&&LockedId)
