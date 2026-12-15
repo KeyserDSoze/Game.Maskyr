@@ -205,7 +205,7 @@ namespace Maskyr.Rules
         {
             var a=bodies[actor];var b=bodies[victim];
             // Stun has no score award in the study; reject friendly-player stun at resolution.
-            if(action==ContextAction.Stun)return b.Slot==0||match.TeamOf(a.Slot)!=match.TeamOf(b.Slot);
+            if(action==ContextAction.Stun)return !combat.IsStunned(b.Id)&&(b.Slot==0||match.TeamOf(a.Slot)!=match.TeamOf(b.Slot));
             var result=match.Strike(a.Slot,b.Slot,true,false);
             if(result==StrikeResult.Hit||result==StrikeResult.Civilian)Hide(b);
             return result!=StrikeResult.Rejected;

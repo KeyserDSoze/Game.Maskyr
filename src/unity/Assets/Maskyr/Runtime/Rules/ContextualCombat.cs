@@ -105,7 +105,11 @@ namespace Maskyr.Rules
         }
         // Detach cancels outgoing intent but cannot grant immunity to incoming attacks.
         public void Detach(int actor)=>pending.Remove(actor);
-        public void RemoveBody(int entity){pending.Remove(entity);stunnedUntil.Remove(entity);readyAt.Remove(entity);}
+        public void RemoveBody(int entity)
+        {
+            pending.Remove(entity);stunnedUntil.Remove(entity);readyAt.Remove(entity);
+            foreach(var attacker in pending.Values.Where(a=>a.Victim==entity).Select(a=>a.Actor).ToArray())pending.Remove(attacker);
+        }
         public void ResetRound(){pending.Clear();readyAt.Clear();stunnedUntil.Clear();}
     }
 }

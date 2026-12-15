@@ -1,2 +1,2 @@
-build-checkpoint-20261215-vertical-city-contextual-combat-lock-107-109
-Feature revision: 272427f91f196b0b4b09c67ace6fadd44773b841
+build-checkpoint-20261215-vertical-district-spatial-abi-v2-study-111-112
+Feature revision: bc90aed9ea19c53a0f20c0882d118da74146eb95

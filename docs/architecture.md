@@ -74,3 +74,6 @@ Unreal 5.9 game, editor, dedicated server executable and experimental Win64 libr
 
 ## Vertical exploration and contextual combat direction (#107–#109)
 See [vertical city and assassination](vertical-city-and-assassination.md) and ADR 0083. Introduce independent height, bounded logical supports and traversal links, trusted swept 3D collision and floor-aware contact, server-owned windup/parry/stun in a separate versioned simulation. Portable reference rules now exist; live v1 arena, worker ABI and snapshots stay planar. Unreal v1 local lock and walk/run controls do not alter hit authority. Theft deferred #110.
+
+## Vertical study implementation (#111 #112)
+Canonical vertical district plus separate spatial ABI v1 (coexists with planar ABI v2), managed adapter and offline embedded probes. VerticalPracticeArena composes MatchSession, traversal/jump and contextual timeline; explicit v2 study intent/snapshot codecs and generated native fixtures. No live v2 socket or room selection; no fallback to managed reference world. See docs/vertical-city-and-assassination.md and ADR 0084.

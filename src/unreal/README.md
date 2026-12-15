@@ -127,3 +127,20 @@ If the spawned navigation volume has no valid brush, the geometry is preserved b
 
 ## Exploration/combat direction and current controls (#107–#109)
 WASD now walks, Shift runs; E (or gamepad bottom face button) strikes, Q/right thumbstick toggles local role-neutral target lock. Lock uses public figures and conservative footprint/smoke checks, releases when target disappears or is beyond retention range, adjusts camera focus only; it does not change server strike selection. HUD strike-in-range is advisory. Z/X zoom and arrow orbit remain. New portable 3D traversal, floor-aware contact and assassination/parry/stun references require a new versioned simulation/ABI/transport before live use; see docs/vertical-city-and-assassination.md. No actual parkour/interior map or native compilation yet. #110 theft later.
+
+## Vertical district study (#111 #112)
+Run the explicit managed reference scenario (no Unreal required):
+    
+    dotnet run --project src/tools/MatchHarness -c Release -- --vertical-probe
+    
+With UE editor installed, generate a separate actual collision blockout from the C# layout:
+    
+    .\scripts\unreal-dev.ps1 generate-vertical
+    
+With the staged Win64 engine DLL (MASKYR_UNREAL_LIBRARY) and published worker:
+    
+    .\scripts\unreal-dev.ps1 worker-build
+    .\scripts\unreal-dev.ps1 probe-spatial
+    .\scripts\unreal-dev.ps1 probe-spatial-match
+    
+Rebuild/stage the DLL to include Maskyr_SpatialABI=1. The first probe executes both street/roof/interior/exit routes; the second runs the same C# parry/counter/jump scenario on native collision. No gameplay client attached yet. Offline C# --vertical-wire-fixtures generates eight sequences; test-native runs the VerticalWire decoder against them. The generator creates 33 collision boxes and markers for 16 links, does not overwrite existing map or bake navigation. No native probe, map generation, screenshot or actual C++ compilation evidence yet. v1 play-menu/play-local remain unchanged.

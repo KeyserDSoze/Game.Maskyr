@@ -42,3 +42,6 @@ The separate Maskyr.Navigation.AuthoredMap automation checks six real Recast pat
 
 ## Canonical navigation review export
 MatchHarness --unreal-layout exports actual ArenaLayout static geometry and spawns in metres for editor-only generation. The collision review map generator checks actual bounds and reports source SHA256 before optional Recast bake/audit. No changes to native ABI or route authority. #106.
+
+## Independent spatial ABI v1 (#111)
+The experimental embedded worker optionally binds Maskyr_SpatialABI=1 before engine init; Maskyr_SpatialBegin selects a mutually exclusive scene mode. The existing Maskyr_ABI=2 planar functions stay unchanged for v1. New scalar C calls add 3D boxes, register/place foot positions, support, atomic swept capsule move, visibility and literal 3D LOS. Coordinates in metres X/Z/Height -> UE X/Y/Z cm; world owns actual collision, status 0 success/1 blocked/negative fault. Native adapter enforces owner thread, version, IDs and bounds. Two-house and integrated match probes use separate processes and require a staged native library; reference blockout is test-only and cannot be selected as fallback. No new private scene packet yet; worker v1 main loop unchanged.

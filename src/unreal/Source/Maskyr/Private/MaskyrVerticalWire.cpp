@@ -93,6 +93,6 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);
     O->SetStringField(TEXT("action"),Action);O->SetNumberField(TEXT("target"),Target);O->SetNumberField(TEXT("link"),Link);
     FString Encoded;
-    if(!FJsonSerializer::Serialize(O,TJsonWriterFactory<TCHAR,TCondensedJsonPrintPolicy<TCHAR>>::Create(&Encoded)))return false;
+    if(!FJsonSerializer::Serialize(O,TJsonWriterFactory<>::Create(&Encoded)))return false;
     Out=MoveTemp(Encoded);++HighestSent;return true;
 }
