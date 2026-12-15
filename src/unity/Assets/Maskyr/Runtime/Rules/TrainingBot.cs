@@ -11,20 +11,22 @@ namespace Maskyr.Rules
         private readonly Random random;
         private readonly int slot;
         private int sequence,nextStrike,nextSocial,leaveSocial,parryAt,incomingSeen;
-        private int lastProgress=-1,blockedUntil,patrol;
+        private int lastProgress=-1,blockedUntil,patrol=-1,retreatUntil,pendingTarget,pendingScore,pendingUntil;
+        private readonly int patrolDirection;
+        private readonly Dictionary<int,(int Until,int Weight)> suspicion=new();
+        private readonly Dictionary<int,int> avoidUntil=new();
         private SpatialPoint lastPosition;
         private float detourSign=1;
         private static readonly SpatialPoint[] Street=
         {
             new SpatialPoint(-22,-12,0),new SpatialPoint(-12,-12,0),new SpatialPoint(0,-12,0),
             new SpatialPoint(12,-12,0),new SpatialPoint(22,-12,0),new SpatialPoint(22,12,0),
-            new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0),
-            new SpatialPoint(-25,0,0),new SpatialPoint(0,-20,0),new SpatialPoint(25,0,0),new SpatialPoint(0,20,0)
+            new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
         };
         public TrainingBot(int seed,int slot)
         {
             if(slot<2||slot>4)throw new ArgumentOutOfRangeException(nameof(slot));
-            this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrol=(slot*4)%Street.Length;
+            this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
         }
         public VerticalIntent Decide(int tick,VerticalPrivateBody own,IReadOnlyList<VerticalPublicBody> perceived)
         {
@@ -34,7 +36,21 @@ namespace Maskyr.Rules
             var me=perceived.FirstOrDefault(b=>b.EntityId==own.EntityId);
             if(!own.Alive||own.StunnedUntil>tick||me.EntityId<=0||!me.Visible||me.Motion!=TraversalState.Grounded)
             {
-                lastProgress=-1;incomingSeen=parryAt=0;leaveSocial=0;return Command();
+                lastProgress=-1;patrol=-1;incomingSeen=parryAt=0;leaveSocial=0;return Command();
+            }
+            if(pendingTarget>0&&(own.Score!=pendingScore||tick>=pendingUntil))
+            {
+                // Own score is legitimate feedback; never query the actual victim role.
+                avoidUntil[pendingTarget]=tick+(own.Score<pendingScore?450:150);
+                pendingTarget=0;
+            }
+            foreach(var b in perceived)
+            {
+                if(b.EntityId<=0||b.EntityId==own.EntityId||!b.Visible||!b.Position.Finite)continue;
+                int weight=b.Windup?8:b.Speed>2.2f?3:b.Motion!=TraversalState.Grounded?1:0;
+                if(weight==0)continue;
+                if(!suspicion.TryGetValue(b.EntityId,out var prior)||prior.Until<=tick||weight>=prior.Weight)
+                    suspicion[b.EntityId]=(tick+(weight==8?600:240),weight);
             }
             if(own.IncomingUntil>tick)
             {
@@ -55,7 +71,10 @@ namespace Maskyr.Rules
                 .Select(b=>(body:b,distance:me.Position.Distance(b.Position)))
                 .Where(p=>p.distance>=.001f&&p.distance<=16f).OrderBy(p=>p.distance).ThenBy(p=>p.body.EntityId).ToArray();
             // The target appearance is a clue, not an identity. Civilian doubles can fool the bot.
-            var target=candidates.FirstOrDefault(p=>own.TargetAppearance<0||p.body.Appearance==own.TargetAppearance);
+            var target=tick<retreatUntil?default:candidates.Where(p=>(own.TargetAppearance<0||p.body.Appearance==own.TargetAppearance)&&
+                (!avoidUntil.TryGetValue(p.body.EntityId,out var until)||until<=tick))
+                .OrderBy(p=>p.distance-(suspicion.TryGetValue(p.body.EntityId,out var seen)&&seen.Until>tick?seen.Weight*2.5f:0))
+                .ThenBy(p=>p.body.EntityId).FirstOrDefault();
             if(target.body.EntityId>0&&target.distance<=1.95f&&tick>=nextStrike)
             {
                 float dx=target.body.Position.X-me.Position.X,dz=target.body.Position.Z-me.Position.Z;
@@ -63,6 +82,7 @@ namespace Maskyr.Rules
                 if(alignment>=.65f)
                 {
                     nextStrike=tick+random.Next(65,121);leaveSocial=0;
+                    pendingTarget=target.body.EntityId;pendingScore=own.Score;pendingUntil=tick+24;retreatUntil=tick+60;
                     return Command(action:VerticalAction.Strike,target:target.body.EntityId);
                 }
             }
@@ -84,14 +104,21 @@ namespace Maskyr.Rules
             else if(tick-lastProgress>=24)
             {
                 if(me.Position.Distance(lastPosition)<.15f)
-                {blockedUntil=tick+45;detourSign=-detourSign;patrol=(patrol+1)%Street.Length;}
+                {
+                    blockedUntil=tick+45;detourSign=-detourSign;
+                    if(target.body.EntityId>0&&target.distance>2f)avoidUntil[target.body.EntityId]=tick+120;
+                    if(patrol>=0)patrol=(patrol+patrolDirection+Street.Length)%Street.Length;
+                    else patrol=-1;
+                }
                 lastProgress=tick;lastPosition=me.Position;
             }
             SpatialPoint goal;
-            if(target.body.EntityId>0)goal=target.body.Position;
+            if(target.body.EntityId>0&&(target.distance<=7||suspicion.TryGetValue(target.body.EntityId,out var evidence)&&evidence.Until>tick))
+            {goal=target.body.Position;patrol=-1;}
             else
             {
-                if(me.Position.Distance(Street[patrol])<1.2f)patrol=(patrol+1)%Street.Length;
+                if(patrol<0)patrol=Enumerable.Range(0,Street.Length).OrderBy(i=>me.Position.Distance(Street[i])).First();
+                if(me.Position.Distance(Street[patrol])<1.2f)patrol=(patrol+patrolDirection+Street.Length)%Street.Length;
                 goal=Street[patrol];
             }
             float x=goal.X-me.Position.X,z=goal.Z-me.Position.Z;
