@@ -128,17 +128,17 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
         if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil==0)
         {
-            if(PC->WasInputKeyJustPressed(EKeys::F))VerticalAction=TEXT("parry");
+            if(PC->WasInputKeyJustPressed(EKeys::F)){VerticalAction=TEXT("parry");VerticalActionTarget=VerticalActionLink=0;}
             else if(VerticalAction==TEXT("none"))
             {
-                if(PC->WasInputKeyJustPressed(EKeys::E))VerticalAction=TEXT("strike");
+                if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
-                else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R))VerticalAction=TEXT("traverse");
+                else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
     }
     else{LockedId=0;VerticalAction=TEXT("none");}
-    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink==0))VerticalAction=TEXT("none");
+    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||(VerticalAction==TEXT("strike")&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget))VerticalAction=TEXT("none");
     FVector Origin=GetActorLocation();
     for(auto& Pair:Visuals)
     {
@@ -188,6 +188,6 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const FString Action=Active?VerticalAction:TEXT("none");
     const bool Run=Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
-        Action==TEXT("strike")?LockedId:0,Action==TEXT("traverse")?NearbyLink:0,Message))
-    {Socket->Send(Message);VerticalAction=TEXT("none");}
+        Action==TEXT("strike")?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
+    {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}
 }

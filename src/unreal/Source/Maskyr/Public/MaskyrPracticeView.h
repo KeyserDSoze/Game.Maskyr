@@ -82,6 +82,7 @@ private:
     TArray<FVerticalLink> VerticalLinks;
     int32 NearbyLink=0;
     FString VerticalAction=TEXT("none");
+    int32 VerticalActionTarget=0,VerticalActionLink=0;
     bool LoadVerticalLayout();
     void OnVerticalMessage(const FString& Message);
     void VerticalTick(float DeltaSeconds,double Now);
