@@ -39,4 +39,26 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Distinct per-body phase"),FMaskyrSkeletalPose::InitialPhase(19)!=FMaskyrSkeletalPose::InitialPhase(20));
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrStrikePhaseTest,"Maskyr.Native.StrikePhase",
+    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrStrikePhaseTest::RunTest(const FString& Parameters)
+{
+    FMaskyrStrikePhase Phase;
+    TestTrue(TEXT("No fabricated swing"),Phase.Sample(10)<0);
+    Phase.Observe(100,true,true);
+    TestEqual(TEXT("Windup begins at authored start"),Phase.Sample(100),0.f);
+    TestTrue(TEXT("Windup reaches extension near deadline"),Phase.Sample(108)>.55f);
+    Phase.Observe(109,false,true);
+    TestTrue(TEXT("Extension aligns with observed nine-tick telegraph"),FMath::IsNearlyEqual(Phase.Sample(109),.66f,.001f));
+    TestTrue(TEXT("Finite recovery"),Phase.Sample(112)>.66f&&Phase.Sample(112)<1.f);
+    TestTrue(TEXT("Recovery expires"),Phase.Sample(115)<0);
+    Phase.Observe(120,true,true);Phase.Observe(123,false,true);
+    TestTrue(TEXT("Short cancelled windup never fakes follow-through"),Phase.Sample(123)<0);
+    Phase.Observe(130,true,true);Phase.Observe(131,true,false);
+    TestTrue(TEXT("Stun, hiding or traversal resets strike pose"),Phase.Sample(131)<0);
+    Phase.Observe(140,true,true);Phase.Reset();
+    TestTrue(TEXT("Network snap resets pose"),Phase.Sample(141)<0);
+    return true;
+}
 #endif
