@@ -49,7 +49,7 @@ public sealed class UnrealArenaWorldTests
     [Fact]
     public void VersionAndLifetimeAreChecked()
     {
-        var wrong=new Fake {Version=2};
+        var wrong=new Fake {Version=3};
         Assert.Throws<NotSupportedException>(()=>new UnrealArenaWorld(wrong));
         Assert.Equal(0,wrong.Begins);
         var native=new Fake();
@@ -70,12 +70,41 @@ public sealed class UnrealArenaWorldTests
         Assert.IsType<InvalidOperationException>(error);
     }
 
+    [Fact]
+    public void NativeWorldAuditsEveryAuthoredCellAndUndirectedEdgeBeforeAnyActor()
+    {
+        var native=new Fake();
+        using var world=new UnrealArenaWorld(native);
+        var grid=new CrowdNavigationGrid();
+        var cells=grid.Cells();
+        int edges=cells.Sum(p=>grid.Neighbours(p).Length)/2;
+        Assert.Equal(cells.Length+edges,native.StaticQueries.Count);
+        Assert.Equal(cells.Length,world.NavigationAudit.Cells);
+        Assert.Equal(edges,world.NavigationAudit.Edges);
+        Assert.Equal(native.StaticQueries.Count,native.StaticQueries.Distinct().Count());
+        foreach(var cell in cells)Assert.Contains((cell,cell),native.StaticQueries);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void DisagreementOrNativeFaultStopsStartupAndReleasesWorld(int status)
+    {
+        var native=new Fake {StaticStatus=status};
+        Assert.Throws<InvalidOperationException>(()=>new UnrealArenaWorld(native));
+        Assert.Equal(1,native.Ends);
+        Assert.Single(native.StaticQueries);
+    }
+
     private sealed class Fake:IUnrealWorldApi
     {
-        public int Version{get;set;}=1;
-        public int Begins,Ends,Status;
+        public int Version{get;set;}=2;
+        public int Begins,Ends,Status,StaticStatus;
+        public readonly List<(ArenaPoint From,ArenaPoint To)> StaticQueries=new();
         public readonly List<ArenaObstacle> Boxes=new();
         public ArenaPoint Actual,Desired;
+        public int StaticClear(ArenaPoint from,ArenaPoint to)
+        {StaticQueries.Add((from,to));return StaticStatus;}
         public int Begin(){Begins++;return 0;}
         public int End(){Ends++;return 0;}
         public int AddBox(ArenaObstacle box){Boxes.Add(box);return 0;}
