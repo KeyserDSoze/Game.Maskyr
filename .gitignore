@@ -46,3 +46,6 @@ coverage/
 
 /src/unreal/Content/Maskyr/Characters/GeneratedSocialV2/
 /src/unreal/Content/Maskyr/Animations/GeneratedSocialV2/
+
+# User-acquired source art; never commit optional external packs.
+/art/local/

@@ -4,6 +4,7 @@
 #include "MaskyrPracticeHUD.h"
 #include "MaskyrNavigationAudit.h"
 #include "Components/LightComponent.h"
+#include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "UnrealClient.h"
@@ -460,14 +461,21 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         {
             auto* Light=Sun->GetLightComponent();
             Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?5.5f:4.f);
-            Light->SetLightColor(bVertical?FLinearColor(1,.87f,.72f):FLinearColor(1,.83f,.64f));
+            Light->SetLightColor(bVertical?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
+            // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
+            if(auto* Directional=Cast<UDirectionalLightComponent>(Light))
+            {
+                Directional->SetAtmosphereSunLight(true);
+                Directional->SetAtmosphereSunLightIndex(0);
+                Directional->SetLightSourceAngle(1.5f);
+            }
             Lights.Add(Sun);
         }
         auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?.95f:.7f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?1.25f:1.0f);
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
@@ -476,7 +484,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
             if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
             {
                 auto* C=Fog->GetComponent();
-                C->SetFogDensity(.008f);C->SetFogHeightFalloff(.25f);
+                C->SetFogDensity(.005f);C->SetFogHeightFalloff(.25f);
                 C->SetFogInscatteringColor(FLinearColor(.46f,.49f,.52f));
                 C->SetStartDistance(1400.f);
                 Lights.Add(Fog);

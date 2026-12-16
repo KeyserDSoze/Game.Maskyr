@@ -150,7 +150,7 @@ switch($Action){
     'generate-materials' {
         Build-Target 'MaskyrEditor'
         $script=Join-Path $root 'src/unreal/Editor/generate_materials.py'
-        Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+        Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',"-script=$script")
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Materials/M_MaskyrStudy.uasset'))){throw 'Material not generated'}
     }
     'generate-review' {
@@ -211,9 +211,10 @@ switch($Action){
         $env:MASKYR_VERTICAL_REPORT=$geometry
         $env:MASKYR_DRESS_REPORT=$result
         try {
-            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_vertical.py')))
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_vertical.py')))
             if(!(Test-Path $result)){throw 'Dressing evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
+            if($e.artRevision -ne 3 -or $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid revision-three surface evidence'}
             if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or $e.canonicalBoxes -ne 33 -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt 400){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
