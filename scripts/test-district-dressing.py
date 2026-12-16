@@ -30,14 +30,14 @@ class DressingTests(unittest.TestCase):
         self.assertEqual(parts,dress.plan(data))
         self.assertEqual(before,repr(data))
         self.assertGreater(len(parts),120)
-        self.assertLessEqual(len(parts),400)
+        self.assertLessEqual(len(parts),448)
         self.assertEqual(len(parts),len({p["name"] for p in parts}))
         self.assertGreaterEqual(len({p["tone"] for p in parts}),6)
         for part in parts:
             self.assertFalse(part["collision"])
             self.assertTrue(all(math.isfinite(n) for n in part["center"]+part["size"]))
             self.assertTrue(all(n>0 for n in part["size"]))
-            self.assertTrue(dress.on_surface(part,data["boxes"][part["box"]]))
+            self.assertTrue(dress.valid_part(part,data["boxes"][part["box"]],data))
     def test_rejects_bad_geometry(self):
         for bad in ({"version":1}, {**layout(),"boxes":[]}, {**layout(),"map":"elsewhere"}):
             with self.assertRaises(ValueError):dress.plan(bad)

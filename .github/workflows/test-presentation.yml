@@ -23,13 +23,14 @@ jobs:
       - name: Surface dressing tests and actual canonical plan
         run: |
           python3 scripts/test-district-dressing.py
+          python3 scripts/test-district-market.py
           python3 - <<'PY'
           import json, pathlib, runpy
           planner=runpy.run_path("scripts/district-dressing.py")
           data=json.loads(pathlib.Path("TestResults/Unreal/vertical/district.json").read_text())
           parts=planner["plan"](data)
-          assert all(planner["on_surface"](p,data["boxes"][p["box"]]) for p in parts)
-          print("DISTRICT_DRESSING_PLAN",len(parts),"collision-free overlays,",len(data["boxes"]),"canonical boxes")
+          assert all(planner["valid_part"](p,data["boxes"][p["box"]],data) for p in parts)
+          print("DISTRICT_DRESSING_PLAN",len(parts),"collision-free details,",len(data["boxes"]),"canonical boxes")
           PY
       - name: Original model and audio sources
         run: |

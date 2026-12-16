@@ -83,7 +83,8 @@ for a in canonical:
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
     a.get_editor_property("static_mesh_component").set_material(0,m)
-old=[a for a in existing if a.get_actor_label().startswith("Maskyr_Dress_")]
+old=[a for a in existing if a.get_actor_label().startswith(
+    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_DressBatch_"))]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
     if a.get_actor_enable_collision():raise RuntimeError("Unexpected colliding dressing actor")
@@ -100,13 +101,15 @@ for p in parts:
     component.set_editor_property("can_ever_affect_navigation",False)
     component.set_material(0,materials[p["tone"]])
     component.set_mobility(unreal.ComponentMobility.STATIC)
-    # Thin, flush surface inlays should not add hundreds of shadow casters.
+    # Thin overlays should not add hundreds of shadow casters.
     component.set_editor_property("cast_shadow",False)
     a.set_actor_scale3d(unreal.Vector(*p["size"]))
+    if "rotation" in p:a.set_actor_rotation(unreal.Rotator(*p["rotation"]),False)
     if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
-        raise RuntimeError("Visual overlay unexpectedly collides")
+        raise RuntimeError("Visual detail unexpectedly collides")
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":len(parts),"canonicalBoxes":33,"collisionFree":True,
-    "artRevision":3,"surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
-unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED")
+    "artRevision":4,"decorationActors":len(parts),"batchingDeferred":True,
+    "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
+unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED parts=%d batching_deferred=true"%len(parts))
