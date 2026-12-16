@@ -7,6 +7,12 @@ namespace Game.Maskyr.MatchHarness;
 internal static class NativeTrainingHost
 {
     private sealed record Request(string Character,int Palette,string? Difficulty="standard");
+    internal static bool AllowsRequest(HttpRequest request)
+    {
+        if(request.Host.Host!="127.0.0.1"||request.Headers.ContainsKey("Forwarded")||
+           request.Headers.ContainsKey("X-Forwarded-For"))return false;
+        return !request.Headers.ContainsKey("Origin")||request.Headers["X-Maskyr-Native"].ToString()=="1";
+    }
     internal static async Task RunAsync(string[] args)
     {
         if(args.Length!=2||args[0] is not ("--native-training" or "--native-training-container")||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
@@ -21,8 +27,7 @@ internal static class NativeTrainingHost
         {
             // Container mode requires Docker loopback publication; ordinary host mode binds loopback.
             // Reject browser cross-origin and proxy headers.
-            if(context.Request.Host.Host!="127.0.0.1"||context.Request.Headers.ContainsKey("Origin")||
-               context.Request.Headers.ContainsKey("Forwarded")||context.Request.Headers.ContainsKey("X-Forwarded-For"))
+            if(!AllowsRequest(context.Request))
             {context.Response.StatusCode=400;return;}
             context.Response.Headers.CacheControl="no-store";
             await next();

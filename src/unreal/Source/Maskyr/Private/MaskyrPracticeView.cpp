@@ -181,8 +181,11 @@ bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTic
     if(!FGuid::ParseExact(Match,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid()||
        !FMaskyrPracticeWire::Ticket(InTicket)||Socket.IsValid())return false;
     ActiveMatch=Match;Ticket=InTicket;Status=bResuming?Local(TEXT("Reconnecting"),TEXT("Riconnessione")):Local(TEXT("Connecting"),TEXT("Connessione"));
+    TMap<FString,FString> UpgradeHeaders;
+    UpgradeHeaders.Add(TEXT("X-Maskyr-Native"),TEXT("1"));
     Socket=FWebSocketsModule::Get().CreateWebSocket(
-        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bVertical?TEXT("/vertical/match/"):bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
+        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bVertical?TEXT("/vertical/match/"):bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)),
+        FString(),UpgradeHeaders);
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);
     Socket->OnMessage().AddUObject(this,&AMaskyrPracticeView::OnMessage);
     Socket->OnConnectionError().AddUObject(this,&AMaskyrPracticeView::OnError);

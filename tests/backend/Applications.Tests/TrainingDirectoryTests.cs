@@ -1,9 +1,29 @@
 using Game.Maskyr.MatchHarness;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace Game.Maskyr.Applications.Tests;
 public sealed class TrainingDirectoryTests
 {
+    [Theory]
+    [InlineData("127.0.0.1",false,null,false,false,true)]
+    [InlineData("127.0.0.1",true,"1",false,false,true)]
+    [InlineData("127.0.0.1",true,null,false,false,false)]
+    [InlineData("127.0.0.1",true,"0",false,false,false)]
+    [InlineData("127.0.0.1",true,"1",true,false,false)]
+    [InlineData("127.0.0.1",true,"1",false,true,false)]
+    [InlineData("localhost",false,null,false,false,false)]
+    internal void NativeGuardAllowsOnlyMarkedOrigin(string host,bool origin,string? marker,bool forwarded,bool xForwarded,bool expected)
+    {
+        var context=new DefaultHttpContext();
+        context.Request.Host=new HostString(host);
+        if(origin)context.Request.Headers.Origin="http://127.0.0.1:8099";
+        if(marker is not null)context.Request.Headers["X-Maskyr-Native"]=marker;
+        if(forwarded)context.Request.Headers["Forwarded"]="for=127.0.0.1";
+        if(xForwarded)context.Request.Headers["X-Forwarded-For"]="127.0.0.1";
+        Assert.Equal(expected,NativeTrainingHost.AllowsRequest(context.Request));
+    }
+
     [Fact]
     public void AllocationIsBoundedAndReleasesOnlyTheMatchingSession()
     {
