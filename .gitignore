@@ -26,6 +26,7 @@ coverage/
 
 # Unreal generated/editor output
 /src/unreal/Binaries/
+/src/unreal/Build/
 /src/unreal/Intermediate/
 /src/unreal/Saved/
 /src/unreal/DerivedDataCache/

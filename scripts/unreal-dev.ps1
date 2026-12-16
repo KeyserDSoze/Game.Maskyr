@@ -150,7 +150,7 @@ switch($Action){
     'generate-materials' {
         Build-Target 'MaskyrEditor'
         $script=Join-Path $root 'src/unreal/Editor/generate_materials.py'
-        Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
+        Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',"-script=$script")
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Materials/M_MaskyrStudy.uasset'))){throw 'Material not generated'}
     }
     'generate-review' {

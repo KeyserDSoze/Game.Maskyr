@@ -38,13 +38,15 @@ def export(path,animated):
 for name in NAMES:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
+    for obj in list(scene.objects):bpy.data.objects.remove(obj,do_unlink=True)
     scene.render.fps=30
     scene.unit_settings.system="METRIC"
     scene.unit_settings.scale_length=1
     if "FINISHED" not in bpy.ops.import_scene.gltf(filepath=str(ROOT/("social-motion.gltf" if EXPANDED and name=="noble" else name+".gltf"))):
         raise RuntimeError("glTF import failed")
-    rigs=[o for o in scene.objects if o.type=="ARMATURE"]
-    meshes=[o for o in scene.objects if o.type=="MESH"]
+    imported=bpy.context.selected_objects
+    rigs=[o for o in imported if o.type=="ARMATURE"]
+    meshes=[o for o in imported if o.type=="MESH"]
     if len(rigs)!=1 or not meshes:raise RuntimeError("Expected one armature and skinned geometry")
     rig=rigs[0]
     rig.name="MaskyrRig"
@@ -55,7 +57,7 @@ for name in NAMES:
     for mesh in meshes:
         if not any(m.type=="ARMATURE" and m.object==rig for m in mesh.modifiers):
             raise RuntimeError("Unskinned imported mesh")
-    for material in bpy.data.materials:material.name=name+"_"+material.name
+    for material in list(bpy.data.materials):material.name=name+"_"+material.name
     actions=list(bpy.data.actions)
     animation=rig.animation_data_create()
     for track in list(animation.nla_tracks):animation.nla_tracks.remove(track)

@@ -34,8 +34,9 @@ def import_one(path,dest,kind,skeleton=None):
     options.set_editor_property("import_mesh",mesh)
     options.set_editor_property("import_as_skeletal",True)
     options.set_editor_property("import_animations",not mesh)
-    options.set_editor_property("import_materials",mesh)
+    options.set_editor_property("import_materials",False)
     options.set_editor_property("import_textures",False)
+    options.set_editor_property("create_physics_asset",False)
     if skeleton:options.set_editor_property("skeleton",skeleton)
     task.set_editor_property("filename",str(path))
     task.set_editor_property("destination_path",dest)
@@ -89,7 +90,9 @@ for name in characters:
     linked=mesh.get_editor_property("skeleton")
     if not isinstance(linked,unreal.Skeleton):raise RuntimeError("Missing skeleton")
     if skeleton and linked.get_path_name()!=skeleton.get_path_name():raise RuntimeError("Rig mismatch")
-    skeleton=linked
+    if skeleton is None:
+        skeleton=linked
+        if not assets.save_loaded_asset(skeleton,only_if_is_dirty=False):raise RuntimeError("Skeleton save failed")
     if expanded:assign_surface_materials(mesh,name,meshroot+"/"+name)
     manifest["characters"][name]=record(mesh)
 manifest["skeleton"]=skeleton.get_path_name()
