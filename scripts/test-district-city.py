@@ -50,6 +50,18 @@ class CityTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertFalse(dressing.valid_part({**basin,field:value},data["boxes"][basin["box"]],data))
 
+    def test_plan_validator_rejects_duplicate_malformed_and_colliding_visuals(self):
+        data=fixtures.layout();parts=dressing.plan(data)
+        self.assertTrue(dressing.valid_plan(parts,data))
+        for invalid in (
+            parts+[dict(parts[0])],
+            [{**parts[0],"shape":"ImportedAsset"}],
+            [{**parts[0],"collision":True}],
+            [{**parts[0],"center":[80,0,1]}]
+        ):
+            with self.subTest(invalid=invalid[-1].get("name")):
+                self.assertFalse(dressing.valid_plan(invalid,data))
+
     def test_editor_uses_engine_primitives_and_reports_native_review_gate(self):
         editor=(ROOT/"src/unreal/Editor/dress_vertical.py").read_text(encoding="utf-8")
         launcher=(ROOT/"scripts/unreal-dev.ps1").read_text(encoding="utf-8")

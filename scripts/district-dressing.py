@@ -55,7 +55,8 @@ def valid_part(part,box,data):
         not all(type(v) in (float,int) and math.isfinite(v) for v in center+size) or min(size)<=0):
         return False
     if "assembly" not in part:
-        return name.startswith("Maskyr_Dress_") and on_surface(part,box)
+        allowed={"name","box","axis","sign","center","size","tone","collision","feature","zone","building"}
+        return set(part).issubset(allowed) and name.startswith("Maskyr_Dress_") and on_surface(part,box)
     assembly=part.get("assembly")
     if not isinstance(assembly,str) or part.get("collision") is not False:
         return False
@@ -86,6 +87,21 @@ def valid_part(part,box,data):
     if any(abs(v)>45 for v in rotation):return False
     bounds=((-40.2,40.2),(-30.2,30.2),(-.5,18.0))
     return all(low[i]>=bounds[i][0] and high[i]<=bounds[i][1] for i in range(3))
+
+def valid_plan(parts,data):
+    """Reject duplicate labels, malformed pieces and any gameplay collision."""
+    if not isinstance(parts,list) or not isinstance(data,dict) or not isinstance(data.get("boxes"),list):
+        return False
+    names=set()
+    for part in parts:
+        if not isinstance(part,dict):return False
+        name=part.get("name")
+        if not isinstance(name,str) or name in names:return False
+        index=part.get("box")
+        if type(index) is not int or not 0<=index<len(data["boxes"]):return False
+        if not valid_part(part,data["boxes"][index],data):return False
+        names.add(name)
+    return True
 
 def plan(data):
     if data.get("version")!=2 or data.get("map")!="hollow-district-v2-study" or len(data.get("boxes",[]))!=33:
@@ -287,4 +303,5 @@ def plan(data):
             add_city("lamp-globe",[x,y,3.30],[.38,.38,.38],"PlasterCream","LampGlobe","Sphere")
             add_city("lamp-cap",[x,y,3.66],[.50,.50,.30],"RoofTile","LampCap","Cone")
     if len(parts)>640:raise ValueError("Dressing budget exceeded")
+    if not valid_plan(parts,data):raise ValueError("Invalid visual-only district plan")
     return parts
