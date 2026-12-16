@@ -19,8 +19,8 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f),1.f);
     TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,5.f),1.f);
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
-    TestTrue(TEXT("Forward X rotation"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,0,0),.01f));
-    TestTrue(TEXT("Forward Y rotation"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,90,0),.01f));
+    TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
+    TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));
     TestTrue(TEXT("Stationary talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,false,false,true)==C::TalkIdle);
     TestTrue(TEXT("Moving talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),.65f,false,false,true)==C::TalkWalk);
     TestTrue(TEXT("Combat overrides talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,true,false,true)==C::Strike);

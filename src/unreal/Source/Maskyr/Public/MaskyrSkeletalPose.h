@@ -81,7 +81,8 @@ public:
     static FQuat FacingRotation(const FVector2D& Facing)
     {
         if(Facing.ContainsNaN()||Facing.SizeSquared()<.000001)return FQuat::Identity;
-        return FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Facing.Y,Facing.X)),0).Quaternion();
+        constexpr double AssetYawOffset=-90;
+        return FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Facing.Y,Facing.X))+AssetYawOffset,0).Quaternion();
     }
     static uint8 ClipIndex(EMaskyrSkeletalClip Clip)
     {return static_cast<uint8>(Clip);}
