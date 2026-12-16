@@ -33,7 +33,7 @@ void AMaskyrPracticeView::CancelTraining()
 }
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=SocialCandidate=0;
+    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
@@ -156,7 +156,9 @@ void AMaskyrPracticeView::GameMenuTick()
 }
 void AMaskyrPracticeView::RequestTraining()
 {
-    if(!bGameMenu||TrainingRequest.IsValid())return;
+    const bool bFromProfile=bMenuMode&&bInMenu;
+    if((!bGameMenu&&!bFromProfile)||TrainingRequest.IsValid())return;
+    if(VerticalCharacter.IsEmpty())VerticalCharacter=Choices[TrainingChoice];
     auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
     TrainingRequest=FHttpModule::Get().CreateRequest();
@@ -171,7 +173,8 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
 {
     if(Request!=TrainingRequest)return;
     TrainingRequest.Reset();
-    if(!bGameMenu)return;
+    const bool bFromProfile=bMenuMode&&bInMenu;
+    if(!bGameMenu&&!bFromProfile)return;
     FString Match,Key,ReceivedMode,ReceivedDifficulty;TSharedPtr<FJsonObject> Root;
     if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContentAsString().Len()>2048||
        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Root)||!Root.IsValid()||
@@ -181,9 +184,20 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
     {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
     Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;
     ConfigureGameMenuPresentation(false);
+    if(bFromProfile)
+    {
+        bInMenu=false;bVertical=bSocialCatalog=bSoloTraining=true;MatchPort=8099;VerticalLinks.Empty();
+        if(!IsValid(Stage)||!Stage->EnableSkinned(true))
+        {ReturnToMenu();Status=L(TEXT("Local character pack unavailable. Rebuild graphics and retry."),TEXT("Personaggi locali non disponibili. Rigenera la grafica e riprova."));return;}
+        if(!LoadVerticalLayout())
+        {ReturnToMenu();Status=L(TEXT("Local map unavailable. Rebuild graphics and retry."),TEXT("Mappa locale non disponibile. Rigenera la grafica e riprova."));return;}
+    }
     if(IsValid(Stage))Stage->ResetMatchBodies();PreviewChoice=-1;
     if(!BuildMap(TEXT("hollow-district-v2-study"))||!ConnectMatch(Match,Key))
-    {EnterGameMenu();Status=L(TEXT("Unable to start training"),TEXT("Impossibile avviare allenamento"));}
+    {
+        if(bMenuMode){ReturnToMenu();Status=L(TEXT("Unable to start local test"),TEXT("Impossibile avviare il test locale"));}
+        else{EnterGameMenu();Status=L(TEXT("Unable to start training"),TEXT("Impossibile avviare allenamento"));}
+    }
 }
 
 void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
@@ -208,7 +222,8 @@ bool AMaskyrPracticeView::ReviewCaptureTick(double Now)
 {
     if(ReviewCaptureFile.IsEmpty())return false;
     if(ReviewCaptureStarted==0)ReviewCaptureStarted=Now;
-    if(!bReviewCaptureRequested&&Now-ReviewCaptureStarted>=3.0&&IsValid(Stage)&&PreviewChoice==TrainingChoice)
+    const bool bReady=bReviewHome?bInMenu:IsValid(Stage)&&PreviewChoice==TrainingChoice;
+    if(!bReviewCaptureRequested&&Now-ReviewCaptureStarted>=3.0&&bReady)
     {
         FScreenshotRequest::RequestScreenshot(ReviewCaptureFile,true,false);
         bReviewCaptureRequested=true;
@@ -263,7 +278,7 @@ void AMaskyrPracticeView::OnTrainingResult(FHttpRequestPtr Request,FHttpResponse
 void AMaskyrPracticeView::ReviewTrainingTick(double Now)
 {
     if(ReviewCaptureStarted==0)ReviewCaptureStarted=Now;
-    if(Now-ReviewCaptureStarted>35.||bFailed){FPlatformMisc::RequestExit(false);return;}
+    if(Now-ReviewCaptureStarted>75.||bFailed){FPlatformMisc::RequestExit(false);return;}
     if(bGameMenu&&!bReviewTrainingStarted)
     {bReviewTrainingStarted=true;RequestTraining();return;}
     if(!VerticalLatest.IsSet()||!IsValid(Stage))return;

@@ -40,4 +40,7 @@ if($LASTEXITCODE -ne 0){throw 'Docker Compose failed'}
 $health=Invoke-RestMethod 'http://127.0.0.1:8099/health/training' -TimeoutSec 5
 if(!$health.nativeClient -or $health.catalog -ne 'social-v2'){throw 'Training service not ready'}
 Write-Output 'Maskyr local stack ready. Training service: 127.0.0.1:8099'
-if(!$ServerOnly){Start-Process -FilePath $GameExe -WorkingDirectory (Split-Path $GameExe)}
+if(!$ServerOnly){
+    & python (Join-Path $root 'scripts/unreal-menu.py') --game-exe $GameExe
+    if($LASTEXITCODE -ne 0){throw 'Packaged home launcher failed'}
+}

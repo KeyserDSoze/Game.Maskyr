@@ -21,6 +21,9 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Terminal has no live action"),FMaskyrPresentation::Hint(F,true,true,true)==H::None);
     TestEqual(TEXT("Remaining time rounds up"),FMaskyrPresentation::Clock(59999),FString(TEXT("01:00")));
     TestEqual(TEXT("Negative time clamped"),FMaskyrPresentation::Clock(-1),FString(TEXT("00:00")));
+    TestEqual(TEXT("No strike camera before windup"),FMaskyrPresentation::StrikeCameraPulse(-1),0.f);
+    TestTrue(TEXT("Strike camera reaches a bounded peak"),FMaskyrPresentation::StrikeCameraPulse(.5f)>.99f);
+    TestTrue(TEXT("Strike camera stays at zero after recovery"),FMath::Abs(FMaskyrPresentation::StrikeCameraPulse(1))<.0001f);
     const auto Compact=FMaskyrPresentation::Layout(640,360);
     const auto Large=FMaskyrPresentation::Layout(1920,1080);
     TestTrue(TEXT("Responsive panels"),Compact.Scale<Large.Scale&&Compact.PanelWidth<=640-2*Compact.Margin&&Large.PanelWidth<=1920-2*Large.Margin);
@@ -41,6 +44,10 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Hints click"),OptionsAction(Menu.Hints),EMaskyrGameMenuAction::Hints);
     TestEqual(TEXT("Close options click"),OptionsAction(Menu.CloseOptions),EMaskyrGameMenuAction::CloseOptions);
     TestEqual(TEXT("Menu outside hit"),Menu.MainActionAt(0,0),EMaskyrGameMenuAction::None);
+    const auto Home=FMaskyrPresentation::HomeMenu(1280,720);
+    TestEqual(TEXT("Home sign in click"),Home.ActionAt(Home.SignIn.X+1,Home.SignIn.Y+1),EMaskyrHomeMenuAction::SignIn);
+    TestEqual(TEXT("Home local test click"),Home.ActionAt(Home.LocalTest.X+1,Home.LocalTest.Y+1),EMaskyrHomeMenuAction::LocalTest);
+    TestEqual(TEXT("Home outside hit"),Home.ActionAt(0,0),EMaskyrHomeMenuAction::None);
     FMaskyrScorePulse P;P.Observe(0,0);P.Observe(120,1);
     TestEqual(TEXT("Own score event"),P.Delta,120);
     TestTrue(TEXT("Visible pulse"),P.Opacity(1.5)>0);

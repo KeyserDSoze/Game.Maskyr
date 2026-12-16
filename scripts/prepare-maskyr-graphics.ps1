@@ -26,9 +26,11 @@ if(!$DryRun){
 $targets=@(
     'src\unreal\Content\Generated\Materials',
     'src\unreal\Content\Generated\DistrictSurfaces',
+    'src\unreal\Content\Generated\RenaissanceKit',
     'src\unreal\Content\Maskyr\Maps\HollowDistrictStudy.umap',
     'src\unreal\Content\Maskyr\Training\district.json',
     'TestResults\Unreal\vertical',
+    'TestResults\Unreal\renaissance',
     'src\unreal\Saved\Cooked',
     'src\unreal\Saved\StagedBuilds',
     'src\unreal\DerivedDataCache'

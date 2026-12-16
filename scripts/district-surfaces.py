@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 import zlib
 
 SIZE=256
-KINDS=("Masonry","Paving")
+KINDS=("Masonry","Paving","Roofing")
 CHANNELS=("Color","Normal","Roughness")
 KEYS=tuple(k+c for k in KINDS for c in CHANNELS)
 
@@ -23,6 +23,8 @@ def height(kind,x,y):
         w,h=64,32
     elif kind=="Paving":
         w,h=32,32
+    elif kind=="Roofing":
+        w,h=32,16
     else:
         raise ValueError("Unknown district material")
     row=int(y//h);u=(x+(row%2)*w/2)%w;v=y%h
@@ -43,7 +45,7 @@ def sample(kind,channel,x,y):
         return tuple(byte((v/n*.5+.5)*255) for v in (-dx,-dy,1))
     if channel=="Roughness":
         return (byte(224-30*h),)*3
-    base=(173,161,142) if kind=="Masonry" else (145,140,130)
+    base=(173,161,142) if kind=="Masonry" else (145,140,130) if kind=="Paving" else (139,63,42)
     return tuple(byte(c*(.77+.68*h)) for c in base)
 
 def chunk(tag,data):
@@ -59,7 +61,7 @@ def surface_plan(index,size):
     if type(index) is not int or not 0<=index<33 or len(size)!=3 or not all(
         type(n) in (float,int) and math.isfinite(n) and 0<n<=100 for n in size):
         raise ValueError("Invalid canonical surface")
-    return ("Paving" if index==0 else "Timber" if index>=5 and size[2]<=.21 else "Masonry",
+    return ("Paving" if index==0 else "Roofing" if index>=5 and size[2]<=.21 else "Masonry",
             max(1.,round(max(size)/2,2)))
 
 def https(value):
@@ -103,7 +105,7 @@ def local_pack(manifest):
     if not isinstance(doc["author"],str) or not doc["author"].strip() or not all(https(doc[k]) for k in ("source","licenseEvidence")):
         raise ValueError("Missing author/source/license evidence")
     if not isinstance(doc["files"],dict) or set(doc["files"])!=set(KEYS):
-        raise ValueError("All six channels required")
+        raise ValueError("All district material channels required")
     payload={};sizes={}
     for key in KEYS:
         e=doc["files"][key]

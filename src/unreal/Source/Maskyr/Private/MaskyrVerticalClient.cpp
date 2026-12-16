@@ -1,5 +1,6 @@
 #include "MaskyrPracticeView.h"
 #include "MaskyrStudyStage.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
@@ -69,7 +70,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
            FMath::Abs(End[0])>40||FMath::Abs(End[1])>30||End[2]<-2||End[2]>18)return false;
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:.4f,bClimb});
+        const bool bDrop=Kind==TEXT("drop");
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:.4f,bClimb,bDrop});
     }
     return true;
 }
@@ -88,7 +90,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     IncomingCue.Observe(Frame.Tick,Frame.IncomingUntil,Frame.State==TEXT("running")&&Frame.bAlive);
     if(Frame.State==TEXT("aborted"))
     {
-        Visuals.Empty();Freeze();bTerminal=true;NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");
+        Visuals.Empty();Freeze();bTerminal=true;NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");
         Status=LocalV(TEXT("Match aborted"),TEXT("Partita interrotta"));
     }
     else if(Frame.State==TEXT("waiting"))Status=LocalV(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
@@ -119,7 +121,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
         if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
         if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %s"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),*Look(Frame.TargetAppearance));
-        if(bTerminal){Freeze();NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
+        if(bTerminal){Freeze();NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
@@ -131,7 +133,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
-    NearbyLink=NearbyClimbLink=0;SocialCandidate=0;bStrikeHint=false;
+    NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -181,7 +183,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     Nearby.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
             SocialCandidate=FMaskyrViewControls::ChooseSocial(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,LockedId,Nearby);
         }
-        double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max();
+        double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max(),NearestDrop=TNumericLimits<double>::Max();
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
             {
@@ -189,6 +191,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(D>L.Radius)continue;
                 if(D<Nearest){Nearest=D;NearbyLink=L.Id;}
                 if(L.bClimb&&D<NearestClimb){NearestClimb=D;NearbyClimbLink=L.Id;}
+                if(L.bDrop&&D<NearestDrop){NearestDrop=D;NearbyDropLink=L.Id;}
             }
         if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
@@ -202,6 +205,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     if(NearbyClimbLink){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyClimbLink;}
                     else VerticalAction=TEXT("jump");
                 }
+                else if(NearbyDropLink&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
@@ -235,7 +239,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             Origin=V->Position;FVector Aim=Origin+FVector(0,0,45);
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Aim,L->Position);}
-            const FVector Desired=Controls.Camera(Origin);
+            const float StrikePhase=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
+            const float Cinematic=FMaskyrPresentation::StrikeCameraPulse(StrikePhase);
+            const FVector NaturalDesired=Controls.Camera(Origin);
+            const FVector Desired=FMath::Lerp(NaturalDesired,Aim,.075f*Cinematic);
             FHitResult Hit;
             // Keep the entire camera sphere on the near side of authoritative geometry.
             const double Length=FVector::Dist(Aim,Desired);
@@ -247,6 +254,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;
             SetActorLocationAndRotation(Safe,Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation());
+            Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic,FMath::Clamp(Dt,0.f,.25f),16.f));
         }
     TArray<FMaskyrStepRequest> TalkRequests,StepRequests,SwingRequests;
     Stage->BeginBodies();

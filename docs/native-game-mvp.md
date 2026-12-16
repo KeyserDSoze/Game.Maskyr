@@ -1,6 +1,6 @@
 # Maskyr — native Windows MVP
 
-The actual game is the Unreal Win64 client. The overhead browser prototype remains only a diagnostic for gameplay rules; it is not Unreal or the release target. The current native menu provides Training (Deathmatch, one human and three AI opponents) in the Hollow District. Other online modes are not exposed in this packaged menu yet.
+The actual game is the Unreal Win64 client. The overhead browser prototype remains only a diagnostic for gameplay rules; it is not Unreal or the release target. The packaged Home screen provides optional local OIDC profile login and an account-free Local Test (Deathmatch, one human and three AI opponents) in the Renaissance Hollow District.
 
 ## Build and launch locally
 
@@ -13,7 +13,9 @@ $env:MASKYR_BLENDER = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.e
 .\scripts\start-maskyr.ps1 -BuildPackage
 ```
 
-Set the paths to the actual local installations. This prepares original materials, audio, generated map, eight skinned meshes and thirteen clips; packages Win64 Development using UAT; archives the build and SHA-256; starts the full local Compose configuration and opens the packaged Maskyr.exe. Package generation deliberately refuses to overwrite an existing output or conflicting generated assets. Use a fresh version/output or clean generated workspace if necessary. Actual engine packaging must succeed before a game executable is available.
+Set the paths to the actual local installations. This prepares materials, audio, the generated map, eight skinned meshes and thirteen clips; packages Win64 Development using UAT; archives the build and SHA-256; starts the full local Compose configuration; and opens Maskyr through the loopback profile companion. Package generation deliberately refuses to overwrite an existing output or conflicting generated assets. Use a fresh version/output or clean generated workspace if necessary. Actual engine packaging must succeed before a game executable is available.
+
+The optional CC0 presentation pass is enabled when `MASKYR_RENAISSANCE_KIT` points to the locally downloaded Quaternius Standard FBX directory and `MASKYR_DISTRICT_CC0_MANIFEST` points to the generated ambientCG manifest. `scripts\fetch-maskyr-renaissance-assets.ps1` prepares both under ignored `art/local/renaissance/`; the public repository contains no third-party binary payload. If either is not configured, packaging follows the original project-authored baseline and fails closed when evidence becomes stale.
 
 After a graphics change on `main`, use the explicit clean graphics path:
 
@@ -46,7 +48,7 @@ The stack includes PostgreSQL, migrations, API, local Keycloak and its database,
 
 ## In-game flow
 
-Open Maskyr.exe, use Left/Right for character, P for 4/6/8 distinct looks, D for Beginner/Standard/Expert, O for options and Enter to launch Training. Local choices persist (not account unlocks). The match contains three AI players, 24 civilians and the existing social mechanics. ESC during play leaves the match; Enter on the end screen returns to the main menu. Start again without restarting Docker. At completion the native client requests the matching terminal four-slot scorecard; tied ranks are explicit and a failed lookup never invents scores (R retries up to three requests). Multiplayer login/lobby and persistent competitive leaderboard remain subsequent work. See [training policies and capture](native-training-review.md).
+`start-maskyr.ps1` opens Home. Click/Enter Sign in for the existing local OIDC profile, or press T / click Local Test without an account. Home profile tokens stay in the loopback Python companion and are never copied into the Unreal training process. The local match contains three AI players, 24 civilians and the existing social mechanics. WASD moves, Shift runs, Space jumps or climbs, C drops from a ledge, R uses any nearby traversal link, E strikes and F parries. ESC during play returns to Home, as does Enter on the end screen. At completion the native client requests the matching terminal four-slot scorecard; tied ranks are explicit and a failed lookup never invents scores (R retries up to three requests). Running `Maskyr.exe` without the companion remains the no-broker training fallback. See [training policies and capture](native-training-review.md).
 
 The client is Unreal, while the Docker-hosted authoritative simulation currently uses the existing managed reference collision world; native Chaos simulation in a Linux server container is not implemented. The previous native Windows worker remains a separate verification path.
 
@@ -74,7 +76,7 @@ Do not tag just to run tests: use test-game-* or .github/test-game-checkpoint.tx
 UE 5.9 has experimental Wasm/WebGPU support, requiring a compatible source build and browser renderer/toolchain. This is a separate future portability investigation (static hosting for packaged assets, HTTPS and suitable isolation headers, backend networking). Pixel Streaming instead runs UE remotely on a GPU. Neither replaces the Win64 MVP.
 
 ## Presentation increment
-Packaging also applies the deterministic facade/paving dressing pass. The native menu previews the selected character; mouse orbit, wheel zoom, contextual HUD, phase-continuous locomotion and spatial footsteps are now implemented in source. F9 requests a local screenshot. See [native client presentation](native-client-presentation.md) for reproduction and visual acceptance gates. Actual native compilation/cook/playtest remains required.
+Packaging can apply the deterministic facade/paving pass plus the collision-free Quaternius Renaissance layer: two accessible houses, connected perimeter facades, roofs, chimneys, balconies, shutters, market props and visible traversal anchors. Authoritative collision remains the original 33 boxes and 16 links. The native menu previews the selected character; mouse orbit, wheel zoom, contextual climb/drop HUD, phase-continuous locomotion, bounded strike camera framing and spatial footsteps are implemented in source. F9 requests a local screenshot. See [native client presentation](native-client-presentation.md) for reproduction and visual acceptance gates. Actual native compilation/cook/playtest remains required.
 
 ## Native art revision 2 (#133)
 The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.

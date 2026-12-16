@@ -52,7 +52,7 @@ void AMaskyrPracticeHUD::DrawHUD()
     if(W<320||H<200)return;
     const float S=FMath::Clamp(W/1000.f,.65f,1.3f);
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
-    if(View->IsNativeGame()||View->IsVerticalStudy())
+    if((View->IsNativeGame()&&!View->HasMainMenu())||View->IsVerticalStudy())
     {
         const auto L=FMaskyrPresentation::Layout(W,H);const float U=L.Scale,M=L.Margin,P=L.PanelWidth;
         const FLinearColor Panel(.025f,.032f,.037f,.92f),Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
@@ -214,7 +214,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
             case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
             case HintKind::Traverse:Hint=View->HasNearbyClimb()?
-                Local(TEXT("SPACE / R   CLIMB"),TEXT("SPAZIO / R   SCALA")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+                Local(TEXT("SPACE / R   CLIMB"),TEXT("SPAZIO / R   SCALA")):View->HasNearbyDrop()?
+                    Local(TEXT("C / R   DROP"),TEXT("C / R   SCENDI")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
             case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
@@ -245,7 +246,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
         DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
-        Center(Local(TEXT("Mouse  Camera  |  Space  Jump / Climb  |  G  Social  |  R  Traverse  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta / Scala  |  G  Sociale  |  R  Attraversa  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        Center(Local(TEXT("Mouse  Camera  |  Space  Jump / Climb  |  G  Social  |  R  Traverse  |  C  Drop  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta / Scala  |  G  Sociale  |  R  Attraversa  |  C  Scendi  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())
         {
@@ -260,14 +261,43 @@ void AMaskyrPracticeHUD::DrawHUD()
     if(View->IsMainMenu())
     {
         const auto& M=View->MenuView();
-        DrawRect(Ink,12,58,W>=1000?W*.61f:W-24,H-80);
-        float Y=70;
+        const auto Home=FMaskyrPresentation::HomeMenu(W,H);
+        const float U=Home.Scale,X=Home.PanelX,Y0=Home.PanelY,Width=Home.PanelWidth;
+        float MouseX=0,MouseY=0;
+        const bool bMouse=PlayerOwner->GetMousePosition(MouseX,MouseY);
+        const auto Hover=bMouse?Home.ActionAt(MouseX,MouseY):EMaskyrHomeMenuAction::None;
+        DrawRect(FLinearColor(.025f,.032f,.037f,.94f),X,Y0,Width,215*U);
+        DrawRect(Gold,X,Y0,Width,2*U);
+        DrawText(TEXT("M A S K Y R"),Gold,X+20*U,Y0+18*U,nullptr,2.2f*U,false);
+        DrawText(Local(TEXT("PLAY  |  PROFILE  |  LOCAL TEST"),TEXT("GIOCA  |  PROFILO  |  TEST LOCALE")),
+            FLinearColor(.72f,.74f,.72f),X+20*U,Y0+63*U,nullptr,.78f*U,false);
+        auto HomeButton=[&](const FMaskyrMenuRect& R,EMaskyrHomeMenuAction Action,const FString& Label,bool bPrimary)
+        {
+            const bool bHover=Hover==Action;
+            DrawRect(bHover?(bPrimary?FLinearColor(.42f,.31f,.15f,1):FLinearColor(.12f,.14f,.14f,1)):
+                (bPrimary?FLinearColor(.22f,.16f,.08f,.98f):FLinearColor(.045f,.055f,.062f,.98f)),R.X,R.Y,R.Width,R.Height);
+            DrawRect(bHover?FLinearColor::White:Gold,R.X,R.Y,R.Width,FMath::Max(1.f,U));
+            float TW=0,TH=0;GetTextSize(Label,TW,TH,nullptr,.9f*U);
+            DrawText(Label,bHover?FLinearColor::White:Gold,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,nullptr,.9f*U,false);
+        };
+        if(M.State==TEXT("signed-out"))
+            HomeButton(Home.SignIn,EMaskyrHomeMenuAction::SignIn,Local(TEXT("ENTER / CLICK  SIGN IN"),TEXT("INVIO / CLIC  ACCEDI")),false);
+        else
+            HomeButton(Home.SignIn,EMaskyrHomeMenuAction::None,M.State==TEXT("ready")?
+                Local(TEXT("PROFILE ONLINE"),TEXT("PROFILO ONLINE")):M.State.ToUpper(),false);
+        const bool bLocalAvailable=M.State==TEXT("signed-out")||M.State==TEXT("ready");
+        if(bLocalAvailable)
+            HomeButton(Home.LocalTest,EMaskyrHomeMenuAction::LocalTest,
+                View->IsTrainingBusy()?Local(TEXT("PREPARING LOCAL TEST..."),TEXT("PREPARAZIONE TEST LOCALE...")):
+                    Local(TEXT("T / CLICK  LOCAL TEST — NO LOGIN"),TEXT("T / CLIC  TEST LOCALE — SENZA ACCESSO")),true);
+        DrawRect(Ink,X,Y0+225*U,W>=1000?W*.61f-X:W-2*X,H-Y0-245*U);
+        float Y=Y0+235*U;
         auto Line=[&](const FString& Text,FLinearColor Color=FLinearColor::White)
-        {DrawText(Text,Color,24,Y,nullptr,S,false);Y+=28*S;};
-        Line(Local(TEXT("MASKYR — LOCAL DEVELOPMENT"),TEXT("MASKYR — SVILUPPO LOCALE")),Gold);
+        {DrawText(Text,Color,X+12*U,Y,nullptr,S,false);Y+=28*S;};
+        Line(Local(TEXT("PROFILE AND PROGRESSION"),TEXT("PROFILO E PROGRESSIONE")),Gold);
         if(M.bError)Line(Local(TEXT("Request failed. Check local services or retry."),TEXT("Richiesta fallita. Controlla i servizi o riprova.")),Gold);
         if(M.bBusy)Line(Local(TEXT("Please complete the current action / browser login"),TEXT("Completa l'azione o l'accesso nel browser")));
-        if(M.State==TEXT("signed-out"))Line(Local(TEXT("ENTER — Sign in with browser"),TEXT("INVIO — Accedi dal browser")));
+        if(M.State==TEXT("signed-out"))Line(Local(TEXT("Sign in is optional. Local Test starts directly."),TEXT("L'accesso è facoltativo. Il Test locale parte direttamente.")));
         else if(M.State==TEXT("ready"))
         {
             Line(FString::Printf(TEXT("%s %d | XP %lld"),*Local(TEXT("Level"),TEXT("Livello")),M.Level,static_cast<long long>(M.Xp)));
@@ -280,7 +310,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             Line(Local(TEXT("P — Join practice queue"),TEXT("P — Coda allenamento")));
             if(M.bRankedEnabled)Line(Local(TEXT("R — Join competitive queue"),TEXT("R — Coda competitiva")));
             Line(Local(TEXT("L — Create lobby | J — Join from clipboard"),TEXT("L — Crea lobby | J — Unisciti da appunti")));
-            Line(Local(TEXT("H — Recent history | T — Refresh result"),TEXT("H — Cronologia | T — Aggiorna risultato")));
+            Line(Local(TEXT("H — Recent history | U — Refresh result"),TEXT("H — Cronologia | U — Aggiorna risultato")));
             if(M.bResultPending)Line(Local(TEXT("Result not yet confirmed"),TEXT("Risultato non ancora confermato")),Gold);
             if(M.Receipt.IsSet())
             {

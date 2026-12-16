@@ -40,6 +40,30 @@ if(!(Test-Path $map)){
 }
 $geometry=Get-Content $report -Raw | ConvertFrom-Json
 if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne 33 -or $geometry.links -ne 16){throw 'Invalid map evidence'}
+$renaissance=$env:MASKYR_RENAISSANCE_KIT
+$renaissanceReport=Join-Path $root 'TestResults/Unreal/renaissance/import.json'
+$renaissanceContent=Join-Path $content 'Generated/RenaissanceKit'
+if($renaissance){
+    $renaissance=[IO.Path]::GetFullPath($renaissance)
+    if(!(Test-Path -LiteralPath $renaissance -PathType Container)){throw "Renaissance kit directory missing: $renaissance"}
+    $env:MASKYR_RENAISSANCE_KIT=$renaissance
+    $needImport=!(Test-Path $renaissanceContent -PathType Container) -or !(Test-Path $renaissanceReport -PathType Leaf)
+    if(!$needImport){
+        $evidence=Get-Content $renaissanceReport -Raw | ConvertFrom-Json
+        $needImport=$false
+        if($evidence.version -ne 1 -or $evidence.artRevision -ne 6 -or
+           [IO.Path]::GetFullPath($evidence.sourceDirectory) -ine $renaissance){throw 'Renaissance kit evidence is stale; run -RebuildGraphics'}
+        foreach($entry in @($evidence.sourceSha256.PSObject.Properties)){
+            $file=Join-Path $renaissance $entry.Name
+            if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $entry.Value){
+                throw 'Renaissance FBX evidence is stale; run -RebuildGraphics'
+            }
+        }
+        if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 19 -or @($evidence.assets.PSObject.Properties).Count -ne 19){throw 'Incomplete Renaissance kit evidence'}
+    }
+    if($needImport){RunDev @('import-renaissance-kit')}
+    if(!(Test-Path $renaissanceReport -PathType Leaf)){throw 'Renaissance import evidence missing'}
+}
 RunDev @('dress-vertical')
 $meshes=Join-Path $content 'Maskyr/Characters/GeneratedSocialV2'
 $animations=Join-Path $content 'Maskyr/Animations/GeneratedSocialV2'
@@ -94,10 +118,10 @@ $metadata=@{version=$Version;configuration='Development';platform='Win64';commit
 $metadata | ConvertTo-Json | Set-Content (Join-Path $game.Directory.FullName 'Maskyr-build.json') -Encoding utf8
 @'
 MASKYR - Local MVP preview (Windows x64)
-Start the matching server stack from the repository with scripts/start-maskyr.ps1 -ServerOnly.
-Then run Maskyr.exe. Click the menu buttons or use Enter to start training, Left/Right to select a character, P for palette, D for difficulty and O for settings.
-Training is local and does not require an account, login or cloud service. The profile/login, persistent progression and multiplayer lobby flows are not included in this preview.
-The terminal scorecard is local and does not award XP or rating.
+Start from the repository with scripts\start-maskyr.ps1. It starts the local stack and the same Home screen used by the installed game: sign in for the optional profile, or click Local Test without an account.
+In Local Test, use WASD to walk, Shift to run, Space to jump or climb, C to drop from a ledge, E to strike and ESC to return to Home.
+The profile broker keeps OIDC tokens outside the Unreal process. Training is local and never awards XP or rating.
+Running Maskyr.exe directly is the no-broker training fallback and skips Home sign-in.
 This is a portable Development package, not a signed installer or production multiplayer release.
 '@ | Set-Content (Join-Path $game.Directory.FullName 'README-PLAY.txt') -Encoding utf8
 $zip="$Output.zip"

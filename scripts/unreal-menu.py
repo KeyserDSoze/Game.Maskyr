@@ -425,12 +425,34 @@ def serve(controller,key):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--editor",required=True,type=Path)
+    target=parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--editor",type=Path)
+    target.add_argument("--game-exe",type=Path)
     parser.add_argument("--ranked",action="store_true")
     parser.add_argument("--resume",action="store_true")
+    parser.add_argument("--capture-home",type=Path)
     args=parser.parse_args()
-    editor=args.editor.resolve()
-    require(editor.is_file() and editor.name.lower()=="unrealeditor.exe")
+    target=None
+    cwd=None
+    if args.editor is not None:
+        require(args.capture_home is None)
+        editor=args.editor.resolve()
+        require(editor.is_file() and editor.name.lower()=="unrealeditor.exe")
+        project=ROOT/"src/unreal/Maskyr.uproject"
+        target=[str(editor),str(project),
+            "/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
+            "-game","-MaskyrLocalPractice","-MaskyrMenu","-windowed","-ResX=1280","-ResY=720","-NoSplash"]
+        cwd=project.parent
+    else:
+        game=args.game_exe.resolve()
+        require(game.is_file() and game.name.lower()=="maskyr.exe")
+        target=[str(game),"-MaskyrMenu","-windowed","-ResX=1440","-ResY=900","-NoSplash"]
+        cwd=game.parent
+        if args.capture_home is not None:
+            capture=args.capture_home.resolve()
+            require(capture.suffix.lower()==".png" and not capture.exists())
+            capture.parent.mkdir(parents=True,exist_ok=True)
+            target+=["-MaskyrCaptureHome","-MaskyrCaptureFile="+str(capture),"-unattended"]
     port=int(os.environ.get("MASKYR_HARNESS_PORT","8090"))
     require(1<=port<=65535)
     key=secrets.token_hex(32)
@@ -440,11 +462,7 @@ def main():
         with serve(controller,key) as broker:
             env=local.sanitized_environment(os.environ)
             env.update(MASKYR_MENU_KEY=key,MASKYR_MENU_PORT=str(broker),MASKYR_CLIENT_PORT=str(port))
-            project=ROOT/"src/unreal/Maskyr.uproject"
-            children.append(subprocess.Popen([str(editor),str(project),
-                "/Engine/Maps/Entry?game=/Script/Maskyr.MaskyrPracticeGameMode",
-                "-game","-MaskyrLocalPractice","-MaskyrMenu","-windowed","-ResX=1280","-ResY=720","-NoSplash"],
-                env=env,cwd=project.parent))
+            children.append(subprocess.Popen(target,env=env,cwd=cwd))
             while children[0].poll() is None:
                 time.sleep(.5)
     finally:
@@ -457,4 +475,4 @@ if __name__=="__main__":
     except KeyboardInterrupt:
         pass
     except Exception:
-        raise SystemExit("Local menu launcher failed; verify local stack and editor.")
+        raise SystemExit("Local menu launcher failed; verify local stack and client.")

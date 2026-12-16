@@ -95,10 +95,10 @@ void AMaskyrPracticeView::BeginPlay()
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
-    bVertical=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
-    bSocialCatalog=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
-    bSoloTraining=bNativeGame||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
-    if(bNativeGame){Mode=TEXT("deathmatch");MatchPort=8099;}
+    bVertical=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
+    bSocialCatalog=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
+    bSoloTraining=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
+    if(bNativeGame&&!bMenuMode){Mode=TEXT("deathmatch");MatchPort=8099;}
     if(bSoloTraining&&(!bVertical||!bSocialCatalog||bMenuMode)){Fail();return;}
     FParse::Value(FCommandLine::Get(),TEXT("MaskyrCharacter="),VerticalCharacter);
     const TArray<FString> SocialCharacters={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),
@@ -111,13 +111,17 @@ void AMaskyrPracticeView::BeginPlay()
         FString Requested;
         const bool CaptureMenu=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"));
         const bool CaptureTraining=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureTraining"));
-        if(CaptureMenu||CaptureTraining)
+        const bool CaptureHome=FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureHome"));
+        if(CaptureMenu||CaptureTraining||CaptureHome)
         {
-            if(CaptureMenu==CaptureTraining||!FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)||
+            if(static_cast<int32>(CaptureMenu)+static_cast<int32>(CaptureTraining)+static_cast<int32>(CaptureHome)!=1||
+               (CaptureHome&&!bMenuMode)||
+               !FParse::Value(FCommandLine::Get(),TEXT("MaskyrCaptureFile="),Requested)||
                FPaths::IsRelative(Requested)||!Requested.EndsWith(TEXT(".png"))||FPaths::FileExists(Requested)||
                (CaptureTraining&&FPaths::FileExists(Requested+TEXT(".json"))))
             {Fail();FPlatformMisc::RequestExit(false);return;}
             ReviewCaptureFile=Requested;
+            bReviewHome=CaptureHome;
             if(CaptureTraining)
             {
                 bReviewTraining=true;
@@ -135,10 +139,11 @@ void AMaskyrPracticeView::BeginPlay()
     if(bNativeGame){Camera->SetFieldOfView(75.f);LoadClientOptions();}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
-    if((bNativeGame&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid"))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned")))&&(!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
+    if(((bNativeGame&&!bMenuMode&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid")))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned")))&&
+       (!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
-    if(bNativeGame)
+    if(bNativeGame&&!bMenuMode)
     {
         if(!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
         EnterGameMenu();return;
@@ -153,8 +158,10 @@ void AMaskyrPracticeView::BeginPlay()
            !InitialTicket.IsEmpty()||!Match.IsEmpty()||!BrokerText.IsEmpty()||!ReadyKey.IsEmpty()||
            !BuildMap(TEXT("hollow-courtyard-v1")))
         {Fail();return;}
+        ProfileMatchPort=MatchPort;
         bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
         SetActorLocationAndRotation(FVector(-650,-700,280),FRotator(-15,45,0));
+        ConfigureGameMenuPresentation(true);
         return;
     }
     if(!BrokerText.IsEmpty()||!ReadyKey.IsEmpty())
@@ -240,12 +247,22 @@ void AMaskyrPracticeView::CancelMenu()
 void AMaskyrPracticeView::MenuTick(double Now)
 {
     if(!IsValid(Stage))return;
+    if(ReviewCaptureTick(Now))return;
     if(bInMenu)
     {
         // Preview only: no server identity or gameplay role attached to this model.
         Stage->BeginBodies();
-        FMaskyrGait Gait;
-        Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,FTransform(FRotator(0,-135,0),FVector(-400,-400,100)));
+        const FTransform Preview(FRotator(0,-135,0),FVector(-400,-400,100));
+        if(Stage->HasSkinned())
+        {
+            if(!Stage->AddSkinnedBody(1,Menu.Appearance(),TEXT("grounded"),0,false,false,true,Preview))
+            {Fail();return;}
+        }
+        else
+        {
+            FMaskyrGait Gait;
+            Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,Preview);
+        }
         if(!Stage->EndBodies()){Fail();return;}
         const FVector P(-500,-290,130),C(-800,-800,260);
         SetActorLocationAndRotation(C,(P-C).Rotation());
@@ -254,6 +271,20 @@ void AMaskyrPracticeView::MenuTick(double Now)
     FString Command;
     if(bInMenu&&PC&&FApp::HasFocus()&&!Menu.bBusy&&!MenuRequest.IsValid())
     {
+        if(!TrainingRequest.IsValid()&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+        {
+            float MouseX=0,MouseY=0;int32 Width=0,Height=0;
+            if(PC->GetMousePosition(MouseX,MouseY))
+            {
+                PC->GetViewportSize(Width,Height);
+                const auto Action=FMaskyrPresentation::HomeMenu(static_cast<float>(Width),static_cast<float>(Height)).ActionAt(MouseX,MouseY);
+                if(Action==EMaskyrHomeMenuAction::SignIn&&Menu.State==TEXT("signed-out"))Command=TEXT("{\"action\":\"login\"}");
+                else if(Action==EMaskyrHomeMenuAction::LocalTest&&(Menu.State==TEXT("signed-out")||Menu.State==TEXT("ready")))
+                {RequestTraining();return;}
+            }
+        }
+        if(!TrainingRequest.IsValid()&&PC->WasInputKeyJustPressed(EKeys::T)&&(Menu.State==TEXT("signed-out")||Menu.State==TEXT("ready")))
+        {RequestTraining();return;}
         if(Menu.State==TEXT("signed-out")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"login\"}");
         else if(Menu.State==TEXT("ready"))
         {
@@ -265,7 +296,7 @@ void AMaskyrPracticeView::MenuTick(double Now)
             if(PC->WasInputKeyJustPressed(EKeys::F3))MenuMode=TEXT("assassinate");
             if(PC->WasInputKeyJustPressed(EKeys::F4))MenuMode=TEXT("manhunt");
             if(PC->WasInputKeyJustPressed(EKeys::H))Command=TEXT("{\"action\":\"history\"}");
-            else if(PC->WasInputKeyJustPressed(EKeys::T))Command=TEXT("{\"action\":\"result\"}");
+            else if(PC->WasInputKeyJustPressed(EKeys::U))Command=TEXT("{\"action\":\"result\"}");
             else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::L))
                 Command=FString::Printf(TEXT("{\"action\":\"create-lobby\",\"mode\":\"%s\"}"),*MenuMode);
             else if(!Menu.bDirty&&PC->WasInputKeyJustPressed(EKeys::J))
@@ -325,9 +356,13 @@ void AMaskyrPracticeView::ReturnToMenu()
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
+    MatchPort=ProfileMatchPort;
+    bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();VerticalLatest.Reset();
     HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
-    if(!SendMenu(TEXT("{\"action\":\"return\"}")))Menu.bError=true;
+    ConfigureGameMenuPresentation(true);
+    SetActorLocationAndRotation(FVector(-650,-700,280),FRotator(-15,45,0));
+    if(Menu.State==TEXT("match")&&!SendMenu(TEXT("{\"action\":\"return\"}")))Menu.bError=true;
 }
 
 void AMaskyrPracticeView::PollReady()
@@ -398,7 +433,7 @@ void AMaskyrPracticeView::Fail()
 {
     ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
-    Freeze();NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");
+    Freeze();NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");
 }
 void AMaskyrPracticeView::OnMessage(const FString& Message)
 {
@@ -669,7 +704,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
         if(bGameMenu){if(bReviewTraining)ReviewTrainingTick(Now);else GameMenuTick();return;}
         auto* PlayerController=GetWorld()->GetFirstPlayerController();
         if(PlayerController&&FApp::HasFocus()&&((bTerminal||bFailed)&&PlayerController->WasInputKeyJustPressed(EKeys::Enter)||PlayerController->WasInputKeyJustPressed(EKeys::Escape)))
-        {EnterGameMenu();return;}
+        {if(bMenuMode)ReturnToMenu();else EnterGameMenu();return;}
         if(PlayerController&&FApp::HasFocus()&&bTerminal&&PlayerController->WasInputKeyJustPressed(EKeys::R))RequestTrainingResult();
     }
     if(bInMenu){MenuTick(Now);return;}

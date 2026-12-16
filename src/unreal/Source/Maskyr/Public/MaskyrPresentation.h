@@ -12,6 +12,7 @@ enum class EMaskyrGameMenuAction:uint8
     None,PreviousCharacter,NextCharacter,Palette,Difficulty,StartTraining,Options,Exit,
     Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions
 };
+enum class EMaskyrHomeMenuAction:uint8 {None,SignIn,LocalTest};
 struct FMaskyrMenuRect
 {
     float X=0,Y=0,Width=0,Height=0;
@@ -46,6 +47,17 @@ struct FMaskyrGameMenuLayout
         if(Hints.Contains(X,Y))return EMaskyrGameMenuAction::Hints;
         if(CloseOptions.Contains(X,Y))return EMaskyrGameMenuAction::CloseOptions;
         return EMaskyrGameMenuAction::None;
+    }
+};
+struct FMaskyrHomeMenuLayout
+{
+    float Scale=1,Margin=16,PanelX=0,PanelY=0,PanelWidth=0;
+    FMaskyrMenuRect SignIn,LocalTest;
+    EMaskyrHomeMenuAction ActionAt(float X,float Y)const
+    {
+        if(SignIn.Contains(X,Y))return EMaskyrHomeMenuAction::SignIn;
+        if(LocalTest.Contains(X,Y))return EMaskyrHomeMenuAction::LocalTest;
+        return EMaskyrHomeMenuAction::None;
     }
 };
 // Private, presentation-only feedback. Never marks a public figure as a player or civilian.
@@ -111,6 +123,11 @@ public:
         const int32 Seconds=FMath::Clamp(Ms,0,480000)/1000+(Ms>0&&Ms<480000&&Ms%1000?1:0);
         return FString::Printf(TEXT("%02d:%02d"),Seconds/60,Seconds%60);
     }
+    static float StrikeCameraPulse(float Phase)
+    {
+        if(!FMath::IsFinite(Phase)||Phase<0||Phase>1)return 0;
+        return FMath::Sin(PI*Phase);
+    }
     static FMaskyrHudLayout Layout(float W,float H)
     {
         const float S=FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.55f,1.5f);
@@ -143,5 +160,14 @@ public:
         Result.Hints=Rect(OptionsX,Top+214*U,OptionsW,34*U);
         Result.CloseOptions=Rect(OptionsX,Top+300*U,OptionsW,34*U);
         return Result;
+    }
+    static FMaskyrHomeMenuLayout HomeMenu(float W,float H)
+    {
+        const auto Hud=Layout(W,H);
+        const float U=Hud.Scale,Left=Hud.Margin,Top=H*.16f;
+        const float Width=FMath::Min(FMath::Max(0.f,W-2*Left),450*U);
+        return {U,Hud.Margin,Left,Top,Width,
+            FMaskyrMenuRect{Left+20*U,Top+92*U,Width-40*U,42*U},
+            FMaskyrMenuRect{Left+20*U,Top+144*U,Width-40*U,42*U}};
     }
 };

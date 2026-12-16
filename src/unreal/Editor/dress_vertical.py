@@ -10,6 +10,7 @@ import unreal
 root=Path(__file__).resolve().parents[3]
 source=root/"scripts/district-dressing.py"
 planner=runpy.run_path(str(source))
+kit_planner=runpy.run_path(str(root/"scripts/renaissance-map.py"))
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
 parts=planner["plan"](data)
@@ -55,6 +56,29 @@ meshes={
     "Cone":unreal.load_asset("/Engine/BasicShapes/Cone.Cone")
 }
 if not base or not all(meshes.values()):raise RuntimeError("Generate materials and load the district primitive set first")
+kit_source=os.environ.get("MASKYR_RENAISSANCE_KIT")
+kit_evidence=None
+kit_meshes={}
+kit_parts=[]
+if kit_source:
+    source_folder=Path(kit_source).resolve()
+    evidence_path=root/"TestResults/Unreal/renaissance/import.json"
+    if not evidence_path.is_file():raise RuntimeError("Renaissance kit import evidence missing")
+    kit_evidence=json.loads(evidence_path.read_text(encoding="utf-8-sig"))
+    if kit_evidence.get("version")!=1 or kit_evidence.get("artRevision")!=6 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
+        raise RuntimeError("Renaissance kit evidence version mismatch")
+    if Path(kit_evidence.get("sourceDirectory","")).resolve()!=source_folder:
+        raise RuntimeError("Renaissance kit evidence points to another source")
+    expected={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in
+        [source_folder/name for name in kit_planner["asset_files"]()]}
+    if kit_evidence.get("sourceSha256")!=expected or set(kit_evidence.get("assets",{}))!=set(expected):
+        raise RuntimeError("Renaissance kit source evidence is stale")
+    for name,asset_path in kit_evidence["assets"].items():
+        mesh=unreal.load_asset(asset_path)
+        if not isinstance(mesh,unreal.StaticMesh):raise RuntimeError("Imported Renaissance mesh missing: "+name)
+        kit_meshes[name]=mesh
+    kit_parts=kit_planner["plan"](data)
+    parts=[p for p in parts if p.get("box")==0]
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
 for name,color in planner["TONES"].items():
@@ -66,7 +90,7 @@ for name,color in planner["TONES"].items():
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
     pbr_tones={"Limestone","Sandstone","Mortar","Paving","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile"}
     if name in pbr_tones:
-        parent=district_materials["Paving" if name=="Paving" else "Masonry"]
+        parent=district_materials["Roofing" if name=="RoofTile" else "Paving" if name=="Paving" else "Masonry"]
     else:
         parent=base if name in ("Iron","Water") else families[family]
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
@@ -94,8 +118,9 @@ for a in canonical:
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
     a.get_editor_property("static_mesh_component").set_material(0,m)
+    a.set_actor_hidden_in_game(bool(kit_evidence) and i>0)
 old=[a for a in existing if a.get_actor_label().startswith(
-    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_City_","Maskyr_DressBatch_"))]
+    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_City_","Maskyr_DressBatch_","Maskyr_Renaissance_"))]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
     if a.get_actor_enable_collision():raise RuntimeError("Unexpected colliding dressing actor")
@@ -120,14 +145,53 @@ for p in parts:
     if "rotation" in p:a.set_actor_rotation(unreal.Rotator(*p["rotation"]),False)
     if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
         raise RuntimeError("Visual detail unexpectedly collides")
+def kit_material(asset,name):
+    if asset.startswith("Roof"):return materials["RoofTile"]
+    if asset.startswith("Floor"):return materials["Paving"]
+    if asset.startswith("WallBrick"):
+        return materials["PlasterRose" if "_South_" in name else "Sandstone"]
+    if asset.startswith("Wall"):
+        tone="PlasterSage" if "_East_" in name or "_North_" in name else "PlasterCream"
+        return materials[tone]
+    if asset=="Vine":return materials["Sage"]
+    if asset in ("Door","Shutters","Balcony","Support","Crate","Wagon"):return materials["Timber"]
+    if asset=="Border" or asset=="Stairs":return materials["Limestone"]
+    if asset=="Chimney":return materials["Sandstone"]
+    return materials["Limestone"]
+for p in kit_parts:
+    file=kit_planner["ASSETS"][p["asset"]]
+    a=actors.spawn_actor_from_class(unreal.StaticMeshActor,unreal.Vector(*(n*100 for n in p["location"])))
+    if not a:raise RuntimeError("Renaissance kit spawn failed")
+    a.set_actor_label(p["name"])
+    a.set_actor_enable_collision(False)
+    component=a.get_editor_property("static_mesh_component")
+    mesh=kit_meshes[file]
+    component.set_static_mesh(mesh)
+    component.set_collision_profile_name("NoCollision")
+    component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    component.set_editor_property("can_ever_affect_navigation",False)
+    material=kit_material(p["asset"],p["name"])
+    for slot in range(mesh.get_num_sections(0)):component.set_material(slot,material)
+    component.set_mobility(unreal.ComponentMobility.STATIC)
+    component.set_editor_property("cast_shadow",p["category"]!="interior")
+    a.set_actor_scale3d(unreal.Vector(*p["scale"]))
+    a.set_actor_rotation(unreal.Rotator(*p["rotation"]),False)
+    if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
+        raise RuntimeError("Renaissance kit actor unexpectedly collides")
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
+total_parts=len(parts)+len(kit_parts)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
-    "decorations":len(parts),"canonicalBoxes":33,"canonicalLinks":geometry["links"],"collisionFree":True,
-    "artRevision":5,"decorationActors":len(parts),"batchingDeferred":True,
+    "decorations":total_parts,"primitiveDecorations":len(parts),"renaissanceDecorations":len(kit_parts),
+    "canonicalBoxes":33,"canonicalLinks":geometry["links"],"collisionFree":True,
+    "artRevision":6 if kit_evidence else 5,"decorationActors":total_parts,"batchingDeferred":True,
     "nativeReview":"pending","cityFeatures":{"roads":sum(p.get("feature")=="StreetSurface" for p in parts),
-        "facades":sum(p.get("feature")=="TownhouseFacade" for p in parts),
+        "facades":4,
         "fountainParts":sum(p.get("assembly","").startswith("fountain-") for p in parts),
         "streetLamps":sum(p.get("assembly")=="lamp-post" for p in parts),
         "windowFrames":sum(p.get("assembly")=="window-frame" for p in parts)},
+    "renaissance":{"active":bool(kit_evidence),"packId":kit_evidence["packId"] if kit_evidence else None,
+        "plannerSourceSha256":hashlib.sha256((root/"scripts/renaissance-map.py").read_bytes()).hexdigest(),
+        "assets":len(kit_meshes),"climbAccents":sum(p["category"]=="climb" for p in kit_parts)},
     "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
-unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=5 parts=%d batching_deferred=true nativeReview=pending"%len(parts))
+unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=%d parts=%d renaissance=%d batching_deferred=true nativeReview=pending"%
+    (6 if kit_evidence else 5,total_parts,len(kit_parts)))

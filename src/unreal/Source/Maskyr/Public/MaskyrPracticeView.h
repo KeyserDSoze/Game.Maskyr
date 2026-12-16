@@ -50,6 +50,7 @@ public:
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
+    bool HasNearbyDrop() const{return NearbyDropLink>0;}
     bool IsMainMenu() const{return bInMenu;}
     bool HasMainMenu() const{return bMenuMode;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
@@ -89,7 +90,7 @@ private:
     FHttpRequestPtr ReadyRequest,MenuRequest;
     FMaskyrMenuState Menu;
     FString MenuKey,MenuMode=TEXT("deathmatch"),ActiveMatch;
-    int32 MenuPort=0;
+    int32 MenuPort=0,ProfileMatchPort=0;
     double NextMenu=0,ResumeDeadline=0;
     bool bMenuMode=false,bInMenu=false,bRanked=false,bResumePending=false,bResuming=false,bResumeAttempted=false;
     FString ReadyKey;
@@ -122,9 +123,9 @@ private:
     void OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void ResetTrainingResult();
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
-    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false;};
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;};
     TArray<FVerticalLink> VerticalLinks;
-    int32 NearbyLink=0,NearbyClimbLink=0,SocialCandidate=0;
+    int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
     bool LoadVerticalLayout();
@@ -141,7 +142,7 @@ private:
     double ReviewCaptureStarted=0;
     bool bReviewCaptureRequested=false;
     bool ReviewCaptureTick(double Now);
-    bool bReviewTraining=false,bReviewTrainingStarted=false,bReviewOriginReady=false;
+    bool bReviewTraining=false,bReviewHome=false,bReviewTrainingStarted=false,bReviewOriginReady=false;
     FVector ReviewOrigin=FVector::ZeroVector;
     FString ReviewEvidence;
     void ReviewTrainingTick(double Now);

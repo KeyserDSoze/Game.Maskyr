@@ -15,14 +15,14 @@ class DistrictSurfaceTests(unittest.TestCase):
                 h = S["height"](kind,x,y)
                 self.assertAlmostEqual(h,S["height"](kind,x+256,y),8)
                 self.assertAlmostEqual(h,S["height"](kind,x,y+256),8)
-            values = [S["height"](kind,x,16) for x in range(256)]
+            values = [S["height"](kind,x,19+(x//32)%3) for x in range(256)]
             self.assertGreater(max(values)-min(values),.3)
         self.assertNotEqual(S["height"]("Paving",19,37),S["height"]("Masonry",19,37))
 
     def test_surface_scale(self):
         self.assertEqual(S["surface_plan"](0,[80,60,.4]),("Paving",40.0))
         self.assertEqual(S["surface_plan"](6,[.2,8,6]),("Masonry",4.0))
-        self.assertEqual(S["surface_plan"](12,[2.8,8,.2]),("Timber",4.0))
+        self.assertEqual(S["surface_plan"](12,[2.8,8,.2]),("Roofing",4.0))
         for bad in ([0,1,1],[1,2,float("nan")],[1,2]):
             with self.assertRaises(ValueError): S["surface_plan"](5,bad)
 
@@ -31,7 +31,7 @@ class DistrictSurfaceTests(unittest.TestCase):
             first, evidence = S["prepare"](Path(a))
             second, other = S["prepare"](Path(b))
             self.assertEqual(evidence,other)
-            self.assertEqual(len(first),6)
+            self.assertEqual(len(first),9)
             self.assertEqual({k:p.read_bytes() for k,p in first.items()},
                              {k:p.read_bytes() for k,p in second.items()})
             self.assertEqual(evidence["origin"],"original")
@@ -48,7 +48,7 @@ class DistrictSurfaceTests(unittest.TestCase):
             doc={"version":1,"license":"CC0-1.0","author":"Test author",
                  "source":"https://example.org/asset","licenseEvidence":"https://example.org/license","files":entries}
             manifest=local/"manifest.json";manifest.write_text(json.dumps(doc))
-            # Explicit opt-in; all six channels pinned by content.
+            # Explicit opt-in; every channel is pinned by content.
             _, accepted=S["prepare"](root/"valid",manifest)
             self.assertEqual(accepted["origin"],"local-cc0")
             for key,value in (("license","unknown"),("source","file:///tmp/x")):
