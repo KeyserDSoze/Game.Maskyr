@@ -34,6 +34,19 @@ if(!$ServerOnly){
     }
     if(!$GameExe -or !(Test-Path $GameExe -PathType Leaf)){throw 'Supply -GameExe with the packaged Maskyr.exe or use -BuildPackage'}
     $GameExe=(Resolve-Path $GameExe).Path
+    # Windows keys firewall rules by program path; always run from one stable folder.
+    $source=Split-Path $GameExe -Parent
+    $stable=Join-Path $root 'dist\current\Windows'
+    if((Resolve-Path $source).Path -ne [IO.Path]::GetFullPath($stable)){
+        New-Item $stable -ItemType Directory -Force | Out-Null
+        & robocopy $source $stable /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null
+        if($LASTEXITCODE -ge 8){throw 'Unable to stage the package in dist\current'}
+        $global:LASTEXITCODE=0
+        $GameExe=Join-Path $stable 'Maskyr.exe'
+    }
+    $ruled=@(Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue |
+        Where-Object {$_.DisplayName -like 'Maskyr local build - block inbound*'}).Count
+    if($ruled -lt 2){Write-Warning 'First run: from an elevated PowerShell run scripts\setup-maskyr-firewall.ps1 once to stop Windows firewall prompts.'}
 }
 & docker @compose up -d --build --wait --wait-timeout 180
 if($LASTEXITCODE -ne 0){throw 'Docker Compose failed'}
