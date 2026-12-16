@@ -1,2 +1,1 @@
-build-checkpoint-20261215-expanded-social-practice-123-124
-Feature revision: 5f43e6417b0e7142a4dafe1f30983383b73a2819
+2026-12-16 #145 managed and Python build checkpoint for 7e37ff764a7d3779e6e709f85b261bc25c11cd8f
