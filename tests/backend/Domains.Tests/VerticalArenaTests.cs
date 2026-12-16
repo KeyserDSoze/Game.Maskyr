@@ -60,6 +60,7 @@ public sealed class VerticalArenaTests
         Assert.False(a.Submit(1,new VerticalIntent(1,0,0,false)));
         Assert.False(a.Submit(1,new VerticalIntent(1026,0,0,false)));
         for(int i=0;i<8;i++)a.Step();
+        for(int i=0;i<12;i++)a.Step();
         var p=a.PrivateFor(1).Position;
         a.Step();Assert.Equal(p,a.PrivateFor(1).Position);
         Assert.True(a.Submit(1,new VerticalIntent(2,0,0,false,VerticalAction.Strike,a.PrivateFor(2).EntityId)));
@@ -72,16 +73,19 @@ public sealed class VerticalArenaTests
     {
         var a=Create();
         var start=a.PrivateFor(1).Position;
-        Assert.True(a.Submit(1,new VerticalIntent(1,1,0,false)));
+        int sequence=1;
+        Assert.True(a.Submit(1,new VerticalIntent(sequence++,1,0,false)));
         a.Step();
+        var first=a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId);
+        Assert.InRange(start.Distance(first.Position),.017f,.019f);
+        Assert.InRange(first.Speed,.5f,.56f);
+        for(int i=0;i<7;i++){Assert.True(a.Submit(1,new VerticalIntent(sequence++,1,0,false)));a.Step();}
         var walk=a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId);
-        Assert.InRange(start.Distance(walk.Position),.073f,.074f);
         Assert.InRange(walk.Speed,2.19f,2.21f);
-        Assert.True(a.Submit(1,new VerticalIntent(2,1,0,true)));
-        a.Step();
+        for(int i=0;i<10;i++){Assert.True(a.Submit(1,new VerticalIntent(sequence++,1,0,true)));a.Step();}
         var run=a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId);
-        Assert.InRange(walk.Position.Distance(run.Position),.166f,.167f);
         Assert.InRange(run.Speed,4.99f,5.01f);
+        Assert.True(run.Position.Distance(walk.Position)>walk.Speed/30f*10);
     }
     [Fact]
     public void JumpUsesPhysicalSupportAndReturnsToStreet()

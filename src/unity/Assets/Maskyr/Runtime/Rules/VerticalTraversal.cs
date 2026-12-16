@@ -115,7 +115,7 @@ namespace Maskyr.Rules
     // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
     public sealed class TraversalBody
     {
-        public const float WalkSpeed=2.2f,RunSpeed=5f;
+        public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
         private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f;
         private readonly int entity;
         private readonly TraversalMap map;
@@ -124,10 +124,11 @@ namespace Maskyr.Rules
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
         private JumpArc jump;
-        private float fallVelocity;
+        private float fallVelocity,velocityX,velocityZ;
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
+        public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
         public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start)
         {
             this.map=map??throw new ArgumentNullException(nameof(map));
@@ -142,6 +143,25 @@ namespace Maskyr.Rules
             if(length>1){x/=length;z/=length;}
             var next=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height);
             if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))return false;
+            Position=next;return true;
+        }
+        public void Halt(){velocityX=velocityZ=0;}
+        // Player locomotion: bounded acceleration gives starts, stops and turns weight; collision removes momentum.
+        public bool TryDrive(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(length>1){x/=length;z/=length;length=1;}
+            float top=(running?RunSpeed:WalkSpeed),targetSpeed=top*length,tx=x*top,tz=z*top;
+            float dt=1f/AuthoritativeArena.TickRate,dx=tx-velocityX,dz=tz-velocityZ;
+            float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=(targetSpeed>=HorizontalSpeed?Acceleration:Deceleration)*dt;
+            if(delta<=limit){velocityX=tx;velocityZ=tz;}
+            else{velocityX+=dx/delta*limit;velocityZ+=dz/delta*limit;}
+            if(targetSpeed==0&&HorizontalSpeed<.02f)Halt();
+            var next=new SpatialPoint(Position.X+velocityX*dt,Position.Z+velocityZ*dt,Position.Height);
+            if(next.Equals(Position))return false;
+            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))
+            {Halt();return false;}
             Position=next;return true;
         }
         public bool TryStart(int linkId)
@@ -159,13 +179,13 @@ namespace Maskyr.Rules
             if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
                  lengths[lengths.Length-1]*AuthoritativeArena.TickRate/link.DurationTicks<=10))return false;
             path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
-            State=TraversalState.Traversing;return true;
+            Halt();State=TraversalState.Traversing;return true;
         }
         public bool TryJump(float x,float z,bool running)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             jump=new JumpArc(Position,x,z,running?RunSpeed:WalkSpeed);jumpTick=0;
-            State=TraversalState.Airborne;SurfaceId=0;return true;
+            Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
         }
         private TraversalState StepJump()
         {

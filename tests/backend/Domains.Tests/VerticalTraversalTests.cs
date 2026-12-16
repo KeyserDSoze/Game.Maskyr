@@ -73,6 +73,64 @@ public sealed class VerticalTraversalTests
         Assert.False(far.TryStart(1));
     }
     [Fact]
+    public void DriveRampsUpInsteadOfSnappingToRunSpeed()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        var before=body.Position;
+        Assert.True(body.TryDrive(1,0,true));
+        var first=body.Position.X-before.X;
+        Assert.InRange(first,.001f,TraversalBody.RunSpeed/30f*.5f);
+        int ticks=1;
+        while(body.HorizontalSpeed<TraversalBody.RunSpeed-.001f&&ticks<30){Assert.True(body.TryDrive(1,0,true));ticks++;}
+        Assert.InRange(ticks,8,14);
+        before=body.Position;Assert.True(body.TryDrive(1,0,true));
+        Assert.InRange(body.Position.X-before.X,TraversalBody.RunSpeed/30f-.001f,TraversalBody.RunSpeed/30f+.001f);
+    }
+    [Fact]
+    public void DriveCoastsToAStopAfterInputRelease()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        for(int i=0;i<30;i++)body.TryDrive(1,0,true);
+        var released=body.Position.X;float previous=TraversalBody.RunSpeed/30f;int ticks=0;
+        while(body.TryDrive(0,0,false))
+        {
+            var next=body.Position.X-released;released=body.Position.X;
+            Assert.True(next<=previous+.0001f);previous=next;
+            Assert.True(++ticks<=12);
+        }
+        Assert.InRange(ticks,3,10);
+        Assert.Equal(0f,body.HorizontalSpeed);
+    }
+    [Fact]
+    public void DriveTurnsThroughReducedSpeedAndCollisionClearsMomentum()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        for(int i=0;i<30;i++)body.TryDrive(1,0,true);
+        float slowest=TraversalBody.RunSpeed;
+        for(int i=0;i<30;i++){body.TryDrive(-1,0,true);slowest=Math.Min(slowest,body.HorizontalSpeed);}
+        Assert.True(slowest<TraversalBody.RunSpeed*.2f);
+        Assert.InRange(body.HorizontalSpeed,TraversalBody.RunSpeed-.001f,TraversalBody.RunSpeed+.001f);
+        world.Clear=false;
+        Assert.False(body.TryDrive(-1,0,true));
+        Assert.Equal(0f,body.HorizontalSpeed);
+        world.Clear=true;var before=body.Position;
+        Assert.True(body.TryDrive(-1,0,true));
+        Assert.True(Math.Abs(body.Position.X-before.X)<TraversalBody.RunSpeed/30f*.5f);
+    }
+    [Fact]
+    public void DriveRejectsInvalidInputAndSpecialMotionClearsMomentum()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        for(int i=0;i<30;i++)body.TryDrive(1,0,true);
+        Assert.False(body.TryDrive(float.NaN,0,true));
+        Assert.False(body.TryDrive(2,0,true));
+        Assert.True(body.HorizontalSpeed>4);
+        Assert.True(body.TryJump(1,0,true));
+        Assert.Equal(0f,body.HorizontalSpeed);
+        Assert.False(body.TryDrive(1,0,true));
+        body.Halt();Assert.Equal(0f,body.HorizontalSpeed);
+    }
+    [Fact]
     public void MapRejectsInvalidAnchorsAndImpossibleLinks()
     {
         var b=new SpatialBounds(-10,10,-10,10,-1,12);

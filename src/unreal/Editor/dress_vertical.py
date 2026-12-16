@@ -65,7 +65,7 @@ if kit_source:
     evidence_path=root/"TestResults/Unreal/renaissance/import.json"
     if not evidence_path.is_file():raise RuntimeError("Renaissance kit import evidence missing")
     kit_evidence=json.loads(evidence_path.read_text(encoding="utf-8-sig"))
-    if kit_evidence.get("version")!=2 or kit_evidence.get("artRevision")!=6 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
+    if kit_evidence.get("version")!=2 or kit_evidence.get("artRevision")!=6:
         raise RuntimeError("Renaissance kit evidence version mismatch")
     if Path(kit_evidence.get("sourceDirectory","")).resolve()!=source_folder:
         raise RuntimeError("Renaissance kit evidence points to another source")

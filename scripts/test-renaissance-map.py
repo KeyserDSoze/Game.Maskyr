@@ -1,5 +1,6 @@
 """Portable acceptance tests for the imported CC0 district presentation."""
 import json
+import math
 from pathlib import Path
 import runpy
 import unittest
@@ -33,5 +34,22 @@ class RenaissanceMapTests(unittest.TestCase):
         self.assertEqual(sum(p["asset"]=="RoofFacade" for p in parts),56)
         self.assertEqual(sum(p["category"]=="climb" for p in parts),8)
         self.assertEqual(len(S["asset_files"]()),len(set(S["asset_files"]())))
+
+    def test_finished_faces_point_outward_after_unreal_axis_flip(self):
+        self.assertAlmostEqual(S["facing"]((0,1)),0)
+        self.assertAlmostEqual(S["facing"]((0,-1)),180)
+        self.assertAlmostEqual(S["facing"]((1,0)),-90)
+        self.assertAlmostEqual(S["facing"]((-1,0)),90)
+        for part in S["plan"](LAYOUT):
+            if part["asset"] not in ("WallPlaster","WallWindow","WallDoor","WallBrick","WallBrickWindow"):continue
+            yaw=math.radians(part["rotation"][1]);exterior=(-math.sin(yaw),math.cos(yaw))
+            x,y=part["location"][:2]
+            tokens=part["name"].removeprefix("Maskyr_Renaissance_").split("_")
+            if tokens[1].isdigit():
+                # Street frontages face the piazza centre, never the void behind the district.
+                self.assertGreater(-exterior[0]*x-exterior[1]*y,0,part["name"])
+            else:
+                cx=-10 if tokens[0]=="West" else 10
+                self.assertGreater(exterior[0]*(x-cx)+exterior[1]*y,3.5,part["name"])
 
 if __name__=="__main__":unittest.main()

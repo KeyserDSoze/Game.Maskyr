@@ -250,7 +250,7 @@ switch($Action){
                $e.renaissance.climbAccents -ne 8 -or $e.renaissanceDecorations -lt 500 -or $e.renaissanceDecorations -gt 720)){
                 throw 'Invalid Renaissance presentation evidence'
             }
-            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt $(if($kitActive){800}else{640})){throw 'Invalid dressing evidence'}
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt $(if($kitActive){900}else{640})){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {

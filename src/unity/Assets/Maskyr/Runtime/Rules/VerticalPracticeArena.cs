@@ -272,7 +272,7 @@ namespace Maskyr.Rules
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(b.Slot>0)
                 {
                     var input=inputs[b.Slot];
@@ -292,10 +292,11 @@ namespace Maskyr.Rules
                     if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
-                        if(input.Action==VerticalAction.Jump)b.Motion.TryJump(input.X,input.Z,input.Run);
+                        if(input.Action==VerticalAction.Jump){b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)b.Motion.TryStart(input.Link);
-                        else b.Motion.TryWalk(input.X,input.Z,input.Run);
+                        else b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
+                    else b.Motion.TryDrive(0,0,false);
                 }
                 var after=b.Motion.Position;
                 float dx=after.X-before.X,dz=after.Z-before.Z;
