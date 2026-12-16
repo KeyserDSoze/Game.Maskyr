@@ -1,4 +1,4 @@
-"""Portable acceptance tests for the imported CC0 district presentation."""
+"""Portable acceptance tests for the imported CC0 piazza presentation."""
 import json
 import math
 from pathlib import Path
@@ -7,49 +7,59 @@ import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
 S=runpy.run_path(str(Path(__file__).with_name("renaissance-map.py")))
-LAYOUT=json.loads((ROOT/"src/unreal/Content/Maskyr/Training/district.json").read_text())
+LAYOUT=json.loads((ROOT/"scripts/fixtures/district-v3.json").read_text())
+FACADES=("WallPlaster","WallWindow","WallDoor","WallBrick","WallBrickWindow")
 
 class RenaissanceMapTests(unittest.TestCase):
-    def test_preserves_canonical_authority(self):
-        original=LAYOUT["boxes"]
-        parts=S["plan"](LAYOUT)
-        self.assertEqual(len(original),33)
-        self.assertEqual(len(LAYOUT["links"]),16)
-        self.assertTrue(all(p["collision"] is False for p in parts))
+    def test_fixture_is_the_authoritative_v3_contract(self):
+        self.assertEqual(LAYOUT["version"],3)
+        self.assertEqual(LAYOUT["map"],"hollow-district-v3")
+        self.assertEqual(len(LAYOUT["boxes"]),65)
+        self.assertEqual(len(LAYOUT["links"]),74)
+        self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
+        self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
 
-    def test_placements_are_bounded_and_unique(self):
+    def test_visual_parts_never_collide_and_stay_unique_and_bounded(self):
         parts=S["plan"](LAYOUT)
         names=[p["name"] for p in parts]
         self.assertEqual(len(names),len(set(names)))
-        self.assertLessEqual(len(parts),720)
+        self.assertLessEqual(len(parts),S["BUDGET"])
         for part in parts:
             self.assertIn(part["asset"],S["ASSETS"])
-            self.assertTrue(all(-46<=part["location"][i]<=46 for i in range(2)))
-            self.assertGreaterEqual(part["location"][2],0)
-            self.assertLess(part["location"][2],15)
+            self.assertIs(part["collision"],False)
+            self.assertTrue(-61<=part["location"][0]<=61 and -51<=part["location"][1]<=51)
+            self.assertTrue(0<=part["location"][2]<=13)
 
-    def test_two_accessible_houses_and_connected_facades(self):
+    def test_every_dressed_street_face_has_continuous_modules(self):
         parts=S["plan"](LAYOUT)
-        self.assertEqual(sum(p["name"].endswith("_Roof") for p in parts),2)
-        self.assertEqual(sum(p["asset"]=="RoofFacade" for p in parts),56)
-        self.assertEqual(sum(p["category"]=="climb" for p in parts),8)
-        self.assertEqual(len(S["asset_files"]()),len(set(S["asset_files"]())))
+        for index,b in enumerate(x for x in LAYOUT["buildings"] if x["kind"]=="block"):
+            floors=max(2,round(b["height"]/S["STOREY"]))
+            for side,_,lo,hi,coord in S["_sides"](b):
+                if not S["visible"](side,coord):continue
+                count=sum(p["name"].startswith(f"Maskyr_Renaissance_B{index:02d}_{side}_0_") and p["asset"] in FACADES for p in parts)
+                self.assertEqual(count,max(1,int(round((hi-lo)/2))))
+                top=sum(p["name"].startswith(f"Maskyr_Renaissance_B{index:02d}_{side}_{floors-1}_") and p["asset"] in FACADES for p in parts)
+                self.assertEqual(top,count)
 
     def test_finished_faces_point_outward_after_unreal_axis_flip(self):
         self.assertAlmostEqual(S["facing"]((0,1)),0)
         self.assertAlmostEqual(S["facing"]((0,-1)),180)
         self.assertAlmostEqual(S["facing"]((1,0)),-90)
         self.assertAlmostEqual(S["facing"]((-1,0)),90)
+        blocks=[x for x in LAYOUT["buildings"] if x["kind"]=="block"]
         for part in S["plan"](LAYOUT):
-            if part["asset"] not in ("WallPlaster","WallWindow","WallDoor","WallBrick","WallBrickWindow"):continue
+            if part["asset"] not in FACADES or not part["name"].startswith("Maskyr_Renaissance_B"):continue
+            index=int(part["name"].split("_")[2][1:]);b=blocks[index]
             yaw=math.radians(part["rotation"][1]);exterior=(-math.sin(yaw),math.cos(yaw))
+            centre=((b["min"][0]+b["max"][0])/2,(b["min"][1]+b["max"][1])/2)
             x,y=part["location"][:2]
-            tokens=part["name"].removeprefix("Maskyr_Renaissance_").split("_")
-            if tokens[1].isdigit():
-                # Street frontages face the piazza centre, never the void behind the district.
-                self.assertGreater(-exterior[0]*x-exterior[1]*y,0,part["name"])
-            else:
-                cx=-10 if tokens[0]=="West" else 10
-                self.assertGreater(exterior[0]*(x-cx)+exterior[1]*y,3.5,part["name"])
+            self.assertGreater(exterior[0]*(x-centre[0])+exterior[1]*(y-centre[1]),0,part["name"])
+
+    def test_roof_caps_cover_every_walkable_roof(self):
+        caps=S["roof_caps"](LAYOUT)
+        self.assertEqual(len(caps),17)
+        for cap,b in zip(caps,LAYOUT["buildings"]):
+            self.assertAlmostEqual(cap["center"][2],b["height"]+.03)
+            self.assertLess(cap["size"][2],.1)
 
 if __name__=="__main__":unittest.main()

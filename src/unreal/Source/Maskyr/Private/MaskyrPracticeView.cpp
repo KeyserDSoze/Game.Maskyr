@@ -122,6 +122,7 @@ void AMaskyrPracticeView::BeginPlay()
             {Fail();FPlatformMisc::RequestExit(false);return;}
             ReviewCaptureFile=Requested;
             bReviewHome=CaptureHome;
+            if(CaptureHome)FParse::Value(FCommandLine::Get(),TEXT("MaskyrOverview="),OverviewPose);
             if(CaptureTraining)
             {
                 bReviewTraining=true;
@@ -139,8 +140,8 @@ void AMaskyrPracticeView::BeginPlay()
     if(bNativeGame){Camera->SetFieldOfView(75.f);LoadClientOptions();}
     Stage=GetWorld()->SpawnActor<AMaskyrStudyStage>();
     if(!IsValid(Stage)){Fail();return;}
-    if(((bNativeGame&&!bMenuMode&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid")))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned")))&&
-       (!bVertical||!Stage->EnableSkinned(bSocialCatalog))){Fail();return;}
+    const bool bWantSkinned=(bNativeGame&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrRigid")))||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSkinned"));
+    if(bWantSkinned&&((!bVertical&&!(bNativeGame&&bMenuMode))||!Stage->EnableSkinned(bSocialCatalog||bNativeGame))){Fail();return;}
     if(auto* PC=GetWorld()->GetFirstPlayerController())
     {PC->bAutoManageActiveCameraTarget=false;PC->SetViewTarget(this);PC->SetInputMode(FInputModeGameOnly());}
     if(bNativeGame&&!bMenuMode)
@@ -156,11 +157,11 @@ void AMaskyrPracticeView::BeginPlay()
         MenuPort=FCString::Atoi(*Port);
         if(MenuPort<1||MenuPort>65535||Port!=FString::FromInt(MenuPort)||!FMaskyrPracticeWire::Ticket(MenuKey)||
            !InitialTicket.IsEmpty()||!Match.IsEmpty()||!BrokerText.IsEmpty()||!ReadyKey.IsEmpty()||
-           !BuildMap(TEXT("hollow-courtyard-v1")))
+           !BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1")))
         {Fail();return;}
         ProfileMatchPort=MatchPort;
         bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
-        SetActorLocationAndRotation(FVector(-650,-700,280),FRotator(-15,45,0));
+        SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
         ConfigureGameMenuPresentation(true);
         return;
     }
@@ -247,12 +248,19 @@ void AMaskyrPracticeView::CancelMenu()
 void AMaskyrPracticeView::MenuTick(double Now)
 {
     if(!IsValid(Stage))return;
+    if(bNativeGame&&OverviewPose>=0&&OverviewPose<4)
+    {
+        // Review captures only: fixed aerial and street-level poses over the real packaged district.
+        static const FVector Eyes[]={FVector(-6000,-5000,3200),FVector(6000,4800,3200),FVector(0,500,220),FVector(1800,0,220)};
+        static const FVector Targets[]={FVector(0,0,300),FVector(0,0,300),FVector(0,2300,420),FVector(5500,0,420)};
+        SetActorLocationAndRotation(Eyes[OverviewPose],(Targets[OverviewPose]-Eyes[OverviewPose]).Rotation());
+    }
     if(ReviewCaptureTick(Now))return;
     if(bInMenu)
     {
         // Preview only: no server identity or gameplay role attached to this model.
         Stage->BeginBodies();
-        const FTransform Preview(FRotator(0,-135,0),FVector(-400,-400,100));
+        const FTransform Preview(FRotator(0,bNativeGame?175.:-135.,0),bNativeGame?FVector(400,-600,100):FVector(-400,-400,100));
         if(Stage->HasSkinned())
         {
             if(!Stage->AddSkinnedBody(1,Menu.Appearance(),TEXT("grounded"),0,false,false,true,Preview))
@@ -264,8 +272,12 @@ void AMaskyrPracticeView::MenuTick(double Now)
             Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,Preview);
         }
         if(!Stage->EndBodies()){Fail();return;}
-        const FVector P(-500,-290,130),C(-800,-800,260);
-        SetActorLocationAndRotation(C,(P-C).Rotation());
+        if(bNativeGame)SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
+        else
+        {
+            const FVector P(-500,-290,130),C(-800,-800,260);
+            SetActorLocationAndRotation(C,(P-C).Rotation());
+        }
     }
     auto* PC=GetWorld()->GetFirstPlayerController();
     FString Command;
@@ -354,14 +366,14 @@ void AMaskyrPracticeView::ReturnToMenu()
 {
     CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();LockedId=0;bStrikeHint=false;
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
-    if(!BuildMap(TEXT("hollow-courtyard-v1"))){Fail();return;}
+    if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
     MatchPort=ProfileMatchPort;
     bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();VerticalLatest.Reset();
     HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
     ConfigureGameMenuPresentation(true);
-    SetActorLocationAndRotation(FVector(-650,-700,280),FRotator(-15,45,0));
+    SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
     if(Menu.State==TEXT("match")&&!SendMenu(TEXT("{\"action\":\"return\"}")))Menu.bError=true;
 }
 
@@ -482,9 +494,11 @@ void AMaskyrPracticeView::OnMessage(const FString& Message)
 
 bool AMaskyrPracticeView::BuildMap(const FString& Map)
 {
+    // The packaged Home shows the real district, so it shares the district lighting and builds no courtyard stage.
+    const bool bScene=bVertical||(bNativeGame&&bMenuMode);
     if(BuiltMap!=Map)
     {
-        if(!IsValid(Stage)||(!bVertical&&!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1"))))return false;
+        if(!IsValid(Stage)||(!bScene&&!Stage->BuildMap(Map==TEXT("hollow-courtyard-v1"))))return false;
         BuiltMap=Map;
     }
     if((bVertical||Socket.IsValid())&&!IsValid(Audio))
@@ -494,12 +508,12 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     }
     if(Lights.IsEmpty())
     {
-        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bVertical?FRotator(-38,-48,0):FRotator(-55,-35,0));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-38,-48,0):FRotator(-55,-35,0));
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?5.5f:4.f);
-            Light->SetLightColor(bVertical?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?5.5f:4.f);
+            Light->SetLightColor(bScene?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
             // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
             if(auto* Directional=Cast<UDirectionalLightComponent>(Light))
             {
@@ -513,11 +527,11 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bVertical?1.25f:1.0f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.25f:1.0f);
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
-        if(bVertical)
+        if(bScene)
         {
             if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
             {

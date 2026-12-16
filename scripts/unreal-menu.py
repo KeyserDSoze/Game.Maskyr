@@ -431,6 +431,7 @@ def main():
     parser.add_argument("--ranked",action="store_true")
     parser.add_argument("--resume",action="store_true")
     parser.add_argument("--capture-home",type=Path)
+    parser.add_argument("--overview",type=int,default=-1,choices=(-1,0,1,2,3))
     args=parser.parse_args()
     target=None
     cwd=None
@@ -453,6 +454,7 @@ def main():
             require(capture.suffix.lower()==".png" and not capture.exists())
             capture.parent.mkdir(parents=True,exist_ok=True)
             target+=["-MaskyrCaptureHome","-MaskyrCaptureFile="+str(capture),"-unattended"]
+            if args.overview>=0:target.append("-MaskyrOverview=%d"%args.overview)
     port=int(os.environ.get("MASKYR_HARNESS_PORT","8090"))
     require(1<=port<=65535)
     key=secrets.token_hex(32)

@@ -25,6 +25,24 @@ public sealed class VerticalStudyExportTests
         }
     }
     [Fact]
+    public void PiazzaLayoutExportMatchesTheCommittedPlannerFixture()
+    {
+        var district=VerticalDistrict.CreateV3();
+        using var live=JsonDocument.Parse(VerticalStudyExport.LayoutV3());
+        var root=live.RootElement;
+        Assert.Equal(3,root.GetProperty("version").GetInt32());
+        Assert.Equal(VerticalDistrict.IdV3,root.GetProperty("map").GetString());
+        Assert.Equal(district.Boxes.Count,root.GetProperty("boxes").GetArrayLength());
+        Assert.Equal(district.Links.Count,root.GetProperty("links").GetArrayLength());
+        Assert.Equal(district.Buildings.Count,root.GetProperty("buildings").GetArrayLength());
+        // The Unreal planner tests read this file; drifting geometry must fail here rather than in a native build.
+        var directory=new DirectoryInfo(AppContext.BaseDirectory);
+        while(directory!=null&&!File.Exists(Path.Combine(directory.FullName,"scripts","fixtures","district-v3.json")))directory=directory.Parent;
+        Assert.NotNull(directory);
+        using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory!.FullName,"scripts","fixtures","district-v3.json")));
+        Assert.Equal(root.GetRawText(),fixture.RootElement.GetRawText());
+    }
+    [Fact]
     public void PublicProjectionContainsNoSlotRoleOrPrivateAttackDeadline()
     {
         var d=VerticalDistrict.Create();

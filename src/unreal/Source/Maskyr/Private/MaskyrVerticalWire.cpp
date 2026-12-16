@@ -19,7 +19,7 @@ namespace
     bool Pos(const FObject& O,FVector& V)
     {
         double X=0,Y=0,Z=0;
-        if(!Num(O,TEXT("x"),-40,40,X)||!Num(O,TEXT("z"),-30,30,Y)||!Num(O,TEXT("height"),-2,18,Z))return false;
+        if(!Num(O,TEXT("x"),-60,60,X)||!Num(O,TEXT("z"),-50,50,Y)||!Num(O,TEXT("height"),-2,20,Z))return false;
         V=FVector(X,Y,Z);return true;
     }
     bool Body(const FObject& O,FMaskyrVerticalBody& B,int32 CatalogSize)
@@ -42,7 +42,8 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8||
-       !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
+       !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
+       (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3"))||
        !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
        !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
        F.RemainingMs!=480000-F.Tick*1000/30)return false;

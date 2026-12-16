@@ -51,7 +51,8 @@ public:
     int32 NearbyTraversal() const{return NearbyLink;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
-    bool IsMainMenu() const{return bInMenu;}
+    bool IsMainMenu() const{return bInMenu&&OverviewPose<0;}
+    bool IsOverview() const{return OverviewPose>=0;}
     bool HasMainMenu() const{return bMenuMode;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
     const FString& SelectedMode() const{return MenuMode;}
@@ -143,6 +144,7 @@ private:
     bool bReviewCaptureRequested=false;
     bool ReviewCaptureTick(double Now);
     bool bReviewTraining=false,bReviewHome=false,bReviewTrainingStarted=false,bReviewOriginReady=false;
+    int32 OverviewPose=-1;
     FVector ReviewOrigin=FVector::ZeroVector;
     FString ReviewEvidence;
     void ReviewTrainingTick(double Now);

@@ -137,7 +137,7 @@ for path in files:
 pack=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()[:16]
 report.parent.mkdir(parents=True,exist_ok=True)
 report.write_text(json.dumps({
-    "version":2,"artRevision":6,"packId":pack,"plannerVersion":planner["VERSION"],
+    "version":3,"artRevision":7,"packId":pack,"plannerVersion":planner["VERSION"],
     "textureSha256":texture_hashes,"materials":sorted(kit_materials),
     "source":"https://quaternius.itch.io/medieval-village-megakit",
     "author":"Quaternius",

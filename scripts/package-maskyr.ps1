@@ -33,13 +33,14 @@ if(!(Test-Path $map)){
     if(!(Test-Path $layout) -or !(Test-Path $report)){throw 'Existing map has no generation evidence. Use a clean workspace or restore the matching evidence.'}
     $canonical=Join-Path ([IO.Path]::GetTempPath()) ("maskyr-"+[Guid]::NewGuid()+".json")
     try{
-        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout $canonical
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-v3 $canonical
         if($LASTEXITCODE -ne 0){throw 'Layout export failed'}
         if((Get-FileHash $canonical).Hash -ne (Get-FileHash $layout).Hash){throw 'Map layout is stale; use a clean generated workspace'}
     }finally{Remove-Item $canonical -ErrorAction SilentlyContinue}
 }
 $geometry=Get-Content $report -Raw | ConvertFrom-Json
-if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne 33 -or $geometry.links -ne 16){throw 'Invalid map evidence'}
+$district=Get-Content $layout -Raw | ConvertFrom-Json
+if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne @($district.boxes).Count -or $geometry.links -ne @($district.links).Count -or $district.map -ne 'hollow-district-v3'){throw 'Invalid map evidence'}
 $renaissance=$env:MASKYR_RENAISSANCE_KIT
 $renaissanceReport=Join-Path $root 'TestResults/Unreal/renaissance/import.json'
 $renaissanceContent=Join-Path $content 'Generated/RenaissanceKit'
@@ -51,7 +52,7 @@ if($renaissance){
     if(!$needImport){
         $evidence=Get-Content $renaissanceReport -Raw | ConvertFrom-Json
         $needImport=$false
-        if($evidence.version -ne 2 -or $evidence.artRevision -ne 6 -or
+        if($evidence.version -ne 3 -or $evidence.artRevision -ne 7 -or
            [IO.Path]::GetFullPath($evidence.sourceDirectory) -ine $renaissance){throw 'Renaissance kit evidence is stale; run -RebuildGraphics'}
         foreach($entry in @($evidence.sourceSha256.PSObject.Properties)){
             $file=Join-Path $renaissance $entry.Name
@@ -65,7 +66,7 @@ if($renaissance){
                 throw 'Renaissance texture evidence is stale; run -RebuildGraphics'
             }
         }
-        if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 19 -or @($evidence.assets.PSObject.Properties).Count -ne 19){throw 'Incomplete Renaissance kit evidence'}
+        if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 17 -or @($evidence.assets.PSObject.Properties).Count -ne 17){throw 'Incomplete Renaissance kit evidence'}
     }
     if($needImport){RunDev @('import-renaissance-kit')}
     if(!(Test-Path $renaissanceReport -PathType Leaf)){throw 'Renaissance import evidence missing'}

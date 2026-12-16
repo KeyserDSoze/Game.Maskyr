@@ -42,7 +42,7 @@ void AMaskyrPracticeView::EnterGameMenu()
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     VerticalCharacter=Choices[TrainingChoice];
     ConfigureGameMenuPresentation(true);
-    SetActorLocationAndRotation(FVector(-1600,-2000,240),FVector(1,.18,-.42).Rotation());
+    SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
     UpdateTrainingPreview(FPlatformTime::Seconds());
     Status=L(TEXT("MASKYR | Main menu"),TEXT("MASKYR | Menu principale"));
 }
@@ -69,7 +69,7 @@ void AMaskyrPracticeView::ConfigureGameMenuPresentation(bool bEnabled)
     Camera->SetFieldOfView(60.f);
     if(!IsValid(PreviewFill))
     {
-        PreviewFill=GetWorld()->SpawnActor<APointLight>(FVector(-1435,-2040,315),FRotator::ZeroRotator);
+        PreviewFill=GetWorld()->SpawnActor<APointLight>(FVector(265,-765,315),FRotator::ZeroRotator);
         if(IsValid(PreviewFill))
             if(auto* Light=Cast<UPointLightComponent>(PreviewFill->GetLightComponent()))
             {
@@ -204,7 +204,7 @@ void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
 {
     if(!IsValid(Stage))return;
     if(PreviewChoice!=TrainingChoice){Stage->ResetMatchBodies();PreviewChoice=TrainingChoice;}
-    const FTransform World(FRotator(0,175+8*FMath::Sin(Now*.45),0),FVector(-1300,-1875,100));
+    const FTransform World(FRotator(0,175+8*FMath::Sin(Now*.45),0),FVector(400,-600,100));
     Stage->BeginBodies();
     if(Stage->HasSkinned())
     {

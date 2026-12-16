@@ -188,7 +188,7 @@ switch($Action){
         $layout=Join-Path $directory 'district.json'
         $result=Join-Path $directory 'geometry.json'
         Remove-Item $layout,$result -ErrorAction SilentlyContinue
-        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout $layout
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-v3 $layout
         if($LASTEXITCODE -ne 0 -or !(Test-Path $layout)){throw 'Vertical layout export failed'}
         $env:MASKYR_VERTICAL_LAYOUT=$layout
         $env:MASKYR_VERTICAL_REPORT=$result
@@ -197,7 +197,8 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',"-script=$script")
             if(!(Test-Path $result) -or !(Test-Path (Join-Path $root 'src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap'))){throw 'Vertical map evidence missing'}
             $evidence=Get-Content $result -Raw | ConvertFrom-Json
-            if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.boxes -ne 33 -or $evidence.links -ne 16){throw 'Vertical geometry evidence invalid'}
+            $district=Get-Content $layout -Raw | ConvertFrom-Json
+            if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.boxes -ne @($district.boxes).Count -or $evidence.links -ne @($district.links).Count){throw 'Vertical geometry evidence invalid'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT -ErrorAction SilentlyContinue}
     }
     'repair-character-materials' {
@@ -220,8 +221,8 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_kit.py')))
             if(!(Test-Path $result)){throw 'Renaissance import evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
-            if($e.version -ne 2 -or $e.artRevision -ne 6 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
-                @($e.assets.PSObject.Properties).Count -ne 19 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
+            if($e.version -ne 3 -or $e.artRevision -ne 7 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
+                @($e.assets.PSObject.Properties).Count -ne 17 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }
     'dress-vertical' {
@@ -240,17 +241,20 @@ switch($Action){
             if(!(Test-Path $result)){throw 'Dressing evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
             $kitActive=[bool]$env:MASKYR_RENAISSANCE_KIT
-            if($e.artRevision -ne $(if($kitActive){6}else{5}) -or $e.renaissance.active -ne $kitActive -or
+            $district=Get-Content $layout -Raw | ConvertFrom-Json
+            if($e.artRevision -ne 7 -or $e.renaissance.active -ne $kitActive -or
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
-            if($e.canonicalBoxes -ne 33 -or $e.canonicalLinks -ne 16 -or $e.decorationActors -ne $e.decorations -or
-               !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or $e.cityFeatures.roads -ne 4 -or
-               $e.cityFeatures.facades -ne 4 -or $e.cityFeatures.fountainParts -ne 6 -or $e.cityFeatures.streetLamps -ne 4 -or
-               $e.cityFeatures.windowFrames -ne $(if($kitActive){0}else{48})){throw 'Invalid city dressing evidence'}
-            if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 19 -or
-               $e.renaissance.climbAccents -ne 8 -or $e.renaissanceDecorations -lt 500 -or $e.renaissanceDecorations -gt 720)){
+            if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
+               $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
+               $e.cityFeatures.fountainParts -ne 7 -or $e.cityFeatures.streetLamps -ne 4 -or
+               $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count){
+                throw 'Invalid piazza dressing evidence'
+            }
+            if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 17 -or
+               $e.renaissance.climbAccents -ne 8 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4200)){
                 throw 'Invalid Renaissance presentation evidence'
             }
-            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt $(if($kitActive){900}else{640})){throw 'Invalid dressing evidence'}
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 4600){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {

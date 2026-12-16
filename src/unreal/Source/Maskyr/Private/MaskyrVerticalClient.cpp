@@ -46,8 +46,9 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
-       !Root->TryGetNumberField(TEXT("version"),Version)||Version!=2||!Root->TryGetStringField(TEXT("map"),Map)||Map!=TEXT("hollow-district-v2-study")||
-       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()!=16)return false;
+       !Root->TryGetNumberField(TEXT("version"),Version)||!Root->TryGetStringField(TEXT("map"),Map)||
+       !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
+       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>128)return false;
     TSet<int32> Ids;
     for(const auto& Item:*Links)
     {
@@ -66,8 +67,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             N[I]=(*Entry)[I]->AsNumber();if(!FMath::IsFinite(N[I]))return false;
             End[I]=(*Exit)[I]->AsNumber();if(!FMath::IsFinite(End[I]))return false;
         }
-        if(FMath::Abs(N[0])>40||FMath::Abs(N[1])>30||N[2]<-2||N[2]>18||
-           FMath::Abs(End[0])>40||FMath::Abs(End[1])>30||End[2]<-2||End[2]>18)return false;
+        if(FMath::Abs(N[0])>60||FMath::Abs(N[1])>50||N[2]<-2||N[2]>20||
+           FMath::Abs(End[0])>60||FMath::Abs(End[1])>50||End[2]<-2||End[2]>20)return false;
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
         const bool bDrop=Kind==TEXT("drop");

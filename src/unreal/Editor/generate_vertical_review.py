@@ -8,10 +8,12 @@ import unreal
 
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
-if data.get("version")!=2 or data.get("map")!="hollow-district-v2-study" or len(data.get("boxes",[]))!=33 or len(data.get("links",[]))!=16:
+if (data.get("version"),data.get("map")) not in ((2,"hollow-district-v2-study"),(3,"hollow-district-v3")) or not 1<=len(data.get("boxes",[]))<=200 or not 1<=len(data.get("links",[]))<=128:
     raise RuntimeError("Unexpected vertical district contract")
+if data["version"]==2 and (len(data["boxes"])!=33 or len(data["links"])!=16):
+    raise RuntimeError("Unexpected study district contract")
 def vector(values,positive=False):
-    if not isinstance(values,list) or len(values)!=3 or not all(type(v) in (float,int) and math.isfinite(v) and abs(v)<=100 for v in values):
+    if not isinstance(values,list) or len(values)!=3 or not all(type(v) in (float,int) and math.isfinite(v) and abs(v)<=200 for v in values):
         raise RuntimeError("Invalid spatial vector")
     if positive and min(values)<=0:raise RuntimeError("Invalid box dimensions")
     return [v*100 for v in values]

@@ -47,7 +47,7 @@ void AMaskyrPracticeHUD::DrawHUD()
     Super::DrawHUD();
     if(!Canvas||!PlayerOwner)return;
     const auto* View=Cast<AMaskyrPracticeView>(PlayerOwner->GetViewTarget());
-    if(!View)return;
+    if(!View||View->IsOverview())return;
     const float W=Canvas->ClipX,H=Canvas->ClipY;
     if(W<320||H<200)return;
     const float S=FMath::Clamp(W/1000.f,.65f,1.3f);

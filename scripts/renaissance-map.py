@@ -1,7 +1,7 @@
-"""Deterministic CC0 Renaissance presentation over the canonical district collision."""
+"""Deterministic CC0 Renaissance presentation over the authoritative piazza district (layout v3)."""
 import math
 
-VERSION=2
+VERSION=3
 ZONE="piazza-del-mercato"
 ASSETS={
     "WallPlaster":"Wall_Plaster_Straight.fbx",
@@ -11,8 +11,6 @@ ASSETS={
     "WallBrickWindow":"Wall_UnevenBrick_Window_Wide_Round.fbx",
     "FloorBrick":"Floor_Brick.fbx",
     "FloorRed":"Floor_RedBrick.fbx",
-    "RoofHouse":"Roof_RoundTiles_8x8.fbx",
-    "RoofFacade":"Roof_RoundTiles_4x4.fbx",
     "Door":"Door_1_Round.fbx",
     "Shutters":"WindowShutters_Wide_Round_Open.fbx",
     "Balcony":"Balcony_Simple_Straight.fbx",
@@ -28,6 +26,8 @@ ASSETS={
 # is the local +Y plane and the plaster slab extends 0.2 m toward local -Y.
 STOREY=3.12
 HOUSE_HALF=4.1
+PERIMETER=(-59.8,59.8,-49.8,49.8)
+BUDGET=4200
 
 def _number(value):
     return type(value) in (float,int) and math.isfinite(value)
@@ -55,13 +55,13 @@ def on_plane(anchor,exterior,along,z=0.0,depth=0.0):
     return [anchor[0]+along*math.cos(yaw)+depth*exterior[0],
             anchor[1]+along*math.sin(yaw)+depth*exterior[1],z]
 
-def _wall(parts,name,asset,anchor,exterior,along,floor,scale_x=1.0,category="architecture"):
-    _part(parts,name,asset,on_plane(anchor,exterior,along,floor*STOREY),(0,facing(exterior),0),(scale_x,1,1),category)
+def _wall(parts,name,asset,anchor,exterior,along,floor,scale_x=1.0,scale_z=1.0,category="architecture"):
+    _part(parts,name,asset,on_plane(anchor,exterior,along,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),category)
 
-def _house(parts,prefix,cx):
+def _house(parts,prefix,cx,dz):
     sides=(("Front",(0,-1)),("Back",(0,1)),("West",(-1,0)),("East",(1,0)))
     for side,exterior in sides:
-        anchor=(cx+exterior[0]*HOUSE_HALF,exterior[1]*HOUSE_HALF)
+        anchor=(cx+exterior[0]*HOUSE_HALF,dz+exterior[1]*HOUSE_HALF)
         for floor in range(2):
             if side=="Front":
                 # The canonical door gap is 2.4 m wide; two stretched flank modules close the remaining 2.9 m.
@@ -78,7 +78,7 @@ def _house(parts,prefix,cx):
                     if window and side in ("Back","West"):
                         _part(parts,f"{prefix}_{side}_Shutters_{floor}_{bay}","Shutters",on_plane(anchor,exterior,along,floor*STOREY),
                             (0,facing(exterior),0),category="detail")
-    front=(cx,-HOUSE_HALF)
+    front=(cx,dz-HOUSE_HALF)
     _part(parts,f"{prefix}_DoorLeaf","Door",on_plane(front,(0,-1),-0.5,0.02),(0,facing((0,-1)),0))
     _part(parts,f"{prefix}_FrontBalcony","Balcony",on_plane(front,(0,-1),0,STOREY,0.04),(0,facing((0,-1)),0),category="detail")
     # Interior decks keep the canonical hatch opening visible instead of paving over a gameplay link.
@@ -86,55 +86,81 @@ def _house(parts,prefix,cx):
         for ix,x in enumerate((cx-3,cx-1,cx+1,cx+3)):
             for iy,y in enumerate((-3,-1,1,3)):
                 if abs(x-cx)<1.1 and abs(y)<1.1:continue
-                _part(parts,f"{prefix}_Floor_{floor}_{ix}_{iy}","FloorRed" if floor else "FloorBrick",[x,y,2.91+floor*3],category="interior")
-    _part(parts,f"{prefix}_Roof","RoofHouse",[cx,0,2*STOREY+.3],category="roof")
-    _part(parts,f"{prefix}_Chimney","Chimney",[cx+2.4,1.6,2*STOREY+1.2],category="roof")
+                _part(parts,f"{prefix}_Floor_{floor}_{ix}_{iy}","FloorRed" if floor else "FloorBrick",[x,dz+y,2.91+floor*3],category="interior")
+    _part(parts,f"{prefix}_Chimney","Chimney",[cx+2.4,dz+1.6,2*STOREY+.2],category="roof")
     # The authored climb link runs beside the +X wall: show beams, a ledge and vegetation along it.
-    climb=(cx+HOUSE_HALF,0)
+    climb=(cx+HOUSE_HALF,dz)
     for z in (0.42,3.54):
         _part(parts,f"{prefix}_Climb_{str(z).replace('.','_')}","Support",on_plane(climb,(1,0),0,z,.25),
             (0,facing((1,0)),0),category="climb")
     _part(parts,f"{prefix}_ClimbLedge","Balcony",on_plane(climb,(1,0),0,3.0,.04),(0,facing((1,0)),0),category="climb")
     _part(parts,f"{prefix}_ClimbVine","Vine",on_plane(climb,(1,0),-.9,3.2,.06),(0,facing((1,0)),0),category="climb")
 
-def _street_front(parts,edge,exterior,anchor_fn,count,lengths):
-    for floor in range(3):
-        for index in range(count):
-            along=-lengths/2+1+2*index
-            brick=(index//4)%2==1
-            shop=floor==0 and index%5==2 and not brick
-            window=floor>0 and index%2==1
-            asset="WallDoor" if shop else ("WallBrickWindow" if brick else "WallWindow") if window else ("WallBrick" if brick else "WallPlaster")
-            anchor=anchor_fn(along)
-            _wall(parts,f"{edge}_{floor}_{index}",asset,anchor,exterior,0,floor)
-            if window and index%4!=1:
-                _part(parts,f"{edge}_Shutters_{floor}_{index}","Shutters",on_plane(anchor,exterior,0,floor*STOREY),
-                    (0,facing(exterior),0),category="detail")
-            if floor==1 and index%6==3:
-                _part(parts,f"{edge}_Balcony_{index}","Balcony",on_plane(anchor,exterior,0,STOREY,.04),
-                    (0,facing(exterior),0),category="detail")
-    step=5.2;pieces=int(math.ceil(lengths/step))
-    for index in range(pieces):
-        along=-lengths/2+(index+.5)*step
-        anchor=anchor_fn(along)
-        _part(parts,f"{edge}_Roof_{index}","RoofFacade",on_plane(anchor,exterior,0,3*STOREY+.45,-2.35),
-            (0,facing(exterior),0),(.96,.96,1),"roof")
+def _sides(b):
+    (x0,z0),(x1,z1)=b["min"],b["max"]
+    return (("S",(0,-1),x0,x1,z0),("N",(0,1),x0,x1,z1),("W",(-1,0),z0,z1,x0),("E",(1,0),z0,z1,x1))
+
+def visible(side,coord):
+    """A side is worth dressing unless it sits on the map perimeter wall."""
+    axis_min,axis_max=(PERIMETER[2],PERIMETER[3]) if side in ("S","N") else (PERIMETER[0],PERIMETER[1])
+    return not (abs(coord-axis_min)<.05 or abs(coord-axis_max)<.05)
+
+def _block(parts,index,b):
+    h=b["height"];floors=max(2,round(h/STOREY));scale_z=h/(floors*STOREY)
+    brick_ground=index%2==0
+    for side,exterior,lo,hi,coord in _sides(b):
+        if not visible(side,coord):continue
+        count=max(1,int(round((hi-lo)/2)));step=(hi-lo)/count;scale_x=step/2
+        facing_street=("NegZ","PosZ","NegX","PosX")[("S","N","W","E").index(side)]==b["street"]
+        # Local X of a module runs along +X for S/N faces and along +Z for W/E faces.
+        for k in range(count):
+            mid=lo+(k+.5)*step
+            anchor=(mid,coord) if side in ("S","N") else (coord,mid)
+            for floor in range(floors):
+                shop=floor==0 and facing_street and k%5==2
+                window=floor>0 and k%2==1 or floor==0 and k%3==1
+                if shop:asset="WallDoor"
+                elif floor==0 and brick_ground:asset="WallBrickWindow" if window else "WallBrick"
+                else:asset="WallWindow" if window else "WallPlaster"
+                _part(parts,f"B{index:02d}_{side}_{floor}_{k}",asset,
+                    [anchor[0],anchor[1],floor*STOREY*scale_z],(0,facing(exterior),0),(scale_x,1,scale_z))
+                if window and floor>0 and k%4!=1:
+                    _part(parts,f"B{index:02d}_{side}_{floor}_{k}_S","Shutters",
+                        on_plane(anchor,exterior,0,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),"detail")
+            if facing_street and k%6==3:
+                _part(parts,f"B{index:02d}_{side}_{k}_Balcony","Balcony",on_plane(anchor,exterior,0,STOREY*scale_z,.04),
+                    (0,facing(exterior),0),(scale_x,1,scale_z),"detail")
+            # Low parapet along the walkable roof edge.
+            _part(parts,f"B{index:02d}_{side}_{k}_Parapet","Border",on_plane(anchor,exterior,0,h,-.3),
+                (0,facing(exterior)+180,0),(scale_x,1,1),"roof")
+    (x0,z0),(x1,z1)=b["min"],b["max"]
+    for n,(fx,fz) in enumerate(((.28,.34),(.7,.66))):
+        _part(parts,f"B{index:02d}_Chimney_{n}","Chimney",[x0+(x1-x0)*fx,z0+(z1-z0)*fz,h],category="roof")
+
+def roof_caps(data):
+    """Thin terracotta terraces over every walkable roof; presentation only."""
+    caps=[]
+    for index,b in enumerate(data["buildings"]):
+        (x0,z0),(x1,z1)=b["min"],b["max"]
+        caps.append({"name":f"Maskyr_Renaissance_RoofCap_{index:02d}","kind":b["kind"],
+            "center":[(x0+x1)/2,(z0+z1)/2,b["height"]+.03],"size":[x1-x0-.1,z1-z0-.1,.06]})
+    return caps
 
 def plan(data):
-    if data.get("version")!=2 or data.get("map")!="hollow-district-v2-study" or len(data.get("boxes",[]))!=33:
+    if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
         raise ValueError("Unexpected district layout")
     parts=[]
-    _house(parts,"West",-10)
-    _house(parts,"East",10)
-    # Connected frontages close the district boundary toward the piazza. Collision stays the original boxes.
-    _street_front(parts,"South",(0,1),lambda a:(a,-29.8),40,80)
-    _street_front(parts,"North",(0,-1),lambda a:(-a,29.8),40,80)
-    _street_front(parts,"West",(1,0),lambda a:(-39.8,-a),30,60)
-    _street_front(parts,"East",(-1,0),lambda a:(39.8,a),30,60)
-    for index,(x,y) in enumerate(((-19,-17),(19,-17),(-19,17),(19,17))):
+    houses=sorted((b for b in data["buildings"] if b["kind"]=="house"),key=lambda b:b["min"][0])
+    if len(houses)!=2:raise ValueError("Two enterable houses required")
+    for prefix,house in zip(("West","East"),houses):
+        cx=(house["min"][0]+house["max"][0])/2;dz=(house["min"][1]+house["max"][1])/2
+        _house(parts,prefix,cx,dz)
+    for index,b in enumerate(b for b in data["buildings"] if b["kind"]=="block"):
+        _block(parts,index,b)
+    for index,(x,y) in enumerate(((-13,6),(13,-6),(-8,-13.5),(8,13.5))):
         _part(parts,f"Market_Crate_{index}","Crate",[x,y,.02],category="market")
-    _part(parts,"Market_Wagon","Wagon",[18,-12,.02],rotation=(0,-25,0),category="market")
+    _part(parts,"Market_Wagon","Wagon",[11,12,.02],rotation=(0,-25,0),category="market")
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate Renaissance actor name")
-    if len(parts)>720:raise ValueError("Renaissance kit presentation budget exceeded")
+    if len(parts)>BUDGET:raise ValueError("Renaissance kit presentation budget exceeded")
     return parts
