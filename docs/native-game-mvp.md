@@ -15,6 +15,14 @@ $env:MASKYR_BLENDER = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.e
 
 Set the paths to the actual local installations. This prepares original materials, audio, generated map, eight skinned meshes and thirteen clips; packages Win64 Development using UAT; archives the build and SHA-256; starts the full local Compose configuration and opens the packaged Maskyr.exe. Package generation deliberately refuses to overwrite an existing output or conflicting generated assets. Use a fresh version/output or clean generated workspace if necessary. Actual engine packaging must succeed before a game executable is available.
 
+After a graphics change on `main`, use the explicit clean graphics path:
+
+```powershell
+.\scripts\start-maskyr.ps1 -RebuildGraphics
+```
+
+It implies packaging, uses a unique timestamped version when `-Version` is omitted, and rebuilds generated materials/surfaces, the district map, cooked output and Derived Data Cache without deleting `Binaries`, `Intermediate`, source or authored assets. Add `-RebuildCharacters` only when glTF character/animation sources changed. `.\scripts\prepare-maskyr-graphics.ps1 -DryRun` shows the cleanup plan without changing files.
+
 If the package already exists (or was downloaded from a release):
 
 ```powershell

@@ -19,6 +19,37 @@ python scripts/test-district-art-contract.py
 
 The dressing command preserves the canonical box roster, writes 426 visual-only actors, ensures collision and navigation are disabled, and records layout/source hashes plus `batchingDeferred` in `TestResults/Unreal/vertical/dressing.json`. Review the generated shopfronts from street and upper-floor viewpoints. The editor geometry merge, package/cook and CPU/GPU frame-time capture remain pending on a configured UE 5.9 workstation or runner.
 
+## Rebuild and launch from a packaged workstation
+
+For a complete local graphics refresh, close Unreal Editor and run:
+
+```powershell
+git pull origin main
+.\scripts\start-maskyr.ps1 -RebuildGraphics
+```
+
+`RebuildGraphics` stops only a packaged `Maskyr.exe` launched from this repository's `dist` directory, then removes only ignored generated material/surface assets, the generated district map and evidence, cooked/staged output and Derived Data Cache. It does not delete source, `Binaries`, `Intermediate`, canonical art sources or the imported character pack. The command implies `-BuildPackage`, selects a timestamped package version by default, regenerates materials, geometry and dressing, cooks Win64, starts Docker and launches the new executable.
+
+Preview the cleanup without changing files:
+
+```powershell
+.\scripts\prepare-maskyr-graphics.ps1 -DryRun
+```
+
+If character glTF sources or animations changed too, regenerate the skinned pack explicitly:
+
+```powershell
+.\scripts\start-maskyr.ps1 -RebuildGraphics -RebuildCharacters
+```
+
+The configured local wrapper also supports the same command:
+
+```powershell
+.\start-maskyr.local.ps1 -RebuildGraphics
+```
+
+Use an explicit `-Version` when a release version is required. Do not combine `RebuildGraphics` with `ServerOnly` or a manually selected `GameExe`; the rebuild must launch the executable it just produced.
+
 ## Portable test gate
 
 ```sh

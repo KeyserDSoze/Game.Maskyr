@@ -2,6 +2,8 @@ param(
     [string]$GameExe,
     [switch]$ServerOnly,
     [switch]$BuildPackage,
+    [switch]$RebuildGraphics,
+    [switch]$RebuildCharacters,
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [string]$Blender=$env:MASKYR_BLENDER,
     [string]$Version='0.1.0-alpha.1'
@@ -9,6 +11,18 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $compose=@('compose','-f',(Join-Path $root 'scripts/compose.yaml'),'-f',(Join-Path $root 'scripts/compose.identity.yaml'),'-f',(Join-Path $root 'scripts/compose.game.yaml'))
+if($RebuildCharacters -and !$RebuildGraphics){throw 'RebuildCharacters requires RebuildGraphics'}
+if($RebuildGraphics){
+    if($ServerOnly){throw 'RebuildGraphics cannot be combined with ServerOnly'}
+    if($GameExe){throw 'RebuildGraphics selects the newly packaged executable; do not supply GameExe'}
+    if(!$PSBoundParameters.ContainsKey('Version')){
+        $Version='0.1.0-graphics.'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+    }
+    & (Join-Path $root 'scripts/prepare-maskyr-graphics.ps1') -RebuildCharacters:$RebuildCharacters
+    if(!$? -or $LASTEXITCODE -ne 0){throw 'Graphics rebuild preparation failed'}
+    $BuildPackage=$true
+    Write-Output "Rebuilding graphics package $Version"
+}
 if(!$ServerOnly){
     if($BuildPackage){
         & (Join-Path $root 'scripts/package-maskyr.ps1') -EngineRoot $EngineRoot -Blender $Blender -Version $Version
