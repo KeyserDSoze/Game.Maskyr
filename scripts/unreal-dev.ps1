@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','dress-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','import-renaissance-kit','preview-character-pack')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','dress-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','repair-character-materials','import-renaissance-kit','preview-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -200,6 +200,13 @@ switch($Action){
             if($evidence.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $evidence.boxes -ne 33 -or $evidence.links -ne 16){throw 'Vertical geometry evidence invalid'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT -ErrorAction SilentlyContinue}
     }
+    'repair-character-materials' {
+        Build-Target 'MaskyrEditor'
+        $log=Join-Path $root 'TestResults/Unreal/character-materials.log'
+        New-Item (Split-Path $log) -ItemType Directory -Force | Out-Null
+        Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/repair_character_materials.py')),"-abslog=$log")
+        if(!(Select-String -Path $log -SimpleMatch 'MASKYR_CHARACTER_MATERIALS_BOUND slots=' -Quiet)){throw 'Character material evidence missing'}
+    }
     'import-renaissance-kit' {
         if(!$RenaissanceKit -or !(Test-Path -LiteralPath $RenaissanceKit -PathType Container)){throw 'Set MASKYR_RENAISSANCE_KIT to the Quaternius Standard FBX directory'}
         Build-Target 'MaskyrEditor'
@@ -210,10 +217,10 @@ switch($Action){
         $env:MASKYR_RENAISSANCE_FBX=[IO.Path]::GetFullPath($RenaissanceKit)
         $env:MASKYR_RENAISSANCE_REPORT=$result
         try {
-            Invoke-Checked $cmd @($project,'-unattended','-nop4','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_kit.py')))
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_kit.py')))
             if(!(Test-Path $result)){throw 'Renaissance import evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
-            if($e.version -ne 1 -or $e.artRevision -ne 6 -or $e.license -ne 'CC0-1.0' -or
+            if($e.version -ne 2 -or $e.artRevision -ne 6 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
                 @($e.assets.PSObject.Properties).Count -ne 19 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }

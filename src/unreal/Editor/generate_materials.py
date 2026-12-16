@@ -49,4 +49,23 @@ ensure_material("M_MaskyrSmoke", True)
 runpy.run_path(str(Path(__file__).with_name("generate_surface_detail.py")))
 runpy.run_path(str(Path(__file__).with_name("generate_art_surfaces.py")))
 runpy.run_path(str(Path(__file__).with_name("generate_portraits.py")))
+
+def enable_actor_usages():
+    """Skinned and instanced actors silently fall back to the engine grid material without these flags."""
+    assets = unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    changed = 0
+    for path in assets.list_assets(DIRECTORY, recursive=False, include_folder=False):
+        material = unreal.load_asset(path)
+        if not isinstance(material, unreal.Material):
+            continue
+        for flag in ("used_with_skeletal_mesh", "used_with_instanced_static_meshes", "used_with_morph_targets"):
+            material.set_editor_property(flag, True)
+        unreal.MaterialEditingLibrary.recompile_material(material)
+        if not assets.save_loaded_asset(material, only_if_is_dirty=False):
+            raise RuntimeError("Cannot save material usage: " + path)
+        changed += 1
+    if changed < 5:
+        raise RuntimeError("Expected generated base and art materials")
+
+enable_actor_usages()
 unreal.log("MASKYR_MATERIALS_GENERATED")

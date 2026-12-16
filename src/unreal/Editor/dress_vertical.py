@@ -65,7 +65,7 @@ if kit_source:
     evidence_path=root/"TestResults/Unreal/renaissance/import.json"
     if not evidence_path.is_file():raise RuntimeError("Renaissance kit import evidence missing")
     kit_evidence=json.loads(evidence_path.read_text(encoding="utf-8-sig"))
-    if kit_evidence.get("version")!=1 or kit_evidence.get("artRevision")!=6 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
+    if kit_evidence.get("version")!=2 or kit_evidence.get("artRevision")!=6 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
         raise RuntimeError("Renaissance kit evidence version mismatch")
     if Path(kit_evidence.get("sourceDirectory","")).resolve()!=source_folder:
         raise RuntimeError("Renaissance kit evidence points to another source")
@@ -73,6 +73,12 @@ if kit_source:
         [source_folder/name for name in kit_planner["asset_files"]()]}
     if kit_evidence.get("sourceSha256")!=expected or set(kit_evidence.get("assets",{}))!=set(expected):
         raise RuntimeError("Renaissance kit source evidence is stale")
+    for name,texture_digest in kit_evidence.get("textureSha256",{}).items():
+        texture=source_folder.parent/"Textures"/name
+        if not texture.is_file() or hashlib.sha256(texture.read_bytes()).hexdigest()!=texture_digest:
+            raise RuntimeError("Renaissance texture evidence is stale: "+name)
+    if len(kit_evidence.get("textureSha256",{}))<15 or len(kit_evidence.get("materials",[]))!=10:
+        raise RuntimeError("Renaissance native material evidence incomplete")
     for name,asset_path in kit_evidence["assets"].items():
         mesh=unreal.load_asset(asset_path)
         if not isinstance(mesh,unreal.StaticMesh):raise RuntimeError("Imported Renaissance mesh missing: "+name)
@@ -145,19 +151,6 @@ for p in parts:
     if "rotation" in p:a.set_actor_rotation(unreal.Rotator(*p["rotation"]),False)
     if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
         raise RuntimeError("Visual detail unexpectedly collides")
-def kit_material(asset,name):
-    if asset.startswith("Roof"):return materials["RoofTile"]
-    if asset.startswith("Floor"):return materials["Paving"]
-    if asset.startswith("WallBrick"):
-        return materials["PlasterRose" if "_South_" in name else "Sandstone"]
-    if asset.startswith("Wall"):
-        tone="PlasterSage" if "_East_" in name or "_North_" in name else "PlasterCream"
-        return materials[tone]
-    if asset=="Vine":return materials["Sage"]
-    if asset in ("Door","Shutters","Balcony","Support","Crate","Wagon"):return materials["Timber"]
-    if asset=="Border" or asset=="Stairs":return materials["Limestone"]
-    if asset=="Chimney":return materials["Sandstone"]
-    return materials["Limestone"]
 for p in kit_parts:
     file=kit_planner["ASSETS"][p["asset"]]
     a=actors.spawn_actor_from_class(unreal.StaticMeshActor,unreal.Vector(*(n*100 for n in p["location"])))
@@ -170,8 +163,6 @@ for p in kit_parts:
     component.set_collision_profile_name("NoCollision")
     component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     component.set_editor_property("can_ever_affect_navigation",False)
-    material=kit_material(p["asset"],p["name"])
-    for slot in range(mesh.get_num_sections(0)):component.set_material(slot,material)
     component.set_mobility(unreal.ComponentMobility.STATIC)
     component.set_editor_property("cast_shadow",p["category"]!="interior")
     a.set_actor_scale3d(unreal.Vector(*p["scale"]))

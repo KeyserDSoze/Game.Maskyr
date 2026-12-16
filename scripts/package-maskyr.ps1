@@ -51,12 +51,18 @@ if($renaissance){
     if(!$needImport){
         $evidence=Get-Content $renaissanceReport -Raw | ConvertFrom-Json
         $needImport=$false
-        if($evidence.version -ne 1 -or $evidence.artRevision -ne 6 -or
+        if($evidence.version -ne 2 -or $evidence.artRevision -ne 6 -or
            [IO.Path]::GetFullPath($evidence.sourceDirectory) -ine $renaissance){throw 'Renaissance kit evidence is stale; run -RebuildGraphics'}
         foreach($entry in @($evidence.sourceSha256.PSObject.Properties)){
             $file=Join-Path $renaissance $entry.Name
             if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $entry.Value){
                 throw 'Renaissance FBX evidence is stale; run -RebuildGraphics'
+            }
+        }
+        foreach($entry in @($evidence.textureSha256.PSObject.Properties)){
+            $file=Join-Path (Split-Path $renaissance -Parent) "Textures\$($entry.Name)"
+            if(!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ine $entry.Value){
+                throw 'Renaissance texture evidence is stale; run -RebuildGraphics'
             }
         }
         if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 19 -or @($evidence.assets.PSObject.Properties).Count -ne 19){throw 'Incomplete Renaissance kit evidence'}
@@ -86,6 +92,7 @@ foreach($file in @(Get-ChildItem (Join-Path $root 'TestResults/Unreal/character-
     if($valid){$validImport=$true;break}
 }
 if(!$validImport){throw 'GeneratedSocialV2 source evidence missing or stale; preserve old assets and use a clean generated workspace'}
+RunDev @('repair-character-materials')
 foreach($family in @('Limestone','Timber','Textile')){
     if(!(Test-Path (Join-Path $content "Generated/Materials/M_Art2_$family.uasset"))){throw "Missing art material: $family"}
     foreach($channel in @('Color','Normal','Roughness')){

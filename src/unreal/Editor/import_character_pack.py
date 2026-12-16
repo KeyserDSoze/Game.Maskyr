@@ -56,9 +56,8 @@ def import_one(path,dest,kind,skeleton=None):
 look_source=runpy.run_path(str(Path(__file__).resolve().parents[3]/"scripts/character-materials.py"))
 def assign_surface_materials(mesh,name,dest):
     source=look_source["palette"](name)
-    materials=mesh.get_editor_property("materials")
-    seen=set()
-    for slot in materials:
+    seen=set();assigned=[]
+    for slot in mesh.get_editor_property("materials"):
         imported=slot.get_editor_property("material_interface")
         labels=[str(slot.get_editor_property("material_slot_name")),str(slot.get_editor_property("imported_material_slot_name"))]
         if imported:labels.append(imported.get_name())
@@ -75,9 +74,12 @@ def assign_surface_materials(mesh,name,dest):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(instance,"Metallic",style["metallic"])
         if style["family"]=="Textile":unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(instance,"Tile",3.)
         if not assets.save_loaded_asset(instance,only_if_is_dirty=False):raise RuntimeError("Character material save failed")
-        slot.set_editor_property("material_interface",instance)
+        # Array elements are temporary copies; rebuilt structs are the only assignment that persists.
+        assigned.append(unreal.SkeletalMaterial(material_interface=instance,material_slot_name=slot.get_editor_property("material_slot_name")))
     if not seen:raise RuntimeError("No character material slots")
-    mesh.set_editor_property("materials",materials)
+    mesh.set_editor_property("materials",assigned)
+    if any(s.get_editor_property("material_interface") is None for s in mesh.get_editor_property("materials")):
+        raise RuntimeError("Character material assignment did not persist")
     if not assets.save_loaded_asset(mesh,only_if_is_dirty=False):raise RuntimeError("Character mesh save failed")
 
 skeleton=None
