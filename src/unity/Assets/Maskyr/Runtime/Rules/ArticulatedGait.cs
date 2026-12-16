@@ -60,7 +60,7 @@ namespace Maskyr.Rules
         {
             if(!(speed>=0&&speed<=100)||double.IsNaN(phase)||double.IsInfinity(phase)||phase<0||
                 double.IsNaN(time)||double.IsInfinity(time)||time<0)throw new ArgumentOutOfRangeException(nameof(speed));
-            double strength=Math.Min(1,speed/3.2);
+            double strength=Math.Min(1,speed/5.0);
             double wave=Math.Sin(2*Math.PI*(phase%1));
             float left=(float)(Math.Max(0,wave)*42*strength);
             float right=(float)(Math.Max(0,-wave)*42*strength);

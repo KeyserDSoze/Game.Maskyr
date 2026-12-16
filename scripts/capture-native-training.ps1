@@ -48,9 +48,13 @@ try{
             if($bytes.Length -lt 4096 -or [Convert]::ToHexString($bytes[0..7]) -ne '89504E470D0A1A0A' -or
                 (ReadUInt32BE $bytes 16) -ne $case.width -or (ReadUInt32BE $bytes 20) -ne $case.height){throw "Invalid PNG or resolution: $resolution"}
             $e=Get-Content "$png.json" -Raw | ConvertFrom-Json -AsHashtable
-            if($e.Count -ne 8 -or $e.character -ne $case.character -or $e.appearance -ne $case.appearance -or
+            if($e.Count -ne 12 -or $e.character -ne $case.character -or $e.appearance -ne $case.appearance -or
                 $e.palette -ne $case.palette -or $e.bodies -ne 28 -or $e.skinned -ne $true -or
                 $e.tick -lt 120 -or $e.tick -gt 600 -or $e.ack -lt 20 -or
+                ![double]::IsFinite([double]$e.speed) -or $e.speed -lt 4.9 -or $e.speed -gt 5.1 -or
+                ![double]::IsFinite([double]$e.facingX) -or $e.facingX -lt .99 -or
+                ![double]::IsFinite([double]$e.facingZ) -or [math]::Abs([double]$e.facingZ) -gt .1 -or
+                $e.clip -ne 2 -or
                 ![double]::IsFinite([double]$e.distanceMetres) -or $e.distanceMetres -lt .3 -or $e.distanceMetres -gt 15){
                 throw "Invalid native frame evidence: $resolution"
             }

@@ -97,7 +97,9 @@ public:
         if(!bSkinned||F.State!=TEXT("running")||!F.bAlive||F.Tick<120||F.Tick>600||F.Ack<20||
            F.Bodies.Num()!=28||Look<0||Look>7||(Palette!=4&&Palette!=6&&Palette!=8)||Start.ContainsNaN())return false;
         const auto* Own=F.Bodies.FindByPredicate([&F](const FMaskyrVerticalBody& B){return B.Id==F.OwnId;});
-        if(!Own||!Own->bVisible||Own->Appearance!=Look||Own->Position.ContainsNaN())return false;
+        if(!Own||!Own->bVisible||Own->Appearance!=Look||Own->Position.ContainsNaN()||
+           Own->Motion!=TEXT("grounded")||Own->Speed<4.9f||Own->Speed>5.1f||
+           Own->Facing.X<.99f||FMath::Abs(Own->Facing.Y)>.1f)return false;
         const double Distance=FVector::Dist(Start,Own->Position);
         if(Distance<.3||Distance>15)return false;
         TSet<int32> Looks;

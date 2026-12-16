@@ -68,6 +68,22 @@ public sealed class VerticalArenaTests
         Assert.Equal(0,a.PrivateFor(2).IncomingUntil);
     }
     [Fact]
+    public void AuthoritativeWalkAndRunPublishDistinctActualSpeed()
+    {
+        var a=Create();
+        var start=a.PrivateFor(1).Position;
+        Assert.True(a.Submit(1,new VerticalIntent(1,1,0,false)));
+        a.Step();
+        var walk=a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId);
+        Assert.InRange(start.Distance(walk.Position),.073f,.074f);
+        Assert.InRange(walk.Speed,2.19f,2.21f);
+        Assert.True(a.Submit(1,new VerticalIntent(2,1,0,true)));
+        a.Step();
+        var run=a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId);
+        Assert.InRange(walk.Position.Distance(run.Position),.166f,.167f);
+        Assert.InRange(run.Speed,4.99f,5.01f);
+    }
+    [Fact]
     public void JumpUsesPhysicalSupportAndReturnsToStreet()
     {
         var d=VerticalDistrict.Create();var w=new SpatialBlockoutWorld(d);
@@ -79,6 +95,6 @@ public sealed class VerticalArenaTests
         Assert.InRange(peak,.9f,1.1f);
         Assert.Equal(TraversalState.Grounded,b.State);
         Assert.Equal(0f,b.Position.Height);
-        Assert.InRange(b.Position.X,2.8f,3.1f);
+        Assert.InRange(b.Position.X,4.4f,4.8f);
     }
 }

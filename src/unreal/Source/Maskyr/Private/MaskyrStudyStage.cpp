@@ -149,6 +149,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             }
         }
         C->PlayAnimation(Animation,FMaskyrSkeletalPose::Loops(Clip));
+        if(auto* Player=C->GetSingleNodeInstance())Player->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
         if(FMaskyrSkeletalPose::Loops(Clip)&&Clip!=EMaskyrSkeletalClip::Stun&&Clip!=EMaskyrSkeletalClip::Climb)
             C->SetPosition(Animation->GetPlayLength()*Phase,false);
         Playing.Add(Id,Clip);

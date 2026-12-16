@@ -88,7 +88,7 @@ namespace Maskyr.Rules
             foreach(var b in perceived)
             {
                 if(b.EntityId<=0||b.EntityId==own.EntityId||!b.Visible||!b.Position.Finite)continue;
-                int weight=b.Windup?8:b.Speed>2.2f?3:b.Motion!=TraversalState.Grounded?1:0;
+                int weight=b.Windup?8:b.Speed>3.5f?3:b.Motion!=TraversalState.Grounded?1:0;
                 if(weight==0)continue;
                 if(!suspicion.TryGetValue(b.EntityId,out var prior)||prior.Until<=tick||weight>=prior.Weight)
                     suspicion[b.EntityId]=(tick+(weight==8?600:240),weight);

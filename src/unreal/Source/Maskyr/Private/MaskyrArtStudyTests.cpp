@@ -8,10 +8,10 @@ bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
 {
     FMaskyrGait Gait,Fast;
     Gait.Reset(7);Fast.Reset(7);
-    for(int32 I=0;I<30;++I)Gait.Advance(3.2f,1.0/30);
-    for(int32 I=0;I<120;++I)Fast.Advance(3.2f,1.0/120);
+    for(int32 I=0;I<30;++I)Gait.Advance(5.f,1.0/30);
+    for(int32 I=0;I<120;++I)Fast.Advance(5.f,1.0/120);
     TestTrue(TEXT("Distance phase frame-rate invariant"),FMath::IsNearlyEqual(Gait.Phase,Fast.Phase,0.0001));
-    const auto Pose=Gait.Sample(7,3.2f,1);
+    const auto Pose=Gait.Sample(7,5.f,1);
     TestTrue(TEXT("Leg range"),FMath::Abs(Pose.Leg)<=45);
     TestEqual(TEXT("Opposed arms"),Pose.Arm,-Pose.Leg*.65);
     const auto Rest=Gait.Sample(7,0,1);
@@ -50,7 +50,7 @@ bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
     FMaskyrDustField Dust;
     Dust.Add(FVector(0,0,0),0,1.5f,1);
     TestEqual(TEXT("Walking creates no sprint dust"),Dust.Pulses.Num(),0);
-    for(int32 I=0;I<40;++I)Dust.Add(FVector(I*10,0,0),0,3.2f,I+1);
+    for(int32 I=0;I<40;++I)Dust.Add(FVector(I*10,0,0),0,5.f,I+1);
     TestEqual(TEXT("Bounded particle count"),Dust.Pulses.Num(),24);
     const FVector Origin=FVector::ZeroVector;
     const auto P=Dust.Sample(.2,Origin);

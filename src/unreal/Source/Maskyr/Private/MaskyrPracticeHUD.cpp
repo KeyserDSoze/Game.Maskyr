@@ -213,7 +213,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
             case HintKind::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
             case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
-            case HintKind::Traverse:Hint=Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+            case HintKind::Traverse:Hint=View->HasNearbyClimb()?
+                Local(TEXT("SPACE / R   CLIMB"),TEXT("SPAZIO / R   SCALA")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
             case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
@@ -244,7 +245,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
         DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
-        Center(Local(TEXT("Mouse  Camera  |  Space  Jump  |  G  Social  |  R  Traverse  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta  |  G  Sociale  |  R  Attraversa  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        Center(Local(TEXT("Mouse  Camera  |  Space  Jump / Climb  |  G  Social  |  R  Traverse  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta / Scala  |  G  Sociale  |  R  Attraversa  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())
         {

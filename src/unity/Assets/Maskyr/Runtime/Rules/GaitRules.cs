@@ -27,7 +27,7 @@ namespace Maskyr.Rules
         public static GaitPose Sample(float speed,double phase)
         {
             Validate(speed,nameof(speed)); Validate(phase,nameof(phase));
-            double strength=Math.Min(1,speed/3.2);
+            double strength=Math.Min(1,speed/5.0);
             double angle=2*Math.PI*(phase%1);
             float leg=(float)(Math.Sin(angle)*45*strength);
             float bob=(float)(Math.Abs(Math.Sin(angle))*0.035*strength);

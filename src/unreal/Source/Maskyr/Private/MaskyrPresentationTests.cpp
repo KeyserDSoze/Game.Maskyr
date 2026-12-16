@@ -55,7 +55,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingCaptureTest,"Maskyr.Native.Train
 bool FMaskyrTrainingCaptureTest::RunTest(const FString& Parameters)
 {
     FMaskyrVerticalObservation F;F.State=TEXT("running");F.bAlive=true;F.Tick=130;F.Ack=40;F.OwnId=1;
-    for(int32 I=0;I<28;++I){FMaskyrVerticalBody B;B.Id=I+1;B.Appearance=I%6;B.bVisible=true;B.Motion=TEXT("grounded");B.Position=FVector(1,0,0);F.Bodies.Add(B);}
+    for(int32 I=0;I<28;++I){FMaskyrVerticalBody B;B.Id=I+1;B.Appearance=I%6;B.bVisible=true;B.Motion=TEXT("grounded");B.Position=FVector(1,0,0);if(I==0){B.Speed=5;B.Facing=FVector2D(1,0);}F.Bodies.Add(B);}
     const FVector Origin=FVector::ZeroVector;
     TestTrue(TEXT("Real frame conditions"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
     TestFalse(TEXT("No rigid fallback"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,false,Origin));

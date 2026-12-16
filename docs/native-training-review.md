@@ -3,6 +3,8 @@
 ## Local game menu
 Select one of eight appearances with Left/Right, 4/6/8 distinct looks with P and Beginner/Standard/Expert with D; Enter starts and O opens graphics settings. Appearance, palette and difficulty are local preferences in Maskyr.Training, not an account, unlock or entitlement. Captures ignore saved choices and use explicit review arguments.
 
+During native training, authoritative locomotion is 2.2m/s walking and 5.0m/s running. The renderer derives clip play-rate and facing from actual interpolated displacement, ignores animation root motion, and only uses public authoritative facing when displacement is neutral. Space jumps normally and requests an explicit server-validated climb transition within 0.85m of an authored upward anchor; R remains the explicit traversal key for every nearby link.
+
 The session pins difficulty at allocation. Standard preserves the existing seeded training policy (65% chance to schedule a parry 3–7 ticks after the incoming clue). Beginner schedules 30%, 5–7 ticks; Expert 85%, 2–5 ticks. These percentages are decision probabilities, not guaranteed defensive success. Strike retry cadence, public suspicion weighting and pursuit frequency also differ. Expert can approach authored climb/descend anchors with normal movement and request normal Traversal intents, with a 10-second bounded approach and 60-second ground excursion cooldown. It prioritizes incoming defense, legal strike and plausible public target behavior. No damage, scoring, collision, role visibility or server authority change. The legacy standalone diagnostic remains Standard.
 
 ## Terminal-only local scorecard

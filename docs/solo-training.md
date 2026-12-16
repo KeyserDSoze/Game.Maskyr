@@ -22,8 +22,8 @@ The browser is an overhead diagnostic/gameplay prototype, not the finished Unrea
 | E | Strike (face the target) |
 | F | React to incoming strike |
 | G | Join / replace / disengage |
-| Space | Jump |
-| R | Traverse at nearby authored link |
+| Space | Jump, or grab a nearby upward climb anchor |
+| R | Traverse any nearby authored link |
 
 ## Native Unreal client
 

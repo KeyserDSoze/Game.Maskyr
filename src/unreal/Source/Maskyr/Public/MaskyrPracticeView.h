@@ -49,6 +49,7 @@ public:
     bool TrainingEnded() const{return bTerminal||bFailed;}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
+    bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool IsMainMenu() const{return bInMenu;}
     bool HasMainMenu() const{return bMenuMode;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
@@ -71,7 +72,7 @@ private:
         FMaskyrGait Gait;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
-        float Speed=0,SocialBlend=0;
+        float Speed=0,RenderedSpeed=0,SocialBlend=0;
         double NextTalk=0;
         bool bDetailed=false,bConversing=false,bSwingPending=false;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
@@ -121,9 +122,9 @@ private:
     void OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void ResetTrainingResult();
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
-    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;};
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false;};
     TArray<FVerticalLink> VerticalLinks;
-    int32 NearbyLink=0,SocialCandidate=0;
+    int32 NearbyLink=0,NearbyClimbLink=0,SocialCandidate=0;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
     bool LoadVerticalLayout();

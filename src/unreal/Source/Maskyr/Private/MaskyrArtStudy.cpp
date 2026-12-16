@@ -23,7 +23,7 @@ void FMaskyrGait::Reset(int32 Id){Phase=0;Speed=0;}
 void FMaskyrGait::Advance(float Target,double Dt)
 {
     if(!FMath::IsFinite(Target)||!FMath::IsFinite(Dt)||Dt<0)return;
-    const double V=FMath::Clamp(static_cast<double>(Target),0.0,3.2);
+    const double V=FMath::Clamp(static_cast<double>(Target),0.0,5.0);
     // Exact integral of exponentially filtered speed: independent of render step size.
     const double Decay=FMath::Exp(-12.0*Dt);
     const double Distance=V*Dt+(static_cast<double>(Speed)-V)*(1.0-Decay)/12.0;
@@ -32,8 +32,8 @@ void FMaskyrGait::Advance(float Target,double Dt)
 }
 FMaskyrGaitPose FMaskyrGait::Sample(int32 Id,float AtSpeed,double Time) const
 {
-    const double V=FMath::Clamp(static_cast<double>(AtSpeed),0.0,3.2);
-    const double Strength=V/3.2,Wave=FMath::Sin(2.0*PI*Phase);
+    const double V=FMath::Clamp(static_cast<double>(AtSpeed),0.0,5.0);
+    const double Strength=V/5.0,Wave=FMath::Sin(2.0*PI*Phase);
     const uint32 Seed=static_cast<uint32>(Id)*2654435761u+2246822519u;
     const double Offset=(Seed&65535u)*(2.0*PI/65536.0);
     const double Tm=FMath::Fmod(FMath::Max(0.0,Time),3600.0);

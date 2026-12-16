@@ -33,7 +33,7 @@ void AMaskyrPracticeView::CancelTraining()
 }
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=SocialCandidate=0;
+    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
@@ -277,6 +277,9 @@ void AMaskyrPracticeView::ReviewTrainingTick(double Now)
         auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("tick"),F.Tick);O->SetNumberField(TEXT("ack"),F.Ack);
         O->SetNumberField(TEXT("bodies"),F.Bodies.Num());O->SetNumberField(TEXT("palette"),TrainingPalette);
         O->SetStringField(TEXT("character"),VerticalCharacter);O->SetNumberField(TEXT("appearance"),Own->Appearance);
+        O->SetNumberField(TEXT("speed"),Own->Speed);O->SetNumberField(TEXT("facingX"),Own->Facing.X);O->SetNumberField(TEXT("facingZ"),Own->Facing.Y);
+        O->SetNumberField(TEXT("clip"),FMaskyrSkeletalPose::ClipIndex(FMaskyrSkeletalPose::Select(
+            Own->Motion,Own->Speed,Own->bWindup,Own->bStaggered)));
         O->SetNumberField(TEXT("distanceMetres"),FVector::Dist(ReviewOrigin,Own->Position));O->SetBoolField(TEXT("skinned"),true);
         if(!FJsonSerializer::Serialize(O,TJsonWriterFactory<>::Create(&ReviewEvidence))){FPlatformMisc::RequestExit(false);return;}
         FScreenshotRequest::RequestScreenshot(ReviewCaptureFile,true,false);bReviewCaptureRequested=true;

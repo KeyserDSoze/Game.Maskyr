@@ -23,7 +23,7 @@ public sealed class VerticalDistrictTests
         Traverse(body,links.Single(l=>l.Id%100==7));
         Assert.Equal(0f,body.Position.Height);
         // Walk from interior landing towards the open door.
-        for(int i=0;i<60;i++)body.TryWalk(0,-1,false);
+        for(int i=0;i<45;i++)body.TryWalk(0,-1,false);
         Assert.True(body.Position.Z<0);
         Traverse(body,links.Single(l=>l.Id%100==2));
         Assert.Equal(1,body.SurfaceId);

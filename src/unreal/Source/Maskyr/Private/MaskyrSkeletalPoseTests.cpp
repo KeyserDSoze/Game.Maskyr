@@ -7,8 +7,8 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
     using C=EMaskyrSkeletalClip;
     TestTrue(TEXT("Idle"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,false,false)==C::Idle);
-    TestTrue(TEXT("Walk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),1.5f,false,false)==C::Walk);
-    TestTrue(TEXT("Run"),FMaskyrSkeletalPose::Select(TEXT("grounded"),3.2f,false,false)==C::Run);
+    TestTrue(TEXT("Walk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),2.2f,false,false)==C::Walk);
+    TestTrue(TEXT("Run"),FMaskyrSkeletalPose::Select(TEXT("grounded"),5.f,false,false)==C::Run);
     TestTrue(TEXT("Traversal"),FMaskyrSkeletalPose::Select(TEXT("traversing"),1,false,false)==C::Climb);
     TestTrue(TEXT("Jump"),FMaskyrSkeletalPose::Select(TEXT("airborne"),3,false,false)==C::Jump);
     TestTrue(TEXT("Fall recovery"),FMaskyrSkeletalPose::Select(TEXT("interrupted"),1,false,false)==C::Jump);
@@ -16,8 +16,11 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Stun priority"),FMaskyrSkeletalPose::Select(TEXT("grounded"),3,true,true)==C::Stun);
     TestTrue(TEXT("Strike is one-shot"),!FMaskyrSkeletalPose::Loops(C::Strike));
     TestTrue(TEXT("Walk loops"),FMaskyrSkeletalPose::Loops(C::Walk));
-    TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,1.5f),1.f);
-    TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,3.2f),1.f);
+    TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f),1.f);
+    TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,5.f),1.f);
+    TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
+    TestTrue(TEXT("Forward X rotation"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,0,0),.01f));
+    TestTrue(TEXT("Forward Y rotation"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,90,0),.01f));
     TestTrue(TEXT("Stationary talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,false,false,true)==C::TalkIdle);
     TestTrue(TEXT("Moving talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),.65f,false,false,true)==C::TalkWalk);
     TestTrue(TEXT("Combat overrides talk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,true,false,true)==C::Strike);
@@ -29,7 +32,7 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     B.Position.Z=3;TestFalse(TEXT("Different floors"),FMaskyrSocialPresentation::Pair(A,B));B.Position.Z=0;
     A.Facing=B.Facing=FVector2D(0,1);A.Speed=B.Speed=.65f;
     TestTrue(TEXT("Parallel walking conversation"),FMaskyrSocialPresentation::Pair(A,B));
-    B.Speed=3.2f;TestFalse(TEXT("Running is not a conversation"),FMaskyrSocialPresentation::Pair(A,B));
+    B.Speed=5.f;TestFalse(TEXT("Running is not a conversation"),FMaskyrSocialPresentation::Pair(A,B));
     B.Speed=.65f;B.bWindup=true;TestFalse(TEXT("Combat is not a conversation"),FMaskyrSocialPresentation::Pair(A,B));
     TestTrue(TEXT("Walk to conversation preserves step phase"),FMaskyrSkeletalPose::PreservePhase(C::Walk,C::TalkWalk));
     TestTrue(TEXT("Run to walk preserves step phase"),FMaskyrSkeletalPose::PreservePhase(C::Run,C::Walk));

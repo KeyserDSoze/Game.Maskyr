@@ -49,7 +49,7 @@ struct FMaskyrDustField
     {Pulses.RemoveAll([Now](const FMaskyrDustPulse& P){return Now<P.Started||Now-P.Started>=.65;});}
     void Add(const FVector& Foot,double Now,float Speed,int32 Id)
     {
-        if(Id<=0||Foot.ContainsNaN()||!FMath::IsFinite(Now)||!FMath::IsFinite(Speed)||Speed<2.2f)return;
+        if(Id<=0||Foot.ContainsNaN()||!FMath::IsFinite(Now)||!FMath::IsFinite(Speed)||Speed<3.5f)return;
         Prune(Now);
         if(Pulses.Num()>=24)Pulses.RemoveAt(0);
         Pulses.Add({Foot,Now,static_cast<uint32>(Id)*2654435761u});

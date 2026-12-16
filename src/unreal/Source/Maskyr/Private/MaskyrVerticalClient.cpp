@@ -52,17 +52,24 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     {
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
         const auto O=Item->AsObject();double Id=0;
-        const TArray<TSharedPtr<FJsonValue>>* Entry=nullptr;
+        const TArray<TSharedPtr<FJsonValue>>* Entry=nullptr;const TArray<TSharedPtr<FJsonValue>>* Exit=nullptr;FString Kind;
         if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>1000||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
-           !O->TryGetArrayField(TEXT("entry"),Entry)||!Entry||Entry->Num()!=3)return false;
-        double N[3];
+           !O->TryGetStringField(TEXT("kind"),Kind)||!(Kind==TEXT("door")||Kind==TEXT("climb")||Kind==TEXT("jump")||
+           Kind==TEXT("hatch")||Kind==TEXT("drop"))||!O->TryGetArrayField(TEXT("entry"),Entry)||!Entry||Entry->Num()!=3||
+           !O->TryGetArrayField(TEXT("exit"),Exit)||!Exit||Exit->Num()!=3)return false;
+        double N[3],End[3];
         for(int32 I=0;I<3;++I)
         {
-            if(!(*Entry)[I].IsValid()||(*Entry)[I]->Type!=EJson::Number)return false;
+            if(!(*Entry)[I].IsValid()||(*Entry)[I]->Type!=EJson::Number||
+               !(*Exit)[I].IsValid()||(*Exit)[I]->Type!=EJson::Number)return false;
             N[I]=(*Entry)[I]->AsNumber();if(!FMath::IsFinite(N[I]))return false;
+            End[I]=(*Exit)[I]->AsNumber();if(!FMath::IsFinite(End[I]))return false;
         }
-        if(FMath::Abs(N[0])>40||FMath::Abs(N[1])>30||N[2]<-2||N[2]>18)return false;
-        Ids.Add(static_cast<int32>(Id));VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2])});
+        if(FMath::Abs(N[0])>40||FMath::Abs(N[1])>30||N[2]<-2||N[2]>18||
+           FMath::Abs(End[0])>40||FMath::Abs(End[1])>30||End[2]<-2||End[2]>18)return false;
+        const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
+        Ids.Add(static_cast<int32>(Id));
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:.4f,bClimb});
     }
     return true;
 }
@@ -81,7 +88,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     IncomingCue.Observe(Frame.Tick,Frame.IncomingUntil,Frame.State==TEXT("running")&&Frame.bAlive);
     if(Frame.State==TEXT("aborted"))
     {
-        Visuals.Empty();Freeze();bTerminal=true;NearbyLink=0;VerticalAction=TEXT("none");
+        Visuals.Empty();Freeze();bTerminal=true;NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");
         Status=LocalV(TEXT("Match aborted"),TEXT("Partita interrotta"));
     }
     else if(Frame.State==TEXT("waiting"))Status=LocalV(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
@@ -96,13 +103,13 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             if(Frame.State==TEXT("running")&&B.bVisible&&B.bWindup&&Previous&&Previous->bVisible&&!Previous->bWindup)
                 V.bSwingPending=true;
             if(!B.bVisible)V.bSwingPending=false;
-            const FVector Target=Center(B);const FQuat Rotation=FVector(B.Facing.X,B.Facing.Y,0).Rotation().Quaternion();
+            const FVector Target=Center(B);const FQuat Rotation=FMaskyrSkeletalPose::FacingRotation(B.Facing);
             bool Snap=New||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
-            if(Snap){V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
@@ -112,7 +119,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
         if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
         if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %s"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),*Look(Frame.TargetAppearance));
-        if(bTerminal){Freeze();NearbyLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
+        if(bTerminal){Freeze();NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
@@ -124,7 +131,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
-    NearbyLink=0;SocialCandidate=0;bStrikeHint=false;
+    NearbyLink=NearbyClimbLink=0;SocialCandidate=0;bStrikeHint=false;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -174,12 +181,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     Nearby.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
             SocialCandidate=FMaskyrViewControls::ChooseSocial(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,LockedId,Nearby);
         }
-        double Nearest=.20;
+        double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max();
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
             {
                 const double D=FVector::Dist(Own->Position,L.Entry);
-                if(D<=Nearest){Nearest=D;NearbyLink=L.Id;}
+                if(D>L.Radius)continue;
+                if(D<Nearest){Nearest=D;NearbyLink=L.Id;}
+                if(L.bClimb&&D<NearestClimb){NearestClimb=D;NearbyClimbLink=L.Id;}
             }
         if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
@@ -188,20 +197,37 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))VerticalAction=TEXT("jump");
+                else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
+                {
+                    if(NearbyClimbLink){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyClimbLink;}
+                    else VerticalAction=TEXT("jump");
+                }
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
     }
     else{LockedId=0;VerticalAction=TEXT("none");}
-    if(!Focused||Controls.bMenu||(VerticalAction==TEXT("traverse")&&NearbyLink!=VerticalActionLink)||(VerticalAction==TEXT("strike")&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget)||(VerticalAction==TEXT("social")&&VerticalActionTarget!=0&&SocialCandidate!=VerticalActionTarget))VerticalAction=TEXT("none");
+    bool bTraversalActionNearby=true;
+    if(VerticalAction==TEXT("traverse"))
+    {
+        bTraversalActionNearby=false;
+        if(Own)for(const auto& L:VerticalLinks)
+            if(L.Id==VerticalActionLink&&FVector::Dist(Own->Position,L.Entry)<=L.Radius){bTraversalActionNearby=true;break;}
+    }
+    if(!Focused||Controls.bMenu||!bTraversalActionNearby||(VerticalAction==TEXT("strike")&&VerticalActionTarget!=0&&LockedId!=VerticalActionTarget)||(VerticalAction==TEXT("social")&&VerticalActionTarget!=0&&SocialCandidate!=VerticalActionTarget))VerticalAction=TEXT("none");
     FVector Origin=GetActorLocation();
     for(auto& Pair:Visuals)
     {
         auto& V=Pair.Value;
+        const FVector Before=V.Position;
         V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
-        V.Position=FMath::Lerp(V.Start,V.Target,T);V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
+        V.Position=FMath::Lerp(V.Start,V.Target,T);
+        V.RenderedSpeed=FMaskyrSkeletalPose::MovementSpeed(Before,V.Position,Dt);
+        V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
+        const FVector2D Travel(V.Position.X-Before.X,V.Position.Y-Before.Y);
+        if(V.RenderedSpeed>.08f&&Travel.SizeSquared()>.000001)
+            V.Rotation=FQuat::Slerp(V.Rotation,FMaskyrSkeletalPose::FacingRotation(Travel),FMath::Clamp(Dt*18.f,0.f,1.f)).GetNormalized();
     }
     if(Own)
         if(const auto* V=Visuals.Find(Own->Id))
@@ -236,14 +262,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
                     SwingRequests.Add({B.Id,V->Position});
             }
-            const bool Walking=Running&&B.Motion==TEXT("grounded")&&B.Speed>.08f;
-            V->Gait.Advance(Walking?FMath::Min(B.Speed,3.2f):0,Dt);
-            if(Walking&&V->Cadence.Advance(B.Speed*100.*FMath::Clamp(Dt,0.f,.1f))&&
+            const bool Walking=Running&&B.Motion==TEXT("grounded")&&V->RenderedSpeed>.08f;
+            V->Gait.Advance(Walking?V->RenderedSpeed:0,Dt);
+            if(Walking&&V->Cadence.Advance(V->RenderedSpeed*100.*FMath::Clamp(Dt,0.f,.1f))&&
                 FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
             {
                 StepRequests.Add({B.Id,V->Position-FVector(0,0,95)});
                 if(bNativeGame&&Options.Quality>0&&B.Position.Z<.1&&FVector::DistSquared(Origin,V->Position)<=1200.*1200.)
-                    Dust.Add(V->Position-FVector(0,0,100),Now,B.Speed,B.Id);
+                    Dust.Add(V->Position-FVector(0,0,100),Now,V->RenderedSpeed,B.Id);
             }
             else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
@@ -274,7 +300,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FTransform BodyTransform(V->Rotation,V->Position);
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
@@ -292,9 +318,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
         Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);
     FString Message;
-    if(bReviewTraining)Axes=FVector2D(VerticalLatest->Tick<90?1:0,0);
+    if(bReviewTraining)Axes=FVector2D(VerticalLatest->Tick<180?1:0,0);
     const FString Action=Active&&!bReviewTraining?VerticalAction:TEXT("none");
-    const bool Run=Active&&!bReviewTraining&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
+    const bool Run=bReviewTraining?VerticalLatest->Tick>=90&&VerticalLatest->Tick<180:
+        Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
         (Action==TEXT("strike")||Action==TEXT("social"))?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
     {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}

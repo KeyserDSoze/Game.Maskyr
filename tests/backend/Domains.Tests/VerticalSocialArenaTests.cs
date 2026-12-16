@@ -20,7 +20,7 @@ public sealed class VerticalSocialArenaTests
         for(int i=0;i<60;i++)
         {
             a.Step();var next=a.PrivateFor(1).Position;
-            Assert.InRange(previous.Distance(next),0f,.051f);previous=next;
+            Assert.InRange(previous.Distance(next),0f,TraversalBody.WalkSpeed/30f+.001f);previous=next;
         }
         Assert.True(a.Submit(1,new VerticalIntent(2,0,0,false,VerticalAction.Social)));
         a.Step();Assert.False(a.PrivateFor(1).Social);

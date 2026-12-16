@@ -52,15 +52,25 @@ public sealed class VerticalTraversalTests
     {
         var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(0,0,0));
         Assert.True(body.TryWalk(1,1,false));
-        Assert.InRange(body.Position.HorizontalLength,0.049f,0.051f);
+        Assert.InRange(body.Position.HorizontalLength,0.073f,0.074f);
         var before=body.Position;
         Assert.True(body.TryWalk(1,0,true));
-        Assert.InRange(body.Position.X-before.X,.106f,.107f);
+        Assert.InRange(body.Position.X-before.X,.166f,.167f);
         Assert.False(body.TryStart(1));
         Assert.False(body.TryWalk(float.NaN,0,false));
         world.Supported=false;before=body.Position;
         Assert.False(body.TryWalk(1,0,false));
         Assert.Equal(before,body.Position);
+    }
+    [Fact]
+    public void ClimbCanBeStartedFromAReadableGrabRadius()
+    {
+        var world=new World();var map=Map();var entry=Street;
+        var body=new TraversalBody(7,map,world,1,new SpatialPoint(entry.X-.65f,entry.Z,entry.Height));
+        Assert.True(body.TryStart(1));
+        Assert.Equal(TraversalState.Traversing,body.State);
+        var far=new TraversalBody(8,map,world,1,new SpatialPoint(entry.X-1,entry.Z,entry.Height));
+        Assert.False(far.TryStart(1));
     }
     [Fact]
     public void MapRejectsInvalidAnchorsAndImpossibleLinks()

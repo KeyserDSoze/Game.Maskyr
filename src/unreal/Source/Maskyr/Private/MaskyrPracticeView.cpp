@@ -398,7 +398,7 @@ void AMaskyrPracticeView::Fail()
 {
     ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
-    Freeze();NearbyLink=0;VerticalAction=TEXT("none");
+    Freeze();NearbyLink=NearbyClimbLink=0;VerticalAction=TEXT("none");
 }
 void AMaskyrPracticeView::OnMessage(const FString& Message)
 {
@@ -550,7 +550,7 @@ void AMaskyrPracticeView::Freeze()
     {
         auto& V=Pair.Value;
         V.Start=V.Target=V.Position;V.StartRotation=V.TargetRotation=V.Rotation;
-        V.Elapsed=V.Duration=0;V.Speed=0;V.Gait.Reset(Pair.Key);V.Cadence.Reset();
+        V.Elapsed=V.Duration=0;V.Speed=V.RenderedSpeed=0;V.Gait.Reset(Pair.Key);V.Cadence.Reset();
     }
 }
 bool AMaskyrPracticeView::PublicLine(const FMaskyrPublicBody& Own,const FMaskyrPublicBody& Candidate) const

@@ -115,7 +115,8 @@ namespace Maskyr.Rules
     // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
     public sealed class TraversalBody
     {
-        public const float WalkSpeed=1.5f,RunSpeed=3.2f;
+        public const float WalkSpeed=2.2f,RunSpeed=5f;
+        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f;
         private readonly int entity;
         private readonly TraversalMap map;
         private readonly ISpatialTraversalWorld world;
@@ -146,7 +147,8 @@ namespace Maskyr.Rules
         public bool TryStart(int linkId)
         {
             if(State!=TraversalState.Grounded||!map.TryLink(linkId,out var link)||link==null||
-               link.From!=SurfaceId||Position.Distance(link.Entry)>.2f||!world.HasSupport(entity,Position))return false;
+               link.From!=SurfaceId||Position.Distance(link.Entry)>(link.Kind==TraversalKind.Climb?ClimbEntryRadius:DefaultEntryRadius)||
+               !world.HasSupport(entity,Position))return false;
             var raw=link.PathFrom(Position);
             var unique=new List<SpatialPoint>{raw[0]};
             for(int i=1;i<raw.Length;i++)if(!raw[i].Equals(unique[unique.Count-1]))unique.Add(raw[i]);

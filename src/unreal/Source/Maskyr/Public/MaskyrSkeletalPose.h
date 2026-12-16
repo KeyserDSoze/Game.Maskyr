@@ -51,7 +51,7 @@ public:
         if(Motion==TEXT("traversing"))return C::Climb;
         if(Motion==TEXT("airborne")||Motion==TEXT("interrupted"))return C::Jump;
         if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
-        return Speed>=2.2f?C::Run:Speed>=.08f?C::Walk:C::Idle;
+        return Speed>=3.5f?C::Run:Speed>=.08f?C::Walk:C::Idle;
     }
     static bool Loops(EMaskyrSkeletalClip Clip)
     {
@@ -70,9 +70,21 @@ public:
     {
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
-        return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/1.5f,.5f,1.6f):
-            Clip==C::Run?FMath::Clamp(Speed/3.2f,.5f,1.6f):1.f;
+        return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/2.2f,.5f,1.6f):
+            Clip==C::Run?FMath::Clamp(Speed/5.f,.5f,1.6f):1.f;
     }
+    static float MovementSpeed(const FVector& From,const FVector& To,float DeltaSeconds)
+    {
+        if(From.ContainsNaN()||To.ContainsNaN()||!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0)return 0;
+        return static_cast<float>(FMath::Clamp(FVector::Dist2D(From,To)/(100.0*DeltaSeconds),0.0,5.0));
+    }
+    static FQuat FacingRotation(const FVector2D& Facing)
+    {
+        if(Facing.ContainsNaN()||Facing.SizeSquared()<.000001)return FQuat::Identity;
+        return FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Facing.Y,Facing.X)),0).Quaternion();
+    }
+    static uint8 ClipIndex(EMaskyrSkeletalClip Clip)
+    {return static_cast<uint8>(Clip);}
 };
 
  
@@ -84,7 +96,7 @@ public:
     static bool Eligible(const FMaskyrVerticalBody& B)
     {
         return B.Id>0&&B.bVisible&&!B.bWindup&&!B.bStaggered&&B.Motion==TEXT("grounded")&&
-            !B.Position.ContainsNaN()&&!B.Facing.ContainsNaN()&&FMath::IsFinite(B.Speed)&&B.Speed>=0&&B.Speed<=1.7f;
+            !B.Position.ContainsNaN()&&!B.Facing.ContainsNaN()&&FMath::IsFinite(B.Speed)&&B.Speed>=0&&B.Speed<=2.35f;
     }
     static bool Pair(const FMaskyrVerticalBody& A,const FMaskyrVerticalBody& B)
     {
