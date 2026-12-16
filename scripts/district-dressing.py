@@ -23,7 +23,7 @@ def on_surface(part,box):
 MARKET_ASSEMBLIES={"awning-stripe","awning-bracket","sign-panel","sign-frame","sign-emblem"}
 CITY_ASSEMBLIES={"fountain-basin","fountain-water","fountain-pedestal","fountain-column",
     "fountain-bowl","fountain-finial","lamp-base","lamp-post","lamp-globe","lamp-cap",
-    "balcony-shelf","balcony-bracket","balcony-rail"}
+    "balcony-shelf","balcony-bracket","balcony-rail","window-frame"}
 CITY_SHAPES={"Cube","Cylinder","Sphere","Cone"}
 
 def transformed_bounds(part):
@@ -142,6 +142,12 @@ def plan(data):
         if not valid_part(p,boxes[box_index],data):
             raise ValueError("Invalid visual-only city prop: "+p["name"])
         parts.append(p)
+    def add_window_frame(box_index,axis,sign,u,z,width,height,building,label):
+        b=boxes[box_index];tangent=1-axis
+        face=b["center"][axis]+sign*b["size"][axis]/2
+        center=[0.,0.,z];center[axis]=face+sign*.07;center[tangent]=u
+        size=[0.,0.,height];size[axis]=.14;size[tangent]=width
+        add_city("window-frame",center,size,"Limestone",label,box_index=box_index,building=building)
     # Paving inlays are millimetre-thin and clear of the two building footprints.
     for y in (-20,-15,-10,10,15,20):
         for x in (-30,-20,0,20,30):
@@ -252,6 +258,11 @@ def plan(data):
                 for shutter in (-1,1):
                     add(i,axis,sign,u+shutter*.72,z-9,.31,1.8,"Timber","TownhouseShutter",3,zone,building)
                 add(i,axis,sign,u,z-9-.98,1.9,.16,"Limestone","TownhouseSill",4,zone,building)
+        # Protruding stone reveals add real relief around the printed window panels.
+        for u,z in windows:
+            for edge in (-1,1):
+                add_window_frame(i,axis,sign,u+edge*.98,z,.12,1.9,building,"WindowFrameJamb")
+            add_window_frame(i,axis,sign,u,z+.99,2.1,.14,building,"WindowFrameLintel")
         door_u=along+house["door"]
         add(i,axis,sign,door_u,1.75-9,1.45,3.5,"Timber","TownhouseDoor",2,zone,building)
         for jamb in (-1,1):

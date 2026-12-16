@@ -217,7 +217,8 @@ switch($Action){
             if($e.artRevision -ne 5 -or $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid revision-five surface evidence'}
             if($e.canonicalBoxes -ne 33 -or $e.canonicalLinks -ne 16 -or $e.decorationActors -ne $e.decorations -or
                !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or $e.cityFeatures.roads -ne 4 -or
-               $e.cityFeatures.facades -ne 4 -or $e.cityFeatures.fountainParts -ne 6 -or $e.cityFeatures.streetLamps -ne 4){throw 'Invalid city dressing evidence'}
+               $e.cityFeatures.facades -ne 4 -or $e.cityFeatures.fountainParts -ne 6 -or $e.cityFeatures.streetLamps -ne 4 -or
+               $e.cityFeatures.windowFrames -ne 48){throw 'Invalid city dressing evidence'}
             if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 120 -or $e.decorations -gt 640){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }

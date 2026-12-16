@@ -29,4 +29,4 @@ For every future imported asset record source URL, author, license/version, redi
 
 | Four original skinned glTF alpha characters | art/characters/generate-models.mjs and four .gltf sources | Project-authored generated geometry, weights, materials, motion; repository licensing applies, no external samples | Source assets committed, engine import/visual review pending |
 
-| Unreal Piazza del Mercato study, revision 5 | `scripts/district-dressing.py`, `dress_vertical.py`, generated masonry/paving base-color, normal and roughness maps, Unreal BasicShapes | Original deterministic geometry and project-authored procedural PBR maps; no external art | Source implementation, 592 visual-only details; UE 5.9 review pending |
+| Unreal Piazza del Mercato study, revision 5 | `scripts/district-dressing.py`, `dress_vertical.py`, generated masonry/paving base-color, normal and roughness maps, Unreal BasicShapes | Original deterministic geometry and project-authored procedural PBR maps; no external art | Source implementation, 640 visual-only details including 48 dimensional window frames; UE 5.9 review pending |

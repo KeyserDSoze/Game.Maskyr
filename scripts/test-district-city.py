@@ -27,11 +27,13 @@ class CityTests(unittest.TestCase):
         self.assertEqual(len({p.get("building") for p in facades}),4)
         self.assertEqual({p.get("tone") for p in facades},{"PlasterCream","PlasterOchre","PlasterRose","PlasterSage"})
         self.assertEqual(len([p for p in city if p.get("feature")=="TownhouseWindow"]),16)
+        self.assertEqual(len([p for p in city if p.get("assembly")=="window-frame"]),48)
         self.assertEqual(len([p for p in city if p.get("feature")=="TownhouseDoor"]),4)
         self.assertEqual(len([p for p in city if p.get("assembly")=="fountain-basin"]),1)
         self.assertEqual(len([p for p in city if p.get("assembly")=="fountain-water"]),1)
         self.assertEqual(len([p for p in city if p.get("assembly")=="lamp-post"]),4)
         self.assertTrue({"Cylinder","Sphere","Cone"}.issubset({p.get("shape") for p in city}))
+        self.assertEqual(len(parts),640)
         self.assertLessEqual(len(parts),640)
         self.assertEqual(len(parts),len({p["name"] for p in parts}))
         for part in city:
@@ -70,7 +72,9 @@ class CityTests(unittest.TestCase):
         self.assertIn("/Engine/BasicShapes/Sphere.Sphere",editor)
         self.assertIn("/Engine/BasicShapes/Cone.Cone",editor)
         self.assertIn('"nativeReview":"pending"',editor)
+        self.assertIn('"windowFrames":sum(p.get("assembly")=="window-frame" for p in parts)',editor)
         self.assertIn("$e.artRevision -ne 5",launcher)
+        self.assertIn("$e.cityFeatures.windowFrames -ne 48",launcher)
         self.assertIn("test-district-city.py",workflow)
 
 if __name__=="__main__":unittest.main()

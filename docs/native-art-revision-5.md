@@ -2,17 +2,15 @@
 
 ## First-city composition
 
-Revision 5 turns the existing 80 × 60 m Hollow District study into a readable Italian market block. Four flush stone street bands lead around the central square; limestone borders frame the piazza; four differently plastered palazzi give the perimeter distinct color and roof rhythms. The house fronts add floor bands, shutters, sills, doors, tile roof strips and two balconies. A shallow fountain anchors the north side of Piazza del Mercato, while four lamps mark its corners. The earlier market awnings and guild signs remain on the two canonical house entrances.
+Revision 5 turns the existing 80 × 60 m Hollow District study into a readable Italian market block. Four flush stone street bands lead around the central square; limestone borders frame the piazza; four differently plastered palazzi give the perimeter distinct color and roof rhythms. The house fronts add floor bands, shutters, projecting stone window surrounds, sills, doors, tile roof strips and two balconies. A shallow fountain anchors the north side of Piazza del Mercato, while four lamps mark its corners. The earlier market awnings and guild signs remain on the two canonical house entrances.
 
-Stone, plaster, paving and roof details reuse the project's original procedural masonry/paving base-color, normal and roughness maps, tinted by the facade palette; fabric, iron and water use project-authored material instances. Geometry uses Unreal Engine BasicShapes. No imported, purchased or third-party assets are added. The plan contains 592 deterministic visual details. They are static and have collision, navigation influence and shadow casting disabled. Batching remains deferred; the actor count is documented and no performance gain is claimed.
+Stone, plaster, paving and roof details reuse the project's original procedural masonry/paving base-color, normal and roughness maps, tinted by the facade palette; fabric, iron and water use project-authored material instances. Geometry uses Unreal Engine BasicShapes. No imported, purchased or third-party assets are added. The plan contains 640 deterministic visual details, including 48 protruding window-frame pieces. They are static and have collision, navigation influence and shadow casting disabled. Batching remains deferred; the actor count is documented and no performance gain is claimed.
 
 The authoritative district still has 33 collision boxes and 16 traversal links. The two accessible houses, 24-civilian routes, player spawns, movement rules, character catalog and role-neutral presentation remain unchanged. The new perimeter doors are decorative overlays on the existing boundary, not new openings. Characters appear through the existing vertical practice roster and renderer; this revision adds no character models or animations.
 
 ## Portable test gate
 
-The city planner test was added first and initially failed because the city plan and editor integration did not exist. After implementation, the planner, market, dressing, integration, surface and art checks pass locally:
-
-The PBR material-wiring assertion was also added before the editor change; it failed while city surfaces still used flat instances, then passed after mapping stone/paving tones to the existing generated normal and roughness materials.
+Tests were added before implementation. The city plan and editor integration tests failed before those features existed; the PBR material-wiring assertion failed while the city still used flat material instances. The follow-up dimensional-window test failed before the 48-frame plan and evidence were added. After implementation, the planner, market, dressing, integration, surface and art checks pass locally:
 
 ```sh
 python3 scripts/test-district-city.py

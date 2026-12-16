@@ -127,6 +127,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "nativeReview":"pending","cityFeatures":{"roads":sum(p.get("feature")=="StreetSurface" for p in parts),
         "facades":sum(p.get("feature")=="TownhouseFacade" for p in parts),
         "fountainParts":sum(p.get("assembly","").startswith("fountain-") for p in parts),
-        "streetLamps":sum(p.get("assembly")=="lamp-post" for p in parts)},
+        "streetLamps":sum(p.get("assembly")=="lamp-post" for p in parts),
+        "windowFrames":sum(p.get("assembly")=="window-frame" for p in parts)},
     "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
 unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=5 parts=%d batching_deferred=true nativeReview=pending"%len(parts))
