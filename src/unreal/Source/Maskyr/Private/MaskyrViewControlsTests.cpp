@@ -4,7 +4,7 @@
 #include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrViewControlsTest,"Maskyr.Native.ViewControls",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
 {
     FMaskyrViewControls C;

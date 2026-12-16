@@ -2,7 +2,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrPresentationTest,"Maskyr.Native.VerticalPresentation",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
 {
     using H=EMaskyrContextHint;
@@ -34,7 +34,7 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingCaptureTest,"Maskyr.Native.TrainingCaptureGate",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrTrainingCaptureTest::RunTest(const FString& Parameters)
 {
     FMaskyrVerticalObservation F;F.State=TEXT("running");F.bAlive=true;F.Tick=130;F.Ack=40;F.OwnId=1;

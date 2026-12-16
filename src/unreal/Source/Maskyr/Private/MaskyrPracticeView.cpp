@@ -651,21 +651,21 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
     if(bNativeGame)
-        if(auto* Owner=GetWorld()->GetFirstPlayerController();Owner&&FApp::HasFocus()&&Owner->WasInputKeyJustPressed(EKeys::F9))
+        if(auto* PlayerController=GetWorld()->GetFirstPlayerController();PlayerController&&FApp::HasFocus()&&PlayerController->WasInputKeyJustPressed(EKeys::F9))
             FScreenshotRequest::RequestScreenshot(false);
     if(bNativeGame)
     {
         if(bGameMenu){if(bReviewTraining)ReviewTrainingTick(Now);else GameMenuTick();return;}
-        auto* Owner=GetWorld()->GetFirstPlayerController();
-        if(Owner&&FApp::HasFocus()&&((bTerminal||bFailed)&&Owner->WasInputKeyJustPressed(EKeys::Enter)||Owner->WasInputKeyJustPressed(EKeys::Escape)))
+        auto* PlayerController=GetWorld()->GetFirstPlayerController();
+        if(PlayerController&&FApp::HasFocus()&&((bTerminal||bFailed)&&PlayerController->WasInputKeyJustPressed(EKeys::Enter)||PlayerController->WasInputKeyJustPressed(EKeys::Escape)))
         {EnterGameMenu();return;}
-        if(Owner&&FApp::HasFocus()&&bTerminal&&Owner->WasInputKeyJustPressed(EKeys::R))RequestTrainingResult();
+        if(PlayerController&&FApp::HasFocus()&&bTerminal&&PlayerController->WasInputKeyJustPressed(EKeys::R))RequestTrainingResult();
     }
     if(bInMenu){MenuTick(Now);return;}
     if(bMenuMode&&(bFailed||bTerminal))
     {
-        auto* Owner=GetWorld()->GetFirstPlayerController();
-        if(Owner&&FApp::HasFocus()&&Owner->WasInputKeyJustPressed(EKeys::Enter)){ReturnToMenu();return;}
+        auto* PlayerController=GetWorld()->GetFirstPlayerController();
+        if(PlayerController&&FApp::HasFocus()&&PlayerController->WasInputKeyJustPressed(EKeys::Enter)){ReturnToMenu();return;}
     }
     if(bResuming)
     {

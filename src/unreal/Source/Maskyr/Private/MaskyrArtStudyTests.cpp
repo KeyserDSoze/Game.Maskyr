@@ -3,7 +3,7 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrArtStudyTest,"Maskyr.Native.ArtStudy",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrArtStudyTest::RunTest(const FString& Parameters)
 {
     FMaskyrGait Gait,Fast;

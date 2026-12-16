@@ -8,7 +8,7 @@
 #include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrVerticalWireTest,"Maskyr.Native.VerticalWire",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
 {
     const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_WIRE_FIXTURES"));
@@ -69,7 +69,7 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingResultTest,"Maskyr.Native.TrainingResult",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrTrainingResultTest::RunTest(const FString& Parameters)
 {
     const FString Wire=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"merchant\",\"score\":100,\"bot\":false},{\"slot\":2,\"character\":\"noble\",\"score\":100,\"bot\":true},{\"slot\":3,\"character\":\"merchant\",\"score\":-100,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2]}");

@@ -8,7 +8,7 @@
 #include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrWireFixtureTest,"Maskyr.Native.GatewayFixtures",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrWireFixtureTest::RunTest(const FString& Parameters)
 {
     const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_UNREAL_WIRE_FIXTURES"));

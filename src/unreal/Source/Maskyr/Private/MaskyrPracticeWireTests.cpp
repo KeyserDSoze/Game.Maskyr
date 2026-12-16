@@ -10,7 +10,7 @@ namespace
     }
 }
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrPracticeWireTest,"Maskyr.Native.PracticeWire",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrPracticeWireTest::RunTest(const FString& Parameters)
 {
     FMaskyrPracticeObservation First,Next;

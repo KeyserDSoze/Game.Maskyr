@@ -3,7 +3,7 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrPrivateFeedbackTest,"Maskyr.Native.PrivateFeedback",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrPrivateFeedbackTest::RunTest(const FString& Parameters)
 {
     FMaskyrPracticeObservation A,B;

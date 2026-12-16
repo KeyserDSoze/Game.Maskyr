@@ -3,7 +3,7 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrMenuTest,"Maskyr.Native.MenuState",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrMenuTest::RunTest(const FString& Parameters)
 {
     FMaskyrMenuState Menu;

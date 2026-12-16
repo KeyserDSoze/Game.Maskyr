@@ -5,7 +5,7 @@
 #include "Engine/World.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrNavigationGeometryTest,"Maskyr.Native.NavigationGeometry",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrNavigationGeometryTest::RunTest(const FString& Parameters)
 {
     TestTrue(TEXT("Clear route"),FMaskyrNavigationAudit::ClearSegment(FVector(-300,300,0),FVector(300,300,0)));

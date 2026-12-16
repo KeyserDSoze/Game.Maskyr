@@ -1,3 +1,4 @@
+#include "MaskyrClientOptions.h"
 #include "MaskyrPracticeView.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"

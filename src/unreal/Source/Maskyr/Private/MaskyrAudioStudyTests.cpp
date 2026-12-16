@@ -3,7 +3,7 @@
 #include "Misc/AutomationTest.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrAudioStudyTest,"Maskyr.Native.AudioStudy",
-    EAutomationTestFlags::ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrAudioStudyTest::RunTest(const FString& Parameters)
 {
     FMaskyrStepCadence Cadence;
