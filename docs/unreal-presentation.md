@@ -24,3 +24,7 @@ V3 detail material generator imports original periodic RGB color, roughness and 
 
 ## Menu results and private lobby
 Keyboard Canvas menu exposes private lobby occupancy, owner-only invite clipboard copy, explicit join, start and leave; exact persisted result, score, XP and MMR delta; five own recent matches. Native visual/UX acceptance pending. The separate collision review generator uses C# geometry and does not replace the authored visual study or skeletal assets. #104–#106.
+
+## First playable Italian city map (#148)
+
+The generated Hollow District study is dressed as Piazza del Mercato: four readable street bands and borders, four distinct palazzi with doors/windows/shutters/roof trims, two balconies, a fountain and four lamps. These details use existing generated material families and engine primitive meshes; no external asset package is required. The authored 33-box collision map, 16 traversal links, player spawns, civilians and their routes remain authoritative. During vertical practice, characters use the existing presentation pipeline; this art pass does not add or replace character models or animations. Portable tests prove determinism and source constraints, not image quality. Capture and review the square with characters in UE 5.9 before accepting the result or making performance claims.

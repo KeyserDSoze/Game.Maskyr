@@ -48,8 +48,13 @@ with tempfile.TemporaryDirectory() as work:
     district_materials=graph["ensure_surface_materials"](
         {"T_"+prefix+key:file for key,file in inputs.items()},surface["KINDS"],prefix,district_folder)
 district_materials["Timber"]=families["Timber"]
-cube=unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
-if not base or not cube:raise RuntimeError("Generate materials first")
+meshes={
+    "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
+    "Cylinder":unreal.load_asset("/Engine/BasicShapes/Cylinder.Cylinder"),
+    "Sphere":unreal.load_asset("/Engine/BasicShapes/Sphere.Sphere"),
+    "Cone":unreal.load_asset("/Engine/BasicShapes/Cone.Cone")
+}
+if not base or not all(meshes.values()):raise RuntimeError("Generate materials and load the district primitive set first")
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
 for name,color in planner["TONES"].items():
@@ -59,10 +64,12 @@ for name,color in planner["TONES"].items():
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
-    unreal.MaterialEditingLibrary.set_material_instance_parent(m,base if name=="Iron" else families[family])
+    flat_tones={"Iron","Water","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile"}
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,base if name in flat_tones else families[family])
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.72 if name=="Iron" else .86)
+    roughness=.22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
 # A separate material instance per canonical box avoids stretching one texture
@@ -84,7 +91,7 @@ for a in canonical:
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
     a.get_editor_property("static_mesh_component").set_material(0,m)
 old=[a for a in existing if a.get_actor_label().startswith(
-    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_DressBatch_"))]
+    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_City_","Maskyr_DressBatch_"))]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
     if a.get_actor_enable_collision():raise RuntimeError("Unexpected colliding dressing actor")
@@ -95,7 +102,9 @@ for p in parts:
     a.set_actor_label(p["name"])
     a.set_actor_enable_collision(False)
     component=a.get_editor_property("static_mesh_component")
-    component.set_static_mesh(cube)
+    shape=p.get("shape","Cube")
+    if shape not in meshes:raise RuntimeError("Unapproved district primitive: "+str(shape))
+    component.set_static_mesh(meshes[shape])
     component.set_collision_profile_name("NoCollision")
     component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     component.set_editor_property("can_ever_affect_navigation",False)
@@ -109,7 +118,11 @@ for p in parts:
         raise RuntimeError("Visual detail unexpectedly collides")
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
-    "decorations":len(parts),"canonicalBoxes":33,"collisionFree":True,
-    "artRevision":4,"decorationActors":len(parts),"batchingDeferred":True,
+    "decorations":len(parts),"canonicalBoxes":33,"canonicalLinks":geometry["links"],"collisionFree":True,
+    "artRevision":5,"decorationActors":len(parts),"batchingDeferred":True,
+    "nativeReview":"pending","cityFeatures":{"roads":sum(p.get("feature")=="StreetSurface" for p in parts),
+        "facades":sum(p.get("feature")=="TownhouseFacade" for p in parts),
+        "fountainParts":sum(p.get("assembly","").startswith("fountain-") for p in parts),
+        "streetLamps":sum(p.get("assembly")=="lamp-post" for p in parts)},
     "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
-unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED parts=%d batching_deferred=true"%len(parts))
+unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=5 parts=%d batching_deferred=true nativeReview=pending"%len(parts))

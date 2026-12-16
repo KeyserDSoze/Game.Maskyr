@@ -28,3 +28,5 @@ For every future imported asset record source URL, author, license/version, redi
 | Unreal skeletal asset manifest | scripts/unreal-skeletal.py and validate_skeletal_assets.py | Required provenance and shared skeleton check; actual mesh/animation assets not supplied | Validation tooling only |
 
 | Four original skinned glTF alpha characters | art/characters/generate-models.mjs and four .gltf sources | Project-authored generated geometry, weights, materials, motion; repository licensing applies, no external samples | Source assets committed, engine import/visual review pending |
+
+| Unreal Piazza del Mercato study, revision 5 | `scripts/district-dressing.py`, `dress_vertical.py`, project material instances and Unreal BasicShapes | Original deterministic geometry and project-authored materials; no external art | Source implementation, 592 visual-only details; UE 5.9 review pending |

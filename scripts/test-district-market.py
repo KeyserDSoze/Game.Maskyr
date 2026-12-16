@@ -14,8 +14,7 @@ class MarketTests(unittest.TestCase):
         parts=dressing.plan(data)
         again=dressing.plan(data)
         self.assertEqual(parts,again)
-        self.assertEqual(len(parts),426)
-        props=[p for p in parts if "assembly" in p]
+        props=[p for p in parts if p.get("assembly") in dressing.MARKET_ASSEMBLIES]
         awnings=[p for p in props if p["assembly"]=="awning-stripe"]
         brackets=[p for p in props if p["assembly"]=="awning-bracket"]
         signs=[p for p in props if p["assembly"]=="sign-panel"]
@@ -29,7 +28,7 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(len(emblems),2)
         self.assertEqual(len(props),40)
         self.assertEqual({p["tone"] for p in signs},{"Sage","Ochre"})
-        self.assertLessEqual(len(parts),448)
+        self.assertLessEqual(len(parts),640)
         self.assertEqual(len(parts),len({p["name"] for p in parts}))
         for p in parts:
             self.assertFalse(p["collision"])

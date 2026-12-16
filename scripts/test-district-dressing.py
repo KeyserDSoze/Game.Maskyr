@@ -30,7 +30,7 @@ class DressingTests(unittest.TestCase):
         self.assertEqual(parts,dress.plan(data))
         self.assertEqual(before,repr(data))
         self.assertGreater(len(parts),120)
-        self.assertLessEqual(len(parts),448)
+        self.assertLessEqual(len(parts),640)
         self.assertEqual(len(parts),len({p["name"] for p in parts}))
         self.assertGreaterEqual(len({p["tone"] for p in parts}),6)
         for part in parts:

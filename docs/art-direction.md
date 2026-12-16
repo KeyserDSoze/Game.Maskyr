@@ -23,3 +23,7 @@ The active Unreal Windows client now has a deterministic, audited visual overlay
 
 ## Native art revision 2 (#133)
 The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.
+
+## Native art revision 5 — the first Italian city square (#148)
+
+The Hollow District presentation now has a named Piazza del Mercato, four surrounding street bands, four differently colored townhouse facades, doors, shutters, roof trim, balconies, a fountain and four lamps. All new details are generated from Unreal BasicShapes and existing project material families. The 33 canonical collision boxes, 16 traversal links, crowd routes and character presentation remain unchanged. The deterministic plan contains 592 visual-only static details; batching and frame-time claims await measurement. See [native art revision 5](native-art-revision-5.md). Unreal screenshots, in-game character review and cook validation remain pending.
