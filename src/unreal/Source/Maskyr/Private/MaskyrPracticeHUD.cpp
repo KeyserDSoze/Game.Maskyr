@@ -62,42 +62,72 @@ void AMaskyrPracticeHUD::DrawHUD()
         {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
         auto Card=[&](float X,float Y,float Width,float Height)
         {DrawRect(Panel,X,Y,Width,Height);DrawRect(Gold,X,Y,Width,2*U);};
+        const auto GameMenu=FMaskyrPresentation::GameMenu(W,H);
+        float MouseX=0,MouseY=0;
+        const bool bMouse=PlayerOwner->GetMousePosition(MouseX,MouseY);
+        const auto HoverAction=bMouse?(View->IsOptionsOpen()?GameMenu.OptionsActionAt(MouseX,MouseY):GameMenu.MainActionAt(MouseX,MouseY)):
+            EMaskyrGameMenuAction::None;
+        auto Button=[&](const FMaskyrMenuRect& R,EMaskyrGameMenuAction Action,const FString& Label,float Scale=1.f,bool bPrimary=false)
+        {
+            const bool bHover=HoverAction==Action;
+            const auto Base=bPrimary?FLinearColor(.24f,.18f,.095f,.98f):FLinearColor(.045f,.055f,.062f,.96f);
+            const auto Hover=bPrimary?FLinearColor(.42f,.31f,.15f,1):FLinearColor(.11f,.125f,.13f,1);
+            DrawRect(bHover?Hover:Base,R.X,R.Y,R.Width,R.Height);
+            DrawRect(bHover?Ivory:Gold,R.X,R.Y,R.Width,FMath::Max(1.f,U));
+            float TW=0,TH=0;GetTextSize(Label,TW,TH,nullptr,Scale*U);
+            Text(Label,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,Scale,bHover?Ivory:Gold);
+        };
         if(View->IsGameMenu()&&View->IsOptionsOpen())
         {
             const auto& O=View->ClientOptions();
-            const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,490*U);
-            Card(X,Y,Width,340*U);
+            const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.OptionsWidth;
+            Card(X,Y,Width,GameMenu.OptionsHeight);
             Text(Local(TEXT("OPTIONS"),TEXT("IMPOSTAZIONI")),X+20*U,Y+18*U,1.8f,Gold);
             const TCHAR* EnQuality[]={TEXT("Low"),TEXT("Medium"),TEXT("High")};
             const TCHAR* ItQuality[]={TEXT("Bassa"),TEXT("Media"),TEXT("Alta")};
             const TCHAR* EnMouse[]={TEXT("Low"),TEXT("Normal"),TEXT("High")};
             const TCHAR* ItMouse[]={TEXT("Bassa"),TEXT("Normale"),TEXT("Alta")};
-            Text(FString::Printf(TEXT("1 / 2 / 3  |  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),X+20*U,Y+72*U,1.f,Ivory);
-            Text(FString::Printf(TEXT("F  |  FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),X+20*U,Y+111*U,1.f,Ivory);
-            Text(FString::Printf(TEXT("V  |  VSync: %s"),O.bVSync?TEXT("ON"):TEXT("OFF")),X+20*U,Y+150*U,1.f,Ivory);
-            Text(FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilita mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),X+20*U,Y+189*U,1.f,Ivory);
-            Text(FString::Printf(TEXT("H  |  %s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),X+20*U,Y+228*U,1.f,Ivory);
-            Text(Local(TEXT("ESC  Return | Changes saved"),TEXT("ESC  Indietro | Modifiche salvate")),X+20*U,Y+291*U,.9f,Gold);
+            Button(GameMenu.Quality,EMaskyrGameMenuAction::Quality,
+                FString::Printf(TEXT("1 / 2 / 3  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),.82f);
+            Button(GameMenu.FrameLimit,EMaskyrGameMenuAction::FrameLimit,
+                FString::Printf(TEXT("F  |  FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),.9f);
+            Button(GameMenu.VSync,EMaskyrGameMenuAction::VSync,
+                FString::Printf(TEXT("V  |  VSync: %s"),O.bVSync?TEXT("ON"):TEXT("OFF")),.9f);
+            Button(GameMenu.Sensitivity,EMaskyrGameMenuAction::Sensitivity,
+                FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilita mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),.82f);
+            Button(GameMenu.Hints,EMaskyrGameMenuAction::Hints,
+                FString::Printf(TEXT("H  |  %s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),.82f);
+            Button(GameMenu.CloseOptions,EMaskyrGameMenuAction::CloseOptions,
+                Local(TEXT("CLICK / ESC  BACK"),TEXT("CLIC / ESC  INDIETRO")),.9f,true);
+            Text(Local(TEXT("Changes saved automatically"),TEXT("Modifiche salvate automaticamente")),X+20*U,Y+338*U,.72f,Muted);
             return;
         }
         if(View->IsGameMenu())
         {
-            const float X=M,Y=H*.12f,Width=FMath::Min(W-2*M,460*U);
-            Card(X,Y,Width,410*U);
+            const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.PanelWidth;
+            Card(X,Y,Width,GameMenu.PanelHeight);
             Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
             Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
             Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
             Text(Local(TEXT("1 player | 3 AI | 8 minutes"),TEXT("1 giocatore | 3 IA | 8 minuti")),X+20*U,Y+155*U,.9f,Muted);
-            Text(Local(TEXT("Left / Right — Character"),TEXT("Sinistra / Destra — Personaggio")),X+20*U,Y+196*U,.85f,Muted);
-            Text(LookName(View->TrainingChoiceValue()),X+20*U,Y+218*U,1.35f,Ivory);
-            Text(FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),X+20*U,Y+255*U,1.f,Ivory);
+            Text(Local(TEXT("CLICK ARROWS OR USE LEFT / RIGHT"),TEXT("FRECCE CLICCABILI O SINISTRA / DESTRA")),X+20*U,Y+188*U,.7f,Muted);
+            Button(GameMenu.PreviousCharacter,EMaskyrGameMenuAction::PreviousCharacter,TEXT("<"),1.2f);
+            Button(GameMenu.NextCharacter,EMaskyrGameMenuAction::NextCharacter,TEXT(">"),1.2f);
+            float NameWidth=0,NameHeight=0;const FString Name=LookName(View->TrainingChoiceValue());
+            GetTextSize(Name,NameWidth,NameHeight,nullptr,1.35f*U);
+            Text(Name,X+(Width-NameWidth)*.5f,Y+212*U,1.35f,Ivory);
+            Button(GameMenu.Palette,EMaskyrGameMenuAction::Palette,
+                FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),.88f);
             const TCHAR* EnDifficulty[]={TEXT("Beginner"),TEXT("Standard"),TEXT("Expert")};
             const TCHAR* ItDifficulty[]={TEXT("Principiante"),TEXT("Normale"),TEXT("Esperto")};
             const int32 Difficulty=View->TrainingDifficultyValue();
-            Text(FString::Printf(TEXT("D  |  %s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolta")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),X+20*U,Y+285*U,1.f,Ivory);
-            DrawRect(FLinearColor(.24f,.18f,.095f,.95f),X+20*U,Y+325*U,Width-40*U,36*U);
-            Text(View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):Local(TEXT("ENTER   START TRAINING"),TEXT("INVIO   INIZIA ALLENAMENTO")),X+30*U,Y+334*U,1.f,Gold);
-            Text(Local(TEXT("O  Options  |  ESC  Exit"),TEXT("O  Impostazioni  |  ESC  Esci")),X+20*U,Y+377*U,.8f,Muted);
+            Button(GameMenu.Difficulty,EMaskyrGameMenuAction::Difficulty,
+                FString::Printf(TEXT("D  |  %s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolta")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),.88f);
+            Button(GameMenu.Start,EMaskyrGameMenuAction::StartTraining,
+                View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):
+                    Local(TEXT("CLICK / ENTER  START TRAINING"),TEXT("CLIC / INVIO  INIZIA ALLENAMENTO")),1.f,true);
+            Button(GameMenu.Options,EMaskyrGameMenuAction::Options,Local(TEXT("OPTIONS  O"),TEXT("IMPOSTAZIONI  O")),.78f);
+            Button(GameMenu.Exit,EMaskyrGameMenuAction::Exit,Local(TEXT("EXIT  ESC"),TEXT("ESCI  ESC")),.78f);
             Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
             return;
         }

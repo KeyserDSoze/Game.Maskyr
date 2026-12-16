@@ -1,5 +1,6 @@
 #include "MaskyrPracticeView.h"
 #include "MaskyrStudyStage.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "HttpModule.h"
@@ -14,6 +15,8 @@
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 #include "InputCoreTypes.h"
+#include "Engine/PointLight.h"
+#include "Components/PointLightComponent.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
 
@@ -38,10 +41,80 @@ void AMaskyrPracticeView::EnterGameMenu()
     PreviewChoice=-1;
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     VerticalCharacter=Choices[TrainingChoice];
-    // Character on the right, left of frame reserved for menu; clear street in front of the buildings.
-    SetActorLocationAndRotation(FVector(-1700,-2000,235),FVector(1,.04,-.24).Rotation());
+    ConfigureGameMenuPresentation(true);
+    SetActorLocationAndRotation(FVector(-1600,-2000,240),FVector(1,.18,-.42).Rotation());
     UpdateTrainingPreview(FPlatformTime::Seconds());
     Status=L(TEXT("MASKYR | Main menu"),TEXT("MASKYR | Menu principale"));
+}
+void AMaskyrPracticeView::ConfigureGameMenuPresentation(bool bEnabled)
+{
+    if(auto* PC=GetWorld()->GetFirstPlayerController())
+    {
+        PC->SetShowMouseCursor(bEnabled);
+        if(bEnabled)
+        {
+            FInputModeGameAndUI Input;
+            Input.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock).SetHideCursorDuringCapture(false);
+            PC->SetInputMode(Input);
+        }
+        else PC->SetInputMode(FInputModeGameOnly());
+    }
+    if(!bEnabled)
+    {
+        if(IsValid(PreviewFill))PreviewFill->Destroy();
+        PreviewFill=nullptr;
+        Camera->SetFieldOfView(75.f);
+        return;
+    }
+    Camera->SetFieldOfView(60.f);
+    if(!IsValid(PreviewFill))
+    {
+        PreviewFill=GetWorld()->SpawnActor<APointLight>(FVector(-1435,-2040,315),FRotator::ZeroRotator);
+        if(IsValid(PreviewFill))
+            if(auto* Light=Cast<UPointLightComponent>(PreviewFill->GetLightComponent()))
+            {
+                Light->SetMobility(EComponentMobility::Movable);
+                Light->SetIntensity(4200.f);
+                Light->SetAttenuationRadius(650.f);
+                Light->SetLightColor(FLinearColor(.72f,.84f,1.f));
+                Light->SetCastShadows(false);
+            }
+    }
+}
+bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
+{
+    bool bSelectionChanged=false,bChanged=false;
+    switch(Action)
+    {
+        case EMaskyrGameMenuAction::PreviousCharacter:
+            TrainingChoice=(TrainingChoice+7)%8;VerticalCharacter=Choices[TrainingChoice];bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::NextCharacter:
+            TrainingChoice=(TrainingChoice+1)%8;VerticalCharacter=Choices[TrainingChoice];bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::Palette:
+            TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::Difficulty:
+            TrainingDifficulty=(TrainingDifficulty+1)%3;bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::StartTraining:RequestTraining();return true;
+        case EMaskyrGameMenuAction::Options:bOptionsOpen=true;return true;
+        case EMaskyrGameMenuAction::Exit:
+            if(auto* PC=GetWorld()->GetFirstPlayerController())PC->ConsoleCommand(TEXT("quit"));
+            return true;
+        case EMaskyrGameMenuAction::Quality:
+            Options.Quality=(Options.Quality+1)%3;bChanged=true;break;
+        case EMaskyrGameMenuAction::FrameLimit:
+            Options.CycleFrameLimit();bChanged=true;break;
+        case EMaskyrGameMenuAction::VSync:
+            Options.bVSync=!Options.bVSync;bChanged=true;break;
+        case EMaskyrGameMenuAction::Sensitivity:
+            Options.Sensitivity=(Options.Sensitivity+1)%3;bChanged=true;break;
+        case EMaskyrGameMenuAction::Hints:
+            Options.bHints=!Options.bHints;bChanged=true;break;
+        case EMaskyrGameMenuAction::CloseOptions:bOptionsOpen=false;return true;
+        case EMaskyrGameMenuAction::None:return false;
+    }
+    if(bSelectionChanged)SaveTrainingPreferences();
+    if(bChanged)ApplyClientOptions(true);
+    return bSelectionChanged||bChanged;
 }
 void AMaskyrPracticeView::GameMenuTick()
 {
@@ -50,33 +123,36 @@ void AMaskyrPracticeView::GameMenuTick()
     UpdateTrainingPreview(Now);
     if(ReviewCaptureTick(Now))return;
     if(!PC||!FApp::HasFocus()||TrainingRequest.IsValid())return;
+    if(PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        float MouseX=0,MouseY=0;int32 Width=0,Height=0;
+        if(PC->GetMousePosition(MouseX,MouseY))
+        {
+            PC->GetViewportSize(Width,Height);
+            const auto MenuLayout=FMaskyrPresentation::GameMenu(static_cast<float>(Width),static_cast<float>(Height));
+            const auto Action=bOptionsOpen?MenuLayout.OptionsActionAt(MouseX,MouseY):MenuLayout.MainActionAt(MouseX,MouseY);
+            if(HandleGameMenuAction(Action))return;
+        }
+    }
     if(bOptionsOpen)
     {
         if(PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=false;return;}
-        bool Changed=true;
-        if(PC->WasInputKeyJustPressed(EKeys::One))Options.Quality=0;
-        else if(PC->WasInputKeyJustPressed(EKeys::Two))Options.Quality=1;
-        else if(PC->WasInputKeyJustPressed(EKeys::Three))Options.Quality=2;
-        else if(PC->WasInputKeyJustPressed(EKeys::F))Options.CycleFrameLimit();
-        else if(PC->WasInputKeyJustPressed(EKeys::V))Options.bVSync=!Options.bVSync;
-        else if(PC->WasInputKeyJustPressed(EKeys::M))Options.Sensitivity=(Options.Sensitivity+1)%3;
-        else if(PC->WasInputKeyJustPressed(EKeys::H))Options.bHints=!Options.bHints;
-        else Changed=false;
-        if(Changed)ApplyClientOptions(true);
+        if(PC->WasInputKeyJustPressed(EKeys::One)){Options.Quality=0;ApplyClientOptions(true);}
+        else if(PC->WasInputKeyJustPressed(EKeys::Two)){Options.Quality=1;ApplyClientOptions(true);}
+        else if(PC->WasInputKeyJustPressed(EKeys::Three)){Options.Quality=2;ApplyClientOptions(true);}
+        else if(PC->WasInputKeyJustPressed(EKeys::F))HandleGameMenuAction(EMaskyrGameMenuAction::FrameLimit);
+        else if(PC->WasInputKeyJustPressed(EKeys::V))HandleGameMenuAction(EMaskyrGameMenuAction::VSync);
+        else if(PC->WasInputKeyJustPressed(EKeys::M))HandleGameMenuAction(EMaskyrGameMenuAction::Sensitivity);
+        else if(PC->WasInputKeyJustPressed(EKeys::H))HandleGameMenuAction(EMaskyrGameMenuAction::Hints);
         return;
     }
     if(PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=true;return;}
-    bool bSelectionChanged=false;
-    if(PC->WasInputKeyJustPressed(EKeys::Left)||PC->WasInputKeyJustPressed(EKeys::Right))
-    {
-        TrainingChoice=(TrainingChoice+(PC->WasInputKeyJustPressed(EKeys::Right)?1:7))%8;
-        VerticalCharacter=Choices[TrainingChoice];bSelectionChanged=true;
-    }
-    if(PC->WasInputKeyJustPressed(EKeys::P)){TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;bSelectionChanged=true;}
-    if(PC->WasInputKeyJustPressed(EKeys::D)){TrainingDifficulty=(TrainingDifficulty+1)%3;bSelectionChanged=true;}
-    if(bSelectionChanged)SaveTrainingPreferences();
-    if(PC->WasInputKeyJustPressed(EKeys::Enter))RequestTraining();
-    if(PC->WasInputKeyJustPressed(EKeys::Escape))PC->ConsoleCommand(TEXT("quit"));
+    if(PC->WasInputKeyJustPressed(EKeys::Left))HandleGameMenuAction(EMaskyrGameMenuAction::PreviousCharacter);
+    else if(PC->WasInputKeyJustPressed(EKeys::Right))HandleGameMenuAction(EMaskyrGameMenuAction::NextCharacter);
+    else if(PC->WasInputKeyJustPressed(EKeys::P))HandleGameMenuAction(EMaskyrGameMenuAction::Palette);
+    else if(PC->WasInputKeyJustPressed(EKeys::D))HandleGameMenuAction(EMaskyrGameMenuAction::Difficulty);
+    else if(PC->WasInputKeyJustPressed(EKeys::Enter))HandleGameMenuAction(EMaskyrGameMenuAction::StartTraining);
+    else if(PC->WasInputKeyJustPressed(EKeys::Escape))HandleGameMenuAction(EMaskyrGameMenuAction::Exit);
 }
 void AMaskyrPracticeView::RequestTraining()
 {
@@ -104,6 +180,7 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
        !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
     {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
     Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;
+    ConfigureGameMenuPresentation(false);
     if(IsValid(Stage))Stage->ResetMatchBodies();PreviewChoice=-1;
     if(!BuildMap(TEXT("hollow-district-v2-study"))||!ConnectMatch(Match,Key))
     {EnterGameMenu();Status=L(TEXT("Unable to start training"),TEXT("Impossibile avviare allenamento"));}

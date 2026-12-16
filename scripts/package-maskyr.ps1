@@ -95,7 +95,7 @@ $metadata | ConvertTo-Json | Set-Content (Join-Path $game.Directory.FullName 'Ma
 @'
 MASKYR - Local MVP preview (Windows x64)
 Start the matching server stack from the repository with scripts/start-maskyr.ps1 -ServerOnly.
-Then run Maskyr.exe. Enter starts training; Left/Right selects character; P changes palette; D selects difficulty; O opens settings.
+Then run Maskyr.exe. Click the menu buttons or use Enter to start training, Left/Right to select a character, P for palette, D for difficulty and O for settings.
 The terminal scorecard is local and does not award XP or rating.
 This is a portable Development package, not a signed installer or production multiplayer release.
 '@ | Set-Content (Join-Path $game.Directory.FullName 'README-PLAY.txt') -Encoding utf8

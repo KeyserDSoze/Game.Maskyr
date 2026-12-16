@@ -7,6 +7,47 @@ struct FMaskyrHudLayout
 {
     float Scale=1,Margin=16,PanelWidth=300;
 };
+enum class EMaskyrGameMenuAction:uint8
+{
+    None,PreviousCharacter,NextCharacter,Palette,Difficulty,StartTraining,Options,Exit,
+    Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions
+};
+struct FMaskyrMenuRect
+{
+    float X=0,Y=0,Width=0,Height=0;
+    bool Contains(float PointX,float PointY)const
+    {
+        return PointX>=X&&PointX<=X+Width&&PointY>=Y&&PointY<=Y+Height;
+    }
+};
+struct FMaskyrGameMenuLayout
+{
+    float Scale=1,Margin=16,PanelX=0,PanelY=0,PanelWidth=0,PanelHeight=0;
+    float OptionsWidth=0,OptionsHeight=0;
+    FMaskyrMenuRect PreviousCharacter,NextCharacter,Palette,Difficulty,Start,Options,Exit;
+    FMaskyrMenuRect Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions;
+    EMaskyrGameMenuAction MainActionAt(float X,float Y)const
+    {
+        if(PreviousCharacter.Contains(X,Y))return EMaskyrGameMenuAction::PreviousCharacter;
+        if(NextCharacter.Contains(X,Y))return EMaskyrGameMenuAction::NextCharacter;
+        if(Palette.Contains(X,Y))return EMaskyrGameMenuAction::Palette;
+        if(Difficulty.Contains(X,Y))return EMaskyrGameMenuAction::Difficulty;
+        if(Start.Contains(X,Y))return EMaskyrGameMenuAction::StartTraining;
+        if(Options.Contains(X,Y))return EMaskyrGameMenuAction::Options;
+        if(Exit.Contains(X,Y))return EMaskyrGameMenuAction::Exit;
+        return EMaskyrGameMenuAction::None;
+    }
+    EMaskyrGameMenuAction OptionsActionAt(float X,float Y)const
+    {
+        if(Quality.Contains(X,Y))return EMaskyrGameMenuAction::Quality;
+        if(FrameLimit.Contains(X,Y))return EMaskyrGameMenuAction::FrameLimit;
+        if(VSync.Contains(X,Y))return EMaskyrGameMenuAction::VSync;
+        if(Sensitivity.Contains(X,Y))return EMaskyrGameMenuAction::Sensitivity;
+        if(Hints.Contains(X,Y))return EMaskyrGameMenuAction::Hints;
+        if(CloseOptions.Contains(X,Y))return EMaskyrGameMenuAction::CloseOptions;
+        return EMaskyrGameMenuAction::None;
+    }
+};
 // Private, presentation-only feedback. Never marks a public figure as a player or civilian.
 struct FMaskyrScorePulse
 {
@@ -73,5 +114,32 @@ public:
         const float S=FMath::Clamp(FMath::Min(W/1280.f,H/720.f),.55f,1.5f);
         const float M=18*S;
         return {S,M,FMath::Min(320*S,FMath::Max(0.f,W-2*M))};
+    }
+    static FMaskyrGameMenuLayout GameMenu(float W,float H)
+    {
+        const auto Hud=Layout(W,H);
+        const float U=Hud.Scale,Left=Hud.Margin,Top=H*.12f,RowWidth=FMath::Max(0.f,W-2*Left);
+        const float Width=FMath::Min(RowWidth,460*U),ButtonWidth=34*U,Gap=8*U,BottomWidth=(Width-48*U-Gap)*.5f;
+        const auto Rect=[&](float X,float Y,float RectWidth,float RectHeight)
+        {return FMaskyrMenuRect{X,Y,RectWidth,RectHeight};};
+        FMaskyrGameMenuLayout Result;
+        Result.Scale=U;Result.Margin=Hud.Margin;Result.PanelX=Left;Result.PanelY=Top;
+        Result.PanelWidth=Width;Result.PanelHeight=430*U;
+        Result.OptionsWidth=FMath::Min(RowWidth,500*U);Result.OptionsHeight=350*U;
+        Result.PreviousCharacter=Rect(Left+20*U,Top+207*U,ButtonWidth,32*U);
+        Result.NextCharacter=Rect(Left+Width-20*U-ButtonWidth,Top+207*U,ButtonWidth,32*U);
+        Result.Palette=Rect(Left+20*U,Top+248*U,Width-40*U,30*U);
+        Result.Difficulty=Rect(Left+20*U,Top+282*U,Width-40*U,30*U);
+        Result.Start=Rect(Left+20*U,Top+325*U,Width-40*U,38*U);
+        Result.Options=Rect(Left+20*U,Top+375*U,BottomWidth,34*U);
+        Result.Exit=Rect(Left+20*U+BottomWidth+Gap,Top+375*U,BottomWidth,34*U);
+        const float OptionsX=Left+14*U,OptionsW=Result.OptionsWidth-28*U;
+        Result.Quality=Rect(OptionsX,Top+58*U,OptionsW,34*U);
+        Result.FrameLimit=Rect(OptionsX,Top+97*U,OptionsW,34*U);
+        Result.VSync=Rect(OptionsX,Top+136*U,OptionsW,34*U);
+        Result.Sensitivity=Rect(OptionsX,Top+175*U,OptionsW,34*U);
+        Result.Hints=Rect(OptionsX,Top+214*U,OptionsW,34*U);
+        Result.CloseOptions=Rect(OptionsX,Top+300*U,OptionsW,34*U);
+        return Result;
     }
 };

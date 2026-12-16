@@ -19,6 +19,7 @@
 class IWebSocket;
 class UCameraComponent;
 class AMaskyrStudyStage;
+class APointLight;
 
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
@@ -82,6 +83,7 @@ private:
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
     UPROPERTY() TObjectPtr<AMaskyrStudyStage> Stage;
     UPROPERTY() TObjectPtr<AMaskyrAudioScene> Audio;
+    UPROPERTY() TObjectPtr<APointLight> PreviewFill;
     TSharedPtr<IWebSocket> Socket;
     FHttpRequestPtr ReadyRequest,MenuRequest;
     FMaskyrMenuState Menu;
@@ -105,6 +107,8 @@ private:
     void UpdateTrainingPreview(double Now);
     FHttpRequestPtr TrainingRequest;
     void GameMenuTick();
+    bool HandleGameMenuAction(EMaskyrGameMenuAction Action);
+    void ConfigureGameMenuPresentation(bool bEnabled);
     void EnterGameMenu();
     void RequestTraining();
     void OnTrainingResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
