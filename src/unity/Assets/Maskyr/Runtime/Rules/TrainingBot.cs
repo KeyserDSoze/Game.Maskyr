@@ -54,15 +54,17 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,int> avoidUntil=new();
         private SpatialPoint lastPosition;
         private float detourSign=1;
-        private static readonly SpatialPoint[] Street=
+        private static readonly SpatialPoint[] StudyStreet=
         {
             new SpatialPoint(-22,-12,0),new SpatialPoint(-12,-12,0),new SpatialPoint(0,-12,0),
             new SpatialPoint(12,-12,0),new SpatialPoint(22,-12,0),new SpatialPoint(22,12,0),
             new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
         };
-        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard,IReadOnlyList<TraversalLink>? publicLinks=null)
+        private readonly SpatialPoint[] Street;
+        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard,IReadOnlyList<TraversalLink>? publicLinks=null,IReadOnlyList<SpatialPoint>? patrolRoute=null)
         {
             if(slot<2||slot>4)throw new ArgumentOutOfRangeException(nameof(slot));
+            Street=patrolRoute!=null&&patrolRoute.Count>=2?patrolRoute.ToArray():StudyStreet;
             policy=TrainingBotPolicy.For(difficulty);
             explorationLinks=difficulty==TrainingDifficulty.Expert&&publicLinks!=null?publicLinks.Take(64).OrderBy(l=>l.Id).ToArray():Array.Empty<TraversalLink>();
             this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;

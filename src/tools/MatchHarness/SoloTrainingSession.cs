@@ -34,9 +34,9 @@ internal sealed class SoloTrainingSession
         MatchId=matchId;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
         var random=new Random(unchecked(seed^0x39B7));
         choices=new[]{appearance,random.Next(8),random.Next(8),random.Next(8)};
-        var d=VerticalDistrict.Create();
-        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,VerticalStudyRoster.Spawns(),
-            VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:choices,
+        var d=VerticalDistrict.CreateV3();
+        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Roster.Spawns,
+            d.Roster.Civilians,movingCrowd:true,selectedAppearances:choices,
             appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true,trainingDifficulty:difficulty);
     }
     private static bool ValidKey(string? value)=>value is {Length:64}&&value.All(Uri.IsHexDigit);
@@ -78,9 +78,9 @@ internal sealed class SoloTrainingSession
     internal static SoloProbe Measure(int seed,TrainingDifficulty difficulty,int seconds=480)
     {
         if(seconds is <30 or >480)throw new ArgumentOutOfRangeException(nameof(seconds));
-        var d=VerticalDistrict.Create();
-        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,VerticalStudyRoster.Spawns(),
-            VerticalStudyRoster.Civilians(),seconds:seconds,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,
+        var d=VerticalDistrict.CreateV3();
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Roster.Spawns,
+            d.Roster.Civilians,seconds:seconds,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,
             trainingDifficulty:difficulty);
         var distance=new double[3];var attacks=new int[3];var social=new int[3];var positive=new int[3];var penalties=new int[3];
         var traversal=new int[3];var elevated=new int[3];var maxHeight=new double[3];

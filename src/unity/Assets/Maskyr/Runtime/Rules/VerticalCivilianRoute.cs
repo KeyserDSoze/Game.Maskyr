@@ -18,7 +18,7 @@ namespace Maskyr.Rules
             // Keep most civilians on the street; two perform the complete house circuit.
             int house=origin.X<0?100:200;
             links=ordinal%12==0?new[]{house+1,house+8,house+6,house+5,house+7,house+2}:Array.Empty<int>();
-            patrol=new SpatialPoint(origin.X,Math.Max(-26,origin.Z-1.3f),origin.Height);
+            patrol=new SpatialPoint(origin.X,Math.Max(district.Map.Bounds.MinZ+4,origin.Z-1.3f),origin.Height);
         }
         public void Reset(){index=wait=blocked=0;returning=false;}
         public void Step(TraversalBody body)

@@ -7,18 +7,21 @@ namespace Game.Maskyr.MatchHarness;
 internal static class VerticalStudyExport
 {
     private static float[] Point(SpatialPoint p)=>new[]{p.X,p.Z,p.Height};
-    internal static byte[] Layout()
+    internal static byte[] Layout()=>Layout(VerticalDistrict.Create());
+    internal static byte[] LayoutV3()=>Layout(VerticalDistrict.CreateV3());
+    private static byte[] Layout(VerticalDistrict d)
     {
-        var d=VerticalDistrict.Create();var b=d.Map.Bounds;
+        var b=d.Map.Bounds;
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            version=2,map=VerticalDistrict.Id,
+            version=d.MapId==VerticalDistrict.Id?2:3,map=d.MapId,
             bounds=new[]{b.MinX,b.MaxX,b.MinZ,b.MaxZ,b.MinHeight,b.MaxHeight},
             boxes=d.Boxes.Select(box=>new{center=Point(box.Center),size=Point(box.Size)}),
             surfaces=d.Surfaces.Select(s=>new{id=s.Id,minX=s.MinX,maxX=s.MaxX,minZ=s.MinZ,maxZ=s.MaxZ,height=s.Height}),
             links=d.Links.Select(l=>new{id=l.Id,from=l.From,to=l.To,kind=l.Kind.ToString().ToLowerInvariant(),
                 durationTicks=l.DurationTicks,entry=Point(l.Entry),exit=Point(l.Exit),
-                path=l.PathFrom(l.Entry).Skip(1).Select(Point)})
+                path=l.PathFrom(l.Entry).Skip(1).Select(Point)}),
+            buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height})
         });
     }
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
@@ -26,7 +29,7 @@ internal static class VerticalStudyExport
         var own=arena.PrivateFor(slot);
         return JsonSerializer.SerializeToUtf8Bytes(new
         {
-            version=2,map=VerticalDistrict.Id,mode,tick=arena.Tick,remainingMs=arena.RemainingMs,
+            version=2,map=arena.MapId,mode,tick=arena.Tick,remainingMs=arena.RemainingMs,
             state=arena.Finished?"finished":"running",
             entities=arena.PublicSnapshot().Select(b=>new{entityId=b.EntityId,appearance=b.Appearance,
                 x=b.Position.X,z=b.Position.Z,height=b.Position.Height,facingX=b.FacingX,facingZ=b.FacingZ,
@@ -77,6 +80,7 @@ internal static class VerticalStudyExport
     }
     internal static void WriteFixtures(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Fixtures());
     internal static void WriteLayout(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Layout());
+    internal static void WriteLayoutV3(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3());
     internal static void Probe()
     {
         var d=VerticalDistrict.Create();var evidence=VerticalStudyScenario.Run(d,new SpatialBlockoutWorld(d),()=>{});

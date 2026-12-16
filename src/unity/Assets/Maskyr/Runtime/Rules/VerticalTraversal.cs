@@ -65,7 +65,7 @@ namespace Maskyr.Rules
             bool valid=kind==TraversalKind.Door?Math.Abs(h)<=.2f&&dist<=4.5f&&dist>.05f:
                 kind==TraversalKind.Climb?Math.Abs(h)>=.25f&&Math.Abs(h)<=12&&dist<=14:
                 kind==TraversalKind.Jump?Math.Abs(h)<=2.5f&&dist<=5&&dist>.05f:
-                h<=-.25f&&h>=-8&&dist<=9;
+                h<=-.25f&&h>=-14&&dist<=16;
             if(!valid)throw new ArgumentException("Unsupported traversal geometry.");
             Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
         }

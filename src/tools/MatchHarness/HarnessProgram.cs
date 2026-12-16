@@ -13,6 +13,7 @@ public class HarnessProgram
         if(args.Length>0&&args[0]=="--solo-training"){await SoloTrainingHost.RunAsync(args);return;}
         if(args is ["--vertical-wire-fixtures",var verticalFixtures]){VerticalStudyExport.WriteFixtures(verticalFixtures);return;}
         if(args is ["--vertical-layout",var vertical]){VerticalStudyExport.WriteLayout(vertical);return;}
+        if(args is ["--vertical-layout-v3",var verticalV3]){VerticalStudyExport.WriteLayoutV3(verticalV3);return;}
         if(args is ["--vertical-probe"]){VerticalStudyExport.Probe();return;}
         if(args is ["--unreal-layout",var layout]){UnrealLayoutExport.Write(layout);return;}
         if(args is ["--unreal-wire-fixtures",var output]){UnrealWireFixtures.Write(output);return;}

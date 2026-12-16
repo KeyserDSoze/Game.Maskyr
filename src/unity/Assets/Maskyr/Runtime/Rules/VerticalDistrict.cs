@@ -14,17 +14,61 @@ namespace Maskyr.Rules
             Center=center;Size=size;
         }
     }
+    // Presentation-only description of each building mass; gameplay still uses boxes, surfaces and links.
+    public readonly struct VerticalBuilding
+    {
+        public readonly string Kind,Street;
+        public readonly float MinX,MaxX,MinZ,MaxZ,Height;
+        public VerticalBuilding(string kind,float minX,float maxX,float minZ,float maxZ,float height,string street)
+        {Kind=kind;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;Street=street;}
+    }
     public sealed class VerticalDistrict
     {
-        public const string Id="hollow-district-v2-study";
+        public const string Id="hollow-district-v2-study",IdV3="hollow-district-v3";
+        public string MapId {get;}
+        public VerticalRoster Roster {get;}
+        public IReadOnlyList<VerticalBuilding> Buildings {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,VerticalRoster roster,List<VerticalBuilding> buildings)
         {
-            Map=new TraversalMap(Id,bounds,surfaces,links);
+            MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();
+            Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
+        }
+        private static void Box(List<SpatialBox> boxes,float x,float z,float h,float w,float d,float height)=>
+            boxes.Add(new SpatialBox(new SpatialPoint(x,z,h),new SpatialPoint(w,d,height)));
+        // An enterable two-storey house: ground, upper deck and roof joined by authored doors, hatches and a side climb.
+        private static void AddHouse(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,int number,float c,float dz)
+        {
+            void Box(float x,float z,float h,float w,float d,float height)=>VerticalDistrict.Box(boxes,x,z+dz,h,w,d,height);
+            int ground=number*10+1,upper=ground+1,roof=ground+2,key=number*100;
+            // Thin perimeter walls with a 2.4m-wide, 2.5m-high door at the front.
+            Box(c-4,0,3,.2f,8.2f,6);Box(c+4,0,3,.2f,8.2f,6);
+            Box(c,4,3,7.8f,.2f,6);
+            Box(c-2.55f,-4,3,2.7f,.2f,6);Box(c+2.55f,-4,3,2.7f,.2f,6);
+            Box(c,-4,4.25f,2.4f,.2f,3.5f);
+            // Both decks have an open 2.4 x 2.4m shaft. Landing is beside it.
+            foreach(float h in new[]{3f,6f})
+            {
+                Box(c-2.6f,0,h-.1f,2.8f,8,.2f);Box(c+2.6f,0,h-.1f,2.8f,8,.2f);
+                Box(c,-2.6f,h-.1f,2.4f,2.8f,.2f);Box(c,2.6f,h-.1f,2.4f,2.8f,.2f);
+            }
+            foreach(var pair in new[]{(ground,0f),(upper,3f),(roof,6f)})
+                surfaces.Add(new WalkSurface(pair.Item1,c-3.5f,c+3.5f,dz-3.5f,dz+3.5f,pair.Item2));
+            SpatialPoint P(float x,float z,float h)=>new SpatialPoint(c+x,dz+z,h);
+            var outside=P(0,-5,0);var inside=P(0,-3,0);
+            var climb=P(4.8f,0,0);var roofLanding=P(2,0,6);var upperLanding=P(2,0,3);var bottom=P(0,0,0);
+            links.Add(new TraversalLink(key+1,1,ground,TraversalKind.Door,outside,inside,30));
+            links.Add(new TraversalLink(key+2,ground,1,TraversalKind.Door,inside,outside,30));
+            links.Add(new TraversalLink(key+3,1,roof,TraversalKind.Climb,climb,roofLanding,120,P(4.8f,0,6)));
+            links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,120,P(4.8f,0,6)));
+            links.Add(new TraversalLink(key+5,roof,upper,TraversalKind.Hatch,roofLanding,upperLanding,90,P(0,0,6),P(0,0,3)));
+            links.Add(new TraversalLink(key+6,upper,roof,TraversalKind.Climb,upperLanding,roofLanding,90,P(0,0,3),P(0,0,6)));
+            links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Hatch,upperLanding,bottom,75,P(0,0,3)));
+            links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,bottom,upperLanding,75,P(0,0,3)));
         }
         public static VerticalDistrict Create()
         {
@@ -32,40 +76,94 @@ namespace Maskyr.Rules
             var boxes=new List<SpatialBox>();
             var surfaces=new List<WalkSurface>{new WalkSurface(1,-39.5f,39.5f,-29.5f,29.5f,0)};
             var links=new List<TraversalLink>();
-            void Box(float x,float z,float h,float w,float d,float height)=>boxes.Add(new SpatialBox(new SpatialPoint(x,z,h),new SpatialPoint(w,d,height)));
-            Box(0,0,-.2f,80,60,.4f);
-            Box(-40,0,9,.4f,60.4f,18);Box(40,0,9,.4f,60.4f,18);
-            Box(0,-30,9,80.4f,.4f,18);Box(0,30,9,80.4f,.4f,18);
-            for(int i=1;i<=2;i++)
+            Box(boxes,0,0,-.2f,80,60,.4f);
+            Box(boxes,-40,0,9,.4f,60.4f,18);Box(boxes,40,0,9,.4f,60.4f,18);
+            Box(boxes,0,-30,9,80.4f,.4f,18);Box(boxes,0,30,9,80.4f,.4f,18);
+            AddHouse(boxes,surfaces,links,1,-10,0);AddHouse(boxes,surfaces,links,2,10,0);
+            return new VerticalDistrict(Id,bounds,boxes,surfaces,links,VerticalStudyRoster.Study(),new List<VerticalBuilding>());
+        }
+
+        private enum Street{NegX,PosX,NegZ,PosZ}
+        // 120 x 100 m district: an open piazza with fountain and arcade pillars, four access streets,
+        // two enterable houses and closed building masses split by jumpable alleys.
+        public static VerticalDistrict CreateV3()
+        {
+            var bounds=new SpatialBounds(-60,60,-50,50,-2,20);
+            var boxes=new List<SpatialBox>();
+            var surfaces=new List<WalkSurface>{new WalkSurface(1,-59.5f,59.5f,-49.5f,49.5f,0)};
+            var links=new List<TraversalLink>();
+            Box(boxes,0,0,-.2f,120,100,.4f);
+            Box(boxes,-60,0,10,.4f,100.4f,20);Box(boxes,60,0,10,.4f,100.4f,20);
+            Box(boxes,0,-50,10,120.4f,.4f,20);Box(boxes,0,50,10,120.4f,.4f,20);
+            // Fountain basin and two arcade rows frame the piazza without blocking the four streets.
+            Box(boxes,0,0,.45f,3.6f,3.6f,.9f);
+            // Arcade rows sit before the facades; house doors at x=+-9 stay clear.
+            foreach(float x in new[]{-15f,-12f,-6f,-3f,3f,6f,12f,15f})
+            {Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
+            AddHouse(boxes,surfaces,links,1,-9,23);AddHouse(boxes,surfaces,links,2,9,23);
+            var buildings=new List<VerticalBuilding>
             {
-                float c=i==1?-10:10;
-                int ground=i*10+1,upper=ground+1,roof=ground+2,key=i*100;
-                // Thin perimeter walls with a 2.4m-wide, 2.5m-high door at the front.
-                Box(c-4,0,3,.2f,8.2f,6);Box(c+4,0,3,.2f,8.2f,6);
-                Box(c,4,3,7.8f,.2f,6);
-                Box(c-2.55f,-4,3,2.7f,.2f,6);Box(c+2.55f,-4,3,2.7f,.2f,6);
-                Box(c,-4,4.25f,2.4f,.2f,3.5f);
-                // Both decks have an open 2.4 x 2.4m shaft. Landing is beside it.
-                foreach(float h in new[]{3f,6f})
+                new("house",-13.1f,-4.9f,18.9f,27.1f,6,"NegZ"),new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
+            };
+            int roofId=40,linkId=300;
+            int Block(float x0,float x1,float z0,float z1,float h,Street street)
+            {
+                buildings.Add(new("block",x0,x1,z0,z1,h,street.ToString()));
+                float cx=(x0+x1)/2,cz=(z0+z1)/2;
+                Box(boxes,cx,cz,h/2,x1-x0,z1-z0,h);
+                int id=roofId++;
+                surfaces.Add(new WalkSurface(id,x0+.5f,x1-.5f,z0+.5f,z1-.5f,h));
+                SpatialPoint entry,landing,rim;
+                switch(street)
                 {
-                    Box(c-2.6f,0,h-.1f,2.8f,8,.2f);Box(c+2.6f,0,h-.1f,2.8f,8,.2f);
-                    Box(c,-2.6f,h-.1f,2.4f,2.8f,.2f);Box(c,2.6f,h-.1f,2.4f,2.8f,.2f);
+                    case Street.PosZ:entry=new(cx,z1+.8f,0);landing=new(cx,z1-1f,h);rim=new(cx,z1+.8f,h);break;
+                    case Street.NegZ:entry=new(cx,z0-.8f,0);landing=new(cx,z0+1f,h);rim=new(cx,z0-.8f,h);break;
+                    case Street.PosX:entry=new(x1+.8f,cz,0);landing=new(x1-1f,cz,h);rim=new(x1+.8f,cz,h);break;
+                    default:entry=new(x0-.8f,cz,0);landing=new(x0+1f,cz,h);rim=new(x0-.8f,cz,h);break;
                 }
-                foreach(var pair in new[]{(ground,0f),(upper,3f),(roof,6f)})
-                    surfaces.Add(new WalkSurface(pair.Item1,c-3.5f,c+3.5f,-3.5f,3.5f,pair.Item2));
-                SpatialPoint P(float x,float z,float h)=>new SpatialPoint(c+x,z,h);
-                var outside=P(0,-5,0);var inside=P(0,-3,0);
-                var climb=P(4.8f,0,0);var roofLanding=P(2,0,6);var upperLanding=P(2,0,3);var bottom=P(0,0,0);
-                links.Add(new TraversalLink(key+1,1,ground,TraversalKind.Door,outside,inside,30));
-                links.Add(new TraversalLink(key+2,ground,1,TraversalKind.Door,inside,outside,30));
-                links.Add(new TraversalLink(key+3,1,roof,TraversalKind.Climb,climb,roofLanding,120,P(4.8f,0,6)));
-                links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,120,P(4.8f,0,6)));
-                links.Add(new TraversalLink(key+5,roof,upper,TraversalKind.Hatch,roofLanding,upperLanding,90,P(0,0,6),P(0,0,3)));
-                links.Add(new TraversalLink(key+6,upper,roof,TraversalKind.Climb,upperLanding,roofLanding,90,P(0,0,3),P(0,0,6)));
-                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Hatch,upperLanding,bottom,75,P(0,0,3)));
-                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,bottom,upperLanding,75,P(0,0,3)));
+                links.Add(new TraversalLink(linkId++,1,id,TraversalKind.Climb,entry,landing,Math.Max(60,(int)(h*10)),rim));
+                links.Add(new TraversalLink(linkId++,id,1,TraversalKind.Drop,landing,entry,Math.Max(60,(int)(h*10)),rim));
+                return id;
             }
-            return new VerticalDistrict(bounds,boxes,surfaces,links);
+            void Pair(float x0,float x1,float z0,float z1,bool splitX,float ha,float hb,Street street)
+            {
+                const float gap=3f;
+                if(splitX)
+                {
+                    float m=(x0+x1)/2;float ax1=m-gap/2,bx0=m+gap/2;
+                    int a=Block(x0,ax1,z0,z1,ha,street),b=Block(bx0,x1,z0,z1,hb,street);
+                    float q=(z1-z0)/4;
+                    foreach(float z in new[]{z0+q,z1-q})
+                    {
+                        links.Add(new TraversalLink(linkId++,a,b,TraversalKind.Jump,new(ax1-.5f,z,ha),new(bx0+.5f,z,hb),40,
+                            new SpatialPoint(ax1+.6f,z,ha),new SpatialPoint(bx0-.6f,z,hb)));
+                        links.Add(new TraversalLink(linkId++,b,a,TraversalKind.Jump,new(bx0+.5f,z,hb),new(ax1-.5f,z,ha),40,
+                            new SpatialPoint(bx0-.6f,z,hb),new SpatialPoint(ax1+.6f,z,ha)));
+                    }
+                }
+                else
+                {
+                    float m=(z0+z1)/2;float az1=m-gap/2,bz0=m+gap/2;
+                    int a=Block(x0,x1,z0,az1,ha,street),b=Block(x0,x1,bz0,z1,hb,street);
+                    float q=(x1-x0)/4;
+                    foreach(float x in new[]{x0+q,x1-q})
+                    {
+                        links.Add(new TraversalLink(linkId++,a,b,TraversalKind.Jump,new(x,az1-.5f,ha),new(x,bz0+.5f,hb),40,
+                            new SpatialPoint(x,az1+.6f,ha),new SpatialPoint(x,bz0-.6f,hb)));
+                        links.Add(new TraversalLink(linkId++,b,a,TraversalKind.Jump,new(x,bz0+.5f,hb),new(x,az1-.5f,ha),40,
+                            new SpatialPoint(x,bz0-.6f,hb),new SpatialPoint(x,az1+.6f,ha)));
+                    }
+                }
+            }
+            Pair(-59.8f,-23,-49.8f,-19,true,9,10,Street.PosZ);
+            Pair(-17,17,-49.8f,-19,true,10,9,Street.PosZ);
+            Pair(23,59.8f,-49.8f,-19,true,11,12,Street.PosZ);
+            Pair(-59.8f,-17,-13,13,false,9,9,Street.PosX);
+            Pair(17,59.8f,-13,13,false,10,10,Street.NegX);
+            Pair(-59.8f,-23,19,49.8f,true,11,12,Street.NegZ);
+            Pair(23,59.8f,19,49.8f,true,12,11,Street.NegZ);
+            Block(-17,17,30,49.8f,8,Street.NegZ);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(),buildings);
         }
     }
 

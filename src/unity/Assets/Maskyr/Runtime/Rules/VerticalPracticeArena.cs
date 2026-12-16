@@ -83,6 +83,7 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,Input> inputs=new();
         private readonly Dictionary<int,TrainingBot> trainingBots=new();
         public int Tick=>combat.Tick;
+        public string MapId=>district.MapId;
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
@@ -92,7 +93,7 @@ namespace Maskyr.Rules
             this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
-            canonicalRoster=crowd.SequenceEqual(VerticalStudyRoster.Civilians());
+            canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
             if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
@@ -104,7 +105,7 @@ namespace Maskyr.Rules
             var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
                 ?Enumerable.Range(0,crowd.Length).Select(i=>i%catalogSize).ToArray()
                 :CrowdPalette.Create(selected,catalogSize,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
-            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,VerticalStudyRoster.GroupOrdinals());
+            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,district.Roster.Groups);
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)
@@ -119,13 +120,13 @@ namespace Maskyr.Rules
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
             if(movingCrowd)SeedGroups();
-            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links));
+            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links,district.Roster.Patrol));
         }
         private void SeedGroups()
         {
             if(!canonicalRoster)return;
             int group=0;
-            foreach(var ordinals in VerticalStudyRoster.GroupOrdinals())
+            foreach(var ordinals in district.Roster.Groups)
             {
                 var members=ordinals.Select(i=>civilianBodies[i]).ToArray();
                 if(members.All(b=>Available(b)&&b.Motion.SurfaceId==1))

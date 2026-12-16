@@ -39,7 +39,7 @@ internal static class SoloTrainingHost
         });
         app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(15)});
         app.MapGet("/health/training",()=>Results.Ok(new{matchId=match,mode=SoloTrainingSession.Mode,catalog="social-v2"}));
-        app.MapGet("/training/layout",()=>Results.Bytes(VerticalStudyExport.Layout(),"application/json"));
+        app.MapGet("/training/layout",()=>Results.Bytes(VerticalStudyExport.LayoutV3(),"application/json"));
         app.MapGet("/training/result",(HttpContext context)=>
         {
             var auth=context.Request.Headers.Authorization.ToString();

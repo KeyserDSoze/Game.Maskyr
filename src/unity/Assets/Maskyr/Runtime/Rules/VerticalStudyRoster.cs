@@ -1,10 +1,35 @@
+using System;
+using System.Collections.Generic;
+
 namespace Maskyr.Rules
 {
+    // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
+    public sealed class VerticalRoster
+    {
+        public SpatialSpawn[] Spawns{get;}
+        public SpatialPoint[] Civilians{get;}
+        public int[][] Groups{get;}
+        public SpatialPoint[] Patrol{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol)
+        {
+            Spawns=spawns??throw new ArgumentNullException(nameof(spawns));
+            Civilians=civilians??throw new ArgumentNullException(nameof(civilians));
+            Groups=groups??throw new ArgumentNullException(nameof(groups));
+            Patrol=patrol??throw new ArgumentNullException(nameof(patrol));
+        }
+    }
     public static class VerticalStudyRoster
     {
         public static SpatialSpawn[] Spawns()=>new[]{new SpatialSpawn(1,new SpatialPoint(-18,-10,0)),
             new SpatialSpawn(2,new SpatialPoint(18,-10,0)),new SpatialSpawn(3,new SpatialPoint(-18,10,0)),new SpatialSpawn(4,new SpatialPoint(18,10,0))};
         public static int[][] GroupOrdinals()=>new[]{new[]{1,2,3,4},new[]{5,6,7,8},new[]{9,10},new[]{13,14,15,16},new[]{17,18}};
+        public static SpatialPoint[] Patrol()=>new[]
+        {
+            new SpatialPoint(-22,-12,0),new SpatialPoint(-12,-12,0),new SpatialPoint(0,-12,0),
+            new SpatialPoint(12,-12,0),new SpatialPoint(22,-12,0),new SpatialPoint(22,12,0),
+            new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
+        };
+        public static VerticalRoster Study()=>new VerticalRoster(Spawns(),Civilians(),GroupOrdinals(),Patrol());
         public static SpatialPoint[] Civilians()
         {
             var points=new SpatialPoint[24];
@@ -20,6 +45,28 @@ namespace Maskyr.Rules
             points[20]=new SpatialPoint(-8,-16,0);points[21]=new SpatialPoint(8,-16,0);
             points[22]=new SpatialPoint(-24,-8,0);points[23]=new SpatialPoint(24,-8,0);
             return points;
+        }
+        // Piazza district: crowd gathers around the fountain and in the four access streets.
+        public static VerticalRoster Piazza()
+        {
+            var groups=GroupOrdinals();
+            var centers=new[]{new SpatialPoint(-9,-4,0),new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
+                new SpatialPoint(-4,9,0),new SpatialPoint(6,-9.5f,0)};
+            var points=new SpatialPoint[24];
+            for(int g=0;g<groups.Length;g++)
+                for(int i=0;i<groups[g].Length;i++)
+                    points[groups[g][i]]=new SpatialPoint(centers[g].X+(i%2==0?-.8f:.8f),
+                        centers[g].Z+(groups[g].Length==2?0:i<2?-.8f:.8f),0);
+            points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
+            points[11]=new SpatialPoint(-20,-16,0);points[19]=new SpatialPoint(20,16,0);
+            points[20]=new SpatialPoint(-20,16,0);points[21]=new SpatialPoint(20,-16,0);
+            points[22]=new SpatialPoint(-9,-15,0);points[23]=new SpatialPoint(15,-15,0);
+            var spawns=new[]{new SpatialSpawn(1,new SpatialPoint(-12,-8,0)),new SpatialSpawn(2,new SpatialPoint(12,-8,0)),
+                new SpatialSpawn(3,new SpatialPoint(-12,8,0)),new SpatialSpawn(4,new SpatialPoint(12,8,0))};
+            var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
+                new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
+                new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
+            return new VerticalRoster(spawns,points,groups,patrol);
         }
     }
 }
