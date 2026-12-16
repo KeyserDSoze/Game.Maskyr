@@ -36,6 +36,8 @@ jobs:
           node art/characters/test-model-pack.mjs
           python3 scripts/test-unreal-audio.py
           python3 scripts/test-art-surfaces.py
+          python3 scripts/test-district-surfaces.py
+          python3 scripts/test-district-art-contract.py
           python3 scripts/test-character-portraits.py
           python3 scripts/test-character-materials.py
           python3 scripts/test-native-art-contract.py

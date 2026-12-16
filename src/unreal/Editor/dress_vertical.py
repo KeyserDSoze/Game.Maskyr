@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import tempfile
 import unreal
 
 root=Path(__file__).resolve().parents[3]
@@ -35,6 +36,18 @@ for a in canonical:
 base=unreal.load_asset("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy")
 families={k:unreal.load_asset("/Game/Generated/Materials/M_Art2_"+k) for k in ("Limestone","Timber","Textile")}
 if not all(families.values()):raise RuntimeError("Generate art revision 2 materials first")
+# Optional assets are not in the always-cook directory. Only map references cook them.
+surface_source=root/"scripts/district-surfaces.py"
+surface=runpy.run_path(str(surface_source))
+graph=runpy.run_path(str(Path(__file__).with_name("surface_material_graph.py")))
+manifest=os.environ.get("MASKYR_DISTRICT_CC0_MANIFEST")
+with tempfile.TemporaryDirectory() as work:
+    inputs,surface_evidence=surface["prepare"](Path(work),manifest or None)
+    prefix="District3_"+surface_evidence["packId"]+"_"
+    district_folder="/Game/Generated/DistrictSurfaces"
+    district_materials=graph["ensure_surface_materials"](
+        {"T_"+prefix+key:file for key,file in inputs.items()},surface["KINDS"],prefix,district_folder)
+district_materials["Timber"]=families["Timber"]
 cube=unreal.load_asset("/Engine/BasicShapes/Cube.Cube")
 if not base or not cube:raise RuntimeError("Generate materials first")
 tools=unreal.AssetToolsHelpers.get_asset_tools()
@@ -52,11 +65,24 @@ for name,color in planner["TONES"].items():
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.72 if name=="Iron" else .86)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
-# Apply textured stone/timber to original boxes without changing their shape or collision.
+# A separate material instance per canonical box avoids stretching one texture
+# over the 80m ground plane. Geometry and collision are untouched.
 for a in canonical:
     i=int(a.get_actor_label().rsplit("_",1)[1]);size=data["boxes"][i]["size"]
-    tone="Paving" if i==0 else "Sandstone" if i<5 else "Timber" if size[2]<=.21 else "Limestone"
-    a.get_editor_property("static_mesh_component").set_material(0,materials[tone])
+    family,tile=surface["surface_plan"](i,size)
+    name="MI_District3_Box_%02d"%i
+    path=district_folder+"/"+name
+    m=unreal.load_asset(path)
+    if not m:
+        m=tools.create_asset(name,district_folder,unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
+    if not isinstance(m,unreal.MaterialInstanceConstant):raise RuntimeError("Missing canonical surface instance")
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,district_materials[family])
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",tile)
+    tint=(.72,.63,.52) if family=="Masonry" else (.72,.72,.69) if family=="Paving" else (.25,.16,.10)
+    unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*tint,1))
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
+    if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
+    a.get_editor_property("static_mesh_component").set_material(0,m)
 old=[a for a in existing if a.get_actor_label().startswith("Maskyr_Dress_")]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
@@ -73,10 +99,14 @@ for p in parts:
     component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     component.set_editor_property("can_ever_affect_navigation",False)
     component.set_material(0,materials[p["tone"]])
+    component.set_mobility(unreal.ComponentMobility.STATIC)
+    # Thin, flush surface inlays should not add hundreds of shadow casters.
+    component.set_editor_property("cast_shadow",False)
     a.set_actor_scale3d(unreal.Vector(*p["size"]))
     if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
         raise RuntimeError("Visual overlay unexpectedly collides")
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
-    "decorations":len(parts),"canonicalBoxes":33,"collisionFree":True}),encoding="utf-8")
+    "decorations":len(parts),"canonicalBoxes":33,"collisionFree":True,
+    "artRevision":3,"surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
 unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED")
