@@ -64,8 +64,12 @@ for name,color in planner["TONES"].items():
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
-    flat_tones={"Iron","Water","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile"}
-    unreal.MaterialEditingLibrary.set_material_instance_parent(m,base if name in flat_tones else families[family])
+    pbr_tones={"Limestone","Sandstone","Mortar","Paving","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile"}
+    if name in pbr_tones:
+        parent=district_materials["Paving" if name=="Paving" else "Masonry"]
+    else:
+        parent=base if name in ("Iron","Water") else families[family]
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
     roughness=.22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86

@@ -12,6 +12,8 @@ class ContractTests(unittest.TestCase):
         self.assertIn("MASKYR_DISTRICT_CC0_MANIFEST",dress)
         self.assertIn('district_folder="/Game/Generated/DistrictSurfaces"',dress)
         self.assertIn('surface["surface_plan"](i,size)',dress)
+        self.assertIn('district_materials["Paving" if name=="Paving" else "Masonry"]',dress)
+        self.assertIn('"Normal"',read("scripts/district-surfaces.py"))
         self.assertIn('"artRevision":5',dress)
         self.assertIn("cast_shadow",dress)
         self.assertIn('"decorationActors":len(parts)',dress)

@@ -8,7 +8,7 @@ The 80 × 60 m Hollow District prototype has established traversal and crowd pat
 
 ## Decision
 
-Compose a named Piazza del Mercato from generated, visual-only overlays on the canonical floor and perimeter. Add four road bands and curbs, borders, four distinct palazzo facades, doors, shutters, roof trim, balconies, a fountain and lamps. Restrict shapes to engine BasicShapes and tones to project-authored material instances. Validate deterministic names, extents, approved shapes, canonical placement and disabled collision/navigation. Keep all existing gameplay geometry, spawns, traversal links, crowd routes and character presentation unchanged.
+Compose a named Piazza del Mercato from generated, visual-only overlays on the canonical floor and perimeter. Add four road bands and curbs, borders, four distinct palazzo facades, doors, shutters, roof trim, balconies, a fountain and lamps. Restrict shapes to engine BasicShapes. Tint the existing original procedural masonry/paving color, normal and roughness materials by the facade palette; keep fabric, iron and water on project-authored material instances. Validate deterministic names, extents, approved shapes, canonical placement and disabled collision/navigation. Keep all existing gameplay geometry, spawns, traversal links, crowd routes and character presentation unchanged.
 
 Keep the current one-static-actor-per-detail editor path until Unreal 5.9 can verify any material-preserving batching proposal. Do not claim lower draw calls or better frame time before native capture. Do not import assets without recorded provenance and redistribution rights.
 
