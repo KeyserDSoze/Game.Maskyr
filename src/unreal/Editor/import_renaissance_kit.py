@@ -78,7 +78,14 @@ def build_material(name,spec):
         material.set_editor_property("two_sided",True)
         bind(leaf,"RGB",unreal.MaterialProperty.MP_BASE_COLOR);bind(leaf,"A",unreal.MaterialProperty.MP_OPACITY_MASK)
     else:
-        bind(sample(spec["base"],0,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR),"RGB",unreal.MaterialProperty.MP_BASE_COLOR)
+        base_sample=sample(spec["base"],0,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        # A neutral-white Tint lets one material serve every palette through cheap material instances.
+        tint=edit.create_material_expression(material,unreal.MaterialExpressionVectorParameter,-650,-150)
+        tint.set_editor_property("parameter_name","Tint");tint.set_editor_property("default_value",unreal.LinearColor(1,1,1,1))
+        tinted=edit.create_material_expression(material,unreal.MaterialExpressionMultiply,-100,0)
+        if not edit.connect_material_expressions(base_sample,"RGB",tinted,"A") or not edit.connect_material_expressions(tint,"RGB",tinted,"B"):
+            raise RuntimeError("Kit tint connection failed: "+name)
+        bind(tinted,"",unreal.MaterialProperty.MP_BASE_COLOR)
         bind(sample(spec["normal"],300,unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL),"",unreal.MaterialProperty.MP_NORMAL)
         if "orm" in spec:
             orm=sample(spec["orm"],600,unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
@@ -137,7 +144,7 @@ for path in files:
 pack=hashlib.sha256(json.dumps(hashes,sort_keys=True).encode()).hexdigest()[:16]
 report.parent.mkdir(parents=True,exist_ok=True)
 report.write_text(json.dumps({
-    "version":3,"artRevision":7,"packId":pack,"plannerVersion":planner["VERSION"],
+    "version":3,"artRevision":8,"packId":pack,"plannerVersion":planner["VERSION"],
     "textureSha256":texture_hashes,"materials":sorted(kit_materials),
     "source":"https://quaternius.itch.io/medieval-village-megakit",
     "author":"Quaternius",

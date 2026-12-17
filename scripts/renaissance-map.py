@@ -28,6 +28,16 @@ STOREY=3.12
 HOUSE_HALF=4.1
 PERIMETER=(-59.8,59.8,-49.8,49.8)
 BUDGET=4200
+# Quaternius plaster is a warm marble; per-building tints keep the city from reading as one stained colour.
+PALETTES=("Cream","Ochre","Rose","Sage","Stone")
+ROOF_TINTS=(0,1,2,3,4)
+CHIMNEY=(1,1,3)
+
+def palette_for(index):
+    return PALETTES[(index*3+1)%len(PALETTES)]
+
+def roof_tint_for(index):
+    return ROOF_TINTS[(index*2+index//3)%len(ROOF_TINTS)]
 
 def _number(value):
     return type(value) in (float,int) and math.isfinite(value)
@@ -35,15 +45,18 @@ def _number(value):
 def asset_files():
     return tuple(ASSETS.values())
 
-def _part(parts,name,asset,location,rotation=(0,0,0),scale=(1,1,1),category="architecture"):
+def _part(parts,name,asset,location,rotation=(0,0,0),scale=(1,1,1),category="architecture",palette=None):
     if (asset not in ASSETS or not isinstance(location,(list,tuple)) or len(location)!=3 or
         not isinstance(rotation,(list,tuple)) or len(rotation)!=3 or
         not isinstance(scale,(list,tuple)) or len(scale)!=3 or
-        not all(_number(n) for n in (*location,*rotation,*scale)) or min(scale)<=0):
+        not all(_number(n) for n in (*location,*rotation,*scale)) or min(scale)<=0 or
+        (palette is not None and palette not in PALETTES)):
         raise ValueError("Invalid Renaissance kit placement")
-    parts.append({"name":"Maskyr_Renaissance_"+name,"asset":asset,"location":[round(v,4) for v in location],
+    part={"name":"Maskyr_Renaissance_"+name,"asset":asset,"location":[round(v,4) for v in location],
         "rotation":[float(v) for v in rotation],"scale":[float(v) for v in scale],
-        "collision":False,"zone":ZONE,"category":category})
+        "collision":False,"zone":ZONE,"category":category}
+    if palette:part["palette"]=palette
+    parts.append(part)
 
 def facing(exterior):
     """Yaw that points a module's finished local +Y face along the world exterior vector."""
@@ -55,26 +68,27 @@ def on_plane(anchor,exterior,along,z=0.0,depth=0.0):
     return [anchor[0]+along*math.cos(yaw)+depth*exterior[0],
             anchor[1]+along*math.sin(yaw)+depth*exterior[1],z]
 
-def _wall(parts,name,asset,anchor,exterior,along,floor,scale_x=1.0,scale_z=1.0,category="architecture"):
-    _part(parts,name,asset,on_plane(anchor,exterior,along,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),category)
+def _wall(parts,name,asset,anchor,exterior,along,floor,scale_x=1.0,scale_z=1.0,category="architecture",palette=None):
+    _part(parts,name,asset,on_plane(anchor,exterior,along,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),category,palette)
 
 def _house(parts,prefix,cx,dz):
+    palette="Ochre" if prefix=="West" else "Rose"
     sides=(("Front",(0,-1)),("Back",(0,1)),("West",(-1,0)),("East",(1,0)))
     for side,exterior in sides:
         anchor=(cx+exterior[0]*HOUSE_HALF,dz+exterior[1]*HOUSE_HALF)
         for floor in range(2):
             if side=="Front":
                 # The canonical door gap is 2.4 m wide; two stretched flank modules close the remaining 2.9 m.
-                _wall(parts,f"{prefix}_{side}_{floor}_L","WallWindow",anchor,exterior,-2.65,floor,1.45)
-                _wall(parts,f"{prefix}_{side}_{floor}_C","WallDoor" if floor==0 else "WallWindow",anchor,exterior,0,floor)
-                _wall(parts,f"{prefix}_{side}_{floor}_R","WallWindow",anchor,exterior,2.65,floor,1.45)
+                _wall(parts,f"{prefix}_{side}_{floor}_L","WallWindow",anchor,exterior,-2.65,floor,1.45,palette=palette)
+                _wall(parts,f"{prefix}_{side}_{floor}_C","WallDoor" if floor==0 else "WallWindow",anchor,exterior,0,floor,palette=palette)
+                _wall(parts,f"{prefix}_{side}_{floor}_R","WallWindow",anchor,exterior,2.65,floor,1.45,palette=palette)
                 for bay,along in enumerate((-2.65,2.65)+((0,) if floor else ())):
                     _part(parts,f"{prefix}_Shutters_{floor}_{bay}","Shutters",on_plane(anchor,exterior,along,floor*STOREY),
                         (0,facing(exterior),0),category="detail")
             else:
                 for bay,along in enumerate((-3,-1,1,3)):
                     window=floor==1 and bay in (1,2) or floor==0 and bay==1
-                    _wall(parts,f"{prefix}_{side}_{floor}_{bay}","WallWindow" if window else "WallPlaster",anchor,exterior,along,floor)
+                    _wall(parts,f"{prefix}_{side}_{floor}_{bay}","WallWindow" if window else "WallPlaster",anchor,exterior,along,floor,palette=palette)
                     if window and side in ("Back","West"):
                         _part(parts,f"{prefix}_{side}_Shutters_{floor}_{bay}","Shutters",on_plane(anchor,exterior,along,floor*STOREY),
                             (0,facing(exterior),0),category="detail")
@@ -87,7 +101,7 @@ def _house(parts,prefix,cx,dz):
             for iy,y in enumerate((-3,-1,1,3)):
                 if abs(x-cx)<1.1 and abs(y)<1.1:continue
                 _part(parts,f"{prefix}_Floor_{floor}_{ix}_{iy}","FloorRed" if floor else "FloorBrick",[x,dz+y,2.91+floor*3],category="interior")
-    _part(parts,f"{prefix}_Chimney","Chimney",[cx+2.4,dz+1.6,2*STOREY+.2],category="roof")
+    # The chimney stacks are authoritative obstacles exported with the layout; see plan().
     # The authored climb link runs beside the +X wall: show beams, a ledge and vegetation along it.
     climb=(cx+HOUSE_HALF,dz)
     for z in (0.42,3.54):
@@ -108,6 +122,7 @@ def visible(side,coord):
 def _block(parts,index,b):
     h=b["height"];floors=max(2,round(h/STOREY));scale_z=h/(floors*STOREY)
     brick_ground=index%2==0
+    palette=palette_for(index)
     for side,exterior,lo,hi,coord in _sides(b):
         if not visible(side,coord):continue
         count=max(1,int(round((hi-lo)/2)));step=(hi-lo)/count;scale_x=step/2
@@ -123,7 +138,7 @@ def _block(parts,index,b):
                 elif floor==0 and brick_ground:asset="WallBrickWindow" if window else "WallBrick"
                 else:asset="WallWindow" if window else "WallPlaster"
                 _part(parts,f"B{index:02d}_{side}_{floor}_{k}",asset,
-                    [anchor[0],anchor[1],floor*STOREY*scale_z],(0,facing(exterior),0),(scale_x,1,scale_z))
+                    [anchor[0],anchor[1],floor*STOREY*scale_z],(0,facing(exterior),0),(scale_x,1,scale_z),"architecture",palette)
                 if window and floor>0 and k%4!=1:
                     _part(parts,f"B{index:02d}_{side}_{floor}_{k}_S","Shutters",
                         on_plane(anchor,exterior,0,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),"detail")
@@ -133,18 +148,21 @@ def _block(parts,index,b):
             # Low parapet along the walkable roof edge.
             _part(parts,f"B{index:02d}_{side}_{k}_Parapet","Border",on_plane(anchor,exterior,0,h,-.3),
                 (0,facing(exterior)+180,0),(scale_x,1,1),"roof")
-    (x0,z0),(x1,z1)=b["min"],b["max"]
-    for n,(fx,fz) in enumerate(((.28,.34),(.7,.66))):
-        _part(parts,f"B{index:02d}_Chimney_{n}","Chimney",[x0+(x1-x0)*fx,z0+(z1-z0)*fz,h],category="roof")
 
 def roof_caps(data):
     """Thin terracotta terraces over every walkable roof; presentation only."""
     caps=[]
     for index,b in enumerate(data["buildings"]):
         (x0,z0),(x1,z1)=b["min"],b["max"]
-        caps.append({"name":f"Maskyr_Renaissance_RoofCap_{index:02d}","kind":b["kind"],
+        caps.append({"name":f"Maskyr_Renaissance_RoofCap_{index:02d}","kind":b["kind"],"tint":roof_tint_for(index),
             "center":[(x0+x1)/2,(z0+z1)/2,b["height"]+.03],"size":[x1-x0-.1,z1-z0-.1,.06]})
     return caps
+
+def chimneys(data):
+    """Kit chimney meshes standing on the authoritative stack boxes, base on the roof surface."""
+    stacks=[b for b in data["boxes"] if tuple(round(v,3) for v in b["size"])==CHIMNEY]
+    return [{"name":f"Maskyr_Renaissance_Chimney_{n:02d}","location":[b["center"][0],b["center"][1],b["center"][2]-1.5]}
+        for n,b in enumerate(sorted(stacks,key=lambda b:(b["center"][0],b["center"][1])))]
 
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
@@ -157,6 +175,8 @@ def plan(data):
         _house(parts,prefix,cx,dz)
     for index,b in enumerate(b for b in data["buildings"] if b["kind"]=="block"):
         _block(parts,index,b)
+    for stack in chimneys(data):
+        _part(parts,stack["name"].removeprefix("Maskyr_Renaissance_"),"Chimney",stack["location"],category="roof")
     for index,(x,y) in enumerate(((-13,6),(13,-6),(-8,-13.5),(8,13.5))):
         _part(parts,f"Market_Crate_{index}","Crate",[x,y,.02],category="market")
     _part(parts,"Market_Wagon","Wagon",[11,12,.02],rotation=(0,-25,0),category="market")

@@ -221,7 +221,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_kit.py')))
             if(!(Test-Path $result)){throw 'Renaissance import evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
-            if($e.version -ne 3 -or $e.artRevision -ne 7 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
+            if($e.version -ne 3 -or $e.artRevision -ne 8 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
                 @($e.assets.PSObject.Properties).Count -ne 17 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }
@@ -242,7 +242,7 @@ switch($Action){
             $e=Get-Content $result -Raw | ConvertFrom-Json
             $kitActive=[bool]$env:MASKYR_RENAISSANCE_KIT
             $district=Get-Content $layout -Raw | ConvertFrom-Json
-            if($e.artRevision -ne 7 -or $e.renaissance.active -ne $kitActive -or
+            if($e.artRevision -ne 8 -or $e.renaissance.active -ne $kitActive -or
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
@@ -251,7 +251,8 @@ switch($Action){
                 throw 'Invalid piazza dressing evidence'
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 17 -or
-               $e.renaissance.climbAccents -ne 8 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4200)){
+               $e.renaissance.climbAccents -ne 8 -or $e.renaissance.chimneys -ne 32 -or @($e.renaissance.palettes).Count -ne 5 -or
+               $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4200)){
                 throw 'Invalid Renaissance presentation evidence'
             }
             if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 4600){throw 'Invalid dressing evidence'}

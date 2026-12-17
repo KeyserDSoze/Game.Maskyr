@@ -52,7 +52,7 @@ if($renaissance){
     if(!$needImport){
         $evidence=Get-Content $renaissanceReport -Raw | ConvertFrom-Json
         $needImport=$false
-        if($evidence.version -ne 3 -or $evidence.artRevision -ne 7 -or
+        if($evidence.version -ne 3 -or $evidence.artRevision -ne 8 -or
            [IO.Path]::GetFullPath($evidence.sourceDirectory) -ine $renaissance){throw 'Renaissance kit evidence is stale; run -RebuildGraphics'}
         foreach($entry in @($evidence.sourceSha256.PSObject.Properties)){
             $file=Join-Path $renaissance $entry.Name

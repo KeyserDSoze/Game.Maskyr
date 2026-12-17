@@ -37,7 +37,7 @@ function Get-Quaternius(){
 $fbx=Get-Quaternius
 $ambientFiles=@(
     'PavingStones141_1K-PNG.zip',
-    'PaintedPlaster007_1K-PNG.zip',
+    'Plaster002_1K-PNG.zip',
     'RoofingTiles014A_1K-PNG.zip'
 )
 foreach($file in $ambientFiles){

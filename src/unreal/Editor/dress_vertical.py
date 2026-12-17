@@ -67,7 +67,7 @@ if kit_source:
     evidence_path=root/"TestResults/Unreal/renaissance/import.json"
     if not evidence_path.is_file():raise RuntimeError("Renaissance kit import evidence missing")
     kit_evidence=json.loads(evidence_path.read_text(encoding="utf-8-sig"))
-    if kit_evidence.get("version")!=3 or kit_evidence.get("artRevision")!=7 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
+    if kit_evidence.get("version")!=3 or kit_evidence.get("artRevision")!=8 or kit_evidence.get("plannerVersion")!=kit_planner["VERSION"]:
         raise RuntimeError("Renaissance kit evidence version mismatch")
     if Path(kit_evidence.get("sourceDirectory","")).resolve()!=source_folder:
         raise RuntimeError("Renaissance kit evidence points to another source")
@@ -161,6 +161,25 @@ def spawn(name,mesh,location,scale,rotation,material=None,shadow=True):
     a.set_actor_rotation(rotator(rotation),False)
     if a.get_actor_enable_collision() or component.get_collision_enabled()!=unreal.CollisionEnabled.NO_COLLISION:
         raise RuntimeError("Visual detail unexpectedly collides: "+name)
+    return component
+# Quaternius plaster is a warm marble; each building gets its own tint so the city does not read as one stain.
+PALETTE_TINTS={"Cream":(1.15,1.15,1.15),"Ochre":(1.3,1.05,.6),"Rose":(1.25,.88,.82),"Sage":(.92,1.08,.9),"Stone":(1.0,1.05,1.12)}
+ROOF_COLORS=((.42,.15,.09),(.5,.2,.1),(.3,.12,.08),(.58,.28,.16),(.38,.22,.16))
+tinted_cache={}
+def tinted_kit_material(base_name,palette):
+    key=(base_name,palette)
+    if key in tinted_cache:return tinted_cache[key]
+    name="MI_KitTint_%s_%s"%(base_name,palette)
+    path="/Game/Generated/RenaissanceKit/Materials/"+name
+    m=unreal.load_asset(path)
+    if not m:
+        m=tools.create_asset(name,"/Game/Generated/RenaissanceKit/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
+    parent=unreal.load_asset("/Game/Generated/RenaissanceKit/Materials/M_Kit_"+base_name)
+    if not m or not parent:raise RuntimeError("Missing kit tint material: "+name)
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
+    unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Tint",unreal.LinearColor(*PALETTE_TINTS[palette],1))
+    if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Kit tint save failed: "+name)
+    tinted_cache[key]=m;return m
 def tile_bucket(size):
     # One texture repeat per two metres, bucketed so the project does not create hundreds of instances.
     wanted=max(1.,max(size[0],size[1]) / 2 if size[2]<.5 else max(size)/2)
@@ -184,27 +203,50 @@ def instance(tone,size,floor):
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.9 if floor else .82)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
     instances[key]=m;return m
+roof_instances={}
+def roof_instance(tint,size):
+    bucket=tile_bucket(size);key=(tint,bucket)
+    if key in roof_instances:return roof_instances[key]
+    name="MI_Dress_Roof_%d_%d"%(tint,bucket)
+    m=unreal.load_asset("/Game/Generated/Materials/"+name)
+    if not m:
+        m=tools.create_asset(name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
+    if not m:raise RuntimeError("Missing roof material instance")
+    unreal.MaterialEditingLibrary.set_material_instance_parent(m,district_materials["Roofing"])
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(bucket))
+    unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*ROOF_COLORS[tint],1))
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.8)
+    if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Roof material save failed")
+    roof_instances[key]=m;return m
 for p in parts:
     floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2
     spawn(p["name"],meshes[p["shape"]],p["center"],p["size"],p["rotation"],instance(p["tone"],p["size"],floor),shadow=p["size"][2]>.1)
 for cap in caps:
-    spawn(cap["name"],meshes["Cube"],cap["center"],cap["size"],(0,0,0),instance("RoofTile",cap["size"],False),shadow=False)
+    spawn(cap["name"],meshes["Cube"],cap["center"],cap["size"],(0,0,0),roof_instance(cap["tint"],cap["size"]),shadow=False)
 for p in kit_parts:
-    spawn(p["name"],kit_meshes[kit_planner["ASSETS"][p["asset"]]],p["location"],p["scale"],p["rotation"],
-        shadow=p["category"]!="interior")
+    mesh=kit_meshes[kit_planner["ASSETS"][p["asset"]]]
+    component=spawn(p["name"],mesh,p["location"],p["scale"],p["rotation"],shadow=p["category"]!="interior")
+    if p.get("palette"):
+        for slot,entry in enumerate(mesh.get_editor_property("static_materials")):
+            current=entry.get_editor_property("material_interface")
+            if current and current.get_name()=="M_Kit_Plaster":
+                component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
 total_parts=len(parts)+len(caps)+len(kit_parts)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,
-    "artRevision":7,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
+    "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),
         "arcadePillars":sum("PillarShaft" in p["name"] for p in parts),
         "marketStalls":sum("StallTable" in p["name"] for p in parts)},
     "renaissance":{"active":bool(kit_evidence),"packId":kit_evidence["packId"] if kit_evidence else None,
         "plannerSourceSha256":hashlib.sha256((root/"scripts/renaissance-map.py").read_bytes()).hexdigest(),
-        "assets":len(kit_meshes),"climbAccents":sum(p["category"]=="climb" for p in kit_parts)},
+        "assets":len(kit_meshes),"climbAccents":sum(p["category"]=="climb" for p in kit_parts),
+        "chimneys":sum(p["asset"]=="Chimney" for p in kit_parts),
+        "palettes":sorted({p["palette"] for p in kit_parts if p.get("palette")}),
+        "roofTints":len({c["tint"] for c in caps})},
     "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
-unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=7 parts=%d renaissance=%d batching_deferred=true nativeReview=pending"%
+unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=8 parts=%d renaissance=%d batching_deferred=true nativeReview=pending"%
     (total_parts,len(kit_parts)))

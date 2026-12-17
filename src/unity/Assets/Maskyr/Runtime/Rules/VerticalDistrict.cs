@@ -41,9 +41,11 @@ namespace Maskyr.Rules
         private static void Box(List<SpatialBox> boxes,float x,float z,float h,float w,float d,float height)=>
             boxes.Add(new SpatialBox(new SpatialPoint(x,z,h),new SpatialPoint(w,d,height)));
         // An enterable two-storey house: ground, upper deck and roof joined by authored doors, hatches and a side climb.
-        private static void AddHouse(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,int number,float c,float dz)
+        private static void AddHouse(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,int number,float c,float dz,bool chimney=false)
         {
             void Box(float x,float z,float h,float w,float d,float height)=>VerticalDistrict.Box(boxes,x,z+dz,h,w,d,height);
+            // A 1 m masonry stack stands clear of the roof hatch and the climb landing; v2 stays unchanged.
+            if(chimney)boxes.Add(new SpatialBox(new SpatialPoint(c+2.4f,dz+1.6f,6+1.5f),new SpatialPoint(1,1,3)));
             int ground=number*10+1,upper=ground+1,roof=ground+2,key=number*100;
             // Thin perimeter walls with a 2.4m-wide, 2.5m-high door at the front.
             Box(c-4,0,3,.2f,8.2f,6);Box(c+4,0,3,.2f,8.2f,6);
@@ -100,7 +102,7 @@ namespace Maskyr.Rules
             // Arcade rows sit before the facades; house doors at x=+-9 stay clear.
             foreach(float x in new[]{-15f,-12f,-6f,-3f,3f,6f,12f,15f})
             {Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
-            AddHouse(boxes,surfaces,links,1,-9,23);AddHouse(boxes,surfaces,links,2,9,23);
+            AddHouse(boxes,surfaces,links,1,-9,23,true);AddHouse(boxes,surfaces,links,2,9,23,true);
             var buildings=new List<VerticalBuilding>
             {
                 new("house",-13.1f,-4.9f,18.9f,27.1f,6,"NegZ"),new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
@@ -111,6 +113,9 @@ namespace Maskyr.Rules
                 buildings.Add(new("block",x0,x1,z0,z1,h,street.ToString()));
                 float cx=(x0+x1)/2,cz=(z0+z1)/2;
                 Box(boxes,cx,cz,h/2,x1-x0,z1-z0,h);
+                // Two 1 m chimney stacks give each roof a different silhouette and real obstacles to run around.
+                foreach(var (fx,fz) in new[]{(.28f,.34f),(.7f,.66f)})
+                    boxes.Add(new SpatialBox(new SpatialPoint(x0+(x1-x0)*fx,z0+(z1-z0)*fz,h+1.5f),new SpatialPoint(1,1,3)));
                 int id=roofId++;
                 surfaces.Add(new WalkSurface(id,x0+.5f,x1-.5f,z0+.5f,z1-.5f,h));
                 SpatialPoint entry,landing,rim;

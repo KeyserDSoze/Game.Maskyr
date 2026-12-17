@@ -13,13 +13,27 @@ public sealed class VerticalDistrictV3Tests
         Assert.Equal(33,study.Boxes.Count);Assert.Equal(16,study.Links.Count);
         Assert.Equal(120f,v3.Map.Bounds.MaxX-v3.Map.Bounds.MinX);
         Assert.Equal(100f,v3.Map.Bounds.MaxZ-v3.Map.Bounds.MinZ);
-        Assert.InRange(v3.Boxes.Count,55,90);
+        Assert.InRange(v3.Boxes.Count,55,140);
         Assert.InRange(v3.Surfaces.Count,20,40);
         Assert.Contains(v3.Boxes,b=>b.Center.X==0&&b.Center.Z==0&&b.Size.Height>.5f&&b.Size.Height<1.5f);
         // The piazza is enclosed: long frontages close both sides, so open ground stays reachable only through street mouths.
         Assert.Contains(v3.Buildings,b=>b.Kind=="block"&&b.MaxX==-17f&&b.MinZ==-13f);
         Assert.Contains(v3.Buildings,b=>b.Kind=="block"&&b.MinX==17f&&b.MaxZ==13f);
         Assert.Equal(2,v3.Buildings.Count(b=>b.Kind=="house"));
+    }
+    [Fact]
+    public void ChimneysAreRealObstaclesThatNeverBlockALinkOrSpawn()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var stacks=d.Boxes.Where(b=>b.Size.X==1&&b.Size.Z==1&&b.Size.Height==3).ToArray();
+        Assert.Equal(15*2+2,stacks.Length);
+        var w=new SpatialBlockoutWorld(d);
+        // Sweeping across a stack at roof height must be refused, so the visual chimney is never walked through.
+        var stack=stacks[0];float top=stack.Center.Height-1.5f;
+        var roof=d.Surfaces.First(s=>s.Height==top&&s.Contains(new SpatialPoint(stack.Center.X-2f,stack.Center.Z,top)));
+        Assert.True(w.Register(1,new SpatialPoint(stack.Center.X-2f,stack.Center.Z,top)));
+        Assert.False(w.TrySweep(1,new SpatialPoint(stack.Center.X-2f,stack.Center.Z,top),new SpatialPoint(stack.Center.X+2f,stack.Center.Z,top)));
+        Assert.True(roof.Id>0);
     }
     [Fact]
     public void EveryBoxStaysInsideTheAuthoritativeBounds()

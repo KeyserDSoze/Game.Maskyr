@@ -14,10 +14,26 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),65)
+        self.assertEqual(len(LAYOUT["boxes"]),97)
         self.assertEqual(len(LAYOUT["links"]),74)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
+
+    def test_every_chimney_stands_on_a_roof_box_and_is_unique(self):
+        stacks=S["chimneys"](LAYOUT)
+        self.assertEqual(len(stacks),32)
+        self.assertEqual(len({tuple(s["location"]) for s in stacks}),32)
+        tops={round(b["height"],2) for b in LAYOUT["buildings"]}
+        for stack in stacks:self.assertIn(round(stack["location"][2],2),tops)
+
+    def test_palette_cycles_and_adjacent_blocks_differ(self):
+        used=[S["palette_for"](i) for i in range(15)]
+        self.assertEqual(set(used),set(S["PALETTES"]))
+        self.assertTrue(all(a!=b for a,b in zip(used,used[1:])))
+        for part in S["plan"](LAYOUT):
+            if "palette" in part:self.assertIn(part["palette"],S["PALETTES"])
+        caps=S["roof_caps"](LAYOUT)
+        self.assertGreaterEqual(len({c["tint"] for c in caps}),4)
 
     def test_visual_parts_never_collide_and_stay_unique_and_bounded(self):
         parts=S["plan"](LAYOUT)

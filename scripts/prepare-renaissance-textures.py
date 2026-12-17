@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image
 
 ASSETS = {
-    "Masonry": ("PaintedPlaster007_1K-PNG","https://ambientcg.com/a/PaintedPlaster007"),
+    "Masonry":("Plaster002_1K-PNG","https://ambientcg.com/a/Plaster002"),
     "Paving": ("PavingStones141_1K-PNG","https://ambientcg.com/a/PavingStones141"),
     "Roofing": ("RoofingTiles014A_1K-PNG","https://ambientcg.com/a/RoofingTiles014A"),
 }

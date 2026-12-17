@@ -59,7 +59,7 @@ class MarketTests(unittest.TestCase):
     def test_unreal_installs_props_without_unverified_mesh_merging(self):
         root=Path(__file__).resolve().parents[1]
         script=(root/"src/unreal/Editor/dress_vertical.py").read_text()
-        self.assertIn('if "rotation" in p:',script)
+        self.assertIn('a.set_actor_rotation(rotator(rotation),False)',script)
         self.assertIn("NO_COLLISION",script)
         self.assertIn("can_ever_affect_navigation",script)
         self.assertIn('"batchingDeferred":True',script)
