@@ -122,6 +122,8 @@ void AMaskyrPracticeView::BeginPlay()
             {Fail();FPlatformMisc::RequestExit(false);return;}
             ReviewCaptureFile=Requested;
             bReviewHome=CaptureHome;
+            // Review-only combat tableau for the menu capture: strike phase in percent (0-100).
+            if(CaptureMenu)FParse::Value(FCommandLine::Get(),TEXT("MaskyrReviewCombat="),ReviewCombat);
             if(CaptureHome)FParse::Value(FCommandLine::Get(),TEXT("MaskyrOverview="),OverviewPose);
             if(CaptureTraining)
             {

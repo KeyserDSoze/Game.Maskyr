@@ -115,7 +115,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -140,7 +140,10 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     C->SetVisibility(true);C->SetComponentTickEnabled(true);
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
     const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
-    const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()==13);
+    auto Clip=bDown?EMaskyrSkeletalClip::Down:FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()==13);
+    // The Renaissance pack blends walk and jog by ground speed, so Run is just a faster Walk.
+    const bool bLocomotion=bRenaissancePack&&(Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
+    if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
@@ -153,6 +156,21 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             Old?FMaskyrSkeletalPose::BlendSeconds(*Old,Clip):0.f);
         Playing.Add(Id,Clip);
     }
+    if(!bDown&&(Clip==EMaskyrSkeletalClip::Strike||Clip==EMaskyrSkeletalClip::Parry)&&C->DoesSocketExist(TEXT("hand_r")))
+    {
+        // Short blade held in the right hand, drawn through the batched metal boxes: identical for every body.
+        const FTransform Hand=C->GetSocketTransform(TEXT("hand_r"),RTS_World);
+        const FQuat Along=Hand.GetRotation();
+        const FVector Grip=Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*30.f,0,0));
+        const int32 Index=static_cast<int32>(EMaskyrStudyShape::Box)*static_cast<int32>(EMaskyrStudyTone::Count)+static_cast<int32>(EMaskyrStudyTone::Metal);
+        const int32 Guard=static_cast<int32>(EMaskyrStudyShape::Box)*static_cast<int32>(EMaskyrStudyTone::Count)+static_cast<int32>(EMaskyrStudyTone::Leather);
+        if(!Grip.ContainsNaN()&&!Along.ContainsNaN())
+        {
+            Pending[Index].Add(FTransform(Along,Grip,FVector(.52f,.022f,.05f)));
+            Pending[Guard].Add(FTransform(Along,Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*-2.f,0,0)),FVector(.01f,.045f,.07f)));
+        }
+    }    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),Speed);
+    else Blend->ClearLocomotion();
     if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(StrikePhase);
     else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}
     return true;
@@ -178,6 +196,15 @@ void AMaskyrStudyStage::AddDust(const TArray<FTransform>& Motes)
     for(int32 I=0;I<FMath::Min(24,Motes.Num());++I)
         if(!Motes[I].ContainsNaN())Pending[Index].Add(Motes[I]);
 }
+void AMaskyrStudyStage::AddEffect(const TArray<FTransform>& Pieces,bool bCubes)
+{
+    if(!InitMaterials()||!bSmokeMaterial)return;
+    // The slash is opaque pale metal tapered to nothing; the translucent dust batch is too faint for a blade streak.
+    const int32 Shape=bCubes?static_cast<int32>(EMaskyrStudyShape::Box):static_cast<int32>(EMaskyrStudyShape::Sphere);
+    const int32 Index=Shape*static_cast<int32>(EMaskyrStudyTone::Count)+static_cast<int32>(bCubes?EMaskyrStudyTone::Metal:EMaskyrStudyTone::Dust);
+    for(int32 I=0;I<FMath::Min(48,Pieces.Num());++I)
+        if(!Pieces[I].ContainsNaN())Pending[Index].Add(Pieces[I]);
+}
 void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds)
 {
     // Bounded translucent procedural wisps. Never create opaque substitutes
@@ -197,7 +224,9 @@ void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSe
 bool AMaskyrStudyStage::EndBodies()
 {
     for(auto& Pair:SkinnedBodies)if(!SeenBodies.Contains(Pair.Key))
-    {Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);}
+    {
+        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);
+    }
     for(int32 I=0;I<BatchCount;++I)if(!Fill(BodyBatches,I,Pending[I]))return false;
     return true;
 }

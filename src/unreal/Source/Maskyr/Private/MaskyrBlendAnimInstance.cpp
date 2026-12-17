@@ -3,6 +3,7 @@
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimationPoseData.h"
 #include "AnimationRuntime.h"
+#include "MaskyrCombatFx.h"
 
 void UMaskyrBlendAnimInstance::Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds)
 {
@@ -22,6 +23,10 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
     Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
+    LocoSpeed=Owner->LocoSpeed;
+    if(const UAnimSequence* FastSequence=Owner->LocoFast.Get();FastSequence&&LocoSpeed>=0.f)
+    {Fast.Sequence=FastSequence;Fast.Length=FastSequence->GetPlayLength();Fast.bLoop=true;}
+    else Fast=FMaskyrClipState();
     if(Owner->Serial==SeenSerial)return;
     SeenSerial=Owner->Serial;
     const UAnimSequence* Next=Owner->Requested.Get();
@@ -48,6 +53,12 @@ void FMaskyrBlendProxy::Update(float DeltaSeconds)
     FAnimInstanceProxy::Update(DeltaSeconds);
     const float Step=DeltaSeconds*Rate;
     if(bHold&&Current.Sequence.IsValid())Current.Time=FMath::Clamp(HoldNormalized,0.f,1.f)*Current.Length;
+    else if(Fast.Sequence.IsValid()&&Current.Length>0.f)
+    {
+        // Cycles per second from authored stride keeps the planted foot still at any ground speed.
+        const float Cycles=FMaskyrLocomotion::CyclesPerSecond(LocoSpeed);
+        Current.Time=FMath::Fmod(Current.Time+DeltaSeconds*Cycles*Current.Length,Current.Length);
+    }
     else Advance(Current,Step,false);
     if(Previous.Sequence.IsValid())
     {
@@ -68,6 +79,20 @@ void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Outpu
 bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
 {
     Extract(Current,Output);
+    if(Fast.Sequence.IsValid()&&Current.Length>0.f&&Fast.Length>0.f)
+    {
+        const float Weight=FMaskyrLocomotion::FastWeight(LocoSpeed);
+        if(Weight>.001f)
+        {
+            FMaskyrClipState Jog=Fast;
+            Jog.Time=FMath::Clamp(Current.Time/Current.Length,0.f,.9999f)*Fast.Length;
+            FPoseContext Other(Output);
+            Extract(Jog,Other);
+            FAnimationPoseData Mine(Output);
+            const FAnimationPoseData Theirs(Other);
+            FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
+        }
+    }
     if(Previous.Sequence.IsValid()&&BlendDuration>0.f)
     {
         FPoseContext Other(Output);

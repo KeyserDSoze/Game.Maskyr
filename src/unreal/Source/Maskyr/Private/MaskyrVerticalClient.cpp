@@ -121,6 +121,14 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
                 V.bSwingPending=true;
             if(!B.bVisible)V.bSwingPending=false;
             const FVector Target=Center(B);const FQuat Rotation=FMaskyrSkeletalPose::FacingRotation(B.Facing);
+            if(Frame.State==TEXT("running")&&!New&&V.bVisible&&!B.bVisible)
+            {
+                // The body was struck out of the scene: let it fall where it stood and shake the view by distance.
+                const double Moment=FPlatformTime::Seconds();
+                V.GhostUntil=Moment+1.9;V.ImpactAt=Moment;
+                const float Distance=FVector::Dist(GetActorLocation(),V.Position);
+                CameraShake.Trigger(Moment,B.Id==Frame.OwnId?12.f:FMath::Clamp(9.f*(1.f-Distance/1400.f),0.f,9.f));
+            }
             bool Snap=New||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
@@ -241,6 +249,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     {
         auto& V=Pair.Value;
         const FVector Before=V.Position;
+        const float PreviousYaw=V.Rotation.Rotator().Yaw;
         V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
@@ -249,6 +258,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         const FVector2D Travel(V.Position.X-Before.X,V.Position.Y-Before.Y);
         if(V.RenderedSpeed>.08f&&Travel.SizeSquared()>.000001)
             V.Rotation=FQuat::Slerp(V.Rotation,FMaskyrSkeletalPose::FacingRotation(Travel),FMath::Clamp(Dt*18.f,0.f,1.f)).GetNormalized();
+        const float Turn=Dt>.0001f?FMath::FindDeltaAngleDegrees(PreviousYaw,V.Rotation.Rotator().Yaw)/Dt:0.f;
+        V.YawRate=FMath::FInterpTo(V.YawRate,FMath::Clamp(Turn,-720.f,720.f),FMath::Clamp(Dt,0.f,.25f),10.f);
     }
     if(Own)
         if(const auto* V=Visuals.Find(Own->Id))
@@ -270,7 +281,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Safe=CameraMotion.Resolve(Aim,Desired,Clear,Dt,Snap);
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;
-            SetActorLocationAndRotation(Safe,Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation());
+            const FRotator CameraRotation=Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation();
+            SetActorLocationAndRotation(Safe+CameraRotation.RotateVector(CameraShake.Offset(Now)),CameraRotation);
             // A sprint widens the view a little for the sense of speed; the strike pulse narrows it.
             const float Sprint=FMath::SmoothStep(2.8f,5.f,V->RenderedSpeed);
             Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,FMath::Clamp(Dt,0.f,.25f),Sprint>0?4.f:10.f));
@@ -280,7 +292,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
         {
-            auto* V=Visuals.Find(B.Id);if(!V||!B.bVisible)continue;
+            auto* V=Visuals.Find(B.Id);if(!V)continue;
+            if(!B.bVisible)
+            {
+                if(Running&&V->GhostUntil>Now&&Stage->HasSkinned())
+                {
+                    if(!Stage->AddSkinnedBody(B.Id,B.Appearance,TEXT("grounded"),0,false,false,Running,FTransform(V->Rotation,V->Position),false,-1.f,true)){Fail();return;}
+                    TArray<FTransform> Burst;
+                    if(FMaskyrStrikeFx::Impact(static_cast<float>(Now-V->ImpactAt),V->Position-FVector(0,0,100),Burst))Stage->AddEffect(Burst,false);
+                }
+                continue;
+            }
+            V->GhostUntil=0;
             V->bDetailed=FMaskyrArtStudy::Detailed(FVector::Dist(Origin,V->Position),V->bDetailed);
             if(V->bSwingPending)
             {
@@ -324,7 +347,19 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                    (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
                     TalkRequests.Add({B.Id,V->Position});
             }
-            const FTransform BodyTransform(V->Rotation,V->Position);
+            // A short lunge into the swing, then lean into speed and turns; all cosmetic and bounded.
+            const FVector Ahead=V->Rotation.RotateVector(FVector(0,1,0));
+            const FVector Lunged=V->Position+FVector(Ahead.X,Ahead.Y,0).GetSafeNormal()*FMaskyrStrikeFx::Lunge(Strike);
+            const bool bGrounded=B.Motion==TEXT("grounded")&&Running;
+            const FQuat Lean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
+            const FTransform BodyTransform(V->Rotation*Lean,Lunged);
+            if(Strike>=0)
+            {
+                TArray<FTransform> Arc;
+                if(FMaskyrStrikeFx::Slash(Strike,Lunged-FVector(0,0,100),FVector2D(Ahead.X,Ahead.Y),Arc))Stage->AddEffect(Arc,true);
+                if(B.Id==VerticalLatest->OwnId&&Strike>=.62f&&!V->bPeakShaken){V->bPeakShaken=true;CameraShake.Trigger(Now,4.f);}
+            }
+            else V->bPeakShaken=false;
             if(Stage->HasSkinned())
             {
                 if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike)){Fail();return;}

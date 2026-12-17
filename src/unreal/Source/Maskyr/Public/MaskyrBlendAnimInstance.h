@@ -27,7 +27,9 @@ public:
 private:
     static void Advance(FMaskyrClipState& Clip,float Delta,bool bHold);
     static void Extract(const FMaskyrClipState& Clip,FPoseContext& Output);
-    FMaskyrClipState Current,Previous;
+    FMaskyrClipState Current,Previous,Fast;
+    // Locomotion mode: Current is the walk cycle, Fast the jog cycle, both phase-locked and blended by ground speed.
+    float LocoSpeed=-1.f;
     float Rate=1.f,BlendDuration=0.f,BlendElapsed=0.f,HoldNormalized=0.f;
     bool bHold=false;
     uint32 SeenSerial=0;
@@ -41,6 +43,9 @@ public:
     // Starts a clip; BlendSeconds is the cross-fade from whatever was playing.
     void Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds);
     void SetRate(float NewRate){Rate=NewRate;}
+    // Phase-locks the playing walk cycle with a jog cycle so the feet match the ground speed exactly.
+    void SetLocomotion(const UAnimSequence* FastSequence,float SpeedMetresPerSecond){LocoFast=FastSequence;LocoSpeed=SpeedMetresPerSecond;}
+    void ClearLocomotion(){LocoFast=nullptr;LocoSpeed=-1.f;}
     // Pins the current clip at a normalized time (used for the server-timed strike telegraph).
     void Scrub(float Normalized){bHold=true;HoldNormalized=Normalized;}
     void Release(){bHold=false;}
@@ -50,7 +55,8 @@ protected:
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 private:
     friend class FMaskyrBlendProxy;
-    TWeakObjectPtr<const UAnimSequence> Requested;
+    TWeakObjectPtr<const UAnimSequence> Requested,LocoFast;
+    float LocoSpeed=-1.f;
     bool bRequestedLoop=true,bHold=false;
     float RequestedStart=0.f,RequestedBlend=0.f,Rate=1.f,HoldNormalized=0.f;
     float MirrorNormalized=0.f;

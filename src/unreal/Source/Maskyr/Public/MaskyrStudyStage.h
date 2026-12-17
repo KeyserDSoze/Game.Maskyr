@@ -25,7 +25,7 @@ public:
     bool BuildMap(bool bCourtyard);
     bool EnableSkinned(bool bExpanded=false);
     bool HasSkinned() const{return bSkinned;}
-    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f);
+    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false);
     void BeginBodies();
     void ResetMatchBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
@@ -34,6 +34,8 @@ public:
     int32 ActiveBatches() const;
     void AddDust(const TArray<FTransform>& Motes);
     void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
+    // Cosmetic strike effects; they reuse the translucent dust batch and are bounded by the caller.
+    void AddEffect(const TArray<FTransform>& Pieces,bool bCubes);
 private:
     static constexpr int32 BatchCount=3*static_cast<int32>(EMaskyrStudyTone::Count);
     UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> StaticBatches;
@@ -45,6 +47,8 @@ private:
     UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> SkinnedMeshes;
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SkinnedClips;
     UPROPERTY() TMap<int32,TObjectPtr<USkeletalMeshComponent>> SkinnedBodies;
+    // Local axis of the hand bone that points along the fingers; fixed by the character import.
+    static constexpr float BladeAxis=1.f;
     TMap<int32,EMaskyrSkeletalClip> Playing;
     TMap<int32,int32> SkinAppearance;
     TSet<int32> SeenBodies;

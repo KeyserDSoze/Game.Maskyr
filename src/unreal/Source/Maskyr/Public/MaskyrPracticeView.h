@@ -1,4 +1,5 @@
 #pragma once
+#include "MaskyrCombatFx.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
@@ -76,7 +77,10 @@ private:
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,SocialBlend=0;
         double NextTalk=0;
-        bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false;
+        bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false;
+        // Cosmetic only: a body that just vanished lies down for a moment where it fell.
+        double GhostUntil=0,ImpactAt=-1;
+        float YawRate=0;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -136,6 +140,8 @@ private:
     void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
+    FMaskyrCameraShake CameraShake;
+    int32 ReviewCombat=-1;
     FMaskyrScorePulse ScorePulse;
     FMaskyrIncomingCue IncomingCue;
     FMaskyrDustField Dust;

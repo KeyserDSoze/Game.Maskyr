@@ -34,7 +34,7 @@ void AMaskyrPracticeView::CancelTraining()
 void AMaskyrPracticeView::EnterGameMenu()
 {
     CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
     if(IsValid(Stage))Stage->ResetMatchBodies();
@@ -206,6 +206,28 @@ void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
     if(PreviewChoice!=TrainingChoice){Stage->ResetMatchBodies();PreviewChoice=TrainingChoice;}
     const FTransform World(FRotator(0,175+8*FMath::Sin(Now*.45),0),FVector(400,-600,100));
     Stage->BeginBodies();
+    if(ReviewCombat>=0&&Stage->HasSkinned())
+    {
+        // Strike tableau: attacker mid-swing with its arc, a fallen body with an impact burst, a runner leaning into a turn.
+        const float Phase=FMath::Clamp(ReviewCombat%1000,0,100)/100.f;
+        const bool bClose=ReviewCombat>=1000;
+        const FVector CameraAt=bClose?FVector(330,-900,200):FVector(690,-380,210),Target=bClose?FVector(560,-560,130):FVector(420,-590,125);
+        SetActorLocationAndRotation(CameraAt,(Target-CameraAt).Rotation());
+        const FQuat Facing=FQuat(FRotator(0,150,0));
+        const FVector Ahead=Facing.RotateVector(FVector(0,1,0));
+        const FVector Attacker=FVector(430,-560,100)+Ahead*FMaskyrStrikeFx::Lunge(Phase);
+        bool bOk=Stage->AddSkinnedBody(1000,TrainingChoice,TEXT("grounded"),0,true,false,true,FTransform(Facing,Attacker),false,Phase);
+        TArray<FTransform> Fx;
+        if(FMaskyrStrikeFx::Slash(Phase,Attacker-FVector(0,0,100),FVector2D(Ahead.X,Ahead.Y),Fx))Stage->AddEffect(Fx,true);
+        bOk=bOk&&Stage->AddSkinnedBody(1001,(TrainingChoice+3)%8,TEXT("grounded"),0,false,false,true,FTransform(FQuat(FRotator(0,40,0)),FVector(300,-540,100)),false,-1.f,true);
+        Fx.Reset();
+        if(FMaskyrStrikeFx::Impact(.12f,FVector(300,-540,0),Fx))Stage->AddEffect(Fx,false);
+        bOk=bOk&&Stage->AddSkinnedBody(1002,(TrainingChoice+5)%8,TEXT("grounded"),4.6f,false,false,true,
+            FTransform(FQuat(FRotator(0,200,0))*FMaskyrLean::Local(4.6f,260.f),FVector(560,-700,100)));
+        if(!bOk){Stage->ResetMatchBodies();return;}
+        Stage->EndBodies();
+        return;
+    }
     if(Stage->HasSkinned())
     {
         if(!Stage->AddSkinnedBody(1000,TrainingChoice,TEXT("grounded"),0,false,false,true,World)){Stage->ResetMatchBodies();return;}
