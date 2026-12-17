@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
+#include "MaskyrBlendAnimInstance.h"
 
 AMaskyrStudyStage::AMaskyrStudyStage()
 {
@@ -128,7 +129,9 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());
         C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(SkinnedMeshes[Appearance]);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
-        C->SetCanEverAffectNavigation(false);C->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+        C->SetCanEverAffectNavigation(false);
+        // The custom instance cross-fades clips; a single-node instance would pop on every state change.
+        C->SetAnimationMode(EAnimationMode::AnimationBlueprint);C->SetAnimInstanceClass(UMaskyrBlendAnimInstance::StaticClass());
         C->RegisterComponent();
         SkinnedBodies.Add(Id,C);SkinAppearance.Add(Id,Appearance);
     }
@@ -138,31 +141,20 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
     const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
     const auto Clip=FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()==13);
+    auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
+    if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
     if(!Old||*Old!=Clip)
     {
-        auto* Animation=SkinnedClips[static_cast<int32>(Clip)].Get();
         float Phase=FMaskyrSkeletalPose::InitialPhase(Id);
-        if(Old&&FMaskyrSkeletalPose::PreservePhase(*Old,Clip))
-        {
-            if(auto* Player=C->GetSingleNodeInstance())
-            {
-                const float PreviousLength=SkinnedClips[static_cast<int32>(*Old)]->GetPlayLength();
-                if(PreviousLength>0)Phase=FMath::Clamp(Player->GetCurrentTime()/PreviousLength,0.f,.999f);
-            }
-        }
-        C->PlayAnimation(Animation,FMaskyrSkeletalPose::Loops(Clip));
-        if(auto* Player=C->GetSingleNodeInstance())Player->SetRootMotionMode(ERootMotionMode::IgnoreRootMotion);
-        if(FMaskyrSkeletalPose::Loops(Clip)&&Clip!=EMaskyrSkeletalClip::Stun&&Clip!=EMaskyrSkeletalClip::Climb)
-            C->SetPosition(Animation->GetPlayLength()*Phase,false);
+        if(Old&&FMaskyrSkeletalPose::PreservePhase(*Old,Clip))Phase=FMath::Clamp(Blend->GetNormalized(),0.f,.999f);
+        const bool bStartsAtRest=Clip==EMaskyrSkeletalClip::Stun||Clip==EMaskyrSkeletalClip::Climb||!FMaskyrSkeletalPose::Loops(Clip);
+        Blend->Play(SkinnedClips[static_cast<int32>(Clip)].Get(),FMaskyrSkeletalPose::Loops(Clip),bStartsAtRest?0.f:Phase,
+            Old?FMaskyrSkeletalPose::BlendSeconds(*Old,Clip):0.f);
         Playing.Add(Id,Clip);
     }
-    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)
-    {
-        C->SetPlayRate(0.f);
-        C->SetPosition(SkinnedClips[static_cast<int32>(Clip)]->GetPlayLength()*StrikePhase,false);
-    }
-    else C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);
+    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(StrikePhase);
+    else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}
     return true;
 }
 void AMaskyrStudyStage::ResetMatchBodies()

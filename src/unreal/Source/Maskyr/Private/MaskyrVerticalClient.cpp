@@ -271,7 +271,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;
             SetActorLocationAndRotation(Safe,Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation());
-            Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic,FMath::Clamp(Dt,0.f,.25f),16.f));
+            // A sprint widens the view a little for the sense of speed; the strike pulse narrows it.
+            const float Sprint=FMath::SmoothStep(2.8f,5.f,V->RenderedSpeed);
+            Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,FMath::Clamp(Dt,0.f,.25f),Sprint>0?4.f:10.f));
         }
     TArray<FMaskyrStepRequest> TalkRequests,StepRequests,SwingRequests;
     Stage->BeginBodies();

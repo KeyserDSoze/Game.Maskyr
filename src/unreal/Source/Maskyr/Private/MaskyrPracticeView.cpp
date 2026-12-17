@@ -508,12 +508,13 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     }
     if(Lights.IsEmpty())
     {
-        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-38,-48,0):FRotator(-55,-35,0));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-31,-52,0):FRotator(-55,-35,0));
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?5.5f:4.f);
-            Light->SetLightColor(bScene?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?7.f:4.f);
+            // Late-afternoon sun: warm key light, long shadows between the facades.
+            Light->SetLightColor(bScene?FLinearColor(1,.9f,.76f):FLinearColor(1,.91f,.8f));
             // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
             if(auto* Directional=Cast<UDirectionalLightComponent>(Light))
             {
@@ -527,7 +528,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.25f:1.0f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.6f:1.0f);
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
@@ -536,19 +537,29 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
             if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
             {
                 auto* C=Fog->GetComponent();
-                C->SetFogDensity(.005f);C->SetFogHeightFalloff(.25f);
-                C->SetFogInscatteringColor(FLinearColor(.46f,.49f,.52f));
-                C->SetStartDistance(1400.f);
+                C->SetFogDensity(.007f);C->SetFogHeightFalloff(.18f);
+                C->SetFogInscatteringColor(FLinearColor(.72f,.58f,.46f));
+                C->SetStartDistance(900.f);C->SetVolumetricFog(true);C->SetVolumetricFogScatteringDistribution(.35f);
                 Lights.Add(Fog);
             }
             if(auto* Grade=GetWorld()->SpawnActor<APostProcessVolume>())
             {
                 Grade->bUnbound=true;
                 auto& S=Grade->Settings;
-                S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(.94,.94,.94,1);
-                S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.04,1.04,1.04,1);
-                S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.16f;
-                S.bOverride_BloomIntensity=true;S.BloomIntensity=.24f;
+                S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(1.04,1.03,1.0,1);
+                S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.1,1.1,1.1,1);
+                // Warm highlights over cool shadows give the filmic late-afternoon grade.
+                S.bOverride_ColorGainHighlights=true;S.ColorGainHighlights=FVector4(1.02,1.0,.96,1);
+                S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(1.0,1.02,1.08,1);
+                S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.3f;
+                S.bOverride_BloomIntensity=true;S.BloomIntensity=.45f;
+                S.bOverride_BloomThreshold=true;S.BloomThreshold=.9f;
+                S.bOverride_AmbientOcclusionIntensity=true;S.AmbientOcclusionIntensity=.55f;
+                S.bOverride_AmbientOcclusionRadius=true;S.AmbientOcclusionRadius=120.f;
+                S.bOverride_AutoExposureBias=true;S.AutoExposureBias=.9f;
+                S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=.6f;
+                S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=1.6f;
+                S.bOverride_FilmGrainIntensity=true;S.FilmGrainIntensity=.03f;
                 S.bOverride_MotionBlurAmount=true;S.MotionBlurAmount=0;
                 Lights.Add(Grade);
             }

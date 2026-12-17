@@ -55,13 +55,30 @@ void AMaskyrPracticeHUD::DrawHUD()
     if((View->IsNativeGame()&&!View->HasMainMenu())||View->IsVerticalStudy())
     {
         const auto L=FMaskyrPresentation::Layout(W,H);const float U=L.Scale,M=L.Margin,P=L.PanelWidth;
-        const FLinearColor Panel(.025f,.032f,.037f,.92f),Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
+        const FLinearColor Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
         auto Text=[&](const FString& T,float X,float Y,float Scale,FLinearColor C)
         {DrawText(T,C,X,Y,nullptr,Scale*U,false);};
         auto Center=[&](const FString& T,float Y,float Scale,FLinearColor C)
         {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
+        // Ink-and-gold plate: soft shadow, warm vertical gradient, gold top bar, hairline frame and corner studs.
         auto Card=[&](float X,float Y,float Width,float Height)
-        {DrawRect(Panel,X,Y,Width,Height);DrawRect(Gold,X,Y,Width,2*U);};
+        {
+            DrawRect(FLinearColor(0,0,0,.38f),X+3*U,Y+5*U,Width,Height);
+            const int32 Bands=10;
+            for(int32 I=0;I<Bands;++I)
+            {
+                const float T=static_cast<float>(I)/(Bands-1);
+                const FLinearColor Tone(FMath::Lerp(.085f,.035f,T),FMath::Lerp(.065f,.028f,T),FMath::Lerp(.048f,.024f,T),.93f);
+                DrawRect(Tone,X,Y+Height*I/Bands,Width,Height/Bands+1.f);
+            }
+            const FLinearColor Line(.78f,.59f,.31f,.55f);
+            DrawRect(Line,X,Y+Height-U,Width,FMath::Max(1.f,U));
+            DrawRect(Line,X,Y,FMath::Max(1.f,U),Height);
+            DrawRect(Line,X+Width-FMath::Max(1.f,U),Y,FMath::Max(1.f,U),Height);
+            DrawRect(Gold,X,Y,Width,2.5f*U);
+            for(const float CornerX:{X-2*U,X+Width-3*U})for(const float CornerY:{Y-2*U,Y+Height-3*U})
+                DrawRect(Gold,CornerX,CornerY,5*U,5*U);
+        };
         const auto GameMenu=FMaskyrPresentation::GameMenu(W,H);
         float MouseX=0,MouseY=0;
         const bool bMouse=PlayerOwner->GetMousePosition(MouseX,MouseY);
@@ -244,7 +261,8 @@ void AMaskyrPracticeHUD::DrawHUD()
         DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
         if(!View->IsNativeGame()||View->ClientOptions().bHints)
         {
-        DrawRect(Panel,M,H-M-45*U,W-2*M,45*U);
+        for(int32 I=0;I<6;++I)
+            DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Space  Jump / Climb  |  G  Social  |  R  Traverse  |  C  Drop  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta / Scala  |  G  Sociale  |  R  Attraversa  |  C  Scendi  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }

@@ -76,6 +76,17 @@ public:
         return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/WalkReference,.5f,1.7f):
             Clip==C::Run?FMath::Clamp(Speed/5.f,.5f,1.6f):1.f;
     }
+    // Cross-fade length in seconds; combat reacts fast, gait changes ease.
+    static float BlendSeconds(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
+    {
+        using C=EMaskyrSkeletalClip;
+        if(To==C::Hit||To==C::Stun)return .05f;
+        if(To==C::Strike||To==C::Parry)return .08f;
+        if(To==C::Down)return .15f;
+        if(To==C::Jump||To==C::Climb)return .12f;
+        if(From==C::Strike||From==C::Parry||From==C::Jump||From==C::Climb||From==C::Down)return .2f;
+        return .22f;
+    }
     static float MovementSpeed(const FVector& From,const FVector& To,float DeltaSeconds)
     {
         if(From.ContainsNaN()||To.ContainsNaN()||!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0)return 0;

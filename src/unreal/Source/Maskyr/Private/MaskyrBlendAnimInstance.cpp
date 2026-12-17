@@ -1,0 +1,89 @@
+#include "MaskyrBlendAnimInstance.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/AnimNodeBase.h"
+#include "Animation/AnimationPoseData.h"
+#include "AnimationRuntime.h"
+
+void UMaskyrBlendAnimInstance::Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds)
+{
+    if(!IsValid(Sequence))return;
+    Requested=Sequence;bRequestedLoop=bLoop;
+    RequestedStart=FMath::Clamp(StartNormalized,0.f,.999f);
+    RequestedBlend=FMath::Clamp(BlendSeconds,0.f,.6f);
+    bHold=false;
+    ++Serial;
+}
+FAnimInstanceProxy* UMaskyrBlendAnimInstance::CreateAnimInstanceProxy()
+{return new FMaskyrBlendProxy(this);}
+
+void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
+{
+    FAnimInstanceProxy::PreUpdate(Instance,DeltaSeconds);
+    auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
+    if(!Owner)return;
+    Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
+    if(Owner->Serial==SeenSerial)return;
+    SeenSerial=Owner->Serial;
+    const UAnimSequence* Next=Owner->Requested.Get();
+    if(!Next)return;
+    FMaskyrClipState Fresh;
+    Fresh.Sequence=Next;Fresh.Length=Next->GetPlayLength();Fresh.bLoop=Owner->bRequestedLoop;
+    Fresh.Time=Fresh.Length*Owner->RequestedStart;
+    if(Current.Sequence.IsValid()&&Owner->RequestedBlend>0.f)
+    {
+        Previous=Current;BlendDuration=Owner->RequestedBlend;BlendElapsed=0.f;
+    }
+    else {Previous=FMaskyrClipState();BlendDuration=0.f;}
+    Current=Fresh;
+}
+void FMaskyrBlendProxy::Advance(FMaskyrClipState& Clip,float Delta,bool bPinned)
+{
+    if(!Clip.Sequence.IsValid()||Clip.Length<=0.f)return;
+    Clip.Time+=Delta;
+    if(Clip.bLoop)Clip.Time=FMath::Fmod(Clip.Time,Clip.Length);
+    else Clip.Time=FMath::Clamp(Clip.Time,0.f,Clip.Length);
+}
+void FMaskyrBlendProxy::Update(float DeltaSeconds)
+{
+    FAnimInstanceProxy::Update(DeltaSeconds);
+    const float Step=DeltaSeconds*Rate;
+    if(bHold&&Current.Sequence.IsValid())Current.Time=FMath::Clamp(HoldNormalized,0.f,1.f)*Current.Length;
+    else Advance(Current,Step,false);
+    if(Previous.Sequence.IsValid())
+    {
+        Advance(Previous,Step,false);
+        BlendElapsed+=DeltaSeconds;
+        if(BlendElapsed>=BlendDuration)Previous=FMaskyrClipState();
+    }
+}
+void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Output)
+{
+    const UAnimSequence* Sequence=Clip.Sequence.Get();
+    if(!Sequence){Output.ResetToRefPose();return;}
+    FAnimationPoseData Data(Output);
+    // Root motion is ignored: the authoritative server owns position.
+    const FAnimExtractContext Context(static_cast<double>(Clip.Time),false,FDeltaTimeRecord(),Clip.bLoop);
+    Sequence->GetAnimationPose(Data,Context);
+}
+bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
+{
+    Extract(Current,Output);
+    if(Previous.Sequence.IsValid()&&BlendDuration>0.f)
+    {
+        FPoseContext Other(Output);
+        Extract(Previous,Other);
+        // Smoothstep keeps both ends of the fade tangent-continuous.
+        const float T=FMath::Clamp(BlendElapsed/BlendDuration,0.f,1.f);
+        const float Weight=1.f-(T*T*(3.f-2.f*T));
+        FAnimationPoseData Mine(Output);
+        const FAnimationPoseData Theirs(Other);
+        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
+    }
+    return true;
+}
+void FMaskyrBlendProxy::PostUpdate(UAnimInstance* Instance) const
+{
+    FAnimInstanceProxy::PostUpdate(Instance);
+    if(auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance))
+        Owner->MirrorNormalized=Current.Length>0.f?Current.Time/Current.Length:0.f;
+}
