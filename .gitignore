@@ -50,3 +50,5 @@ coverage/
 
 # User-acquired source art; never commit optional external packs.
 /art/local/
+/src/unreal/Content/Maskyr/Characters/GeneratedRenaissanceV1/
+/src/unreal/Content/Maskyr/Animations/GeneratedRenaissanceV1/

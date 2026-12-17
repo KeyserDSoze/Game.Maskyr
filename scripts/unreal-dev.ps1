@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','dress-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','repair-character-materials','import-renaissance-kit','preview-character-pack')]
+    [ValidateSet('build','editor','server','library','generate-review','test-native','test-visual','play-review','worker-build','probe-library','benchmark-library','play-local','generate-materials','generate-audio','play-menu','benchmark-presentation','validate-skeletal','test-navmesh','generate-navigation','generate-vertical','dress-vertical','probe-spatial','probe-spatial-match','play-vertical','play-training','import-character-pack','repair-character-materials','import-renaissance-kit','import-renaissance-characters','preview-character-pack')]
     [string]$Action='editor',
     [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
     [ValidateSet('deathmatch','wanted','assassinate','manhunt')][string]$Mode='deathmatch',
@@ -207,6 +207,31 @@ switch($Action){
         New-Item (Split-Path $log) -ItemType Directory -Force | Out-Null
         Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/repair_character_materials.py')),"-abslog=$log")
         if(!(Select-String -Path $log -SimpleMatch 'MASKYR_CHARACTER_MATERIALS_BOUND slots=' -Quiet)){throw 'Character material evidence missing'}
+    }
+    'import-renaissance-characters' {
+        if(!$Blender -or !(Test-Path $Blender)){throw 'Set MASKYR_BLENDER to Blender executable'}
+        $source=Join-Path $root 'art/local/characters'
+        $textures=Join-Path $source 'textures'
+        if(!(Test-Path (Join-Path $textures 'manifest.json'))){
+            & python (Join-Path $root 'scripts/prepare-renaissance-characters.py') --source $source --output $textures
+            if($LASTEXITCODE -ne 0){throw 'Character texture preparation failed; run scripts/fetch-maskyr-character-assets.ps1'}
+        }
+        Build-Target 'MaskyrEditor'
+        $directory=Join-Path $root ('TestResults/Unreal/renaissance-characters/'+[Guid]::NewGuid().ToString('N'))
+        New-Item $directory -ItemType Directory -Force | Out-Null
+        $fbx=Join-Path $directory 'fbx'
+        $result=Join-Path $directory 'import.json'
+        Invoke-Checked $Blender @('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'art/characters/renaissance/build_pack.py'),'--',$fbx)
+        $env:MASKYR_RENAISSANCE_CHARACTER_FBX=$fbx
+        $env:MASKYR_RENAISSANCE_CHARACTER_TEXTURES=$textures
+        $env:MASKYR_RENAISSANCE_CHARACTER_REPORT=$result
+        try {
+            Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_characters.py')))
+            if(!(Test-Path $result)){throw 'Renaissance character evidence missing'}
+            $e=Get-Content $result -Raw | ConvertFrom-Json
+            if($e.version -ne 1 -or $e.license -ne 'CC0-1.0' -or @($e.characters.PSObject.Properties).Count -ne 8 -or @($e.animations.PSObject.Properties).Count -ne 13){throw 'Invalid Renaissance character evidence'}
+            Copy-Item $result (Join-Path $root 'TestResults/Unreal/renaissance-characters/latest.json') -Force
+        } finally {Remove-Item Env:MASKYR_RENAISSANCE_CHARACTER_FBX,Env:MASKYR_RENAISSANCE_CHARACTER_TEXTURES,Env:MASKYR_RENAISSANCE_CHARACTER_REPORT -ErrorAction SilentlyContinue}
     }
     'import-renaissance-kit' {
         if(!$RenaissanceKit -or !(Test-Path -LiteralPath $RenaissanceKit -PathType Container)){throw 'Set MASKYR_RENAISSANCE_KIT to the Quaternius Standard FBX directory'}

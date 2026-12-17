@@ -66,11 +66,14 @@ public:
     }
     static float InitialPhase(int32 Id)
     {return (static_cast<uint32>(Id)*2654435761u%997u)/997.f;}
-    static float Rate(EMaskyrSkeletalClip Clip,float Speed)
+    // The Renaissance pack walks 1.4 m/s per authored cycle and loops a short mantle for climbing.
+    static float Rate(EMaskyrSkeletalClip Clip,float Speed,bool bRenaissance=false)
     {
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
-        return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/2.2f,.5f,1.6f):
+        if(bRenaissance&&Clip==C::Climb)return .55f;
+        const float WalkReference=bRenaissance?1.4f:2.2f;
+        return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/WalkReference,.5f,1.7f):
             Clip==C::Run?FMath::Clamp(Speed/5.f,.5f,1.6f):1.f;
     }
     static float MovementSpeed(const FVector& From,const FVector& To,float DeltaSeconds)

@@ -1,0 +1,44 @@
+"""Portable acceptance tests for the CC0 Renaissance character plan."""
+import runpy
+from pathlib import Path
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+S=runpy.run_path(str(Path(__file__).with_name("renaissance-characters.py")))
+TEXTURES=S["textures"](ROOT/"art/local/characters")
+
+class RenaissanceCharacterTests(unittest.TestCase):
+    def test_plan_is_valid_and_keeps_the_client_contract(self):
+        self.assertTrue(S["validate"]())
+        self.assertEqual(S["NAMES"],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
+        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun","talk_idle","talk_walk"])
+
+    def test_every_identity_looks_different_without_a_role_marker(self):
+        looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"]}
+        self.assertEqual(len(looks),8)
+        for i in S["IDENTITIES"]:self.assertNotIn(i["name"],("npc","player"))
+
+    def test_outfit_parts_follow_the_pack_naming(self):
+        self.assertEqual(S["part_stem"]({"sex":"Female","outfit":"Ranger"},"Acc_Pauldron"),"Female_Ranger_Acc_Pauldrons")
+        self.assertEqual(S["part_stem"]({"sex":"Female","outfit":"Ranger"},"Feet_KneePads"),"Female_Ranger_Feet_Kneepads")
+        self.assertEqual(S["part_stem"]({"sex":"Male","outfit":"Ranger"},"Feet_KneePads"),"Male_Ranger_Feet_KneePads")
+
+    def test_every_slot_texture_is_a_prepared_source(self):
+        for identity in S["IDENTITIES"]:
+            for slot,spec in S["slot_textures"](identity).items():
+                self.assertIn(slot,S["SLOTS"])
+                for key in ("base","normal","orm","rough"):
+                    if key in spec:self.assertIn(spec[key],TEXTURES)
+                if "tint" in spec:
+                    self.assertEqual(len(spec["tint"]),3)
+                    self.assertTrue(all(0<=v<=3.5 for v in spec["tint"]))
+
+    def test_short_peasant_sleeves_keep_the_forearm_skin(self):
+        peasant=next(i for i in S["IDENTITIES"] if i["outfit"]=="Peasant")
+        ranger=next(i for i in S["IDENTITIES"] if i["outfit"]=="Ranger" and "Arms" in i["parts"])
+        self.assertNotIn("lowerarm_l",S["covered_bones"](peasant))
+        self.assertIn("lowerarm_l",S["covered_bones"](ranger))
+        self.assertIn("upperarm_l",S["covered_bones"](peasant))
+
+if __name__=="__main__":
+    unittest.main()

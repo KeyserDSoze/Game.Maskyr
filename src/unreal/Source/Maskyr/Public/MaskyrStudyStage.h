@@ -41,7 +41,7 @@ private:
     TArray<TArray<FTransform>> Pending;
     TArray<FMaskyrStudyPart> Scratch;
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
-    bool bSmokeMaterial=false,bSkinned=false;
+    bool bSmokeMaterial=false,bSkinned=false,bRenaissancePack=false;
     UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> SkinnedMeshes;
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SkinnedClips;
     UPROPERTY() TMap<int32,TObjectPtr<USkeletalMeshComponent>> SkinnedBodies;

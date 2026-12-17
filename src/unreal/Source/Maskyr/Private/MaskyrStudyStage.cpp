@@ -10,6 +10,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
 
 AMaskyrStudyStage::AMaskyrStudyStage()
 {
@@ -89,7 +90,9 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
-    const TCHAR* Pack=bExpanded?TEXT("GeneratedSocialV2"):TEXT("GeneratedAlpha");
+    // The Quaternius Renaissance pack replaces the procedural social pack whenever it was cooked into the build.
+    const bool bRenaissance=bExpanded&&FPackageName::DoesPackageExist(TEXT("/Game/Maskyr/Characters/GeneratedRenaissanceV1/noble/SK_noble"));
+    const TCHAR* Pack=bRenaissance?TEXT("GeneratedRenaissanceV1"):bExpanded?TEXT("GeneratedSocialV2"):TEXT("GeneratedAlpha");
     for(int32 I=0;I<(bExpanded?8:4);++I)
     {
         const TCHAR* Name=Names[I];
@@ -109,7 +112,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
         Animations.Add(Clip);
     }
-    SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;return true;
+    SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
 bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase)
 {
@@ -159,7 +162,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         C->SetPlayRate(0.f);
         C->SetPosition(SkinnedClips[static_cast<int32>(Clip)]->GetPlayLength()*StrikePhase,false);
     }
-    else C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed):0.f);
+    else C->SetPlayRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);
     return true;
 }
 void AMaskyrStudyStage::ResetMatchBodies()

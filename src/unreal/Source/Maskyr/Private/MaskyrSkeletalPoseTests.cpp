@@ -18,6 +18,9 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Walk loops"),FMaskyrSkeletalPose::Loops(C::Walk));
     TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f),1.f);
     TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,5.f),1.f);
+    TestTrue(TEXT("Renaissance walk is faster per cycle"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f,true)>1.5f);
+    TestEqual(TEXT("Renaissance climb is slowed"),FMaskyrSkeletalPose::Rate(C::Climb,1.f,true),.55f);
+    TestEqual(TEXT("Legacy climb is unchanged"),FMaskyrSkeletalPose::Rate(C::Climb,1.f),1.f);
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
     TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
     TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));

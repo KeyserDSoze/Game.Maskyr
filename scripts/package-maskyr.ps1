@@ -94,6 +94,32 @@ foreach($file in @(Get-ChildItem (Join-Path $root 'TestResults/Unreal/character-
 }
 if(!$validImport){throw 'GeneratedSocialV2 source evidence missing or stale; preserve old assets and use a clean generated workspace'}
 RunDev @('repair-character-materials')
+# Optional CC0 Quaternius characters replace the procedural pack in the client when imported (fetch-maskyr-character-assets.ps1).
+$characterTextures=Join-Path $root 'art/local/characters/textures/manifest.json'
+$rcMeshes=Join-Path $content 'Maskyr/Characters/GeneratedRenaissanceV1'
+$rcAnimations=Join-Path $content 'Maskyr/Animations/GeneratedRenaissanceV1'
+$rcReport=Join-Path $root 'TestResults/Unreal/renaissance-characters/latest.json'
+if(Test-Path $characterTextures){
+    if((Test-Path $rcMeshes) -xor (Test-Path $rcAnimations)){throw 'Incomplete GeneratedRenaissanceV1 pack; use -RebuildGraphics'}
+    if(!(Test-Path $rcMeshes)){
+        if(!$Blender){throw 'Set MASKYR_BLENDER to Blender executable to import the Renaissance characters'}
+        RunDev @('import-renaissance-characters')
+    }
+    if(!(Test-Path $rcReport)){throw 'Renaissance character evidence missing; use -RebuildGraphics'}
+    $rc=Get-Content $rcReport -Raw | ConvertFrom-Json
+    foreach($entry in @((Get-Content $characterTextures -Raw | ConvertFrom-Json).textures.PSObject.Properties)){
+        if($rc.textureSha256.($entry.Name) -ine $entry.Value.sha256){throw 'Renaissance character textures are stale; use -RebuildGraphics'}
+    }
+    foreach($entry in @($rc.buildSha256.PSObject.Properties)){
+        if((Get-FileHash (Join-Path $root $entry.Name) -Algorithm SHA256).Hash -ine $entry.Value){throw 'Renaissance character build scripts changed; use -RebuildGraphics'}
+    }
+    foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')){
+        if(!(Test-Path (Join-Path $rcMeshes "$name/SK_$name.uasset"))){throw "Missing Renaissance mesh: $name"}
+    }
+    foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','stun','talk_idle','talk_walk')){
+        if(!(Test-Path (Join-Path $rcAnimations "A_$name.uasset"))){throw "Missing Renaissance animation: $name"}
+    }
+}
 foreach($family in @('Limestone','Timber','Textile')){
     if(!(Test-Path (Join-Path $content "Generated/Materials/M_Art2_$family.uasset"))){throw "Missing art material: $family"}
     foreach($channel in @('Color','Normal','Roughness')){

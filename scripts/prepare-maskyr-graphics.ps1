@@ -27,6 +27,8 @@ $targets=@(
     'src\unreal\Content\Generated\Materials',
     'src\unreal\Content\Generated\DistrictSurfaces',
     'src\unreal\Content\Generated\RenaissanceKit',
+    'src\unreal\Content\Maskyr\Characters\GeneratedRenaissanceV1',
+    'src\unreal\Content\Maskyr\Animations\GeneratedRenaissanceV1',
     'src\unreal\Content\Maskyr\Maps\HollowDistrictStudy.umap',
     'src\unreal\Content\Maskyr\Training\district.json',
     'TestResults\Unreal\vertical',
