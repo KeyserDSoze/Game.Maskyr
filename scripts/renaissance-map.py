@@ -122,6 +122,9 @@ def visible(side,coord):
 def _block(parts,index,b):
     h=b["height"];floors=max(2,round(h/STOREY));scale_z=h/(floors*STOREY)
     brick_ground=index%2==0
+    # Every third block is a brick house above the ground floor too, and every fourth wears a vine on its street face.
+    brick_upper=index%3==2
+    vine_block=index%4==2
     palette=palette_for(index)
     for side,exterior,lo,hi,coord in _sides(b):
         if not visible(side,coord):continue
@@ -136,12 +139,15 @@ def _block(parts,index,b):
                 window=floor>0 and k%2==1 or floor==0 and k%3==1
                 if shop:asset="WallDoor"
                 elif floor==0 and brick_ground:asset="WallBrickWindow" if window else "WallBrick"
+                elif brick_upper and floor>0:asset="WallBrickWindow" if window else "WallBrick"
                 else:asset="WallWindow" if window else "WallPlaster"
                 _part(parts,f"B{index:02d}_{side}_{floor}_{k}",asset,
                     [anchor[0],anchor[1],floor*STOREY*scale_z],(0,facing(exterior),0),(scale_x,1,scale_z),"architecture",palette)
                 if window and floor>0 and k%4!=1:
                     _part(parts,f"B{index:02d}_{side}_{floor}_{k}_S","Shutters",
                         on_plane(anchor,exterior,0,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),"detail")
+            if facing_street and vine_block and k%4==0:
+                _part(parts,f"B{index:02d}_{side}_{k}_Vine","Vine",on_plane(anchor,exterior,.4,.2,.06),(0,facing(exterior),0),category="detail")
             if facing_street and k%6==3:
                 _part(parts,f"B{index:02d}_{side}_{k}_Balcony","Balcony",on_plane(anchor,exterior,0,STOREY*scale_z,.04),
                     (0,facing(exterior),0),(scale_x,1,scale_z),"detail")

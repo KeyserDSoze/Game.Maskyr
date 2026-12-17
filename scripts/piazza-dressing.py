@@ -17,14 +17,34 @@ def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="pia
         "tone":tone,"shape":shape,"rotation":list(rotation),"collision":False,"feature":feature})
 
 def _fountain(parts):
-    _part(parts,"FountainStep_0",[0,0,.06],[5.2,5.2,.12],"Limestone","Cylinder")
+    # Everything stays inside the 3.6 m authoritative basin footprint except the two flat steps the player walks over.
+    _part(parts,"FountainStep_0",[0,0,.05],[5.6,5.6,.1],"Limestone","Cylinder")
+    _part(parts,"FountainStep_1",[0,0,.1],[4.6,4.6,.2],"Sandstone","Cylinder")
     _part(parts,"FountainBasin",[0,0,.45],[3.6,3.6,.9],"Sandstone","Cylinder")
-    _part(parts,"FountainWater",[0,0,.88],[3.2,3.2,.04],"Water","Cylinder")
-    _part(parts,"FountainPedestal",[0,0,1.25],[1.0,1.0,.8],"Limestone","Cylinder")
-    _part(parts,"FountainColumn",[0,0,2.0],[.5,.5,1.5],"Sandstone","Cylinder")
-    _part(parts,"FountainBowl",[0,0,2.85],[1.8,1.8,.3],"Limestone","Cone")
-    _part(parts,"FountainFinial",[0,0,3.15],[.4,.4,.4],"RoofTile","Sphere")
+    _part(parts,"FountainCoping",[0,0,.95],[3.8,3.8,.1],"Limestone","Cylinder")
+    _part(parts,"FountainWater",[0,0,.88],[3.3,3.3,.04],"Water","Cylinder")
+    for n in range(8):
+        a=math.radians(n*45+22.5)
+        _part(parts,f"FountainSpout_{n}",[math.cos(a)*1.78,math.sin(a)*1.78,.7],[.16,.16,.16],"Iron","Sphere")
+    _part(parts,"FountainPedestal",[0,0,1.2],[1.3,1.3,.6],"Limestone","Cylinder")
+    _part(parts,"FountainLowerBowl",[0,0,1.62],[2.2,2.2,.24],"Limestone","Cylinder")
+    _part(parts,"FountainLowerWater",[0,0,1.76],[1.9,1.9,.04],"Water","Cylinder")
+    _part(parts,"FountainColumn",[0,0,2.2],[.55,.55,.9],"Sandstone","Cylinder")
+    _part(parts,"FountainUpperBowl",[0,0,2.7],[1.4,1.4,.2],"Limestone","Cylinder")
+    _part(parts,"FountainUpperWater",[0,0,2.81],[1.15,1.15,.04],"Water","Cylinder")
+    # Robed figure holding an urn on a square plinth: simple solids, but a silhouette instead of a mushroom.
+    _part(parts,"FountainPlinth",[0,0,2.95],[.5,.5,.3],"Limestone")
+    _part(parts,"FountainStatueRobe",[0,0,3.65],[.5,.5,1.1],"Limestone","Cone")
+    _part(parts,"FountainStatueTorso",[0,0,4.0],[.34,.28,.34],"Limestone")
+    _part(parts,"FountainStatueHead",[0,0,4.3],[.24,.24,.24],"Limestone","Sphere")
+    _part(parts,"FountainStatueUrn",[.2,0,3.95],[.22,.22,.28],"Terracotta","Cylinder")
+    _part(parts,"FountainStatueArm",[.12,0,4.05],[.1,.1,.3],"Limestone","Cylinder")
 
+def _planters(parts):
+    for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),(-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
+        _part(parts,f"PlanterPot_{n}",[x,z,.3],[.8,.8,.6],"Terracotta","Cylinder",feature="planter")
+        _part(parts,f"PlanterSoil_{n}",[x,z,.6],[.7,.7,.04],"Timber","Cylinder",feature="planter")
+        _part(parts,f"PlanterFoliage_{n}",[x,z,.95],[.85,.85,.75],"Sage","Sphere",feature="planter")
 def _floor(parts):
     _part(parts,"PiazzaSlab",[0,0,.012],[2*HALF_X-.2,2*HALF_Z-.2,.024],"Sandstone")
     for sign in (-1,1):
@@ -83,7 +103,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_stalls(parts,data)
+    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_planters(parts);_stalls(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
     if len(parts)>260:raise ValueError("Piazza dressing budget exceeded")

@@ -31,7 +31,7 @@ class RenaissanceCharacterTests(unittest.TestCase):
                     if key in spec:self.assertIn(spec[key],TEXTURES)
                 if "tint" in spec:
                     self.assertEqual(len(spec["tint"]),3)
-                    self.assertTrue(all(0<=v<=3.5 for v in spec["tint"]))
+                    self.assertTrue(all(0<=v<=4.5 for v in spec["tint"]))
 
     def test_short_peasant_sleeves_keep_the_forearm_skin(self):
         peasant=next(i for i in S["IDENTITIES"] if i["outfit"]=="Peasant")

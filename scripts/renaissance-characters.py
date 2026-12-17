@@ -32,8 +32,8 @@ COVERED={
 }
 # Body slots are the only material slot names the Unreal importer accepts.
 # Per-texture lift: the black Ranger variant needs more help than the brown and green ones.
-OUTFIT_LIFT={("Peasant",1):(2.0,2.0,2.0),("Peasant",2):(2.4,2.4,2.4),("Peasant",3):(2.0,2.0,2.0),
-             ("Ranger",1):(2.2,2.2,2.2),("Ranger",2):(3.0,3.0,3.0),("Ranger",3):(2.2,2.2,2.2)}
+OUTFIT_LIFT={("Peasant",1):(2.7,2.7,2.7),("Peasant",2):(3.1,3.1,3.1),("Peasant",3):(2.7,2.7,2.7),
+             ("Ranger",1):(2.9,2.9,2.9),("Ranger",2):(3.9,3.9,3.9),("Ranger",3):(2.9,2.9,2.9)}
 SLOTS=("Skin","Eyes","Hair1","Hair2","Outfit")
 
 def _identity(name,sex,skin_tint,outfit,variant,parts,hair,hair_tint):
