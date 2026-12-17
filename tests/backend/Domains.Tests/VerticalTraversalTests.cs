@@ -130,6 +130,25 @@ public sealed class VerticalTraversalTests
         Assert.False(body.TryDrive(1,0,true));
         body.Halt();Assert.Equal(0f,body.HorizontalSpeed);
     }
+    private sealed class PillarWorld:ISpatialTraversalWorld
+    {
+        // A solid column 2 m wide, 1.5 m tall that is not a walk surface (like a prop with collision only).
+        public bool TrySweep(int entity,SpatialPoint from,SpatialPoint to)=>!(Math.Abs(to.X-4)<1&&Math.Abs(to.Z)<1&&to.Height<1.5f);
+        public bool HasSupport(int entity,SpatialPoint point)=>true;
+    }
+    [Fact]
+    public void JumpingOntoASolidWithoutASurfaceNeverLeavesTheBodyHangingInTheAir()
+    {
+        var body=new TraversalBody(7,Map(),new PillarWorld(),1,new SpatialPoint(0,0,0));
+        Assert.True(body.TryJump(1,0,true));
+        for(int i=0;i<90&&body.State==TraversalState.Airborne;i++)body.Step();
+        Assert.Equal(TraversalState.Interrupted,body.State);
+        int ticks=0;
+        while(body.State==TraversalState.Interrupted&&ticks++<150)body.TryRecoverFall();
+        Assert.Equal(TraversalState.Grounded,body.State);
+        Assert.Equal(0f,body.Position.Height);
+        Assert.True(Math.Abs(body.Position.X-4)>=1||Math.Abs(body.Position.Z)>=1,"pushed clear of the solid");
+    }
     [Fact]
     public void MapRejectsInvalidAnchorsAndImpossibleLinks()
     {

@@ -36,6 +36,74 @@ public sealed class VerticalDistrictV3Tests
         Assert.True(roof.Id>0);
     }
     [Fact]
+    public void NoLowSolidCanTrapABodyAfterAJumpFromAnySide()
+    {
+        var d=VerticalDistrict.CreateV3();int tried=0;
+        foreach(var box in d.Boxes.Skip(5).Where(b=>b.Center.Height+b.Size.Height/2<=3f&&b.Center.Height-b.Size.Height/2<=.05f))
+            foreach(var (dx,dz) in new[]{(1f,0f),(-1f,0f),(0f,1f),(0f,-1f)})
+            {
+                float reach=(Math.Abs(dx)>0?box.Size.X:box.Size.Z)/2+2.2f;
+                var start=new SpatialPoint(box.Center.X-dx*reach,box.Center.Z-dz*reach,0);
+                var w=new SpatialBlockoutWorld(d);
+                if(!d.Map.Contains(1,start)||!w.Register(1,start))continue;
+                var body=new TraversalBody(1,d.Map,w,1,start);
+                if(!body.TryJump(dx,dz,true))continue;
+                tried++;
+                for(int i=0;i<120&&body.State!=TraversalState.Grounded;i++)
+                {
+                    if(body.State==TraversalState.Interrupted)body.TryRecoverFall();else body.Step();
+                }
+                Assert.True(body.State==TraversalState.Grounded,$"trapped near box at {box.Center.X},{box.Center.Z}");
+            }
+        Assert.True(tried>=36,"jumps exercised: "+tried);
+    }
+    [Fact]
+    public void PlazaPropsAreClimbableFromTheStreetAndTheirTopsAreReachable()
+    {
+        var d=VerticalDistrict.CreateV3();
+        Assert.Equal(new[]{"crate","fountain","stall","wagon"},d.Props.Select(p=>p.Kind).Distinct().OrderBy(k=>k).ToArray());
+        Assert.Equal(4,d.Props.Count(p=>p.Kind=="stall"));
+        Assert.Equal(4,d.Props.Count(p=>p.Kind=="crate"));
+        foreach(var p in d.Props)
+        {
+            var top=d.Surfaces.Single(s=>s.Id==p.SurfaceId);
+            Assert.Equal(p.Height,top.Height);
+            Assert.InRange(p.Height,.8f,1.2f);
+            Assert.Contains(d.Links,l=>l.From==1&&l.To==p.SurfaceId&&l.Kind==TraversalKind.Climb);
+            Assert.Contains(d.Links,l=>l.From==p.SurfaceId&&l.To==1&&l.Kind==TraversalKind.Drop);
+            Assert.Contains(d.Boxes,b=>b.Center.Height+b.Size.Height/2==p.Height&&Math.Abs(b.Center.X-p.X)<3.1f&&Math.Abs(b.Center.Z-p.Z)<3.1f);
+        }
+    }
+    [Fact]
+    public void StallKeepersStandBehindTheirTableAndNeverMove()
+    {
+        var d=VerticalDistrict.CreateV3();var r=d.Roster;
+        Assert.Equal(4,r.Keepers.Length);
+        var stalls=d.Props.Where(p=>p.Kind=="stall").ToArray();
+        foreach(var k in r.Keepers)
+        {
+            var stall=stalls.Single(s=>s.Id==k.StallId);
+            Assert.InRange(r.Civilians[k.Ordinal].Distance(new SpatialPoint(stall.X,stall.Z,0)),1.2f,2.2f);
+            Assert.InRange(Math.Abs(k.FacingX)+Math.Abs(k.FacingZ),.99f,1.01f);
+            Assert.DoesNotContain(r.Groups,g=>g.Contains(k.Ordinal));
+        }
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",5,r.Spawns,r.Civilians,seconds:60,movingCrowd:true,
+            selectedAppearances:new[]{0,1,2,3},catalogSize:8);
+        var before=a.PublicSnapshot().ToDictionary(b=>b.EntityId,b=>b.Position);
+        for(int i=0;i<900;i++)a.Step();
+        var after=a.PublicSnapshot().ToDictionary(b=>b.EntityId,b=>b.Position);
+        int still=0;
+        foreach(var k in r.Keepers)
+        {
+            var origin=r.Civilians[k.Ordinal];
+            var body=a.PublicSnapshot().Single(b=>b.Position.Distance(origin)<.01f);
+            Assert.True(body.FacingX==k.FacingX&&body.FacingZ==k.FacingZ,"keeper keeps facing its customers");
+            still++;
+        }
+        Assert.Equal(4,still);
+        Assert.True(before.Count==after.Count);
+    }
+    [Fact]
     public void EveryBoxStaysInsideTheAuthoritativeBounds()
     {
         var d=VerticalDistrict.CreateV3();var b=d.Map.Bounds;

@@ -10,11 +10,12 @@ namespace Maskyr.Rules
         private readonly VerticalDistrict district;
         private readonly SpatialPoint origin,patrol;
         private readonly int[] links;
+        private readonly bool stationary;
         private int index,wait,blocked;
         private bool returning;
-        public VerticalCivilianRoute(VerticalDistrict district,SpatialPoint origin,int ordinal)
+        public VerticalCivilianRoute(VerticalDistrict district,SpatialPoint origin,int ordinal,bool stationary=false)
         {
-            this.district=district;this.origin=origin;
+            this.district=district;this.origin=origin;this.stationary=stationary;
             // Keep most civilians on the street; two perform the complete house circuit.
             int house=origin.X<0?100:200;
             links=ordinal%12==0?new[]{house+1,house+8,house+6,house+5,house+7,house+2}:Array.Empty<int>();
@@ -25,6 +26,7 @@ namespace Maskyr.Rules
         {
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
             if(body.State!=TraversalState.Grounded){body.Step();return;}
+            if(stationary)return;
             if(wait>0){wait--;return;}
             SpatialPoint goal;
             TraversalLink? link=null;

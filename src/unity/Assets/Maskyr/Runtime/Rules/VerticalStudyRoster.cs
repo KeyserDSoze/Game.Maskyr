@@ -1,8 +1,18 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Maskyr.Rules
 {
+    // A civilian who works a market stall: fixed post, fixed facing, never joins a conversation.
+    public readonly struct VerticalKeeper
+    {
+        public readonly int Ordinal,StallId;
+        public readonly float FacingX,FacingZ;
+        public VerticalKeeper(int ordinal,int stallId,float facingX,float facingZ)
+        {Ordinal=ordinal;StallId=stallId;FacingX=facingX;FacingZ=facingZ;}
+    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -10,8 +20,10 @@ namespace Maskyr.Rules
         public SpatialPoint[] Civilians{get;}
         public int[][] Groups{get;}
         public SpatialPoint[] Patrol{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol)
+        public VerticalKeeper[] Keepers{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null)
         {
+            Keepers=keepers??Array.Empty<VerticalKeeper>();
             Spawns=spawns??throw new ArgumentNullException(nameof(spawns));
             Civilians=civilians??throw new ArgumentNullException(nameof(civilians));
             Groups=groups??throw new ArgumentNullException(nameof(groups));
@@ -47,7 +59,7 @@ namespace Maskyr.Rules
             return points;
         }
         // Piazza district: crowd gathers around the fountain and in the four access streets.
-        public static VerticalRoster Piazza()
+        public static VerticalRoster Piazza(IReadOnlyList<VerticalProp> props)
         {
             var groups=GroupOrdinals();
             var centers=new[]{new SpatialPoint(-9,-4,0),new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
@@ -59,14 +71,21 @@ namespace Maskyr.Rules
                         centers[g].Z+(groups[g].Length==2?0:i<2?-.8f:.8f),0);
             points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
             points[11]=new SpatialPoint(-20,-16,0);points[19]=new SpatialPoint(20,16,0);
-            points[20]=new SpatialPoint(-20,16,0);points[21]=new SpatialPoint(20,-16,0);
-            points[22]=new SpatialPoint(-9,-15,0);points[23]=new SpatialPoint(15,-15,0);
+            
+            // Ordinals 20-23 are the stall keepers, one per stall, standing 1.5 m behind the counter.
+            var keepers=new List<VerticalKeeper>();
+            int ordinal=20;
+            foreach(var stall in props.Where(p=>p.Kind=="stall").OrderBy(p=>p.Id))
+            {
+                points[ordinal]=new SpatialPoint(stall.X-stall.FaceX*1.5f,stall.Z-stall.FaceZ*1.5f,0);
+                keepers.Add(new VerticalKeeper(ordinal,stall.Id,stall.FaceX,stall.FaceZ));ordinal++;
+            }
             var spawns=new[]{new SpatialSpawn(1,new SpatialPoint(-12,-8,0)),new SpatialSpawn(2,new SpatialPoint(12,-8,0)),
                 new SpatialSpawn(3,new SpatialPoint(-12,8,0)),new SpatialSpawn(4,new SpatialPoint(12,8,0))};
             var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
                 new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
                 new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
-            return new VerticalRoster(spawns,points,groups,patrol);
+            return new VerticalRoster(spawns,points,groups,patrol,keepers.ToArray());
         }
     }
 }

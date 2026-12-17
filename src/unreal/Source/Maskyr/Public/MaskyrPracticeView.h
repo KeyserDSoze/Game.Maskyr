@@ -76,7 +76,7 @@ private:
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,SocialBlend=0;
         double NextTalk=0;
-        bool bDetailed=false,bConversing=false,bSwingPending=false;
+        bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -126,6 +126,8 @@ private:
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;};
     TArray<FVerticalLink> VerticalLinks;
+    // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
+    TArray<FVector2D> KeeperPosts;
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;

@@ -14,8 +14,8 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),97)
-        self.assertEqual(len(LAYOUT["links"]),74)
+        self.assertEqual(len(LAYOUT["boxes"]),107)
+        self.assertEqual(len(LAYOUT["links"]),118)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
 
@@ -34,6 +34,22 @@ class RenaissanceMapTests(unittest.TestCase):
             if "palette" in part:self.assertIn(part["palette"],S["PALETTES"])
         caps=S["roof_caps"](LAYOUT)
         self.assertGreaterEqual(len({c["tint"] for c in caps}),4)
+
+    def test_market_stalls_stand_on_every_authoritative_stall_prop(self):
+        dressing=runpy.run_path(str(Path(__file__).with_name("piazza-dressing.py")))
+        tables=[p for p in dressing["plan"](LAYOUT) if "StallTable_" in p["name"]]
+        stalls=[p for p in LAYOUT["props"] if p["kind"]=="stall"]
+        self.assertEqual(len(tables),len(stalls))
+        for prop in stalls:
+            self.assertTrue(any(abs(t["center"][0]-prop["x"])<.01 and abs(t["center"][1]-prop["z"])<.01 for t in tables))
+
+    def test_crates_stand_on_every_authoritative_crate_prop(self):
+        crates=[p for p in LAYOUT["props"] if p["kind"]=="crate"]
+        placed=[p for p in S["plan"](LAYOUT) if p["name"].startswith("Maskyr_Renaissance_Market_Crate_")]
+        self.assertEqual(len(placed),4*len(crates))
+        for prop in crates:
+            near=[p for p in placed if abs(p["location"][0]-prop["x"])<1.1 and abs(p["location"][1]-prop["z"])<1.1]
+            self.assertEqual(len(near),4)
 
     def test_visual_parts_never_collide_and_stay_unique_and_bounded(self):
         parts=S["plan"](LAYOUT)

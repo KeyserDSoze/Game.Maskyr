@@ -243,11 +243,23 @@ namespace Maskyr.Rules
             {
                 var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);
                 if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
-                if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return false;}
+                if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return TryNudgeClear();}
                 Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
             }
-            if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return false;}
+            if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return TryNudgeClear();}
             Position=next;return true;
+        }
+        // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
+        private static readonly (float X,float Z)[] NudgeDirections={(1,0),(-1,0),(0,1),(0,-1),(.7071f,.7071f),(-.7071f,.7071f),(.7071f,-.7071f),(-.7071f,-.7071f)};
+        private bool TryNudgeClear()
+        {
+            foreach(var (x,z) in NudgeDirections)
+            {
+                var next=new SpatialPoint(Position.X+x*.2f,Position.Z+z*.2f,Position.Height);
+                if(!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))continue;
+                Position=next;return true;
+            }
+            return false;
         }
         // No teleport on interruption. Engine must establish support at the actual position.
         public bool TryRecover(int surface)

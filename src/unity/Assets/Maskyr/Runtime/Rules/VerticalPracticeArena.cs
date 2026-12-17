@@ -57,6 +57,8 @@ namespace Maskyr.Rules
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
+            public bool Keeper;
+            public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
@@ -114,7 +116,13 @@ namespace Maskyr.Rules
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
                 var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
-                if(body.Slot==0&&movingCrowd)body.Route=new VerticalCivilianRoute(district,spawn.Position,i-roster.Length);
+                if(body.Slot==0&&movingCrowd)
+                {
+                    int ordinal=i-roster.Length;
+                    foreach(var keeper in district.Roster.Keepers)
+                        if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
+                    body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper);
+                }
                 bodies.Add(body.Id,body);
                 if(body.Slot==0)civilianBodies.Add(body);
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
@@ -139,7 +147,7 @@ namespace Maskyr.Rules
             }
         }
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -241,7 +249,7 @@ namespace Maskyr.Rules
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
             b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position);
-            b.Visible=true;b.FacingX=0;b.FacingZ=1;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {

@@ -21,7 +21,9 @@ internal static class VerticalStudyExport
             links=d.Links.Select(l=>new{id=l.Id,from=l.From,to=l.To,kind=l.Kind.ToString().ToLowerInvariant(),
                 durationTicks=l.DurationTicks,entry=Point(l.Entry),exit=Point(l.Exit),
                 path=l.PathFrom(l.Entry).Skip(1).Select(Point)}),
-            buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height})
+            buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height}),
+            props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
+            keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });
     }
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)

@@ -61,13 +61,17 @@ def _lamps(parts):
         _part(parts,f"LampGlobe_{n}",[x,y,3.75],[.42,.42,.42],"PlasterCream","Sphere",feature="lamp-post")
         _part(parts,f"LampCap_{n}",[x,y,4.12],[.55,.55,.3],"RoofTile","Cone",feature="lamp-post")
 
-def _stalls(parts):
-    stalls=((-14.0,3.0,"Terracotta",90),(14.0,-3.0,"Ochre",90),(-8.0,12.5,"Sage",0),(8.0,-12.5,"Terracotta",0))
-    for n,(x,y,tone,yaw) in enumerate(stalls):
+def _stalls(parts,data):
+    # Counters sit exactly on the climbable authoritative stall boxes; yaw follows the long side of the box.
+    tones=("Terracotta","Ochre","Sage","Terracotta")
+    found=sorted((p for p in data.get("props",[]) if p["kind"]=="stall"),key=lambda p:p["id"])
+    if len(found)!=4:raise ValueError("Four market stalls required")
+    for n,(prop,tone) in enumerate(zip(found,tones)):
+        x,y,yaw=prop["x"],prop["z"],(90 if prop["size"][1]>prop["size"][0] else 0)
         c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
         def at(dx,dy):return x+dx*c-dy*s,y+dx*s+dy*c
         px,py=at(0,0)
-        _part(parts,f"StallTable_{n}",[px,py,.5],[2.4,1.0,1.0],"Timber",rotation=(0,yaw,0),feature="market-stall")
+        _part(parts,f"StallTable_{n}",[px,py,.5],[2.6,1.6,1.0],"Timber",rotation=(0,yaw,0),feature="market-stall")
         for i,(dx,dy) in enumerate(((-1.25,-.6),(1.25,-.6),(-1.25,.6),(1.25,.6))):
             qx,qy=at(dx,dy)
             _part(parts,f"StallPost_{n}_{i}",[qx,qy,1.2],[.1,.1,2.4],"Timber","Cylinder",feature="market-stall")
@@ -79,7 +83,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_stalls(parts)
+    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_stalls(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
     if len(parts)>260:raise ValueError("Piazza dressing budget exceeded")

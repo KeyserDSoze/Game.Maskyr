@@ -164,6 +164,20 @@ def chimneys(data):
     return [{"name":f"Maskyr_Renaissance_Chimney_{n:02d}","location":[b["center"][0],b["center"][1],b["center"][2]-1.5]}
         for n,b in enumerate(sorted(stacks,key=lambda b:(b["center"][0],b["center"][1])))]
 
+WAGON_CENTER_OFFSET=1.14  # the kit wagon's visual origin is 1.14 m off its body centre along local Y
+
+def _props(parts,data):
+    """Kit crates and the wagon stand exactly on the climbable authoritative prop boxes."""
+    props=data.get("props") or []
+    crates=[p for p in props if p["kind"]=="crate"]
+    wagons=[p for p in props if p["kind"]=="wagon"]
+    if len(crates)!=4 or len(wagons)!=1:raise ValueError("Four crates and one wagon required")
+    for index,p in enumerate(sorted(crates,key=lambda p:p["id"])):
+        for sub,(ox,oy) in enumerate(((-.54,-.54),(.54,-.54),(-.54,.54),(.54,.54))):
+            _part(parts,f"Market_Crate_{index}_{sub}","Crate",[p["x"]+ox,p["z"]+oy,.02],category="market")
+    w=wagons[0]
+    _part(parts,"Market_Wagon","Wagon",[w["x"]-WAGON_CENTER_OFFSET,w["z"],.02],rotation=(0,90,0),category="market")
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
         raise ValueError("Unexpected district layout")
@@ -177,9 +191,7 @@ def plan(data):
         _block(parts,index,b)
     for stack in chimneys(data):
         _part(parts,stack["name"].removeprefix("Maskyr_Renaissance_"),"Chimney",stack["location"],category="roof")
-    for index,(x,y) in enumerate(((-13,6),(13,-6),(-8,-13.5),(8,13.5))):
-        _part(parts,f"Market_Crate_{index}","Crate",[x,y,.02],category="market")
-    _part(parts,"Market_Wagon","Wagon",[11,12,.02],rotation=(0,-25,0),category="market")
+    _props(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate Renaissance actor name")
     if len(parts)>BUDGET:raise ValueError("Renaissance kit presentation budget exceeded")

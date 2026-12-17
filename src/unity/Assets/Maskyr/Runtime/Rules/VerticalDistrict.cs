@@ -1,3 +1,4 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -22,19 +23,29 @@ namespace Maskyr.Rules
         public VerticalBuilding(string kind,float minX,float maxX,float minZ,float maxZ,float height,string street)
         {Kind=kind;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;Street=street;}
     }
+    // A solid plaza object the player may climb: collision box plus a walk surface on its top.
+    public readonly struct VerticalProp
+    {
+        public readonly int Id,SurfaceId;
+        public readonly string Kind;
+        public readonly float X,Z,Height,SizeX,SizeZ,FaceX,FaceZ;
+        public VerticalProp(int id,string kind,float x,float z,float height,float sizeX,float sizeZ,float faceX,float faceZ,int surfaceId)
+        {Id=id;Kind=kind;X=x;Z=z;Height=height;SizeX=sizeX;SizeZ=sizeZ;FaceX=faceX;FaceZ=faceZ;SurfaceId=surfaceId;}
+    }
     public sealed class VerticalDistrict
     {
         public const string Id="hollow-district-v2-study",IdV3="hollow-district-v3";
         public string MapId {get;}
         public VerticalRoster Roster {get;}
         public IReadOnlyList<VerticalBuilding> Buildings {get;}
+        public IReadOnlyList<VerticalProp> Props {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,VerticalRoster roster,List<VerticalBuilding> buildings)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null)
         {
-            MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();
+                    MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
         }
@@ -98,7 +109,7 @@ namespace Maskyr.Rules
             Box(boxes,-60,0,10,.4f,100.4f,20);Box(boxes,60,0,10,.4f,100.4f,20);
             Box(boxes,0,-50,10,120.4f,.4f,20);Box(boxes,0,50,10,120.4f,.4f,20);
             // Fountain basin and two arcade rows frame the piazza without blocking the four streets.
-            Box(boxes,0,0,.45f,3.6f,3.6f,.9f);
+
             // Arcade rows sit before the facades; house doors at x=+-9 stay clear.
             foreach(float x in new[]{-15f,-12f,-6f,-3f,3f,6f,12f,15f})
             {Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
@@ -168,7 +179,36 @@ namespace Maskyr.Rules
             Pair(-59.8f,-23,19,49.8f,true,11,12,Street.NegZ);
             Pair(23,59.8f,19,49.8f,true,12,11,Street.NegZ);
             Block(-17,17,30,49.8f,8,Street.NegZ);
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(),buildings);
+            // Climbable plaza props: each is a collision box with a walk surface on top and authored climb/drop links.
+            var props=new List<VerticalProp>();int propId=1,propSurface=70,propLink=600;
+            void Prop(string kind,float x,float z,float height,float sx,float sz,float fx,float fz,params (float dx,float dz)[] sides)
+            {
+                int surface=propSurface++;
+                Box(boxes,x,z,height/2,sx,sz,height);
+                surfaces.Add(new WalkSurface(surface,x-sx/2,x+sx/2,z-sz/2,z+sz/2,height));
+                props.Add(new VerticalProp(propId++,kind,x,z,height,sx,sz,fx,fz,surface));
+                foreach(var (dx,dz) in sides)
+                {
+                    float hx=sx/2,hz=sz/2;
+                    var entry=new SpatialPoint(x+dx*(hx+.55f),z+dz*(hz+.55f),0);
+                    var top=new SpatialPoint(x+dx*Math.Max(0,hx-.5f),z+dz*Math.Max(0,hz-.5f),height);
+                    var rim=new SpatialPoint(entry.X,entry.Z,height);
+                    links.Add(new TraversalLink(propLink++,1,surface,TraversalKind.Climb,entry,top,45,rim));
+                    links.Add(new TraversalLink(propLink++,surface,1,TraversalKind.Drop,top,entry,45,rim));
+                }
+            }
+            Prop("fountain",0,0,.9f,3.6f,3.6f,0,0,(1,0),(-1,0),(0,1),(0,-1));
+            Box(boxes,0,0,.9f+1.5f,.6f,.6f,3);
+            Prop("crate",-13,5,1.06f,2.16f,2.16f,0,0,(0,1),(-1,0));
+            Prop("crate",13,-5,1.06f,2.16f,2.16f,0,0,(0,-1),(1,0));
+            Prop("crate",-6,-14,1.06f,2.16f,2.16f,0,0,(1,0),(0,1));
+            Prop("crate",6,14,1.06f,2.16f,2.16f,0,0,(-1,0),(0,-1));
+            Prop("stall",-11,2,1f,1.6f,2.6f,1,0,(1,0),(0,1));
+            Prop("stall",11,-2,1f,1.6f,2.6f,-1,0,(-1,0),(0,1));
+            Prop("stall",-8,13.5f,1f,2.6f,1.6f,0,-1,(0,-1),(1,0));
+            Prop("stall",8,-13.5f,1f,2.6f,1.6f,0,1,(0,1),(1,0));
+            Prop("wagon",13,-15,1f,4f,2f,0,0,(0,1),(1,0));
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props);
         }
     }
 

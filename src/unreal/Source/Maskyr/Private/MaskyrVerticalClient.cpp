@@ -49,6 +49,20 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
        !Root->TryGetNumberField(TEXT("version"),Version)||!Root->TryGetStringField(TEXT("map"),Map)||
        !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
        !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>128)return false;
+    KeeperPosts.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
+    if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
+    {
+        if(Keepers->Num()>8)return false;
+        for(const auto& Item:*Keepers)
+        {
+            double X=0,Z=0;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||!Item->AsObject()->TryGetNumberField(TEXT("x"),X)||
+               !Item->AsObject()->TryGetNumberField(TEXT("z"),Z)||!FMath::IsFinite(X)||!FMath::IsFinite(Z)||
+               FMath::Abs(X)>60||FMath::Abs(Z)>50)return false;
+            KeeperPosts.Add(FVector2D(X,Z));
+        }
+    }
     TSet<int32> Ids;
     for(const auto& Item:*Links)
     {
@@ -112,6 +126,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
+            V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
+                KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
             if(Snap){V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
@@ -282,7 +298,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
-            const bool Social=Running&&V->bConversing&&FMaskyrSocialPresentation::Eligible(B);
+            const bool Social=Running&&(V->bConversing||V->bWorking)&&FMaskyrSocialPresentation::Eligible(B);
             V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
             if(Running&&FMaskyrSocialPresentation::Eligible(B))
             {
