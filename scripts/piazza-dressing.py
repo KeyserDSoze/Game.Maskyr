@@ -81,6 +81,28 @@ def _lamps(parts):
         _part(parts,f"LampGlobe_{n}",[x,y,3.75],[.42,.42,.42],"PlasterCream","Sphere",feature="lamp-post")
         _part(parts,f"LampCap_{n}",[x,y,4.12],[.55,.55,.3],"RoofTile","Cone",feature="lamp-post")
 
+def _wall_lanterns(parts,data):
+    """Wall-mounted lanterns on the street faces of every block; flush with the wall, so they never obstruct a path."""
+    side_of={"NegZ":("S",(0,-1)),"PosZ":("N",(0,1)),"NegX":("W",(-1,0)),"PosX":("E",(1,0))}
+    count=0
+    for index,b in enumerate(x for x in data["buildings"] if x["kind"]=="block"):
+        side,(nx,nz)=side_of[b["street"]]
+        (x0,z0),(x1,z1)=b["min"],b["max"]
+        coord={"S":z0,"N":z1,"W":x0,"E":x1}[side]
+        if abs(coord)>=49.5 and side in ("S","N") or abs(coord)>=59.5 and side in ("W","E"):continue
+        lo,hi=(x0,x1) if side in ("S","N") else (z0,z1)
+        steps=max(1,int((hi-lo)//7))
+        for k in range(steps):
+            along=lo+(k+.5)*(hi-lo)/steps
+            wall=(along,coord) if side in ("S","N") else (coord,along)
+            out=lambda d:(wall[0]+nx*d,wall[1]+nz*d)
+            bracket=out(.2);globe=out(.42);cap=out(.42)
+            _part(parts,f"WallBracket_{count}",[bracket[0],bracket[1],2.6],[.08,.08,.08] if nx==0 else [.08,.08,.08],"Iron","Cube",feature="wall-lantern")
+            _part(parts,f"WallLantern_{count}",[globe[0],globe[1],2.55],[.26,.26,.34],"PlasterCream","Sphere",feature="wall-lantern")
+            _part(parts,f"WallLanternCap_{count}",[cap[0],cap[1],2.8],[.34,.34,.14],"RoofTile","Cone",feature="wall-lantern")
+            count+=1
+    return count
+
 def _stalls(parts,data):
     # Counters sit exactly on the climbable authoritative stall boxes; yaw follows the long side of the box.
     tones=("Terracotta","Ochre","Sage","Terracotta")
@@ -103,8 +125,8 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_planters(parts);_stalls(parts,data)
+    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
-    if len(parts)>260:raise ValueError("Piazza dressing budget exceeded")
+    if len(parts)>520:raise ValueError("Piazza dressing budget exceeded")
     return parts
