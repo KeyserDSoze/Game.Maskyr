@@ -1,0 +1,7 @@
+# ADR 0035 — Scoped ranked lease reconciliation
+
+A lost worker or bearer credential must not require a replacement secret to close an already-ineligible run. A trusted batch port (1–100) closes only allocated scoped ranked matches whose unstarted admission window or absolute lease expired. It runs under the allocation/start/settlement advisory lock, selects oldest deadlines first, revokes grants, closes matches as aborted and clears tickets in one transaction. Any existing XP ledger or ranked result is excluded for explicit investigation, not silently rewritten. No XP, no retroactive result. Completed replay is unchanged; unscoped legacy matches and practice are untouched.
+
+The practice view reports a generic `busy` state for live ranked reservations, with no match ID, slot, mode or admission flag. An unstarted scoped run stops occupying players at the admission cutoff even if all four tickets were consumed. The Unity practice flow returns to the idle/sign-in screen with a localized busy message rather than attempting ranked ticket issuance. A local Development CLI is the only explicit invocation; production scheduling and worker orchestration remain separate gates. See #36 #32 #15 #30.
+
+Subsequent hardening (#43, ADR 0042): a managed match cannot use the legacy per-player XP writer. Existing anomalous result/ledger rows also reject scoped issue/start/abort and whole-roster completion; automatic reconciliation continues to skip them.

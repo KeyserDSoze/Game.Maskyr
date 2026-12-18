@@ -1,0 +1,433 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+#nullable enable
+
+namespace Maskyr.Rules
+{
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact}
+    public readonly struct VerticalIntent
+    {
+        public readonly int Sequence,Target,Link;
+        public readonly float X,Z;
+        public readonly bool Run;
+        public readonly VerticalAction Action;
+        public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
+        {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
+        public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Interact&&
+            (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
+            (Action==VerticalAction.Traverse?Link>0:Link==0);
+    }
+    public readonly struct SpatialSpawn
+    {
+        public readonly int Slot,Surface;
+        public readonly SpatialPoint Position;
+        public SpatialSpawn(int slot,SpatialPoint position,int surface=1){Slot=slot;Position=position;Surface=surface;}
+    }
+    public readonly struct VerticalPublicBody
+    {
+        public readonly int EntityId,Appearance;
+        public readonly SpatialPoint Position;
+        public readonly float FacingX,FacingZ,Speed;
+        public readonly bool Visible;
+        public readonly TraversalState Motion;
+        public readonly bool Windup,Staggered;
+        public VerticalPublicBody(int id,int appearance,SpatialPoint p,float x,float z,float speed,bool visible,TraversalState motion,bool windup,bool staggered)
+        {EntityId=id;Appearance=appearance;Position=p;FacingX=x;FacingZ=z;Speed=speed;Visible=visible;Motion=motion;Windup=windup;Staggered=staggered;}
+    }
+    public readonly struct VerticalPrivateBody
+    {
+        public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round;
+        public readonly SpatialPoint Position;
+        public readonly bool Alive,Hunter,Social;
+        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false)
+        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;}
+    }
+
+    // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
+    public sealed class VerticalPracticeArena:IContextualCombatWorld
+    {
+        private sealed class Body
+        {
+            public readonly int Id,Slot,Appearance;
+            public readonly SpatialSpawn Spawn;
+            public TraversalBody Motion;
+            public float FacingX,FacingZ=1,Speed;
+            public bool Visible=true;
+            public int CivilianRespawn;
+            public VerticalCivilianRoute? Route;
+            public bool Keeper,Scene;
+            public float SpawnFx,SpawnFz=1;
+            public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
+            {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
+        }
+        private sealed class Input
+        {
+            public int Ack,Received,ActionReceived;
+            public float X,Z;
+            public bool Run;
+            public VerticalAction Action;
+            public int Target,Link;
+            public void Clear(){X=Z=0;Run=false;Action=VerticalAction.None;Target=Link=0;}
+        }
+        private readonly VerticalDistrict district;
+        private readonly ISpatialArenaWorld world;
+        private readonly string mode;
+        private readonly MatchSession match;
+        private readonly ContextualCombat combat;
+        private readonly SocialGroups social;
+        private int nextSocialTick;
+        private readonly Random socialRandom;
+        private readonly bool movingCrowd,canonicalRoster;
+        private readonly List<Body> civilianBodies=new();
+        private readonly Dictionary<int,Body> bodies=new(),players=new();
+        private readonly Dictionary<int,Input> inputs=new();
+        private readonly Dictionary<int,TrainingBot> trainingBots=new();
+        // Loose objects exist only in solo training: carrying is player-only, so they would reveal roles in a hidden-role match.
+        private readonly VerticalMovables? movables;
+        public int Tick=>combat.Tick;
+        public string MapId=>district.MapId;
+        public long RemainingMs=>match.RemainingMs;
+        public bool Finished=>match.Finished;
+        public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false,TrainingDifficulty trainingDifficulty=TrainingDifficulty.Standard)
+        {
+            this.district=district??throw new ArgumentNullException(nameof(district));
+            this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
+            var roster=spawns.OrderBy(s=>s.Slot).ToArray();
+            var crowd=civilians.ToArray();
+            canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
+            if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
+                seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
+            match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
+            combat=new ContextualCombat(this);
+            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));social=new SocialGroups(seed);nextSocialTick=120;
+            // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
+            var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
+            if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
+            var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
+                ?Enumerable.Range(0,crowd.Length).Select(i=>i%catalogSize).ToArray()
+                :CrowdPalette.Create(selected,catalogSize,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
+            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,district.Roster.Groups);
+            var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
+            for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
+            for(int i=0;i<ids.Length;i++)
+            {
+                int ordinal=i-roster.Length;
+                var scene=canonicalRoster&&ordinal>=0?district.Roster.SceneMembers.FirstOrDefault(m=>m.Ordinal==ordinal):default;
+                var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],scene.Surface>0?scene.Surface:1);
+                if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
+                    throw new InvalidOperationException("Spatial registration blocked.");
+                var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
+                if(body.Slot==0&&scene.Surface>0)
+                {
+                    body.Scene=true;
+                    body.SpawnFx=body.FacingX=scene.FacingX;
+                    body.SpawnFz=body.FacingZ=scene.FacingZ;
+                }
+                if(body.Slot==0&&movingCrowd)
+                {
+                    foreach(var keeper in district.Roster.Keepers)
+                        if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
+                    body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
+                }
+                bodies.Add(body.Id,body);
+                if(body.Slot==0)civilianBodies.Add(body);
+                if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
+            }
+            if(movingCrowd)SeedGroups();
+            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links,district.Roster.Patrol));
+            if(soloTraining&&district.Movables.Count>0)movables=new VerticalMovables(district.Movables,SegmentClear,SupportBelow);
+        }
+        private void SeedGroups()
+        {
+            if(!canonicalRoster)return;
+            int group=0;
+            foreach(var ordinals in district.Roster.Groups)
+            {
+                var members=ordinals.Select(i=>civilianBodies[i]).ToArray();
+                if(members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
+                {
+                    var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
+                    if(members.All(b=>b.Motion.Position.Distance(center)<4))
+                        social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0,Tick);
+                }
+                group++;
+            }
+        }
+        private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper));
+        private bool SocialLine(int actor,int target)
+        {
+            var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
+            return world.ClearLine(actor,target,new SpatialPoint(a.X,a.Z,a.Height+1.2f),new SpatialPoint(b.X,b.Z,b.Height+1.2f));
+        }
+        private void SocialStep()
+        {
+            if(!movingCrowd)return;
+            var presence=SocialBodies();social.Advance(Tick,presence);
+            foreach(int slot in OrderedSlots())
+            {
+                var input=inputs[slot];var b=players[slot];
+                if(input.Action==VerticalAction.Social&&Tick-input.ActionReceived<=8&&Available(b))
+                    social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
+            }
+            // Ambient exchanges use exactly the same range, support and occlusion policy.
+            if(Tick<nextSocialTick)return;
+            nextSocialTick=Tick+socialRandom.Next(75,166);
+            var borrowers=civilianBodies.Where(b=>Available(b)&&social.IsBorrower(b.Id)).ToArray();
+            if(borrowers.Length>0&&socialRandom.Next(2)==0)
+            {
+                social.Toggle(borrowers[socialRandom.Next(borrowers.Length)].Id,0,presence,SocialLine,Tick);
+                return;
+            }
+            // Original members can also end conversations; groups are not permanent fixtures.
+            var members=civilianBodies.Where(b=>Available(b)&&social.Contains(b.Id)).ToArray();
+            if(members.Length>0&&socialRandom.Next(4)==0)
+            {
+                social.Toggle(members[socialRandom.Next(members.Length)].Id,0,presence,SocialLine,Tick);
+                return;
+            }
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
+            if(actors.Length==0)return;
+            int first=socialRandom.Next(actors.Length);
+            for(int i=0;i<actors.Length;i++)
+            {
+                var actor=actors[(first+i)%actors.Length];
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
+                if(candidates.Length==0)continue;
+                int start=socialRandom.Next(candidates.Length);
+                bool accepted=false;
+                for(int j=0;j<candidates.Length;j++)
+                    if(social.Toggle(actor.Id,candidates[(start+j)%candidates.Length].Id,presence,SocialLine,Tick))
+                    {accepted=true;break;}
+                if(accepted)break;
+            }
+        }
+        private bool FollowGroup(Body b)
+        {
+            // A displaced original resumes its independent authored route until its seat is free.
+            if(!social.TryGoal(b.Id,Tick,out var goal))return false;
+            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
+            float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
+            float length=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(length>.06f)
+            {
+                bool moved=SocialSteering.TryStep(b.Motion.Position,goal,b.Id,(x,z)=>b.Motion.TryWalk(x,z,false));
+                social.ReportSteering(b.Id,Tick,!moved);
+            }
+            else
+            {
+                social.ReportSteering(b.Id,Tick,false);
+                if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
+            }
+            return true;
+        }
+        public bool Submit(int slot,VerticalIntent intent)=>!trainingBots.ContainsKey(slot)&&SubmitCore(slot,intent);
+        private bool SubmitCore(int slot,VerticalIntent intent)
+        {
+            if(Finished||!intent.Valid||!inputs.TryGetValue(slot,out var input)||!players[slot].Visible||
+               intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
+            input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;
+            if((input.Action==VerticalAction.None||intent.Action==VerticalAction.Parry)&&intent.Action!=VerticalAction.None)
+            {input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;}
+            return true;
+        }
+        public void Detach(int slot)
+        {
+            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);social.Remove(players[slot].Id);}
+        }
+        private bool Live(Body b)=>b.Visible&&(b.Slot==0||match.IsAlive(b.Slot));
+        private SpatialFigure Figure(Body b)=>new SpatialFigure(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Live(b));
+        private void Face(Body b,SpatialPoint toward)
+        {
+            float x=toward.X-b.Motion.Position.X,z=toward.Z-b.Motion.Position.Z;
+            float d=(float)Math.Sqrt(x*x+z*z);
+            if(d>.00001f){b.FacingX=x/d;b.FacingZ=z/d;}
+        }
+        private void Hide(Body b)
+        {
+            social.Remove(b.Id);
+            world.SetVisible(b.Id,false);b.Visible=false;b.Speed=0;combat.RemoveBody(b.Id);
+            if(b.Slot>0)inputs[b.Slot].Clear();
+            else b.CivilianRespawn=Tick+90;
+        }
+        private void Respawn(Body b)
+        {
+            if(!world.TryPlace(b.Id,b.Spawn.Position))return;
+            if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
+            world.SetVisible(b.Id,true);
+            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position);
+            b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
+        }
+        private void StepTrainingBots()
+        {
+            if(trainingBots.Count==0)return;
+            var snapshot=PublicSnapshot();
+            foreach(var entry in trainingBots)
+            {
+                var own=PrivateFor(entry.Key);
+                var perceived=snapshot.Where(b=>b.EntityId==own.EntityId||b.Visible&&own.Alive&&
+                    own.Position.Distance(b.Position)<=16f&&SocialLine(own.EntityId,b.EntityId)).ToArray();
+                SubmitCore(entry.Key,entry.Value.Decide(Tick,own,perceived));
+            }
+        }
+        public void Step()
+        {
+            if(Finished)return;
+            StepTrainingBots();
+            int round=match.Round;
+            match.AdvanceTo((long)(Tick+1)*1000/AuthoritativeArena.TickRate);
+            if(match.Round!=round||match.Finished)
+            {
+                combat.ResetRound();
+                social.Reset();if(movingCrowd&&!match.Finished)SeedGroups();
+                foreach(var input in inputs.Values)input.Clear();
+            }
+            combat.Step(); // deadline before new parry; no prebuffer or client timestamp
+            if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
+            SocialStep();
+            foreach(var b in bodies.Values)
+            {
+                if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
+                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(b.Slot>0)
+                {
+                    var input=inputs[b.Slot];
+                    if((social.Contains(b.Id)||social.Returning(b.Id))&&Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Disengage(b.Id,Tick);
+                }
+                if(!Available(b))social.Remove(b.Id);
+                var before=b.Motion.Position;
+                if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
+                else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
+                else if(b.Route!=null)b.Route.Step(b.Motion);
+                else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
+                {
+                    // Hanging on a ledge: pressing away from the wall lets go.
+                    if(b.Slot>0&&b.Motion.State==TraversalState.Traversing&&Tick-inputs[b.Slot].Received<=8)
+                        b.Motion.TryReleaseGrip(inputs[b.Slot].X,inputs[b.Slot].Z);
+                    if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
+                    {
+                        var input=inputs[b.Slot];
+                        if(Tick-input.Received>8)input.Clear();
+                        b.Motion.StepAirborne(input.X,input.Z,input.Run);
+                    }
+                    else b.Motion.Step();
+                }
+                else if(b.Slot>0&&b.Motion.State==TraversalState.Grounded)
+                {
+                    var input=inputs[b.Slot];
+                    if(Tick-input.Received>8)input.Clear();
+                    if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
+                    if(!combat.IsWindingUp(b.Id))
+                    {
+                        bool carrying=movables?.Carrying(b.Id)==true;
+                        b.Motion.SpeedScale=movables?.SpeedScale(b.Id)??1f;
+                        if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        else if(input.Action==VerticalAction.Traverse)
+                        {
+                            // A heavy load never goes up a wall.
+                            if(!(carrying&&district.Map.TryLink(input.Link,out var wanted)&&wanted!=null&&wanted.Kind==TraversalKind.Climb))b.Motion.TryStart(input.Link);
+                        }
+                        else if(input.Action==VerticalAction.Interact)
+                        {
+                            if(movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                                movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
+                            b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
+                        else if(!(!carrying&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
+                    }
+                    else b.Motion.TryDrive(0,0,false);
+                }
+                var after=b.Motion.Position;
+                float dx=after.X-before.X,dz=after.Z-before.Z;
+                b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
+                float length=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(length>.00001f){b.FacingX=dx/length;b.FacingZ=dz/length;}
+            }
+            // Defense first; attack selection then runs on current authoritative geometry.
+            foreach(int slot in OrderedSlots())
+            {
+                var b=players[slot];var input=inputs[slot];
+                if(input.Action==VerticalAction.Parry&&Tick-input.ActionReceived<=8&&
+                   combat.TryParry(b.Id,out int attacker)&&bodies.TryGetValue(attacker,out var other))Face(b,other.Motion.Position);
+            }
+            foreach(int slot in OrderedSlots())
+            {
+                var b=players[slot];var input=inputs[slot];
+                if(input.Action==VerticalAction.Strike&&Tick-input.ActionReceived<=8)
+                {
+                    // A carried object is thrown instead of a blow; otherwise the swing also hits loose objects within reach.
+                    if(movables!=null&&movables.Carrying(b.Id))movables.Throw(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick);
+                    else{movables?.Smash(b.Motion.Position,b.FacingX,b.FacingZ);combat.TryBegin(b.Id,mode,match.IsHunter(slot));}
+                }
+                input.Action=VerticalAction.None;input.Target=input.Link=0;
+            }
+            movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
+        }
+        private IEnumerable<int> OrderedSlots(){for(int i=0;i<4;i++)yield return 1+(Tick+i)%4;}
+        bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&b.Motion.State==TraversalState.Grounded;
+        bool IContextualCombatWorld.TrySelect(int entity,ContextAction action,out int target)
+        {
+            var b=bodies[entity];target=0;
+            if(b.Slot==0)return false;
+            var id=SpatialContact.Choose(Figure(b),bodies.Values.Select(Figure),world,inputs[b.Slot].Target);
+            if(!id.HasValue)return false;target=id.Value;return true;
+        }
+        bool IContextualCombatWorld.CanResolve(int actor,int victim,ContextAction action)=>
+            bodies.TryGetValue(actor,out var a)&&bodies.TryGetValue(victim,out var b)&&
+            a.Slot>0&&Live(a)&&Live(b)&&a.Motion.State==TraversalState.Grounded&&b.Motion.State==TraversalState.Grounded&&
+            ContextualActionPolicy.ForMode(mode,match.IsHunter(a.Slot))==action&&
+            SpatialContact.Choose(Figure(a),new[]{Figure(b)},world,victim)==victim;
+        bool IContextualCombatWorld.Resolve(int actor,int victim,ContextAction action)
+        {
+            var a=bodies[actor];var b=bodies[victim];
+            // Stun has no score award in the study; reject friendly-player stun at resolution.
+            if(action==ContextAction.Stun)return !combat.IsStunned(b.Id)&&(b.Slot==0||match.TeamOf(a.Slot)!=match.TeamOf(b.Slot));
+            var result=match.Strike(a.Slot,b.Slot,true,false);
+            if(result==StrikeResult.Hit||result==StrikeResult.Civilian)Hide(b);
+            return result!=StrikeResult.Rejected;
+        }
+        public VerticalMovable[] PublicMovables()=>movables==null?Array.Empty<VerticalMovable>():movables.Snapshot().ToArray();
+        public MovableBreak[] DrainMovableBreaks()=>movables?.DrainBreaks()??Array.Empty<MovableBreak>();
+        // A loose object is a point against the authoritative boxes; the ground slab is a box too, so it counts as support.
+        private bool SegmentClear(SpatialPoint a,SpatialPoint b)
+        {
+            foreach(var box in district.Boxes)
+            {
+                var c=box.Center;var s=box.Size;
+                if(c.Height+s.Height/2<=.001f)continue;
+                double lo=0,hi=1;
+                bool Axis(double start,double end,double min,double max)
+                {
+                    double d=end-start;
+                    if(Math.Abs(d)<1e-9)return start>min&&start<max;
+                    double t=(min-start)/d,u=(max-start)/d;
+                    if(t>u){double swap=t;t=u;u=swap;}
+                    lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
+                }
+                if(Axis(a.X,b.X,c.X-s.X/2,c.X+s.X/2)&&Axis(a.Z,b.Z,c.Z-s.Z/2,c.Z+s.Z/2)&&Axis(a.Height,b.Height,c.Height-s.Height/2,c.Height+s.Height/2))return false;
+            }
+            return true;
+        }
+        private float SupportBelow(float x,float z,float maxHeight)
+        {
+            float best=float.NaN;
+            foreach(var box in district.Boxes)
+            {
+                var c=box.Center;var s=box.Size;float top=c.Height+s.Height/2;
+                if(top<=maxHeight+.001f&&Math.Abs(x-c.X)<=s.X/2&&Math.Abs(z-c.Z)<=s.Z/2&&(float.IsNaN(best)||top>best))best=top;
+            }
+            return best;
+        }        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
+            new VerticalPublicBody(b.Id,b.Appearance,b.Motion.Position,b.FacingX,b.FacingZ,b.Speed,b.Visible,
+                b.Motion.State,combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
+        public VerticalPrivateBody PrivateFor(int slot)
+        {
+            var b=players[slot];int target=match.TargetOf(slot);
+            return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
+                target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id));
+        }
+    }
+}

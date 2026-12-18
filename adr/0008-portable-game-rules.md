@@ -1,0 +1,5 @@
+# ADR 0008 — Portable match and ability rules
+
+Use a single source of engine-independent C# in Unity Runtime/Rules, linked into .NET 10 xUnit tests. Keep syntax/runtime compatible with the pinned Unity editor. Avoid duplicating scoring or cooldown behavior. Unity adapters handle geometry, input and rendering; dedicated server must validate geometry and derive blend state before invoking match rules. Internal trusted calls are not a network protocol.
+
+Deathmatch ring assignment, configurable duration, score/timing rules, explicit ties and logical respawn are provisional. Register alternate score/timing policies without editing session orchestration. Ability runtime registers definitions and eligibility hooks and maintains per-player timed states. Real effects, server tick integration, session-scoped catalog versions, whole-match settlement and actual online authorization remain pending. The development HUD exercises only the two starter timers. No final art or sounds added. See #17 #18 #19 #20.

@@ -1,0 +1,3 @@
+# ADR 0013 — Fixed-tick transport test arena
+
+Keep the target production dedicated simulation in Unity. Introduce a portable flat arena for local protocol development, compiled from the same C# rule sources by .NET and Unity. Tick at 30 Hz; server owns all movement, time, targeting, scores and cooldowns. Bind commands to an authenticated slot outside the payload. Common snapshots do not contain account identifiers, player flags, target assignments or public scores; only own private state reveals target appearance. Do not equate schema parity with role privacy. No claims of physics or production capacity. Use a separate development-only transport harness before integrating Unity scene physics. No automatic XP settlement from this harness.

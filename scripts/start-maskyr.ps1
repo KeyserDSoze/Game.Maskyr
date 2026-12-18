@@ -1,0 +1,64 @@
+param(
+    [string]$GameExe,
+    [switch]$ServerOnly,
+    [switch]$BuildPackage,
+    [switch]$RebuildGraphics,
+    [switch]$RebuildCharacters,
+    [string]$EngineRoot=$env:UNREAL_ENGINE_ROOT,
+    [string]$Blender=$env:MASKYR_BLENDER,
+    [string]$Version='0.1.0-alpha.1'
+)
+$ErrorActionPreference='Stop'
+$root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+$compose=@('compose','-f',(Join-Path $root 'scripts/compose.yaml'),'-f',(Join-Path $root 'scripts/compose.identity.yaml'),'-f',(Join-Path $root 'scripts/compose.game.yaml'))
+if($RebuildCharacters -and !$RebuildGraphics){throw 'RebuildCharacters requires RebuildGraphics'}
+# A package folder is never overwritten, so every build without an explicit -Version gets its own.
+if($BuildPackage -and !$RebuildGraphics -and !$PSBoundParameters.ContainsKey('Version')){
+    $Version='0.1.0-alpha.'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+    Write-Output "Building package $Version"
+}
+if($RebuildGraphics){
+    if($ServerOnly){throw 'RebuildGraphics cannot be combined with ServerOnly'}
+    if($GameExe){throw 'RebuildGraphics selects the newly packaged executable; do not supply GameExe'}
+    if(!$PSBoundParameters.ContainsKey('Version')){
+        $Version='0.1.0-graphics.'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+    }
+    & (Join-Path $root 'scripts/prepare-maskyr-graphics.ps1') -RebuildCharacters:$RebuildCharacters
+    if(!$? -or $LASTEXITCODE -ne 0){throw 'Graphics rebuild preparation failed'}
+    $BuildPackage=$true
+    Write-Output "Rebuilding graphics package $Version"
+}
+if(!$ServerOnly){
+    if($BuildPackage){
+        & (Join-Path $root 'scripts/package-maskyr.ps1') -EngineRoot $EngineRoot -Blender $Blender -Version $Version
+        if(!$? -or $LASTEXITCODE -ne 0){throw 'Packaging failed'}
+    }
+    if(!$GameExe){
+        $folder=Join-Path $root "dist/Maskyr-$Version-Win64"
+        $GameExe=(Get-ChildItem $folder -Filter Maskyr.exe -Recurse -File -ErrorAction SilentlyContinue | Where-Object {$_.Directory.Name -in @('Windows','WindowsNoEditor')} | Select-Object -First 1).FullName
+    }
+    if(!$GameExe -or !(Test-Path $GameExe -PathType Leaf)){throw 'Supply -GameExe with the packaged Maskyr.exe or use -BuildPackage'}
+    $GameExe=(Resolve-Path $GameExe).Path
+    # Windows keys firewall rules by program path; always run from one stable folder.
+    $source=Split-Path $GameExe -Parent
+    $stable=Join-Path $root 'dist\current\Windows'
+    if((Resolve-Path $source).Path -ne [IO.Path]::GetFullPath($stable)){
+        New-Item $stable -ItemType Directory -Force | Out-Null
+        & robocopy $source $stable /MIR /NFL /NDL /NJH /NJS /NP /R:2 /W:1 | Out-Null
+        if($LASTEXITCODE -ge 8){throw 'Unable to stage the package in dist\current'}
+        $global:LASTEXITCODE=0
+        $GameExe=Join-Path $stable 'Maskyr.exe'
+    }
+    $ruled=@(Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True -ErrorAction SilentlyContinue |
+        Where-Object {$_.DisplayName -like 'Maskyr local build - block inbound*'}).Count
+    if($ruled -lt 2){Write-Warning 'First run: from an elevated PowerShell run scripts\setup-maskyr-firewall.ps1 once to stop Windows firewall prompts.'}
+}
+& docker @compose up -d --build --wait --wait-timeout 180
+if($LASTEXITCODE -ne 0){throw 'Docker Compose failed'}
+$health=Invoke-RestMethod 'http://127.0.0.1:8099/health/training' -TimeoutSec 5
+if(!$health.nativeClient -or $health.catalog -ne 'social-v2'){throw 'Training service not ready'}
+Write-Output 'Maskyr local stack ready. Training service: 127.0.0.1:8099'
+if(!$ServerOnly){
+    & python (Join-Path $root 'scripts/unreal-menu.py') --game-exe $GameExe
+    if($LASTEXITCODE -ne 0){throw 'Packaged home launcher failed'}
+}

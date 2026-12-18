@@ -1,0 +1,3 @@
+# ADR 0077 — Native static clearance audit before room startup
+
+The C# deterministic crowd navigation graph remains the route policy. ABI v2 adds a native static capsule overlap/sweep operation and audits every reachable cell and undirected edge before spawning any dynamic body. Fail closed on discrepancy or native fault, with no silent flat fallback. Rebuild worker and DLL together. No dynamic obstacle routing or Recast/NavMesh claim; native path generation requires a separately verified authored world and measured budget. Epic reference: https://dev.epicgames.com/documentation/unreal-engine/using-navigation-invokers-in-unreal-engine. See #95 #87.

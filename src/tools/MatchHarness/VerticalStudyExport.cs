@@ -1,0 +1,106 @@
+using System.Text.Json;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.MatchHarness;
+
+// Explicit offline study exports only; no live v2 admission endpoint.
+internal static class VerticalStudyExport
+{
+    private static float[] Point(SpatialPoint p)=>new[]{p.X,p.Z,p.Height};
+    internal static byte[] Layout()=>Layout(VerticalDistrict.Create());
+    internal static byte[] LayoutV3()=>Layout(VerticalDistrict.CreateV3());
+    private static byte[] Layout(VerticalDistrict d)
+    {
+        var b=d.Map.Bounds;
+        return JsonSerializer.SerializeToUtf8Bytes(new
+        {
+            version=d.MapId==VerticalDistrict.Id?2:3,map=d.MapId,
+            bounds=new[]{b.MinX,b.MaxX,b.MinZ,b.MaxZ,b.MinHeight,b.MaxHeight},
+            boxes=d.Boxes.Select(box=>new{center=Point(box.Center),size=Point(box.Size)}),
+            surfaces=d.Surfaces.Select(s=>new{id=s.Id,minX=s.MinX,maxX=s.MaxX,minZ=s.MinZ,maxZ=s.MaxZ,height=s.Height}),
+            links=d.Links.Select(l=>new{id=l.Id,from=l.From,to=l.To,kind=l.Kind.ToString().ToLowerInvariant(),
+                durationTicks=l.DurationTicks,entry=Point(l.Entry),exit=Point(l.Exit),
+                path=l.PathFrom(l.Entry).Skip(1).Select(Point),outward=new[]{l.Outward.X,l.Outward.Z}}),
+            buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height}),
+            ledges=d.Ledges.Select(l=>new{id=l.Id,surface=l.Surface,block=l.Block,height=l.Height,x=l.X,z=l.Z,normal=new[]{l.NormalX,l.NormalZ}}),
+            bridges=d.Bridges.Select(b=>new{id=b.Id,surface=b.Surface,from=b.From,to=b.To,alongX=b.AlongX,height=b.Height,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ}}),
+            rooms=d.Rooms.Select(r=>new{block=r.Block,kind=r.Kind,min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,door=new[]{r.DoorX,r.DoorZ},normal=new[]{r.NormalX,r.NormalZ},doorU=r.DoorU,width=r.Width}),
+            handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
+            lofts=d.Lofts.Select(l=>new{block=l.Block,surface=l.Surface,kind=l.Kind,min=new[]{l.MinX,l.MinZ},max=new[]{l.MaxX,l.MaxZ},floor=l.Floor,ceiling=l.Ceiling,
+                stairFrom=new[]{l.StairX0,l.StairZ0},stairTo=new[]{l.StairX1,l.StairZ1},normal=new[]{l.NormalX,l.NormalZ}}),
+            passages=d.Passages.Select(p=>new{id=p.Id,surface=p.Surface,from=p.FromLoft,to=p.ToLoft,alongX=p.AlongX,height=p.Height,min=new[]{p.MinX,p.MinZ},max=new[]{p.MaxX,p.MaxZ}}),
+            towers=d.Towers.Select(t=>new{block=t.Block,style=t.Style,x=t.X,z=t.Z,size=new[]{t.SizeX,t.SizeZ},baseHeight=t.BaseHeight,height=t.Height}),
+            props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
+            keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
+        });
+    }
+    internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
+    {
+        var own=arena.PrivateFor(slot);
+        var frame=new Dictionary<string,object>
+        {
+            ["version"]=2,["map"]=arena.MapId,["mode"]=mode,["tick"]=arena.Tick,["remainingMs"]=arena.RemainingMs,
+            ["state"]=arena.Finished?"finished":"running",
+            ["entities"]=arena.PublicSnapshot().Select(b=>new{entityId=b.EntityId,appearance=b.Appearance,
+                x=b.Position.X,z=b.Position.Z,height=b.Position.Height,facingX=b.FacingX,facingZ=b.FacingZ,
+                speed=b.Speed,visible=b.Visible,motion=b.Motion.ToString().ToLowerInvariant(),windup=b.Windup,staggered=b.Staggered}).ToArray(),
+            ["self"]=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
+                alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
+                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
+        };
+        // Loose objects exist only in solo training; every other room keeps the original eight-field frame.
+        var loose=arena.PublicMovables();
+        if(loose.Length>0)
+            frame["movables"]=loose.Select(m=>new{id=m.Id,kind=m.Kind.ToString().ToLowerInvariant(),state=m.State.ToString().ToLowerInvariant(),
+                x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
+        return JsonSerializer.SerializeToUtf8Bytes(frame);
+    }
+    internal static byte[] Fixtures()
+    {
+        var cases=new List<object>();
+        foreach(string mode in new[]{"assassinate","manhunt"})
+        {
+            var d=VerticalDistrict.Create();bool teams=mode=="manhunt";
+            var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,17,
+                teams?new[]{new SpatialSpawn(1,new(0,-10.5f,0)),new SpatialSpawn(2,new(8,-12,0)),
+                    new SpatialSpawn(3,new(0,-12,0)),new SpatialSpawn(4,new(5,-12,0))}:
+                    new[]{new SpatialSpawn(1,new(0,-12,0)),new SpatialSpawn(2,new(0,-10.5f,0)),
+                    new SpatialSpawn(3,new(5,-12,0)),new SpatialSpawn(4,new(8,-12,0))},Array.Empty<SpatialPoint>());
+            var frames=Enumerable.Range(0,4).Select(_=>new List<object>()).ToArray();
+            void Capture()
+            {
+                for(int slot=1;slot<=4;slot++)
+                    frames[slot-1].Add(new{highestSent=a.PrivateFor(slot).Ack,json=System.Text.Encoding.UTF8.GetString(Snapshot(a,slot,mode))});
+            }
+            void Submit(int slot,VerticalIntent intent)
+            {if(!a.Submit(slot,intent))throw new InvalidOperationException("Fixture intent rejected.");}
+            Capture();
+            int attacker=teams?3:1,victim=teams?1:2;
+            Submit(attacker,new VerticalIntent(1,0,0,false,VerticalAction.Strike,a.PrivateFor(victim).EntityId));a.Step();Capture();
+            if(!teams)
+            {
+                Submit(2,new VerticalIntent(1,0,0,false,VerticalAction.Parry));a.Step();Capture();
+                Submit(2,new VerticalIntent(2,0,0,false,VerticalAction.Strike,a.PrivateFor(1).EntityId));a.Step();Capture();
+            }
+            for(int i=0;i<9;i++)a.Step();
+            Capture();
+            int jumper=teams?4:3;
+            Submit(jumper,new VerticalIntent(1,0,1,true,VerticalAction.Jump));a.Step();
+            for(int i=0;i<12;i++)a.Step();
+            Capture();
+            for(int i=0;i<30;i++)a.Step();
+            Capture();
+            for(int i=0;i<4;i++)cases.Add(new{mode,slot=i+1,frames=frames[i]});
+        }
+        return JsonSerializer.SerializeToUtf8Bytes(cases);
+    }
+    internal static void WriteFixtures(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Fixtures());
+    internal static void WriteLayout(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Layout());
+    internal static void WriteLayoutV3(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3());
+    internal static void Probe()
+    {
+        var d=VerticalDistrict.Create();var evidence=VerticalStudyScenario.Run(d,new SpatialBlockoutWorld(d),()=>{});
+        Console.WriteLine(JsonSerializer.Serialize(new{map=VerticalDistrict.Id,ticks=evidence.Ticks,parried=evidence.Parried,
+            counterHit=evidence.CounterHit,jumpLanded=evidence.JumpLanded,jumpPeak=evidence.JumpPeak,world="managed-reference"}));
+    }
+}

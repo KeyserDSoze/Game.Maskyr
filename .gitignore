@@ -1,0 +1,54 @@
+# .NET and IDE
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+TestResults/
+coverage/
+# Unity generated files
+/src/unity/Library/
+/src/unity/Temp/
+/src/unity/Obj/
+/src/unity/Logs/
+/src/unity/UserSettings/
+/src/unity/Builds/
+/src/unity/*.csproj
+/src/unity/*.sln
+/src/unity/*.slnx
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pfx
+*.keystore
+.DS_Store
+
+# Unreal generated/editor output
+/src/unreal/Binaries/
+/src/unreal/Build/
+/src/unreal/Intermediate/
+/src/unreal/Saved/
+/src/unreal/DerivedDataCache/
+/src/unreal/Content/Generated/
+/src/unreal/*.sln
+/src/unreal/.vs/
+
+# Reproducible local imports from source-controlled glTF
+/src/unreal/Content/Maskyr/Characters/GeneratedAlpha/
+/src/unreal/Content/Maskyr/Animations/GeneratedAlpha/
+
+# Generated native game release inputs and output
+/src/unreal/Content/Maskyr/Characters/GeneratedSocial/
+/src/unreal/Content/Maskyr/Animations/GeneratedSocial/
+/src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap
+/src/unreal/Content/Maskyr/Training/district.json
+/dist/
+
+/src/unreal/Content/Maskyr/Characters/GeneratedSocialV2/
+/src/unreal/Content/Maskyr/Animations/GeneratedSocialV2/
+
+# User-acquired source art; never commit optional external packs.
+/art/local/
+/src/unreal/Content/Maskyr/Characters/GeneratedRenaissanceV1/
+/src/unreal/Content/Maskyr/Animations/GeneratedRenaissanceV1/

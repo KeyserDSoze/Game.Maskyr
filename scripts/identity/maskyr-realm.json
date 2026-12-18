@@ -1,0 +1,112 @@
+{
+  "realm": "maskyr",
+  "enabled": true,
+  "displayName": "MASKYR — Local development only",
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "en",
+    "it"
+  ],
+  "defaultLocale": "en",
+  "accessTokenLifespan": 300,
+  "clients": [
+    {
+      "clientId": "maskyr-local-client",
+      "name": "Maskyr local test client",
+      "enabled": true,
+      "publicClient": true,
+      "protocol": "openid-connect",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://127.0.0.1:8765/callback"
+      ],
+      "webOrigins": [],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "maskyr-api-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "maskyr-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "player-one",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "One",
+      "email": "player-one@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-One-Only!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "player-two",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Two",
+      "email": "player-two@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-Two-Only!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "player-three",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Three",
+      "email": "player-three@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-Three-Only!",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "player-four",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Local",
+      "lastName": "Four",
+      "email": "player-four@example.test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Maskyr-Local-Four-Only!",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}

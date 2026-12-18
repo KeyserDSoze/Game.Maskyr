@@ -1,0 +1,97 @@
+#include "MaskyrVerticalWire.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "HAL/PlatformMisc.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrVerticalWireTest,"Maskyr.Native.VerticalWire",
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
+{
+    const FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_WIRE_FIXTURES"));
+    FString Content;
+    if(!TestTrue(TEXT("Generated v2 fixtures required"),!Path.IsEmpty()&&FFileHelper::LoadFileToString(Content,*Path)))return false;
+    TArray<TSharedPtr<FJsonValue>> Cases;
+    if(!TestTrue(TEXT("Fixture array"),Content.Len()<4*1024*1024&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content),Cases)&&Cases.Num()==8))return false;
+    bool bSawParry=false,bSawStun=false,bSawAirborne=false;
+    for(const auto& Entry:Cases)
+    {
+        if(!Entry.IsValid()||Entry->Type!=EJson::Object)return false;
+        const auto C=Entry->AsObject();FString Mode;
+        const TArray<TSharedPtr<FJsonValue>>* Frames=nullptr;
+        if(!C->TryGetStringField(TEXT("mode"),Mode)||!C->TryGetArrayField(TEXT("frames"),Frames)||!Frames||Frames->Num()<4)return false;
+        FMaskyrVerticalObservation Previous;bool First=true;
+        for(const auto& Item:*Frames)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+            const auto Sample=Item->AsObject();FString Wire;double Sent=0;
+            if(!Sample->TryGetStringField(TEXT("json"),Wire)||!Sample->TryGetNumberField(TEXT("highestSent"),Sent)||Sent<0||Sent>MAX_int32||Sent!=static_cast<int32>(Sent))return false;
+            FMaskyrVerticalObservation Next;
+            if(!TestTrue(TEXT("Real C# study frame"),FMaskyrVerticalWire::Decode(Wire,Mode,First?nullptr:&Previous,static_cast<int32>(Sent),Next)))return false;
+            if(Next.IncomingUntil>Next.Tick)bSawParry=true;
+            if(Next.StunnedUntil>Next.Tick+100)bSawStun=true;
+            for(const auto& B:Next.Bodies)if(B.Motion==TEXT("airborne")&&B.Position.Z>0)bSawAirborne=true;
+            FMaskyrVerticalObservation Invalid;
+            TestFalse(TEXT("Unknown public metadata"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"windup\":"),TEXT("\"slot\":1,\"windup\":")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            TestFalse(TEXT("Wrong version"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"version\":2"),TEXT("\"version\":1")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            if(Next.State==TEXT("running")&&Wire.Contains(TEXT("\"appearance\":0")))
+            {
+                const FString Expanded=Wire.Replace(TEXT("\"appearance\":0"),TEXT("\"appearance\":7"));
+                TestFalse(TEXT("Legacy rejects expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestTrue(TEXT("Opt-in accepts expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
+                TestFalse(TEXT("Expanded rejects ninth look"),FMaskyrVerticalWire::Decode(Expanded.Replace(TEXT("\"appearance\":7"),TEXT("\"appearance\":8")),Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
+            }
+            Previous=MoveTemp(Next);First=false;
+        }
+    }
+    TestTrue(TEXT("Incoming attack telegraph"),bSawParry);
+    TestTrue(TEXT("Escape stun"),bSawStun);
+    TestTrue(TEXT("Airborne public height"),bSawAirborne);
+    const FString Waiting=TEXT("{\"version\":2,\"map\":\"hollow-district-v2-study\",\"mode\":\"deathmatch\",\"tick\":0,\"remainingMs\":480000,\"state\":\"waiting\",\"entities\":[],\"self\":null}");
+    FMaskyrVerticalObservation Wait,Abort,Live;
+    TestTrue(TEXT("Redacted waiting"),FMaskyrVerticalWire::Decode(Waiting,TEXT("deathmatch"),nullptr,0,Wait));
+    TestFalse(TEXT("Waiting cannot expose own state"),FMaskyrVerticalWire::Decode(Waiting.Replace(TEXT("null"),TEXT("{}")),TEXT("deathmatch"),nullptr,0,Abort));
+    Live=Wait;Live.State=TEXT("running");Live.OwnId=1;
+    TestFalse(TEXT("No regression to waiting"),FMaskyrVerticalWire::Decode(Waiting,TEXT("deathmatch"),&Live,0,Abort));
+    TestTrue(TEXT("Redacted abort"),FMaskyrVerticalWire::Decode(Waiting.Replace(TEXT("waiting"),TEXT("aborted")),TEXT("deathmatch"),&Live,0,Abort));
+    int32 Seq=0;FString Intent;
+    TestTrue(TEXT("Strike intent"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("strike"),42,0,Intent));
+    TestEqual(TEXT("Sequence increments"),Seq,1);
+    TestFalse(TEXT("Invalid target for jump"),FMaskyrVerticalWire::Input(Seq,0,0,1,false,TEXT("jump"),42,0,Intent));
+    TestEqual(TEXT("Invalid intent does not increment"),Seq,1);
+    TestTrue(TEXT("Social join intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,0,Intent));
+    TestTrue(TEXT("Social disengage intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),0,0,Intent));
+    TestTrue(TEXT("Interact intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),0,0,Intent));
+    TestFalse(TEXT("Interact cannot target"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),42,0,Intent));
+    TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingResultTest,"Maskyr.Native.TrainingResult",
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrTrainingResultTest::RunTest(const FString& Parameters)
+{
+    const FString Wire=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"merchant\",\"score\":100,\"bot\":false},{\"slot\":2,\"character\":\"noble\",\"score\":100,\"bot\":true},{\"slot\":3,\"character\":\"merchant\",\"score\":-100,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2]}");
+    FMaskyrTrainingResult R,Invalid;
+    if(!TestTrue(TEXT("Valid tied result"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,100,4,R)))return false;
+    TestEqual(TEXT("Four entries"),R.Rows.Num(),4);
+    TestEqual(TEXT("Own first stable tie"),R.Rows[0].Slot,1);
+    TestEqual(TEXT("Tied rank"),R.Rows[1].Rank,1);
+    TestEqual(TEXT("Third rank"),R.Rows[2].Rank,3);
+    TestEqual(TEXT("Lowest slot"),R.Rows[3].Slot,3);
+    TestFalse(TEXT("Wrong own score"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,0,4,Invalid));
+    TestFalse(TEXT("Wrong own look"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,100,0,Invalid));
+    TestFalse(TEXT("Duplicate slot"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"slot\":4"),TEXT("\"slot\":3")),100,4,Invalid));
+    TestFalse(TEXT("Missing tied winner"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("[1,2]"),TEXT("[1]")),100,4,Invalid));
+    TestFalse(TEXT("Duplicate winner"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("[1,2]"),TEXT("[1,1]")),100,4,Invalid));
+    TestFalse(TEXT("Fractions invalid"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"score\":-100"),TEXT("\"score\":-100.5")),100,4,Invalid));
+    TestFalse(TEXT("Unsupported character"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("pilgrim"),TEXT("unknown")),100,4,Invalid));
+    TestFalse(TEXT("No bot in human slot"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("false"),TEXT("true")),100,4,Invalid));
+    TestFalse(TEXT("No extra entity mapping"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"slot\":4"),TEXT("\"entityId\":99,\"slot\":4")),100,4,Invalid));
+    TestEqual(TEXT("Failed decode leaves output untouched"),Invalid.Rows.Num(),0);
+    return true;
+}
+#endif

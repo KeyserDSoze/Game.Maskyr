@@ -1,0 +1,30 @@
+name: Unreal build only
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/build-unreal-checkpoint.txt'
+    tags:
+      - 'build-unreal-*'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: [self-hosted, windows, unreal-maskyr]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile editor, game, server and embedding DLL
+        shell: pwsh
+        run: ./scripts/unreal-dev.ps1 build
+      - name: Upload compilation logs if present
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unreal-build-logs
+          path: src/unreal/Saved/Logs/
+          if-no-files-found: warn

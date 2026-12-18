@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Game.Maskyr.UnrealWorker</RootNamespace>
+    <AssemblyName>Game.Maskyr.UnrealWorker</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../unity/Assets/Maskyr/Runtime/Rules/*.cs" Link="GameRules/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

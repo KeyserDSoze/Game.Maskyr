@@ -1,0 +1,11 @@
+{
+  "name": "Maskyr.Editor",
+  "references": [
+    "Maskyr.Runtime",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.HighDefinition.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

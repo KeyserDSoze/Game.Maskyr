@@ -1,0 +1,9 @@
+# ADR 0043 — Versioned four-player rating
+
+Introduce lifetime rating separate from XP, unlocks and seasonal points. New scoped grants pin elo-v1; prior grants and unscoped matches are not retroactively rated. Initial 1000, K=32, average three pairwise logistic Elo differences (score order: win 1, tie 0.5, loss 0), round away from zero once and clamp 100–3000. Rounding/clamping may change aggregate rating; this is provisional calibration, not a strictly zero-sum economy. Tied scores count even when the XP policy awards no XP. Placement lasts ten rated matches, followed by bronze below 800, silver below 1200, gold below 1600, platinum below 2000, diamond thereafter.
+
+Migration 17 adds versioned current ratings and immutable per-match/player change rows referencing authoritative results. The shared settlement transaction computes from one pre-update roster snapshot, writes all four changes and current values, then closes the match. Completed replay returns historical awards without rerating; any error rolls back all XP/result/rating changes. No standalone rating writer. Aborted, practice, legacy and older unversioned grants produce no rating change. Current rating is not a seasonal reset.
+
+Own authenticated rating and exact own change endpoints expose no roster or opponent identity/value. Unity profile and result use validated durable projections; missing receipt is not a zero change. No public rank or production activation. See #44 #6 #32 #34 #30.
+
+Completed replay also checks the expected count and policy of historical rating changes (four for versioned scoped runs, zero for old/unversioned runs). An inconsistent history is rejected, never reconstructed. A rating-write failure rolls back the entire settlement transaction; deliberate overflow and missing-receipt regressions cover this boundary.

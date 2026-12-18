@@ -1,0 +1,64 @@
+using System.Security.Cryptography;
+using Maskyr.Rules;
+
+namespace Game.Maskyr.MatchHarness;
+
+internal sealed record TrainingAllocation(Guid MatchId,string Ticket,string Mode,string Difficulty);
+internal sealed class TrainingDirectory
+{
+    private readonly object gate=new();
+    private readonly TimeProvider clock;
+    private SoloTrainingSession? current,completed;
+    private long allocatedAt,completedAt;
+    private bool connected;
+    internal TrainingDirectory(TimeProvider? clock=null)=>this.clock=clock??TimeProvider.System;
+    private bool AllocationExpired=>clock.GetElapsedTime(allocatedAt)>=TimeSpan.FromSeconds(30);
+    private void PruneCompleted()
+    {
+        if(completed!=null&&clock.GetElapsedTime(completedAt)>=TimeSpan.FromSeconds(60))completed=null;
+    }
+    internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard")
+    {
+        if(palette is not (4 or 6 or 8)||VerticalAvatarCatalog.Resolve(8,"social-v2",character,null)<0||
+           !TrainingBotPolicy.TryParse(difficulty,out var level))return null;
+        lock(gate)
+        {
+            PruneCompleted();
+            if(current!=null&&(connected||!AllocationExpired))return null;
+            var id=Guid.NewGuid();var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level);
+            connected=false;allocatedAt=clock.GetTimestamp();
+            return new TrainingAllocation(id,key,SoloTrainingSession.Mode,TrainingBotPolicy.Id(level));
+        }
+    }
+    internal bool TryClaim(Guid id,string? ticket,string? character,out SoloTrainingSession? session)
+    {
+        lock(gate)
+        {
+            session=null;
+            if(current==null||connected||AllocationExpired||current.MatchId!=id||
+               character!=current.Character||!current.TryClaim(id,ticket))return false;
+            connected=true;session=current;return true;
+        }
+    }
+    internal SoloResult? Result(Guid id,string? ticket)
+    {
+        lock(gate)
+        {
+            PruneCompleted();
+            if(connected&&current is { } active&&active.MatchId==id)return active.Result(ticket);
+            return completed is { } retained&&retained.MatchId==id?retained.Result(ticket):null;
+        }
+    }
+    internal void Release(Guid id)
+    {
+        lock(gate)
+        {
+            PruneCompleted();
+            if(current is not { } active||active.MatchId!=id)return;
+            // Keep at most one terminal local receipt. An interrupted match never replaces it.
+            if(connected&&active.Finished){completed=active;completedAt=clock.GetTimestamp();}
+            current=null;connected=false;
+        }
+    }
+}

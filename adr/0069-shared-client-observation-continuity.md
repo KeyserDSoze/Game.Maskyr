@@ -1,0 +1,3 @@
+# ADR 0069 — Shared client observation continuity
+
+Both online clients reject inconsistent observations before presentation changes. Validate tick-derived clock, outcome, bounded entity geometry and own public/private position and life. Retain own identity, map, mask and monotonic acknowledgement across observations, allowing skipped/repeated ticks. An explicitly resumed first private frame may seed a prior-process sequence; ordinary initial and subsequent frames cannot acknowledge unsent input. Preserve empty waiting and redacted abort. No wire or authority change. Test source first, execution deferred. See #81 #16 #77 #78 #30.

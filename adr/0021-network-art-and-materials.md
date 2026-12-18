@@ -1,0 +1,5 @@
+# ADR 0021 — Network courtyard art and material library
+
+The existing HollowCityArtStudy is a separate art experiment with different geometry. Do not copy its colliders into a network map. Instead generate a new network art version aligned to ArenaLayout.Courtyard (24 x 20 m), using exact obstacle footprints and heights. Visual facade, paving, fountain and stall details remain inside the authored blockers or above the actor envelope; the only camera colliders correspond to the shared blockout. The server still owns physics and strikes.
+
+Original deterministic SurfaceRelief produces tileable albedo, tangent normals and linear packed HDRP mask maps (metallic 0 / AO / detail / smoothness); Built-in uses albedo, normal and AO with constant smoothness. Generate persistent imported textures and materials separately for Built-in and HDRP; do not silently migrate an existing project. Generated files are reviewed and committed only after editor execution. Shader references are serialized to reduce stripping risks. HDRP requires configured asset/global settings from Unity Wizard; package presence is not activation. See #7 #23 #30.

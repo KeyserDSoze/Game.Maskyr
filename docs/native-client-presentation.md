@@ -1,0 +1,36 @@
+# Native client presentation — Hollow District
+
+## Current art target
+Original late-Renaissance Italian district, warm stone, timber, ironwork, ochre and sage accents. A more readable third-person view and restrained HUD; visual cues must not classify humans, AI participants or civilian doubles. This is a new presentation increment over the canonical 33-box district, not a finished production map or an approved screenshot.
+
+## Reproduce the local scene
+Use Windows with UE 5.9, the configured C++ toolchain, .NET 10, Python and Blender:
+```powershell
+.\scripts\unreal-dev.ps1 generate-materials
+.\scripts\unreal-dev.ps1 generate-vertical
+.\scripts\unreal-dev.ps1 dress-vertical
+.\scripts\unreal-dev.ps1 import-character-pack -SocialCatalog
+.\scripts\unreal-dev.ps1 generate-audio
+.\scripts\start-maskyr.ps1 -BuildPackage -Version 0.1.0-alpha.2
+```
+Skip generation steps that already have matching evidence; existing canonical map is never overwritten by generate-vertical. The package script also runs the dressing pass and preserves existing imported character assets. Only the generated Maskyr_Dress_* overlay is replaceable; other authored actors are untouched. The dressing report hashes the canonical layout and generator, checks 33 original collision boxes and a bounded non-colliding surface overlay. Geometry remains exactly the managed reference district. This visual overlay is not a new city layout or NavMesh.
+
+## Client changes
+- Native menu with live selected-character preview and original 8-look catalogue; no server call for preview.
+- The vertical third-person camera starts at 620 cm, pitch 22 degrees and FOV 75. Mouse orbit and pitch, wheel zoom, keyboard arrows and Z/X remain available. Middle mouse switches shoulders. Vertical follow softens small steps, and the collision sweep includes camera shake. No gameplay physics changes.
+- Native HUD uses viewport-scaled score, time and target-look panels, contextual hint priority, own score delta pulses and locally visible manual lock marker. No hidden target identity or public bot labels. TAB neutralizes movement while the match continues; ESC returns to native menu.
+- Walking/running/talk-walk transitions preserve normalized skeletal animation phase. Individual idle/loop offsets come from public entity ID. No true cross-fade, IK, mocap or measured foot-sliding acceptance yet.
+- Vertical footsteps use observed grounded locomotion and the existing shared bounded voice pool. Existing conversation sound remains optional and shared.
+- Warm lighting, mild atmospheric fog and restrained color grade, no native motion blur. Rendering has not yet been profiled or approved.
+
+## Visual acceptance checklist
+Use the actual packaged native client and Docker service. F9 requests a screenshot in Unreal's Saved/Screenshots folder. Capture the menu with all 8 appearances, open street/door/roof at day lighting, dense crowd at normal distance, close character view, pair/quartet Walk & Talk, incoming parry and selected target, respawn, and terminal score. Compare 1280x720 and 1920x1080 HUD readability, mouse movement, close-wall camera, 2 consecutive training sessions. Record hardware, driver, native build SHA and resolution; capture frame time (stat unit / stat gpu) and inspect visual clipping, silhouettes, foot contact, collision/sight parity and audio. No performance target or visual approval claim without this evidence.
+
+The opt-in test-presentation checkpoint verifies real C# layout export, pure decoration geometry, source model rig and audio, and script syntax on Linux. Native C++ tests remain part of Maskyr.Native on the configured Windows runner. Actual editor import, screenshots, native build and packaging are separate gates. #132 #126 #130.
+
+## Native art revision 2 (#133)
+The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial preserved), with eight refined original meshes, 21 shared joints, 13 clips, 31 rotation samples per track, source-hash provenance and separate textile materials. Generate materials before import. Native menu graphics options, mesh-derived target portraits, private parry/audio feedback and bounded sprint dust are implemented in source. See docs/native-art-revision-2.md for packaging, options and actual native capture gate. No native render or performance acceptance implied.
+
+## District facade and daylight revision
+
+The v3 district uses material-batched procedural facades with preserved entrances and bridge passages. Lighting and exposure were retuned for outdoor and covered spaces. See [District facades and lighting](district-facades-and-lighting.md) for the pending native capture and performance checks.

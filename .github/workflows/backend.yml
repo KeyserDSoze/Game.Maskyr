@@ -1,0 +1,90 @@
+name: Backend CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/test-backend-checkpoint.txt'
+    tags:
+      - 'test-backend-*'
+      - 'test-all-*'
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore Game.Maskyr.slnx
+      - name: Build
+        run: dotnet build Game.Maskyr.slnx -c Release --no-restore
+      - name: Test
+        run: |
+          dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore --logger trx --results-directory "$GITHUB_WORKSPACE/TestResults/Domains"
+          dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --no-build --no-restore --filter "Category!=Postgres" --logger trx --results-directory "$GITHUB_WORKSPACE/TestResults/Applications"
+      - name: Require actual test results
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = [p for name in ("Domains", "Applications") for p in (pathlib.Path("TestResults") / name).rglob("*.trx")]
+          total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
+          print(f"Executed tests: {total}")
+          if total < 188:
+              raise SystemExit("Expected at least 188 executed non-Postgres tests.")
+          PY
+      - name: Docker smoke test (real PostgreSQL)
+        run: bash scripts/smoke.sh
+      - name: Require actual PostgreSQL test results
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("TestResults/Postgres").rglob("*.trx"))
+          total = sum(int(e.get("executed", "0")) for p in files for e in ET.parse(p).getroot().iter() if e.tag.rsplit("}", 1)[-1] == "Counters")
+          print(f"Executed PostgreSQL tests: {total}")
+          if total < 36:
+              raise SystemExit("Expected at least thirty-six executed PostgreSQL integration tests.")
+          PY
+      - name: Unreal report gate contract tests
+        run: python3 scripts/test-unreal-report.py
+      - name: Unreal procedural audio contract tests
+        run: python3 scripts/test-unreal-audio.py
+      - name: Unreal surface map and benchmark report tests
+        run: |
+          python3 scripts/test-unreal-materials.py
+          python3 scripts/test-unreal-benchmark.py
+          python3 scripts/test-unreal-skeletal.py
+          python3 scripts/test-unreal-layout.py
+      - name: Unreal private result and lobby contract tests
+        run: |
+          python3 scripts/test-unreal-results.py
+          python3 scripts/test-unreal-lobby.py
+      - name: Unreal menu contract tests
+        run: python3 scripts/test-unreal-menu.py
+      - name: Unreal local rendezvous contract tests
+        run: python3 scripts/test-unreal-rendezvous.py
+      - name: Unreal local launcher contract tests
+        run: python3 scripts/test-unreal-local.py
+      - name: Local login helper unit test
+        run: python3 scripts/test-local-login.py
+      - name: Local OIDC and four-client multiplayer process smoke test
+        run: bash scripts/smoke-identity.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults/
+          if-no-files-found: warn
+
+      - name: Original skinned character model pack regression
+        run: node art/characters/test-model-pack.mjs

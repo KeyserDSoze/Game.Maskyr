@@ -1,0 +1,124 @@
+"""Deterministic plan for the CC0 Renaissance character pack (Quaternius Universal Base Characters,
+Modular Outfits - Fantasy [Standard] and Universal Animation Libraries 1/2).
+
+Pure data and validation; Blender and Unreal scripts consume it, so every layer agrees on names.
+"""
+from pathlib import Path
+
+VERSION=1
+PACK="GeneratedRenaissanceV1"
+# The fifteen client clips as the previous pack, each backed by one Quaternius action.
+CLIPS={
+    "idle":("UAL1","Idle_Loop"),
+    "walk":("UAL1","Walk_Loop"),
+    "run":("UAL1","Jog_Fwd_Loop"),
+    # A straight thrust with the dagger in the fist; peaks at 30 % of the clip.
+    "strike":("UAL1","Punch_Cross"),
+    "hit":("UAL1","Hit_Chest"),
+    "down":("UAL1","Death01"),
+    "respawn":("UAL2","LayToIdle"),
+    "parry":("UAL2","Sword_Block"),
+    "climb":("UAL2","ClimbUp_1m"),
+    "jump":("UAL2","NinjaJump_Idle_Loop"),
+    "jump_start":("UAL2","NinjaJump_Start"),
+    "land":("UAL2","NinjaJump_Land"),
+    "stun":("UAL2","Hit_Knockback"),
+    "talk_idle":("UAL1","Idle_Talking_Loop"),
+    "talk_walk":("UAL1","Walk_Formal_Loop"),
+}
+# Bones whose base-body skin is hidden under each outfit part to avoid skin poking through cloth.
+COVERED={
+    "Body":("spine_01","spine_02","spine_03","pelvis","clavicle_l","clavicle_r"),
+    "Arms":("upperarm_l","upperarm_r","lowerarm_l","lowerarm_r"),
+    "Legs":("thigh_l","thigh_r","calf_l","calf_r"),
+    "Feet":("foot_l","foot_r","ball_l","ball_r"),
+}
+# Body slots are the only material slot names the Unreal importer accepts.
+# Per-texture lift: the black Ranger variant needs more help than the brown and green ones.
+OUTFIT_LIFT={("Peasant",1):(2.7,2.7,2.7),("Peasant",2):(3.1,3.1,3.1),("Peasant",3):(2.7,2.7,2.7),
+             ("Ranger",1):(2.9,2.9,2.9),("Ranger",2):(3.9,3.9,3.9),("Ranger",3):(2.9,2.9,2.9)}
+SLOTS=("Skin","Eyes","Hair1","Hair2","Outfit")
+
+def _identity(name,sex,skin_tint,outfit,variant,parts,hair,hair_tint):
+    # The packs' "Light"/"Dark" skins differ only in underwear colour, so skin tone is a material tint.
+    return {"name":name,"sex":sex,"skin":"Light","skinTint":tuple(skin_tint),"outfit":outfit,"variant":variant,
+            "parts":tuple(parts),"hair":hair,"hairTint":tuple(hair_tint)}
+
+IDENTITIES=(
+    _identity("noble","Male",(1.0,.9,.84),"Ranger",3,("Body","Legs","Feet_Boots","Arms"),"Hair_SimpleParted",(.12,.07,.04)),
+    _identity("alchemist","Female",(.95,.82,.72),"Peasant",3,("Body","Legs","Feet","Arms"),"Hair_Buns",(.45,.16,.06)),
+    _identity("mercenary","Male",(.62,.45,.35),"Ranger",1,("Body","Body_Belts","Legs","Feet_Boots","Feet_KneePads","Arms_Bracer","Acc_Pauldron"),"Hair_Buzzed",(.03,.025,.02)),
+    _identity("phantom","Male",(.88,.86,.9),"Ranger",2,("Body","Legs","Feet_Boots","Arms","Head_Hood"),None,(.05,.05,.06)),
+    _identity("merchant","Male",(.8,.62,.48),"Peasant",1,("Body","Legs","Feet","Arms"),"Hair_SimpleParted",(.22,.12,.06)),
+    _identity("scholar","Female",(.55,.4,.31),"Peasant",2,("Body","Legs","Feet","Arms"),"Hair_Long",(.04,.03,.025)),
+    _identity("artisan","Male",(.72,.55,.42),"Peasant",3,("Body","Legs","Feet","Arms"),"Hair_Buzzed",(.05,.04,.03)),
+    _identity("pilgrim","Female",(1.0,.88,.8),"Ranger",3,("Body","Legs","Feet_Boots","Arms","Head_Hood"),None,(.3,.2,.1)),
+)
+NAMES=tuple(i["name"] for i in IDENTITIES)
+
+def part_stem(identity,part):
+    sex,family=identity["sex"],identity["outfit"]
+    # The female pack names two parts differently from the male one.
+    if sex=="Female":
+        part={"Acc_Pauldron":"Acc_Pauldrons","Feet_KneePads":"Feet_Kneepads"}.get(part,part)
+    return f"{sex}_{family}_{part}"
+
+def covered_bones(identity):
+    bones=set()
+    for part in identity["parts"]:
+        kind=part.split("_")[0]
+        if kind in COVERED and part in ("Body","Arms","Legs","Feet","Feet_Boots"):bones.update(COVERED[kind])
+    # Peasant sleeves stop at the elbow, so the forearm skin must stay.
+    if identity["outfit"]=="Peasant":bones-={"lowerarm_l","lowerarm_r"}
+    return tuple(sorted(bones))
+
+def textures(source_root):
+    """Source texture files, keyed by the short name the Unreal importer expects."""
+    root=Path(source_root)
+    base=root/"UniversalBaseCharacters-Standard/Universal Base Characters[Standard]/Base Characters"
+    outfit=root/"ModularOutfitsFantasy-Standard/Modular Character Outfits - Fantasy[Standard]/Textures"
+    ue=base/"Godot - UE"
+    table={
+        "Skin_Male_Light":(base/"Textures/T_Superhero_Male_Ligh.png",2048),
+        "Skin_Male_Dark":(ue/"T_Superhero_Male_Dark.png",2048),
+        "Skin_Male_Normal":(ue/"T_Superhero_Male_Normal.png",2048),
+        "Skin_Male_Rough":(ue/"T_Superhero_Male_Roughness.png",2048),
+        "Skin_Female_Light":(base/"Textures/T_Superhero_Female_Light_BaseColor.png",2048),
+        "Skin_Female_Dark":(ue/"T_Superhero_Female_Dark_BaseColor.png",2048),
+        "Skin_Female_Normal":(ue/"T_Superhero_Female_Normal.png",2048),
+        "Skin_Female_Rough":(ue/"T_Superhero_Female_Roughness.png",2048),
+        "Hair1_Base":(ue/"T_Hair_1_BaseColor.png",1024),"Hair1_Normal":(ue/"T_Hair_1_Normal.png",1024),
+        "Hair2_Base":(ue/"T_Hair_2_BaseColor.png",1024),"Hair2_Normal":(ue/"T_Hair_2_Normal.png",1024),
+        "Eyes_Base":(ue/"T_Eye_Brown.png",512),"Eyes_Normal":(ue/"T_Eye_Normal.png",512),
+    }
+    for family in ("Peasant","Ranger"):
+        folder=outfit/family
+        table[f"{family}_Base1"]=(folder/f"T_{family}_BaseColor.png",2048)
+        table[f"{family}_Base2"]=(folder/f"T_{family}_2_BaseColor.png",2048)
+        table[f"{family}_Base3"]=(folder/f"T_{family}_3_BaseColor.png",2048)
+        table[f"{family}_Normal"]=(folder/"Normals-UnrealEngine"/f"T_{family}_Normal.png",2048)
+        table[f"{family}_ORM"]=(folder/f"T_{family}_ORM.png",2048)
+    return table
+
+def slot_textures(identity):
+    """Texture names bound to each material slot of one identity."""
+    sex,family=identity["sex"],identity["outfit"]
+    return {
+        "Skin":{"base":f"Skin_{sex}_{identity['skin']}","normal":f"Skin_{sex}_Normal","rough":f"Skin_{sex}_Rough","tint":identity["skinTint"]},
+        "Eyes":{"base":"Eyes_Base","normal":"Eyes_Normal"},
+        "Hair1":{"base":"Hair1_Base","normal":"Hair1_Normal","tint":identity["hairTint"]},
+        "Hair2":{"base":"Hair2_Base","normal":"Hair2_Normal","tint":identity["hairTint"]},
+        # The pack's albedo averages about 70/255 and expects a bright grade, so outfits are lifted by a tint.
+        "Outfit":{"base":f"{family}_Base{identity['variant']}","normal":f"{family}_Normal","orm":f"{family}_ORM",
+                  "tint":OUTFIT_LIFT[(identity["outfit"],identity["variant"])]},
+    }
+
+def validate():
+    if len(NAMES)!=8 or len(set(NAMES))!=8:raise ValueError("Eight unique identities required")
+    for i in IDENTITIES:
+        if i["sex"] not in ("Male","Female") or i["skin"]!="Light" or i["variant"] not in (1,2,3):
+            raise ValueError("Invalid identity: "+i["name"])
+        if i["outfit"] not in ("Peasant","Ranger") or "Body" not in i["parts"] or "Legs" not in i["parts"]:
+            raise ValueError("Incomplete outfit: "+i["name"])
+    if len(CLIPS)!=15:raise ValueError("Fifteen clips required")
+    return True

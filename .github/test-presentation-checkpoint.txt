@@ -1,0 +1,10 @@
+test-presentation-20261215-native-polish-132
+Feature revision: 32da932e2b3d776835e43c5547bccc01705a996f
+
+Retry after absolute layout export path correction and native target marker.
+
+20261215 art revision 2: tailored models, material families, mesh portraits, audio, settings and bounded dust.
+Feature revision: 6adafeb674c38a84c96f8fe2854c4e20fde73377
+
+Final source gate: revision-two asset path consistency, import provenance, native capture script.
+Feature revision: 63b0e1c6188561f425011aaacaa1031b7292d2c9

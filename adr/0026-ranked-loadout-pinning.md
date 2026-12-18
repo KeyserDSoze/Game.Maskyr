@@ -1,0 +1,5 @@
+# ADR 0026 — Immutable ranked loadout preparation
+
+Migration 9 stores a private immutable loadout snapshot for each exact ranked roster slot. Internal IRankedLoadoutPinning accepts only an existing allocated Deathmatch ranked roster with four members, before admission and within its lease; policy version must match current catalog. Reuse the loadout store's transaction-scoped eligibility read, lock player rows in database UUID order under the match advisory lock, resolve safe starter fallback, then insert all four selections atomically. Retry returns the stored snapshot; subsequent profile changes cannot alter the pinned selection. Partial/inconsistent historical pins fail closed.
+
+This port does not create live ranked matches, issue tickets, enable ranked admissions, call settlement or award XP. No HTTP endpoint or public queue for ranked. The future trusted allocator/admission/result protocol must require these pins, independently authorize each worker/match, authenticate start/finish proof and define anti-farming/disconnect policy. Existing settlement fixtures remain internal test-only. See #6 #19 #22 #30.

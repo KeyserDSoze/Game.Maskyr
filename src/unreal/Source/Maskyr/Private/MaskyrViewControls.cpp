@@ -1,0 +1,132 @@
+#include "MaskyrViewControls.h"
+
+void FMaskyrViewControls::MouseOrbit(double X,double Y)
+{
+    if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
+    // Mouse deltas apply immediately; free look uses a slightly faster orbit.
+    const double Speed=bFreeLook?1.35:1.;
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*1.15*Speed);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.45,15.,65.);
+}
+void FMaskyrViewControls::UpdateShoulder(double Dt)
+{
+    if(!FMath::IsFinite(Dt)||Dt<=0)return;
+    const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+    Shoulder=FMath::Lerp(Shoulder,ShoulderTarget,Alpha);
+}
+FVector FMaskyrViewControls::ShoulderPosition(const FVector& Position) const
+{
+    const double A=FMath::DegreesToRadians(Yaw);
+    return Position+FVector(-FMath::Sin(A),FMath::Cos(A),0)*55.*Shoulder;
+}
+FVector FMaskyrViewControls::ShoulderFocus(const FVector& Focus) const
+{
+    const double A=FMath::DegreesToRadians(Yaw);
+    return Focus+FVector(-FMath::Sin(A),FMath::Cos(A),0)*24.*Shoulder;
+}
+FVector FMaskyrCameraFollow::Update(const FVector& Target,double Dt,bool bSnap)
+{
+    if(Target.ContainsNaN())return FVector::ZeroVector;
+    if(!bReady||bSnap)Height=Target.Z;
+    else if(FMath::IsFinite(Dt)&&Dt>0)
+    {
+        const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+        Height=FMath::Clamp(FMath::Lerp(Height,Target.Z,Alpha),Target.Z-35.,Target.Z+35.);
+    }
+    bReady=true;
+    return FVector(Target.X,Target.Y,Height);
+}
+void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
+{
+    if(bMenu){bFreeLook=false;return;}
+    if(bHeld&&!bFreeLook){bFreeLook=true;MoveYaw=Yaw;return;}
+    if(bHeld||!bFreeLook)return;
+    const double Delta=FMath::FindDeltaAngleDegrees(Yaw,MoveYaw);
+    if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;bFreeLook=false;return;}
+    Yaw=FMath::UnwindDegrees(Yaw+Delta*FMath::Clamp(Dt*18.,0.,1.));
+}
+double FMaskyrViewControls::LookOffset(double BodyYaw,double CameraYaw,double Limit)
+{
+    if(!FMath::IsFinite(BodyYaw)||!FMath::IsFinite(CameraYaw))return 0.;
+    return FMath::Clamp(FMath::FindDeltaAngleDegrees(BodyYaw,CameraYaw),-Limit,Limit);
+}
+FVector FMaskyrCameraMotion::Resolve(const FVector& Focus,const FVector& Desired,double ClearFraction,double Dt,bool bSnap)
+{
+    if(Focus.ContainsNaN()||Desired.ContainsNaN())return FVector::ZeroVector;
+    const double Clear=FMath::IsFinite(ClearFraction)?FMath::Clamp(ClearFraction,0.,1.):0.;
+    const double Step=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.1):0.;
+    if(!bReady||bSnap||Clear<Fraction)Fraction=Clear;
+    else Fraction=FMath::Min(Clear,FMath::Lerp(Fraction,Clear,1.-FMath::Exp(-5.*Step)));
+    bReady=true;
+    return FMath::Lerp(Focus,Desired,Fraction);
+}
+void FMaskyrViewControls::Adjust(double Orbit,double Zoom,double Seconds)
+{
+    if(!FMath::IsFinite(Orbit)||!FMath::IsFinite(Zoom)||!FMath::IsFinite(Seconds)||Seconds<0||bMenu)return;
+    const double Dt=FMath::Min(Seconds,1000.0);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(Orbit,-1.0,1.0)*100.0*Dt);
+    Distance=FMath::Clamp(Distance+FMath::Clamp(Zoom,-1.0,1.0)*500.0*Dt,450.0,1400.0);
+}
+FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bool bRun) const
+{
+    if(!bFocused||bMenu||!FMath::IsFinite(Forward)||!FMath::IsFinite(Right))return FVector2D::ZeroVector;
+    const double A=FMath::DegreesToRadians(EffectiveMoveYaw());
+    const FVector2D F(FMath::Cos(A),FMath::Sin(A)),R(-F.Y,F.X);
+    const FVector2D V=F*FMath::Clamp(Forward,-1.0,1.0)+R*FMath::Clamp(Right,-1.0,1.0);
+    return (V.SizeSquared()>1.0?V.GetSafeNormal():V)*(bRun?1.0:1.5/3.2);
+}
+FVector FMaskyrViewControls::Camera(const FVector& Focus) const
+{
+    const double A=FMath::DegreesToRadians(Yaw);
+    return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*FMath::Tan(FMath::DegreesToRadians(Pitch)));
+}
+
+bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C)
+{
+    if(Own<=0||C.Id<=0||C.Id==Own||!C.bVisible||Position.ContainsNaN()||C.Position.ContainsNaN())return false;
+    const double Distance=(C.Position-Position).SizeSquared();
+    return Distance>=.000001&&Distance<=16.0*16.0;
+}
+int32 FMaskyrViewControls::ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates)
+{
+    if(!FMath::IsFinite(Yaw))return 0;
+    const double A=FMath::DegreesToRadians(Yaw);
+    const FVector2D Forward(FMath::Cos(A),FMath::Sin(A));
+    int32 Id=0;double Best=-1,Nearest=0;
+    for(const auto& C:Candidates)
+    {
+        if(!RetainLock(Own,Position,C))continue;
+        const FVector2D Delta=C.Position-Position;const double Distance=Delta.Size();
+        if(Distance>12.0)continue;
+        const double Alignment=FVector2D::DotProduct(Delta/Distance,Forward);
+        if(Alignment<.65)continue;
+        if(!Id||Alignment>Best||(Alignment==Best&&(Distance<Nearest||(Distance==Nearest&&C.Id<Id))))
+        {Id=C.Id;Best=Alignment;Nearest=Distance;}
+    }
+    return Id;
+}
+int32 FMaskyrViewControls::ChooseSocial(int32 Own,const FVector2D& Position,double Yaw,int32 Locked,TArrayView<const FMaskyrLockCandidate> Candidates)
+{
+    TArray<FMaskyrLockCandidate> Nearby;
+    for(const auto& C:Candidates)
+        if(RetainLock(Own,Position,C)&&(C.Position-Position).SizeSquared()<=2.4*2.4)
+        {
+            if(Locked&&C.Id==Locked)return Locked;
+            Nearby.Add(C);
+        }
+    return Locked?0:ChooseLock(Own,Position,Yaw,Nearby);
+}
+FVector FMaskyrViewControls::LockFocus(const FVector& Own,const FVector& Target) const
+{
+    if(Own.ContainsNaN()||Target.ContainsNaN())return Own;
+    return Own+((Target-Own)*.5).GetClampedToMaxSize(300.0);
+}
+void FMaskyrViewControls::AssistYaw(const FVector& Own,const FVector& Target,double Dt)
+{
+    if(bMenu||Own.ContainsNaN()||Target.ContainsNaN()||!FMath::IsFinite(Dt)||Dt<=0)return;
+    const FVector Delta=Target-Own;
+    if(Delta.SizeSquared2D()<1)return;
+    const double Desired=FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X));
+    const double Limit=120*FMath::Min(Dt,.25);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,Desired),-Limit,Limit));
+}

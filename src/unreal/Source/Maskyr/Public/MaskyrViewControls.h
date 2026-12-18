@@ -1,0 +1,57 @@
+#pragma once
+#include "CoreMinimal.h"
+
+struct FMaskyrLockCandidate
+{
+    int32 Id=0;
+    FVector2D Position=FVector2D::ZeroVector; // metres
+    bool bVisible=false; // includes conservative local geometry check
+};
+
+// Local presentation only. Protocol axes remain in world coordinates.
+struct FMaskyrViewControls
+{
+    double Yaw=45.0,Distance=620.0,Pitch=22.0;
+    bool bMenu=false,bDiagnostics=false;
+    // Free look: the camera orbits freely while movement stays latched to the heading held when it began.
+    bool bFreeLook=false;
+    double MoveYaw=45.0;
+    // Held = look around; released = the camera swings back to the latched heading and movement resumes relative to it.
+    void UpdateFreeLook(bool bHeld,double Dt);
+    double EffectiveMoveYaw()const{return bFreeLook?MoveYaw:Yaw;}
+    void MouseOrbit(double X,double Y);
+    // Shoulder changes are local to the camera and never change movement axes.
+    double Shoulder=1.,ShoulderTarget=1.;
+    void SwapShoulder(){ShoulderTarget=-ShoulderTarget;}
+    void UpdateShoulder(double Dt);
+    FVector ShoulderPosition(const FVector& Position) const;
+    FVector ShoulderFocus(const FVector& Focus) const;
+    // Angle in degrees from a body heading to the camera heading, limited to the neck and spine range.
+    static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
+    void Adjust(double Orbit,double Zoom,double Seconds);
+    FVector2D Axes(double Forward,double Right,bool bFocused,bool bRun=true) const;
+    static int32 ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates);
+    static int32 ChooseSocial(int32 Own,const FVector2D& Position,double Yaw,int32 Locked,TArrayView<const FMaskyrLockCandidate> Candidates);
+    static bool RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& Candidate);
+    FVector LockFocus(const FVector& Own,const FVector& Target) const;
+    void AssistYaw(const FVector& Own,const FVector& Target,double Dt);
+    FVector Camera(const FVector& Focus) const;
+};
+
+ // Pure presentation state. Retraction is immediate, extension is damped.
+struct FMaskyrCameraMotion
+{
+    double Fraction=1;
+    bool bReady=false;
+    void Reset(){Fraction=1;bReady=false;}
+    FVector Resolve(const FVector& Focus,const FVector& Desired,double ClearFraction,double Dt,bool bSnap);
+};
+
+// Follow horizontal movement immediately while softening small vertical steps.
+struct FMaskyrCameraFollow
+{
+    double Height=0.;
+    bool bReady=false;
+    void Reset(){bReady=false;}
+    FVector Update(const FVector& Target,double Dt,bool bSnap);
+};

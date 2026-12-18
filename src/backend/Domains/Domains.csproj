@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Game.Maskyr.Domains</RootNamespace>
+    <AssemblyName>Game.Maskyr.Domains</AssemblyName>
+  </PropertyGroup>
+</Project>

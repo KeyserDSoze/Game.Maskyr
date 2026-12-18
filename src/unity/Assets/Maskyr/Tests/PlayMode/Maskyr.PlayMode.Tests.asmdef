@@ -1,0 +1,10 @@
+{
+  "name": "Maskyr.PlayMode.Tests",
+  "references": [
+    "Maskyr.Runtime"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

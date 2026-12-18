@@ -1,0 +1,7 @@
+# ADR 0090 — Standalone one-human training MVP
+
+Use the existing VerticalPracticeArena with three internal participant controllers and one external human slot. Controllers receive only own private state and a bounded public observation filtered by physical sight; submit normal VerticalIntent commands. No bot role fields in public body data. Human transport cannot submit for bot slots. This is deterministic seeded game AI, not an external LLM. Default to Deathmatch, eight minutes, eight eligible appearances and configurable 4/6/8 local palette.
+
+Use an exclusive local MatchHarness entrypoint, no auth services, database, ranked/progression or fake multiplayer admissions. Launcher passes a random one-use key in environment and browser fragment (not query or command line); restrict HTTP/WebSocket to loopback host and origin. One session, no reconnect, one external peer. Preserve standard v2 frame schema; final authenticated local results are separate. Browser overhead client is a developer gameplay proof, Unreal one-window client uses the same managed reference world. Native physics/visual acceptance remain separate.
+
+Test-first bot, session and launcher contracts; a dedicated opt-in checkpoint avoids automatic CI for ordinary changes. Later improve bot reasoning, route planning, training difficulty, native provider, full game mode support and menu integration without coupling domain to rendering. #127.

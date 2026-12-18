@@ -1,0 +1,18 @@
+# Local development game stack overlay; no public training or production endpoints.
+services:
+  training:
+    build:
+      context: ..
+      dockerfile: src/tools/MatchHarness/Dockerfile
+    ports:
+      - "127.0.0.1:8099:8099"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8099/health/training"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+    init: true
+    networks: [training-local]
+networks:
+  training-local:
+    driver: bridge

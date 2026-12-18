@@ -1,0 +1,5 @@
+# ADR 0042 — Managed match XP writer boundary
+
+The standalone per-player XP persistence port predates managed match allocation. Although it is not exposed through HTTP DI, allowing it to accept managed match IDs bypasses the authoritative whole-roster invariant. Acquire the shared matchmaking advisory transaction lock before inspecting the managed ID and before locking the player XP row. Reject any managed match ID regardless of kind or state. Keep standalone legacy persistence/replay for unmanaged IDs and the internal within-transaction writer for authoritative whole-roster settlement.
+
+Partial XP ledger or ranked result rows on an allocated match are anomalous. Reject new scoped issue, start, abort and completion instead of mutating the match, including partial draws with no XP. Existing expiry reconciliation already skips these rows. Completed authoritative replay still returns historical awards. No migration or retroactive data repair; investigation is explicit. Tests create anomalous data directly in isolated PostgreSQL fixtures, never through an authorized application writer. See #43 #32 #22 #36 #30.

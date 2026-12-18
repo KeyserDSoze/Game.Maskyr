@@ -1,0 +1,395 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Maskyr.Rules
+{
+    // Metres. X/Z remain horizontal as in v1; Height is independent, not a floor ID.
+    public readonly struct SpatialPoint:IEquatable<SpatialPoint>
+    {
+        public readonly float X,Z,Height;
+        public SpatialPoint(float x,float z,float height){X=x;Z=z;Height=height;}
+        public bool Finite=>!float.IsNaN(X)&&!float.IsInfinity(X)&&!float.IsNaN(Z)&&!float.IsInfinity(Z)&&
+            !float.IsNaN(Height)&&!float.IsInfinity(Height);
+        public float HorizontalLength=>(float)Math.Sqrt(X*X+Z*Z);
+        public float Distance(SpatialPoint p)
+        {double x=X-p.X,z=Z-p.Z,h=Height-p.Height;return (float)Math.Sqrt(x*x+z*z+h*h);}
+        public SpatialPoint Toward(SpatialPoint p,float t)=>new SpatialPoint(X+(p.X-X)*t,Z+(p.Z-Z)*t,Height+(p.Height-Height)*t);
+        public bool Equals(SpatialPoint other)=>X.Equals(other.X)&&Z.Equals(other.Z)&&Height.Equals(other.Height);
+#nullable enable
+        public override bool Equals(object? obj)=>obj is SpatialPoint p&&Equals(p);
+#nullable restore
+        public override int GetHashCode()=>unchecked((X.GetHashCode()*397^Z.GetHashCode())*397^Height.GetHashCode());
+    }
+    public readonly struct SpatialBounds
+    {
+        public readonly float MinX,MaxX,MinZ,MaxZ,MinHeight,MaxHeight;
+        public SpatialBounds(float minX,float maxX,float minZ,float maxZ,float minHeight,float maxHeight)
+        {
+            if(!new SpatialPoint(minX,minZ,minHeight).Finite||!new SpatialPoint(maxX,maxZ,maxHeight).Finite||
+               !(maxX>minX&&maxX-minX<=500&&maxZ>minZ&&maxZ-minZ<=500&&maxHeight>minHeight&&maxHeight-minHeight<=100))
+                throw new ArgumentException("Invalid bounded spatial map.");
+            MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;MinHeight=minHeight;MaxHeight=maxHeight;
+        }
+        public bool Contains(SpatialPoint p)=>p.Finite&&p.X>=MinX&&p.X<=MaxX&&p.Z>=MinZ&&p.Z<=MaxZ&&p.Height>=MinHeight&&p.Height<=MaxHeight;
+        public bool Valid=>MaxX>MinX&&MaxZ>MinZ&&MaxHeight>MinHeight;
+    }
+    // A logical walk region, never a substitute for collision or floor support.
+    public readonly struct WalkSurface
+    {
+        public readonly int Id;
+        public readonly float MinX,MaxX,MinZ,MaxZ,Height;
+        public WalkSurface(int id,float minX,float maxX,float minZ,float maxZ,float height)
+        {
+            if(id<=0||!new SpatialPoint(minX,minZ,height).Finite||!new SpatialPoint(maxX,maxZ,height).Finite||
+               !(maxX>minX&&maxZ>minZ))throw new ArgumentException("Invalid walk surface.");
+            Id=id;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;
+        }
+        public bool Contains(SpatialPoint p)=>p.Finite&&Math.Abs(p.Height-Height)<=.001f&&p.X>=MinX&&p.X<=MaxX&&p.Z>=MinZ&&p.Z<=MaxZ;
+        public bool Inside(SpatialBounds bounds)=>Id>0&&MaxX>MinX&&MaxZ>MinZ&&
+            bounds.Contains(new SpatialPoint(MinX,MinZ,Height))&&bounds.Contains(new SpatialPoint(MaxX,MaxZ,Height));
+    }
+    public enum TraversalKind {Door,Climb,Jump,Hatch,Drop}
+    public sealed class TraversalLink
+    {
+        public readonly int Id,From,To,DurationTicks;
+        public readonly TraversalKind Kind;
+        public readonly SpatialPoint Entry,Exit;
+        // Unit vector from the wall toward open air for wall climbs; zero for every other link.
+        public (float X,float Z) Outward {get;internal set;}
+        private readonly SpatialPoint[] via;
+        public TraversalLink(int id,int from,int to,TraversalKind kind,SpatialPoint entry,SpatialPoint exit,int durationTicks,params SpatialPoint[] waypoints)
+        {
+            if(id<=0||from<=0||to<=0||!Enum.IsDefined(typeof(TraversalKind),kind)||!entry.Finite||!exit.Finite||
+               durationTicks<1||durationTicks>300||waypoints==null||waypoints.Length>8||waypoints.Any(p=>!p.Finite)||
+               (from==to&&kind!=TraversalKind.Jump))throw new ArgumentException("Invalid traversal link.");
+            float h=exit.Height-entry.Height,dist=entry.Distance(exit);
+            bool valid=kind==TraversalKind.Door?Math.Abs(h)<=.2f&&dist<=4.5f&&dist>.05f:
+                kind==TraversalKind.Climb?Math.Abs(h)>=.25f&&Math.Abs(h)<=12&&dist<=14:
+                kind==TraversalKind.Jump?Math.Abs(h)<=2.5f&&dist<=5&&dist>.05f:
+                h<=-.25f&&h>=-14&&dist<=16;
+            if(!valid)throw new ArgumentException("Unsupported traversal geometry.");
+            Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
+        }
+        internal SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
+        internal bool Inside(SpatialBounds bounds)=>bounds.Contains(Entry)&&bounds.Contains(Exit)&&via.All(bounds.Contains);
+    }
+    public sealed class TraversalMap
+    {
+        private readonly Dictionary<int,WalkSurface> surfaces=new();
+        private readonly Dictionary<int,TraversalLink> links=new();
+        public readonly string Id;
+        public readonly SpatialBounds Bounds;
+        public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions)
+        {
+            if(string.IsNullOrWhiteSpace(id)||id.Length>64||!bounds.Valid)throw new ArgumentException("Invalid map.");
+            Id=id;Bounds=bounds;
+            foreach(var surface in regions)
+            {
+                if(surfaces.Count>=4096||!surface.Inside(bounds)||surfaces.ContainsKey(surface.Id))throw new ArgumentException("Invalid surface.");
+                surfaces.Add(surface.Id,surface);
+            }
+            if(surfaces.Count==0)throw new ArgumentException("Empty map.");
+            foreach(var link in transitions)
+            {
+                if(link==null||links.Count>=16384||links.ContainsKey(link.Id)||!link.Inside(bounds)||
+                   !Contains(link.From,link.Entry)||!Contains(link.To,link.Exit))throw new ArgumentException("Invalid traversal anchors.");
+                links.Add(link.Id,link);
+            }
+        }
+        public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
+        // Candidate support levels crossed during a descending sweep, highest first.
+        internal IEnumerable<WalkSurface> LandingSurfaces(SpatialPoint from,SpatialPoint to)=>
+            surfaces.Values.Where(s=>s.Height<=from.Height+.001f&&s.Height>=to.Height-.001f)
+                .OrderByDescending(s=>s.Height).ThenBy(s=>s.Id);
+#nullable enable
+        public bool TryLink(int id,out TraversalLink? link)=>links.TryGetValue(id,out link);
+        internal IEnumerable<TraversalLink> LinksFrom(int surface)=>links.Values.Where(l=>l.From==surface).OrderBy(l=>l.Id);
+#nullable restore
+    }
+    // Trusted engine boundary. TrySweep must be atomic: on false the capsule stays at from.
+    // HasSupport checks actual support at the candidate foot position, without moving the body.
+    public interface ISpatialTraversalWorld
+    {
+        bool TrySweep(int entity,SpatialPoint from,SpatialPoint to);
+        bool HasSupport(int entity,SpatialPoint point);
+    }
+    public enum TraversalState {Grounded,Traversing,Interrupted,Airborne}
+    // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
+    public sealed class TraversalBody
+    {
+        public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
+        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,RunGrabReach=3.4f,AutoClimbReach=1.6f,AutoDoorReach=.6f,GrabStandingReach=1.2f;
+        private readonly int entity;
+        private readonly TraversalMap map;
+        private readonly ISpatialTraversalWorld world;
+        private SpatialPoint[] path=Array.Empty<SpatialPoint>();
+        private float[] cumulative=Array.Empty<float>();
+        private int progress,duration,destination,jumpTick;
+        private TraversalKind activeKind;
+        private SpatialPoint activeEntry,activeExit;
+        private (float X,float Z) activeOutward;
+        private JumpArc jump;
+        private float jumpVelocityX,jumpVelocityZ;
+        private float fallVelocity,velocityX,velocityZ;
+        // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
+        public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
+        private float speedScale=1f;
+        public SpatialPoint Position {get;private set;}
+        public int SurfaceId {get;private set;}
+        public TraversalState State {get;private set;}
+        public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
+        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start)
+        {
+            this.map=map??throw new ArgumentNullException(nameof(map));
+            this.world=world??throw new ArgumentNullException(nameof(world));
+            if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
+            entity=id;SurfaceId=surface;Position=start;
+        }
+        public bool TryWalk(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
+            float length=(float)Math.Sqrt(x*x+z*z),step=(running?RunSpeed:WalkSpeed)/AuthoritativeArena.TickRate;
+            if(length>1){x/=length;z/=length;}
+            var next=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height);
+            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))return false;
+            Position=next;return true;
+        }
+        public void Halt(){velocityX=velocityZ=0;}
+        // Player locomotion: bounded acceleration gives starts, stops and turns weight; collision removes momentum.
+        public bool TryDrive(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(length>1){x/=length;z/=length;length=1;}
+            float top=(running?RunSpeed:WalkSpeed)*speedScale,targetSpeed=top*length,tx=x*top,tz=z*top;
+            float dt=1f/AuthoritativeArena.TickRate,dx=tx-velocityX,dz=tz-velocityZ;
+            float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=(targetSpeed>=HorizontalSpeed?Acceleration:Deceleration)*dt;
+            if(delta<=limit){velocityX=tx;velocityZ=tz;}
+            else{velocityX+=dx/delta*limit;velocityZ+=dz/delta*limit;}
+            if(targetSpeed==0&&HorizontalSpeed<.02f)Halt();
+            var next=new SpatialPoint(Position.X+velocityX*dt,Position.Z+velocityZ*dt,Position.Height);
+            if(next.Equals(Position))return false;
+            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))
+            {Halt();return false;}
+            Position=next;return true;
+        }
+        public bool TryStart(int linkId)
+        {
+            if(State!=TraversalState.Grounded||!map.TryLink(linkId,out var link)||link==null||
+               link.From!=SurfaceId||Position.Distance(link.Entry)>(link.Kind==TraversalKind.Climb?ClimbEntryRadius:
+                   link.Kind==TraversalKind.Drop?DropEntryRadius:DefaultEntryRadius)||
+               !world.HasSupport(entity,Position))return false;
+            return Begin(link);
+        }
+        // A jump toward a nearby authored ledge grabs it instead of leaping: only explicit climb links, never free-climb.
+        public bool TryGrab(float x,float z,bool running=false)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            var best=PickClimb(x,z,input,running?RunGrabReach:GrabReach,input<=.2f?GrabStandingReach:float.MaxValue,.5f);
+            return best!=null&&Begin(best);
+        }
+        // Running straight at an authored climb commits to it without a jump press.
+        public bool TryAutoClimb(float x,float z,bool running)
+        {
+            if(!running||State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(input<.7f)return false;
+            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f);
+            return best!=null&&Begin(best);
+        }
+        // Walking into a doorway or a bridge mouth crosses it without pressing the traverse key.
+        public bool TryAutoDoor(float x,float z)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(input<.3f)return false;
+            TraversalLink? best=null;float bestDistance=float.MaxValue;
+            foreach(var link in map.LinksFrom(SurfaceId))
+            {
+                if(link.Kind!=TraversalKind.Door||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
+                float ex=link.Entry.X-Position.X,ez=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(ex*ex+ez*ez);
+                float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d>AutoDoorReach||length<.1f||(dx*x+dz*z)/(length*input)<.7f)continue;
+                if(d<bestDistance){best=link;bestDistance=d;}
+            }
+            return best!=null&&Begin(best);
+        }
+        // Magnetism: among reachable climbs ahead of the input, prefer the best aligned one, then the nearest.
+        private TraversalLink? PickClimb(float x,float z,float input,float reach,float standingReach,float minAlignment)
+        {
+            TraversalLink? best=null;float bestScore=float.MaxValue;
+            foreach(var link in map.LinksFrom(SurfaceId))
+            {
+                if(link.Kind!=TraversalKind.Climb||link.Exit.Height-link.Entry.Height<.25f||
+                   Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
+                float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d>reach||d>standingReach)continue;
+                float alignment=1;
+                if(input>.2f&&d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<minAlignment)continue;}
+                float score=d*(2-alignment);
+                if(score<bestScore){best=link;bestScore=score;}
+            }
+            return best;
+        }
+        // Pressing away from the wall while hanging on a climb lets go; the normal bounded fall then lands on real support.
+        public bool TryReleaseGrip(float x,float z)
+        {
+            if(State!=TraversalState.Traversing||activeKind!=TraversalKind.Climb||progress<4||progress>duration-4||
+               activeExit.Height-activeEntry.Height<.25f)return false;
+            float nx=activeOutward.X,nz=activeOutward.Z,wall=(float)Math.Sqrt(nx*nx+nz*nz);
+            if(wall<.5f){nx=activeEntry.X-activeExit.X;nz=activeEntry.Z-activeExit.Z;wall=(float)Math.Sqrt(nx*nx+nz*nz);}
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(wall<.5f||input<.5f||(x*nx+z*nz)/(input*wall)<.6f)return false;
+            State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=5f;Halt();return true;
+        }
+        private bool Begin(TraversalLink link)
+        {
+            var raw=link.PathFrom(Position);
+            var unique=new List<SpatialPoint>{raw[0]};
+            for(int i=1;i<raw.Length;i++)if(!raw[i].Equals(unique[unique.Count-1]))unique.Add(raw[i]);
+            var points=unique.ToArray();
+            var lengths=new float[points.Length];
+            for(int i=1;i<points.Length;i++)lengths[i]=lengths[i-1]+points[i-1].Distance(points[i]);
+            // A long run-up to the wall costs extra time so the body never exceeds the speed bound.
+            float approach=Position.Distance(link.Entry);
+            int ticks=link.DurationTicks+(int)Math.Ceiling(Math.Max(0,approach-1.5f)*AuthoritativeArena.TickRate/6f);
+            // Authored paths are finite and bounded; no unreasonably fast/long traversal.
+            if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
+                 lengths[lengths.Length-1]*AuthoritativeArena.TickRate/ticks<=10))return false;
+            // Climb acceleration and the final mantle use a bounded trapezoidal
+            // velocity profile. Extend short durations when needed to retain the
+            // same 10 m/s path-speed ceiling.
+            if(link.Kind==TraversalKind.Climb)
+            {
+                ticks=Math.Max(ticks,(int)Math.Ceiling(lengths[lengths.Length-1]*AuthoritativeArena.TickRate/(10f*(1f-ClimbRamp))));
+                if(ticks>300)return false;
+            }
+            path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
+            activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
+            Halt();State=TraversalState.Traversing;return true;
+        }
+        public bool TryJump(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            jump=new JumpArc(Position,x,z,running?RunSpeed:WalkSpeed);jumpTick=0;
+            // Keep the ground velocity on a neutral takeoff.
+            bool carry=x*x+z*z<.04f&&HorizontalSpeed>.02f;
+            jumpVelocityX=carry?velocityX:jump.VelocityX;
+            jumpVelocityZ=carry?velocityZ:jump.VelocityZ;
+            Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
+        }
+        // Air input changes horizontal velocity gradually. Releasing input keeps
+        // momentum, while the ballistic height and every sweep remain server-owned.
+        public TraversalState StepAirborne(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Airborne)return State;
+            if(x>=-1&&x<=1&&z>=-1&&z<=1)
+            {
+                float length=(float)Math.Sqrt(x*x+z*z);
+                if(length>.02f)
+                {
+                    if(length>1){x/=length;z/=length;}
+                    float speed=running?RunSpeed:WalkSpeed;
+                    float dx=x*speed-jumpVelocityX,dz=z*speed-jumpVelocityZ;
+                    float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=8f/AuthoritativeArena.TickRate;
+                    if(delta<=limit){jumpVelocityX+=dx;jumpVelocityZ+=dz;}
+                    else {jumpVelocityX+=dx/delta*limit;jumpVelocityZ+=dz/delta*limit;}
+                }
+            }
+            return StepJump();
+        }
+        private TraversalState StepJump()
+        {
+            var height=jump.AtTick(++jumpTick).Height;
+            float dt=1f/AuthoritativeArena.TickRate;
+            var next=new SpatialPoint(Position.X+jumpVelocityX*dt,Position.Z+jumpVelocityZ*dt,height);
+            if(next.Height<=Position.Height)
+            {
+                foreach(var surface in map.LandingSurfaces(Position,next))
+                {
+                    float change=next.Height-Position.Height;
+                    float t=change==0?0:Math.Max(0,Math.Min(1,(surface.Height-Position.Height)/change));
+                    var at=Position.Toward(next,t);
+                    var landing=new SpatialPoint(at.X,at.Z,surface.Height);
+                    if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                    if(!world.TrySweep(entity,Position,landing)){State=TraversalState.Interrupted;return State;}
+                    Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;return State;
+                }
+            }
+            if(jumpTick>=90||!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))
+            {State=TraversalState.Interrupted;return State;}
+            Position=next;return State;
+        }
+        private const float ClimbRamp=.18f;
+        private static float ClimbProgress(float t)
+        {
+            if(t<ClimbRamp)return t*t/(2*ClimbRamp*(1-ClimbRamp));
+            if(t>1-ClimbRamp){float remaining=1-t;return 1-remaining*remaining/(2*ClimbRamp*(1-ClimbRamp));}
+            return (t-ClimbRamp/2)/(1-ClimbRamp);
+        }
+        public TraversalState Step()
+        {
+            if(State==TraversalState.Airborne)return StepJump();
+            if(State!=TraversalState.Traversing)return State;
+            float start=(float)progress/duration,end=(float)(progress+1)/duration;
+            if(activeKind==TraversalKind.Climb){start=ClimbProgress(start);end=ClimbProgress(end);}
+            float from=cumulative[cumulative.Length-1]*start;
+            float to=cumulative[cumulative.Length-1]*end;
+            // Do not skip corners when a tick crosses multiple authored segments.
+            for(int i=1;i<path.Length;i++)
+            {
+                if(cumulative[i]<=from||cumulative[i]==cumulative[i-1])continue;
+                float t=Math.Min(to,cumulative[i]);
+                if(t<=from)break;
+                var next=progress+1==duration&&i==path.Length-1?path[i]:
+                    path[i-1].Toward(path[i],(t-cumulative[i-1])/(cumulative[i]-cumulative[i-1]));
+                if(!map.Bounds.Contains(next)||(progress+1==duration&&i==path.Length-1&&
+                   (!map.Contains(destination,next)||!world.HasSupport(entity,next)))||!world.TrySweep(entity,Position,next))
+                {State=TraversalState.Interrupted;SurfaceId=0;return State;}
+                Position=next;from=t;
+                if(t>=to)break;
+            }
+            progress++;
+            if(progress==duration){SurfaceId=destination;State=TraversalState.Grounded;}
+            return State;
+        }
+        // Recover an interrupted jump or link without moving horizontally or teleporting.
+        public bool TryRecoverFall()
+        {
+            if(State!=TraversalState.Interrupted)return false;
+            foreach(var surface in map.LandingSurfaces(Position,Position))
+                if(TryRecover(surface.Id)){fallVelocity=0;return true;}
+            fallVelocity=Math.Min(10f,fallVelocity+9.81f/AuthoritativeArena.TickRate);
+            var next=new SpatialPoint(Position.X,Position.Z,Math.Max(map.Bounds.MinHeight,Position.Height-fallVelocity/AuthoritativeArena.TickRate));
+            foreach(var surface in map.LandingSurfaces(Position,next))
+            {
+                var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);
+                if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return TryNudgeClear();}
+                Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
+            }
+            if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return TryNudgeClear();}
+            Position=next;return true;
+        }
+        // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
+        private static readonly (float X,float Z)[] NudgeDirections={(1,0),(-1,0),(0,1),(0,-1),(.7071f,.7071f),(-.7071f,.7071f),(.7071f,-.7071f),(-.7071f,-.7071f)};
+        private bool TryNudgeClear()
+        {
+            foreach(var (x,z) in NudgeDirections)
+            {
+                var next=new SpatialPoint(Position.X+x*.2f,Position.Z+z*.2f,Position.Height);
+                if(!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))continue;
+                Position=next;return true;
+            }
+            return false;
+        }
+        // No teleport on interruption. Engine must establish support at the actual position.
+        public bool TryRecover(int surface)
+        {
+            if(State!=TraversalState.Interrupted||!map.Contains(surface,Position)||!world.HasSupport(entity,Position))return false;
+            SurfaceId=surface;State=TraversalState.Grounded;fallVelocity=0;return true;
+        }
+    }
+}
