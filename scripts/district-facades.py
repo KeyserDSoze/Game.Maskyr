@@ -21,10 +21,33 @@ def visible(side,coord):
 def intersects(a,b):
     return min(a[1],b[1])-max(a[0],b[0])>1e-5 and min(a[3],b[3])-max(a[2],b[2])>1e-5
 
+def route_segments(data):
+    segments=[]
+    for link in data["links"]:
+        points=[link["entry"],*link["path"],link["exit"]]
+        segments.extend(zip(points,points[1:]))
+    for key in ("handholds","ledges"):
+        for p in data[key]:
+            point=[p["x"],p["z"],p["height"]]
+            segments.append((point,point))
+    return segments
+
+def clear_of_routes(point,segments,radius=2.0):
+    for a,b in segments:
+        delta=[b[i]-a[i] for i in range(3)]
+        length=sum(v*v for v in delta)
+        t=max(0.,min(1.,sum((point[i]-a[i])*delta[i] for i in range(3))/length)) if length>1e-8 else 0.
+        if sum((point[i]-a[i]-t*delta[i])**2 for i in range(3))<radius*radius:return False
+    return True
+
+def route_clear(point,data):
+    return clear_of_routes(point,route_segments(data))
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("District v3 required")
     parts=[];face_list=[];openings=[]
+    routes=route_segments(data)
     rooms={r["block"]:r for r in data["rooms"]}
     for index,b in enumerate(data["buildings"]):
         height=b["height"]
@@ -50,7 +73,7 @@ def plan(data):
             for hole in holes:
                 openings.append({"building":index,"side":side,"rect":hole})
             serial=0
-            def add(rect,depth,thickness,tone,feature):
+            def add(rect,depth,thickness,tone,feature,shape="Cube"):
                 nonlocal serial
                 u0,u1,z0,z1=rect
                 if u1-u0<1e-5 or z1-z0<1e-5:return
@@ -61,7 +84,7 @@ def plan(data):
                 size=(u1-u0,thickness,z1-z0) if along_x else (thickness,u1-u0,z1-z0)
                 parts.append({"name":f"Maskyr_Facade_{index:02d}_{side}_{serial:04d}","building":index,
                     "side":side,"rect":list(rect),"center":[*xy,z],"size":list(size),"rotation":[0,0,0],
-                    "shape":"Cube","tone":tone,"feature":feature,"collision":False})
+                    "shape":shape,"tone":tone,"feature":feature,"collision":False})
                 serial+=1
             plaster=PALETTES[(index*3+index//4)%len(PALETTES)]
             def subtract(rect,hole):
@@ -144,6 +167,25 @@ def plan(data):
                         for dx in (-.32,0,.32):
                             add([u+dx-.018,u+dx+.018,bottom+.09,top-.10],.21,.045,"Iron","grille")
                         add([u-.51,u+.51,bottom+.74,bottom+.78],.23,.045,"Iron","grille")
+                    # Street-facing upper windows occasionally carry planted stone boxes.
+                    # Keep the entire arrangement away from traversal corridors.
+                    xy=(u,plane+nz*.5) if along_x else (plane+nx*.5,u)
+                    box_center=[*xy,bottom-.30]
+                    box_rect=[u-.86,u+.86,bottom-.72,bottom+.12]
+                    if (floor>0 and b["street"]==STREET[si] and (index+bay+floor)%3==0
+                        and not any(intersects(box_rect,hole) for hole in holes)
+                        and clear_of_routes(box_center,routes,2.8)):
+                        add([u-.79,u+.79,bottom-.50,bottom-.27],.43,.48,"Sandstone","window-box")
+                        add([u-.86,u+.86,bottom-.31,bottom-.23],.43,.56,"Limestone","window-box")
+                        add([u-.76,u+.76,bottom-.24,bottom-.21],.43,.42,"ShutterBrown","window-soil")
+                        for dx in (-.55,.55):
+                            add([u+dx-.06,u+dx+.06,bottom-.72,bottom-.48],.26,.28,"Limestone","window-bracket")
+                        for n,dx in enumerate((-.52,0,.52)):
+                            add([u+dx-.23,u+dx+.23,bottom-.22,bottom+.11+(n%2)*.08],
+                                .44,.38,"Sage","window-foliage","Sphere")
+                            if (index+bay+n)%2==0:
+                                add([u+dx-.08,u+dx+.08,bottom+.02,bottom+.17],.61,.14,
+                                    "PlasterRose","window-flower","Sphere")
                     if shutters:
                         tone="ShutterGreen" if index%2 else "ShutterBrown"
                         for a,c in ((u-1.13,u-.79),(u+.79,u+1.13)):

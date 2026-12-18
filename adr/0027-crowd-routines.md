@@ -1,3 +1,0 @@
-# ADR 0027 — Seeded civilian routines
-
-Extend the shared navigation graph with a private per-civilian seeded pace and bounded waypoint dwell. Walk strengths 0.36–0.58 of nominal 3.2m/s. At arrival, 8% chance of pausing on ordinary cells and 32% near fountain/market landmarks, 15–90 logical ticks (0.5–3 seconds). Choose the next clear cell before waiting; intentional idle does not increment the blocked-path counter. No new public role/routine fields, no reactions to hidden identity, no teleporting. This is a first routine variety, not coordinated conversations/groups, avoidance or role-indistinguishability proof. Measure and playtest at 100/200/300 agents. See #8 #25 #26 #30.

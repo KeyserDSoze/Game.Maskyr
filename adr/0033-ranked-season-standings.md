@@ -1,7 +1,0 @@
-# ADR 0033 — Immutable ranked season standings
-
-Migration 13 creates non-overlapping immutable season windows. Trusted internal provisioning only; stable lowercase key, explicit UTC half-open start/end, max 180 days, exact duplicate is idempotent and conflicting overlap rejected. Existing runs never acquire a retroactive season. A scoped ranked run pins the active season key at issue (nullable outside a season), in the same transaction. Completion after season boundary retains original season.
-
-Standing points are provisional 3 win / 1 draw / 0 defeat, not an Elo/MMR skill estimate. Aggregate only actual completed ranked result rows tied to scoped runs in that season. Rank by points then victories; equal points/wins share competition rank. No practice or legacy unscoped result counts, no materialized duplicate XP ledger. Own authenticated view includes state, window, counts, points, own rank and population; no opponent identity or public leaderboard. Historical exact season lookup supported. No live ranked queue or default calendar created; operator integration and native Unity remain pending. See #34 #6 #22 #30.
-
-Archive extension (#35): a bounded own-history query shares the standing projection and partitions rank by season; only played closed windows are listed. No materialized/frozen final rankings: late valid settlement remains visible. Unity renders a separate read-only bilingual page.

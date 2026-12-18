@@ -1,7 +1,0 @@
-# ADR 0047 — Explicit tag-only GitHub Actions verification
-
-Continue developing directly on main, with test-first commits and issue tracking, but stop triggering GitHub-hosted and self-hosted jobs for ordinary pushes. All existing workflows are opt-in through explicit verification tags. Backend accepts test-backend-* and test-all-*. Licensed Unity accepts test-unity-* and test-all-*. No workflow_dispatch, branch, pull request or scheduled triggers. Remove the Unity main branch job condition because a requested tag uses a tag ref; keep its trusted licensed runner constraints.
-
-Tags select immutable verification checkpoints on main by convention. Use a unique tag per requested validation and push only that tag. No automatic test tags, no tag creation during the policy change, no global disabling of Actions that would also block tagged runs. Existing completed runs and artifacts remain available. No changes to test steps, quality gates or permissions; local testing and test-first authoring remain required where possible. Record deferred verification honestly and keep issues open until acceptance. Tag-trigger behavior is not executed until explicitly requested. See #49 #30 and docs/testing.md.
-
-Follow-up #50: `build-*` triggers a separate restore/compile-only .NET workflow. It does not start either full suite, and compilation alone is not green acceptance. Full suites remain deferred until explicitly requested after many features.

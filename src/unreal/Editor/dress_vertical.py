@@ -10,6 +10,8 @@ import unreal
 root=Path(__file__).resolve().parents[3]
 source=root/"scripts/piazza-dressing.py"
 planner=runpy.run_path(str(source))
+batch_source=root/"scripts/district-batches.py"
+batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
 tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.16,.18),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
 facade_source=root/"scripts/district-facades.py"
@@ -18,6 +20,9 @@ lighting_source=root/"scripts/district-lighting.py"
 lighting=runpy.run_path(str(lighting_source))
 plaster_source=root/"scripts/facade-surfaces.py"
 plaster=runpy.run_path(str(plaster_source))
+water_source=root/"scripts/fountain-water.py"
+water=runpy.run_path(str(water_source))
+water_graph=runpy.run_path(str(Path(__file__).with_name("fountain_water_material.py")))
 kit_planner=runpy.run_path(str(root/"scripts/renaissance-map.py"))
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
@@ -61,6 +66,7 @@ with tempfile.TemporaryDirectory() as work:
     plaster_inputs=plaster["prepare"](Path(work))
     district_materials.update(graph["ensure_surface_materials"](
         {"T_Facade1_"+key:file for key,file in plaster_inputs.items()},("Plaster",),"Facade1_",district_folder))
+    water_material=water_graph["ensure"](water["prepare"](Path(work)))
 district_materials["Timber"]=families["Timber"]
 meshes={
     "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
@@ -112,7 +118,9 @@ for name,color in tones.items():
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
-    if name.startswith("Plaster"):
+    if name=="Water":
+        parent=water_material
+    elif name.startswith("Plaster"):
         parent=district_materials["Plaster"]
     elif name in pbr_tones:
         parent=district_materials["Roofing" if name=="RoofTile" else "Paving" if name=="Paving" else "Masonry"]
@@ -204,10 +212,7 @@ def tinted_kit_material(base_name,palette):
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Tint",unreal.LinearColor(*PALETTE_TINTS[palette],1))
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Kit tint save failed: "+name)
     tinted_cache[key]=m;return m
-def tile_bucket(size):
-    # One texture repeat per two metres, bucketed so the project does not create hundreds of instances.
-    wanted=max(1.,max(size[0],size[1]) / 2 if size[2]<.5 else max(size)/2)
-    return min((1,2,3,4,6,8,12,16,24,32,48),key=lambda b:abs(b-wanted))
+tile_bucket=batch_planner["tile_bucket"]
 FLOOR_TINT={"Limestone":(.98,.95,.88),"Sandstone":(.88,.80,.68),"Mortar":(.52,.50,.46),"Paving":(.8,.78,.72)}
 instances={}
 def instance(tone,size,floor):
@@ -262,19 +267,29 @@ for p in parts:
 # One hierarchical instance component per material keeps the facade detail affordable.
 facade_groups={}
 for p in facade_plan["parts"]:
-    facade_groups.setdefault(p["tone"],[]).append(p)
-for tone,group in sorted(facade_groups.items()):
+    facade_groups.setdefault((p["tone"],p["shape"]),[]).append(p)
+for (tone,shape),group in sorted(facade_groups.items()):
     batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
     if not batch:raise RuntimeError("Facade batch spawn failed: "+tone)
-    batch.set_actor_label("Maskyr_FacadeBatch_"+tone)
+    batch.set_actor_label("Maskyr_FacadeBatch_"+tone+"_"+shape)
     batch.set_actor_enable_collision(False)
     transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
         unreal.Rotator(),unreal.Vector(*p["size"])) for p in group]
-    batch.configure(meshes["Cube"],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms)
+    batch.configure(meshes[shape],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms,True)
     if batch.get_actor_enable_collision():raise RuntimeError("Facade batch unexpectedly collides")
-for p in parts:
-    floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2
-    spawn(p["name"],meshes[p["shape"]],p["center"],p["size"],p["rotation"],instance(p["tone"],p["size"],floor),shadow=p["size"][2]>.1)
+# Batch city primitives with identical mesh, material density and shadow settings.
+primitive_groups=batch_planner["group"](parts)
+for index,group in enumerate(primitive_groups):
+    shape,tone,tile,floor,shadow=group["key"]
+    members=group["parts"]
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("District batch spawn failed")
+    batch.set_actor_label("Maskyr_DressBatch_%03d_%s"%(index,tone))
+    batch.set_actor_enable_collision(False)
+    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+        rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in members]
+    batch.configure(meshes[shape],instance(tone,members[0]["size"],floor),transforms,shadow)
+    if batch.get_actor_enable_collision():raise RuntimeError("District batch unexpectedly collides")
 for cap in caps:
     material=instance(cap["tone"],cap["size"],True) if cap.get("tone") else roof_instance(cap["tint"],cap["size"])
     spawn(cap["name"],meshes["Cube"],cap["center"],cap["size"],(0,0,0),material,shadow=False)
@@ -287,14 +302,16 @@ for p in kit_parts:
             if current and current.get_name()=="M_Kit_Plaster":
                 component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
-total_parts=len(parts)+len(caps)+len(kit_parts)+len(facade_groups)
+total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
-    "decorations":total_parts,"primitiveDecorations":len(parts),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
+    "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
+    "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,
     "facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
+    "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),

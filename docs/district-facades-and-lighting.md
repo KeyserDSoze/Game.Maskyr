@@ -29,6 +29,25 @@ On Windows with the configured Unreal toolchain, run `.\scripts\start-maskyr.ps1
 
 ## Architectural finish and camera
 
-Corner stones alternate in width and ground-floor windows include iron grilles on selected bays. Piazza paving uses separate cut stones with visible joints and a radial pattern around the fountain. These details share the facade batches and remain outside the entrance and passage openings.
+Corner stones alternate in width and ground-floor windows include iron grilles on selected bays. Piazza paving uses separate cut stones with visible joints and a radial pattern around the fountain. Facade details share the material batches and remain outside the entrance and passage openings.
 
 The native vertical client starts closer to the character at a lower angle. Middle mouse switches shoulders. Mouse orbit applies input deltas with project mouse smoothing disabled. Vertical camera follow softens small steps with bounded lag, and the camera collision sweep includes shake. Verify mouse response, shoulder switching, stairs, jumps and tight alleys in a native capture.
+
+## Planting, water and landing motion
+
+Selected street-facing upper windows have stone planters, foliage and flowers.
+Their placement avoids the authored traversal corridors. The fountain uses an
+original periodic normal map animated by two material panners.
+
+Jump takeoff follows an observed grounded pose. Landing blends a brief pose
+over the continuing locomotion cycle, including during a run. Interrupted falls
+and midair observations do not fabricate takeoff. These are cosmetic changes
+and preserve authoritative movement. Capture short jumps, running landings,
+falls and bridge traversals with the native character pack to assess the result.
+
+## District instance batching
+
+Collision-free city primitives are grouped by shape, material density and shadow
+setting. The fixture groups approximately 4,400 decorations into fewer than 120
+hierarchical instance actors. Roof caps and imported kit modules remain separate.
+The actual frame-time benefit and culling behavior require native profiling.

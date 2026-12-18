@@ -32,6 +32,17 @@ class FacadeTests(unittest.TestCase):
                 x,y,z,w=o["rect"]
                 self.assertFalse(min(b,y)-max(a,x)>1e-5 and min(d,w)-max(c,z)>1e-5,p["name"])
 
+    def test_window_boxes_have_plants_and_keep_routes_clear(self):
+        parts=self.plan["parts"]
+        boxes=[p for p in parts if p["feature"]=="window-box"]
+        leaves=[p for p in parts if p["feature"]=="window-foliage"]
+        self.assertGreater(len(boxes),5)
+        self.assertGreater(len(leaves),len(boxes))
+        self.assertTrue(all(p["shape"]=="Sphere" for p in leaves))
+        for p in boxes+leaves:
+            self.assertTrue(F["route_clear"](p["center"],LAYOUT))
+            self.assertGreater(p["rect"][2],2.5)
+
     def test_corner_stones_and_ground_floor_grilles(self):
         parts=self.plan["parts"]
         corners=[p for p in parts if p["feature"]=="corner-stone"]
@@ -64,7 +75,7 @@ class FacadeTests(unittest.TestCase):
         for p in parts:
             self.assertFalse(p["collision"])
             self.assertTrue(all(v>0 for v in p["size"]))
-            self.assertEqual(p["shape"],"Cube")
+            self.assertIn(p["shape"],("Cube","Sphere"))
             self.assertTrue(all(abs(v)<150 for v in p["center"]))
         self.assertGreater(len({p["tone"] for p in parts if p["feature"]=="plaster"}),3)
 

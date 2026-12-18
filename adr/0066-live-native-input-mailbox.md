@@ -1,3 +1,0 @@
-# ADR 0066 — Live native input mailbox
-
-One unsent input per slot, merged only within the actual worker acknowledgement window of 1024 sequences. Reject dead slots; observe each accepted frame and discard unsent commands on death or terminal. Keep highest dispatched sequence monotonic for continuity checks. Client stops sending/incrementing inputs while no own live snapshot exists and clears queued actions on death/nonrunning. Preserve monotonic sequence across same-process reconnect, existing input expiry and acknowledgement authority. Already dispatched commands cannot be revoked; no new detach protocol. No wire/schema/score changes. Source regressions authored first; native/full verification deferred. See #78 #16 #70 #48 #77 #30.

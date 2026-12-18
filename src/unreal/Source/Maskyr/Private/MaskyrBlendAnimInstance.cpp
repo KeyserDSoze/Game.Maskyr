@@ -24,6 +24,13 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     if(!Owner)return;
     Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
     LocoSpeed=Owner->LocoSpeed;LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
+    LandingWeight=Owner->LandingWeight;
+    if(const UAnimSequence* Sequence=Owner->Landing.Get();Sequence&&LandingWeight>0.f)
+    {
+        Landing.Sequence=Sequence;Landing.Length=Sequence->GetPlayLength();
+        Landing.Time=Landing.Length*Owner->LandingPhase;Landing.bLoop=false;
+    }
+    else {Landing=FMaskyrClipState();LandingWeight=0.f;}
     if(const UAnimSequence* FastSequence=Owner->LocoFast.Get();FastSequence&&LocoSpeed>=0.f)
     {Fast.Sequence=FastSequence;Fast.Length=FastSequence->GetPlayLength();Fast.bLoop=true;}
     else Fast=FMaskyrClipState();
@@ -138,6 +145,14 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
         FAnimationPoseData Mine(Output);
         const FAnimationPoseData Theirs(Other);
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
+    }
+    if(Landing.Sequence.IsValid()&&LandingWeight>0.f)
+    {
+        FPoseContext Other(Output);
+        Extract(Landing,Other);
+        FAnimationPoseData Mine(Output);
+        const FAnimationPoseData Theirs(Other);
+        FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-LandingWeight);
     }
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     if(Speaker>.001f)ApplySpeaker(Output);

@@ -1,3 +1,0 @@
-# ADR 0072 — Mandatory build-only session checkpoint
-
-User requires compilation after each development session, while full test suites remain explicitly requested at larger intervals. Keep build-* tags and add a dedicated main-only path trigger for .github/build-checkpoint.txt to Build only. This permits explicit build requests from tag-limited tooling without running Actions on ordinary feature pushes. Backend and licensed Unity test workflow triggers remain unchanged. The build compiles the complete .NET solution and test assemblies without executing tests. Record actual results; no Unity compilation or acceptance claim. See #84 #50 #49 #30.

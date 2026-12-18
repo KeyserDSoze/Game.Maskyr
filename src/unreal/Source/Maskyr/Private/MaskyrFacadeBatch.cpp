@@ -14,7 +14,7 @@ AMaskyrFacadeBatch::AMaskyrFacadeBatch()
     SetActorEnableCollision(false);
 }
 
-void AMaskyrFacadeBatch::Configure(UStaticMesh* Mesh, UMaterialInterface* Material, const TArray<FTransform>& Transforms)
+void AMaskyrFacadeBatch::Configure(UStaticMesh* Mesh, UMaterialInterface* Material, const TArray<FTransform>& Transforms, bool bCastShadows)
 {
     check(Mesh && Material);
     Modify();
@@ -22,6 +22,7 @@ void AMaskyrFacadeBatch::Configure(UStaticMesh* Mesh, UMaterialInterface* Materi
     Instances->ClearInstances();
     Instances->SetStaticMesh(Mesh);
     Instances->SetMaterial(0, Material);
+    Instances->SetCastShadow(bCastShadows);
     Instances->AddInstances(Transforms, false, false, false);
     Instances->MarkRenderStateDirty();
 }

@@ -1,5 +1,0 @@
-# ADR 0050 — Moving decoy figures
-
-A legally placed visible decoy uses the same private CrowdRoutine and TickCrowd path as civilians. Initialize a seeded routine per cast from match seed, tick and existing entity ID, clear stale movement and pause state, approach the nearest graph cell through the world motor without teleporting. Include decoys in the ordinary role-neutral occupancy snapshot; use the same live public smoke detours. Hidden and expired decoys do not move. Preserve copied appearance, active entity identity, placement validation, six-second expiry, twenty-second cooldown and existing hit/poison semantics. Do not expose role, owner or routine fields, or grant control of an extra actor to the player. No reward or settlement change.
-
-This is a deception behavior preview, not measured visual indistinguishability. Native scene collision, repeated cast and competitive balancing remain acceptance gates. Source regressions precede implementation; execution deferred. See #56 #20 #25 #8 #30.

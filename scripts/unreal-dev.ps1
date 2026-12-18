@@ -273,9 +273,13 @@ switch($Action){
                $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
-               $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash){
+               $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash -or
+               $e.waterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/fountain-water.py')).Hash -or
+               $e.batchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-batches.py')).Hash){
                 throw 'Invalid facade or lighting evidence'
             }
+            if($e.primitiveBatches -lt 10 -or $e.primitiveBatches -gt 120 -or
+               $e.primitiveDecorations -lt $e.primitiveBatches){throw 'Invalid district batch evidence'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 53 -or $e.cityFeatures.fountainRims -ne 12 -or

@@ -8,7 +8,7 @@ class UHierarchicalInstancedStaticMeshComponent;
 class UStaticMesh;
 class UMaterialInterface;
 
-// Visual-only district facade instances, grouped by material for efficient rendering.
+// Visual-only district instances, grouped by mesh and material for efficient rendering.
 UCLASS()
 class MASKYR_API AMaskyrFacadeBatch : public AActor
 {
@@ -19,7 +19,7 @@ public:
 
     // Called by the editor dressing command. Transforms are local to the actor.
     UFUNCTION(BlueprintCallable, Category="Maskyr|District")
-    void Configure(UStaticMesh* Mesh, UMaterialInterface* Material, const TArray<FTransform>& Transforms);
+    void Configure(UStaticMesh* Mesh, UMaterialInterface* Material, const TArray<FTransform>& Transforms, bool bCastShadows);
 
 private:
     UPROPERTY(VisibleAnywhere, Category="Maskyr|District")

@@ -52,8 +52,8 @@ private:
     // Local axis of the hand bone that points along the fingers; fixed by the character import.
     static constexpr float BladeAxis=1.f;
     TMap<int32,EMaskyrSkeletalClip> Playing;
-    // Wall-clock bookkeeping for the three-part jump: take-off, air loop, landing.
-    TMap<int32,double> AirSince,LandUntil;
+    // Cosmetic jump state is discarded when a body leaves the visible set.
+    TMap<int32,FMaskyrAirMotion> AirMotion;
     TMap<int32,int32> SkinAppearance;
     TSet<int32> SeenBodies;
     bool InitMaterials();

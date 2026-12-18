@@ -1,5 +1,0 @@
-# ADR 0092 — Native presentation polish without changing simulation
-
-Prioritize the Unreal Windows client. Keep canonical district physics and network rules untouched. Add deterministic thin decorative surface overlays generated from canonical geometry, audited separately, non-colliding and not affecting navigation. Add warm lighting and bounded atmospheric grade. Native camera controls and safe obstruction easing are presentation-only. Native HUD exposes own state, target appearance, contextual actions and manually locked visible body only. Use public body IDs for stable animation phases; preserve phase among locomotion clips and play shared footsteps from observable motion. Menu character preview is local and reset before match allocation. Maintain legacy diagnostic flows.
-
-Use test-first native pure rule contracts plus explicitly triggered portable source checks. Native compile, editor generation/import, visual/audio review and measured performance remain mandatory before visual acceptance. No claim of final production quality or release. #132.

@@ -1,3 +1,0 @@
-# ADR 0076 — Shared instanced Unreal presentation study
-
-Use one common runtime stage for live and fixed-camera review scenes; separate presentation geometry and authoritative C# world. Instance primitives by shape/tone, common rigid anatomy/gait and distance hysteresis for public bodies. Use private validated cooldown/status projection for HUD, bounded ownerless smoke study and spatial audio selected by observed displacement and public distance/ID. Generate original assets in editor; no binary generated files, no final art claim. Independent native and visual jobs, first-run baseline warnings fail; tests remain explicit. See #91 #92 #93 #94 #88 and docs/unreal-presentation.md.

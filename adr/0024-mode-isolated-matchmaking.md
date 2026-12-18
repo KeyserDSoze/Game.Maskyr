@@ -1,5 +1,0 @@
-# ADR 0024 — Mode-isolated practice matchmaking
-
-Migration 7 adds a constrained mode to the existing one-row-per-player queue. The mode is validated at HTTP and store boundaries; POST /api/matchmaking/join?mode=... defaults to deathmatch. Same-mode refresh retains queue position, changing an unassigned mode resets join time, and an existing assignment always takes precedence. Allocate four participants only from one mode, pin mode in match row and ticket admission, and reject mismatched room admissions. Old queued entries retain deathmatch. Current matchmaking stays practice-only; no ranked endpoint or XP grant.
-
-Public JSON v1 adds mode and own contractRemainingMs; Assassinate uses targetAppearance=-1. Mode is not a role. Clients select a mode before matchmaking and trust the actual assignment. Private worker bridge v3 pins the mode in startup and carries contract timer; rebuild both gateway and dedicated worker. Test catalog parity across control plane and portable simulation, isolated PostgreSQL queues and four TestServer sockets per mode. See #3 #4 #15 #18 #30.

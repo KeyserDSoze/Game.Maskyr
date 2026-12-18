@@ -1,3 +1,0 @@
-# ADR 0080 — Authored art and native navigation acceptance gates
-
-Generate original periodic detail maps for the current study stage, measure actual game-thread submission separately from GPU timing, and derive private feedback only from validated own observations. Require real shared-skeleton assets/provenance and an authored Recast map with actual complete clearance-safe paths before replacing rigid rendering or C# route policy. Optional native asset and navigation gates are fail-closed; no generated placeholder assets or synthetic measurements accepted as final art or performance. #101 #102 #103.

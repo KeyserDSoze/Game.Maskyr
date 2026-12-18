@@ -4,6 +4,61 @@
 
 enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Count};
 
+// Cosmetic jump timing. It consumes observed motion and never changes the
+// authoritative position or locomotion phase.
+struct FMaskyrAirSample
+{
+    EMaskyrSkeletalClip Clip=EMaskyrSkeletalClip::Idle;
+    float LandingWeight=0.f,LandingPhase=0.f;
+};
+struct FMaskyrAirMotion
+{
+    bool bSawGround=false,bAir=false,bTakeoff=false,bLanding=false;
+    double AirStart=0.,LandStart=0.,LastTime=-1.;
+    float LandStrength=0.f,LandDuration=0.f;
+    void Reset(){*this=FMaskyrAirMotion();}
+    FMaskyrAirSample Update(const FString& Motion,EMaskyrSkeletalClip Base,float Speed,double Now,bool bEnabled)
+    {
+        using C=EMaskyrSkeletalClip;
+        FMaskyrAirSample Result;Result.Clip=Base;
+        if(!bEnabled||!FMath::IsFinite(Now)||Now<0){Reset();return Result;}
+        if(LastTime>=0&&Now<LastTime)Reset();
+        LastTime=Now;
+        const bool Airborne=Motion==TEXT("airborne")||Motion==TEXT("interrupted")||Motion==TEXT("descending");
+        if(Airborne)
+        {
+            if(!bAir){AirStart=Now;bTakeoff=bSawGround&&Motion==TEXT("airborne");}
+            bAir=true;bSawGround=false;bLanding=false;
+            if(bTakeoff&&Motion==TEXT("airborne")&&Now-AirStart<.16)Result.Clip=C::JumpStart;
+            return Result;
+        }
+        if(Motion!=TEXT("grounded"))
+        {
+            bAir=bTakeoff=bLanding=bSawGround=false;
+            return Result;
+        }
+        if(bAir)
+        {
+            LandStrength=FMath::Clamp(static_cast<float>((Now-AirStart)/.35),.45f,1.f);
+            LandDuration=.18f+.10f*LandStrength;
+            LandStart=Now;bLanding=true;bAir=bTakeoff=false;
+        }
+        bSawGround=true;
+        const bool Locomotion=Base==C::Idle||Base==C::Walk||Base==C::Run||Base==C::TalkIdle||Base==C::TalkWalk;
+        if(!Locomotion){bLanding=false;return Result;}
+        if(bLanding)
+        {
+            const float Phase=FMath::Clamp(static_cast<float>((Now-LandStart)/LandDuration),0.f,1.f);
+            if(Phase>=1.f){bLanding=false;return Result;}
+            const float SafeSpeed=FMath::IsFinite(Speed)?FMath::Clamp(Speed,0.f,5.f):0.f;
+            const float Ease=Phase*Phase*(3.f-2.f*Phase);
+            Result.LandingWeight=LandStrength*(.85f-.07f*SafeSpeed)*(1.f-Ease);
+            Result.LandingPhase=.10f+.85f*Phase;
+        }
+        return Result;
+    }
+};
+
 // The public windup telegraph lasts nine authoritative ticks (30 Hz).
 // The authored strike peaks at .66 normalized time. Recovery is cosmetic only;
 // it cannot imply that the strike hit, killed or targeted a particular role.

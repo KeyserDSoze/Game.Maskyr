@@ -29,7 +29,8 @@ private:
     static void Extract(const FMaskyrClipState& Clip,FPoseContext& Output);
     void ApplyLook(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
-    FMaskyrClipState Current,Previous,Fast;
+    FMaskyrClipState Current,Previous,Fast,Landing;
+    float LandingWeight=0.f;
     // Locomotion mode: Current is the walk cycle, Fast the jog cycle, both phase-locked and blended by ground speed.
     float LocoSpeed=-1.f,LookYaw=0.f,Speaker=0.f;
     float Rate=1.f,BlendDuration=0.f,BlendElapsed=0.f,HoldNormalized=0.f;
@@ -48,6 +49,13 @@ public:
     // Phase-locks the playing walk cycle with a jog cycle so the feet match the ground speed exactly.
     void SetLocomotion(const UAnimSequence* FastSequence,float SpeedMetresPerSecond){LocoFast=FastSequence;LocoSpeed=SpeedMetresPerSecond;}
     void ClearLocomotion(){LocoFast=nullptr;LocoSpeed=-1.f;}
+    // A short landing pose overlays the running cycle without restarting its phase.
+    void SetLanding(const UAnimSequence* Sequence,float Phase,float Weight)
+    {
+        Landing=Sequence;
+        LandingPhase=FMath::IsFinite(Phase)?FMath::Clamp(Phase,0.f,1.f):0.f;
+        LandingWeight=FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;
+    }
     // Degrees the head turns away from the body heading; shared between spine, neck and head so the glance reads naturally.
     void SetLookYaw(float Degrees){LookYawRequested=FMath::IsFinite(Degrees)?FMath::Clamp(Degrees,-100.f,100.f):0.f;}
     void SetSpeakerGesture(float Weight){SpeakerRequested=FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;}
@@ -60,7 +68,8 @@ protected:
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 private:
     friend class FMaskyrBlendProxy;
-    TWeakObjectPtr<const UAnimSequence> Requested,LocoFast;
+    TWeakObjectPtr<const UAnimSequence> Requested,LocoFast,Landing;
+    float LandingPhase=0.f,LandingWeight=0.f;
     float LocoSpeed=-1.f,LookYawRequested=0.f,SpeakerRequested=0.f;
     bool bRequestedLoop=true,bHold=false;
     float RequestedStart=0.f,RequestedBlend=0.f,Rate=1.f,HoldNormalized=0.f;

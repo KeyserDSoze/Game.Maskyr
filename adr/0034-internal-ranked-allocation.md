@@ -1,5 +1,0 @@
-# ADR 0034 — Internal ranked allocation and admission
-
-The trusted internal allocation port accepts four distinct existing idle players, excludes public queue/live allocations/private practice lobbies, and atomically creates the ranked Deathmatch roster, exact immutable loadout pins and match-scoped run grant under the shared control-plane lock. No public ranked queue, HTTP allocation route or public distribution of the worker credential. The caller must be a trusted orchestrator.
-
-Only the matching run credential can issue/rotate a per-player one-use ticket (45 seconds, capped by the admission deadline) or consume a ticket in that run. Admission returns the pinned private loadout; practice issuance/consumption cannot admit ranked matches. All four admissions and recorded start remain required for the scoped settlement. No ranked reconnect. Failure before commit rolls back roster, pins and grant; repeated allocation of busy players is rejected. Lost grant requires trusted reconciliation/expiry. No native gateway integration, production orchestration, attestation, anti-farming or public activation claimed. See #32 #19 #22.

@@ -27,10 +27,13 @@ jobs:
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
           python3 scripts/test-renaissance-map.py
+          python3 scripts/test-district-batches.py
           python3 scripts/test-district-facades.py
           python3 scripts/test-district-lighting.py
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py
+          python3 scripts/test-fountain-water.py
+          python3 scripts/test-native-air-motion-contract.py
           python3 - <<'PY'
           import json, pathlib, runpy
           facade=runpy.run_path("scripts/district-facades.py")

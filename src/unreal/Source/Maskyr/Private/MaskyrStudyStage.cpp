@@ -145,25 +145,11 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     const bool bLocomotion=bRenaissancePack&&(Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
     if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
     float StartOverride=-1.f;
-    if(bRenaissancePack&&SkinnedClips.Num()>=15)
-    {
-        // Jump in three parts: a short take-off, the air pose, then a brief landing absorb when stopping.
-        const double Moment=FPlatformTime::Seconds();
-        if(Clip==EMaskyrSkeletalClip::Jump)
-        {
-            const double Since=AirSince.FindOrAdd(Id,Moment);
-            if(Motion==TEXT("airborne")&&Moment-Since<.34)Clip=EMaskyrSkeletalClip::JumpStart;
-            LandUntil.Remove(Id);
-        }
-        else
-        {
-            if(AirSince.Remove(Id)&&Speed<3.f&&(Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk))LandUntil.Add(Id,Moment+.34);
-            const double* Until=LandUntil.Find(Id);
-            if(Until&&Moment<*Until&&Speed<3.f&&(Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk))Clip=EMaskyrSkeletalClip::Land;
-        }
-        // The take-off clip opens with a crouch; the server leaves the ground at once, so start past it.
-        if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.3f;
-    }
+    const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=15&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
+    const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled);
+    Clip=Air.Clip;
+    // The authored takeoff starts with a crouch before leaving the ground.
+    if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.3f;
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
@@ -190,8 +176,12 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             Pending[Index].Add(FTransform(Along,Grip,FVector(.26f,.02f,.04f)));
             Pending[Guard].Add(FTransform(Along,Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*-2.f,0,0)),FVector(.01f,.045f,.07f)));
         }
-    }    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),Speed);
+    }
+    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),Speed);
     else Blend->ClearLocomotion();
+    if(Air.LandingWeight>0.f)
+        Blend->SetLanding(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Land)].Get(),Air.LandingPhase,Air.LandingWeight);
+    else Blend->SetLanding(nullptr,0.f,0.f);
     Blend->SetLookYaw(LookYaw);
     Blend->SetSpeakerGesture(Speaker);
     if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
@@ -201,7 +191,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
 void AMaskyrStudyStage::ResetMatchBodies()
 {
     for(auto& Pair:SkinnedBodies)if(IsValid(Pair.Value.Get()))Pair.Value->DestroyComponent();
-    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirSince.Reset();LandUntil.Reset();
+    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirMotion.Reset();
     BeginBodies();EndBodies();
 }
 void AMaskyrStudyStage::BeginBodies()
@@ -254,7 +244,7 @@ bool AMaskyrStudyStage::EndBodies()
 {
     for(auto& Pair:SkinnedBodies)if(!SeenBodies.Contains(Pair.Key))
     {
-        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);
+        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);AirMotion.Remove(Pair.Key);
     }
     for(int32 I=0;I<BatchCount;++I)if(!Fill(BodyBatches,I,Pending[I]))return false;
     return true;

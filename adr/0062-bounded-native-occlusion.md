@@ -1,3 +1,0 @@
-# ADR 0062 — Bounded native occlusion
-
-Use one fixed 32-hit RaycastNonAlloc buffer per UnityArenaWorld, called only on its owning Unity thread. Reject invalid or degenerate line geometry, unknown or disabled actor/victim controllers, and any hit other than those two controllers. Preserve trigger exclusion and self-to-point checks. If the hit buffer saturates, fail closed; partial ray results cannot authorize an action. No score, public-role, protocol or world movement changes. Native PlayMode regression sources precede implementation; actual query performance and collision behavior require later licensed Unity validation. See #74 #68 #26 #16 #30.

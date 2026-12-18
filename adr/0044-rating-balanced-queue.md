@@ -1,5 +1,0 @@
-# ADR 0044 — Bounded rating-balanced queue claims
-
-Keep the existing first-16 FIFO candidate window and all grant exposure limits. Only server-ordered queue claims add rating compatibility; manual operator exact/candidate allocation stays unchanged. Under the existing advisory transaction, read the current elo-v1 rating for eligible candidates (default 1000), evaluate the maximum minus minimum rating for each feasible four-player combination, and return the earliest feasible index tuple.
-
-The allowed spread is 150 initially, 300 after all four have waited at least 30 seconds, and 600 after all four have waited at least 60 seconds. The youngest selected intent determines the threshold. Renewal preserves join time, expiry and re-enrollment reset it; lease semantics remain unchanged. No expansion beyond 600, no relaxation of exposure limits, no client-provided rating and no opponent rating disclosure. This may leave incompatible candidates waiting or starve a bounded window in a small population. Thresholds are provisional, not a fairness SLA or measured production balance. See #45 #44 #40 #41 #30.

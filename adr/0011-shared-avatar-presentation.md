@@ -1,3 +1,0 @@
-# ADR 0011 — Shared avatar presentation
-
-Use stable progression IDs and one role-independent procedural visual builder for the four prototype archetypes. Preserve the existing PlaceholderAvatar API and CharacterController geometry. Animate rigid limb pivots using portable distance-driven gait rules; link those rules into .NET tests. Add a runtime presentation component instead of modifying serialized existing scenes destructively. No unlock authority in the client. Art assets are original procedural primitives, not final meshes or humanoid rigs; later replace visual builder with approved skinned assets and shared animation controller. HDRP shader availability, performance and Unity integration remain unverified. See #24 #25 #30.

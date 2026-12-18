@@ -1,3 +1,0 @@
-# ADR 0071 — Bounded avatar pose intervals
-
-Use finite interpolation from current rendered pose to latest validated pose for gaps of one to six authoritative ticks. Clamp progress, use unscaled render time and never extrapolate. Same-tick running observations do not restart the interval. Snap on initial, visibility, teleport (>1.5m), reconnect, terminal or larger gap; freeze redacted abort. All avatars including own use the same presentation path; no client collision prediction, gameplay or protocol change. Source tests first; native visual and performance verification pending. See #83 #16 #60 #73 #81 #30.
