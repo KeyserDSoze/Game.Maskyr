@@ -237,7 +237,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
         }
-        if(!Hint.IsEmpty())
+        if(Hint.IsEmpty()&&View->LooseHint()==1)Hint=Local(TEXT("X   Pick up"),TEXT("X   Raccogli"));
+        else if(Hint.IsEmpty()&&View->LooseHint()==2)Hint=Local(TEXT("X   Drop   |   E   Throw"),TEXT("X   Posa   |   E   Lancia"));
         {
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
             Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
@@ -263,7 +264,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
-        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
+        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  S  Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  S  Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())

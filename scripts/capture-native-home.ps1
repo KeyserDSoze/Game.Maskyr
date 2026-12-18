@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$GameExe,
     [string]$Output=(Join-Path $PSScriptRoot '../TestResults/Unreal/native-home'),
-    [ValidateRange(-1,13)][int]$Overview=-1
+    [ValidateRange(-1,13)][int]$Overview=-1,
+    [string]$ExecCmds=""
 )
 $ErrorActionPreference='Stop'
 $GameExe=(Resolve-Path $GameExe).Path
@@ -10,7 +11,8 @@ $Output=[IO.Path]::GetFullPath($Output)
 New-Item $Output -ItemType Directory -Force | Out-Null
 $png=Join-Path $Output $(if($Overview -ge 0){"overview-$Overview-1440x900.png"}else{'home-1440x900.png'})
 if(Test-Path $png){throw "Preserve existing capture: $png"}
-& python (Join-Path $PSScriptRoot 'unreal-menu.py') --game-exe $GameExe --capture-home $png --overview $Overview
+$extra=if($ExecCmds){@('--exec-cmds',$ExecCmds)}else{@()}
+& python (Join-Path $PSScriptRoot 'unreal-menu.py') --game-exe $GameExe --capture-home $png --overview $Overview @extra
 if($LASTEXITCODE -ne 0){throw 'Native Home capture launcher failed'}
 if(!(Test-Path $png)){throw 'Native Home capture missing'}
 $bytes=[IO.File]::ReadAllBytes($png)

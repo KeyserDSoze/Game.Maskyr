@@ -227,6 +227,12 @@ void AMaskyrStudyStage::AddEffect(const TArray<FTransform>& Pieces,bool bCubes)
     for(int32 I=0;I<FMath::Min(48,Pieces.Num());++I)
         if(!Pieces[I].ContainsNaN())Pending[Index].Add(Pieces[I]);
 }
+void AMaskyrStudyStage::AddPart(const FMaskyrStudyPart& Part)
+{
+    if(!InitMaterials()||Part.Transform.ContainsNaN())return;
+    auto& Group=Pending[Key(Part)];
+    if(Group.Num()<2048)Group.Add(Part.Transform);
+}
 void AMaskyrStudyStage::AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds)
 {
     // Bounded translucent procedural wisps. Never create opaque substitutes

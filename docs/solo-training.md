@@ -24,7 +24,12 @@ The browser is an overhead diagnostic/gameplay prototype, not the finished Unrea
 | G | Join / replace / disengage |
 | Space | Jump, or grab an authored climb anchor ahead (2.1 m walking, 3.4 m with a Shift run-up) |
 | Shift + W into a wall | Auto-climb an authored anchor within 1.6 m without pressing Space |
+| X | Pick up the nearest loose object within 1.5 m, or put down the one you carry |
+| E (carrying) | Throw the carried object: it takes one point of damage on impact (a jug shatters, a crate cracks, a basket never breaks) |
+| E (not carrying) | The swing also damages loose objects in reach: jugs break in one blow, crates in two, barrels in three |
 | R | Traverse any nearby authored link |
+
+Loose objects (jugs, baskets, barrels, crates) exist only in solo training: carrying is a visible action that would reveal a player among civilians in a hidden-role match. A carried object slows the walk (barrels and crates the most) and cannot be taken up a wall. Broken objects reappear at their spot after 20 seconds.
 
 ## Native Unreal client
 

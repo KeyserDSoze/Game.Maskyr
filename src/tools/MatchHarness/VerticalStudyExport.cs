@@ -37,17 +37,23 @@ internal static class VerticalStudyExport
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
     {
         var own=arena.PrivateFor(slot);
-        return JsonSerializer.SerializeToUtf8Bytes(new
+        var frame=new Dictionary<string,object>
         {
-            version=2,map=arena.MapId,mode,tick=arena.Tick,remainingMs=arena.RemainingMs,
-            state=arena.Finished?"finished":"running",
-            entities=arena.PublicSnapshot().Select(b=>new{entityId=b.EntityId,appearance=b.Appearance,
+            ["version"]=2,["map"]=arena.MapId,["mode"]=mode,["tick"]=arena.Tick,["remainingMs"]=arena.RemainingMs,
+            ["state"]=arena.Finished?"finished":"running",
+            ["entities"]=arena.PublicSnapshot().Select(b=>new{entityId=b.EntityId,appearance=b.Appearance,
                 x=b.Position.X,z=b.Position.Z,height=b.Position.Height,facingX=b.FacingX,facingZ=b.FacingZ,
-                speed=b.Speed,visible=b.Visible,motion=b.Motion.ToString().ToLowerInvariant(),windup=b.Windup,staggered=b.Staggered}),
-            self=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
+                speed=b.Speed,visible=b.Visible,motion=b.Motion.ToString().ToLowerInvariant(),windup=b.Windup,staggered=b.Staggered}).ToArray(),
+            ["self"]=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
                 alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
                 targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
-        });
+        };
+        // Loose objects exist only in solo training; every other room keeps the original eight-field frame.
+        var loose=arena.PublicMovables();
+        if(loose.Length>0)
+            frame["movables"]=loose.Select(m=>new{id=m.Id,kind=m.Kind.ToString().ToLowerInvariant(),state=m.State.ToString().ToLowerInvariant(),
+                x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
+        return JsonSerializer.SerializeToUtf8Bytes(frame);
     }
     internal static byte[] Fixtures()
     {

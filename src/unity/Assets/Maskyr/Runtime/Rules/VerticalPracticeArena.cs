@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -15,7 +15,7 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Social&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Interact&&
             (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
             (Action==VerticalAction.Traverse?Link>0:Link==0);
     }
@@ -84,6 +84,8 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,Body> bodies=new(),players=new();
         private readonly Dictionary<int,Input> inputs=new();
         private readonly Dictionary<int,TrainingBot> trainingBots=new();
+        // Loose objects exist only in solo training: carrying is player-only, so they would reveal roles in a hidden-role match.
+        private readonly VerticalMovables? movables;
         public int Tick=>combat.Tick;
         public string MapId=>district.MapId;
         public long RemainingMs=>match.RemainingMs;
@@ -129,6 +131,7 @@ namespace Maskyr.Rules
             }
             if(movingCrowd)SeedGroups();
             if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links,district.Roster.Patrol));
+            if(soloTraining&&district.Movables.Count>0)movables=new VerticalMovables(district.Movables,SegmentClear,SupportBelow);
         }
         private void SeedGroups()
         {
@@ -306,9 +309,21 @@ namespace Maskyr.Rules
                     if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
-                        if(input.Action==VerticalAction.Jump){if(!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
-                        else if(input.Action==VerticalAction.Traverse)b.Motion.TryStart(input.Link);
-                        else if(!b.Motion.TryAutoClimb(input.X,input.Z,input.Run)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        bool carrying=movables?.Carrying(b.Id)==true;
+                        b.Motion.SpeedScale=movables?.SpeedScale(b.Id)??1f;
+                        if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        else if(input.Action==VerticalAction.Traverse)
+                        {
+                            // A heavy load never goes up a wall.
+                            if(!(carrying&&district.Map.TryLink(input.Link,out var wanted)&&wanted!=null&&wanted.Kind==TraversalKind.Climb))b.Motion.TryStart(input.Link);
+                        }
+                        else if(input.Action==VerticalAction.Interact)
+                        {
+                            if(movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                                movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
+                            b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
+                        else if(!(!carrying&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
                 }
@@ -329,9 +344,14 @@ namespace Maskyr.Rules
             {
                 var b=players[slot];var input=inputs[slot];
                 if(input.Action==VerticalAction.Strike&&Tick-input.ActionReceived<=8)
-                    combat.TryBegin(b.Id,mode,match.IsHunter(slot));
+                {
+                    // A carried object is thrown instead of a blow; otherwise the swing also hits loose objects within reach.
+                    if(movables!=null&&movables.Carrying(b.Id))movables.Throw(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick);
+                    else{movables?.Smash(b.Motion.Position,b.FacingX,b.FacingZ);combat.TryBegin(b.Id,mode,match.IsHunter(slot));}
+                }
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
+            movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
         }
         private IEnumerable<int> OrderedSlots(){for(int i=0;i<4;i++)yield return 1+(Tick+i)%4;}
         bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&b.Motion.State==TraversalState.Grounded;
@@ -356,7 +376,38 @@ namespace Maskyr.Rules
             if(result==StrikeResult.Hit||result==StrikeResult.Civilian)Hide(b);
             return result!=StrikeResult.Rejected;
         }
-        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
+        public VerticalMovable[] PublicMovables()=>movables==null?Array.Empty<VerticalMovable>():movables.Snapshot().ToArray();
+        public MovableBreak[] DrainMovableBreaks()=>movables?.DrainBreaks()??Array.Empty<MovableBreak>();
+        // A loose object is a point against the authoritative boxes; the ground slab is a box too, so it counts as support.
+        private bool SegmentClear(SpatialPoint a,SpatialPoint b)
+        {
+            foreach(var box in district.Boxes)
+            {
+                var c=box.Center;var s=box.Size;
+                if(c.Height+s.Height/2<=.001f)continue;
+                double lo=0,hi=1;
+                bool Axis(double start,double end,double min,double max)
+                {
+                    double d=end-start;
+                    if(Math.Abs(d)<1e-9)return start>min&&start<max;
+                    double t=(min-start)/d,u=(max-start)/d;
+                    if(t>u){double swap=t;t=u;u=swap;}
+                    lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
+                }
+                if(Axis(a.X,b.X,c.X-s.X/2,c.X+s.X/2)&&Axis(a.Z,b.Z,c.Z-s.Z/2,c.Z+s.Z/2)&&Axis(a.Height,b.Height,c.Height-s.Height/2,c.Height+s.Height/2))return false;
+            }
+            return true;
+        }
+        private float SupportBelow(float x,float z,float maxHeight)
+        {
+            float best=float.NaN;
+            foreach(var box in district.Boxes)
+            {
+                var c=box.Center;var s=box.Size;float top=c.Height+s.Height/2;
+                if(top<=maxHeight+.001f&&Math.Abs(x-c.X)<=s.X/2&&Math.Abs(z-c.Z)<=s.Z/2&&(float.IsNaN(best)||top>best))best=top;
+            }
+            return best;
+        }        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
             new VerticalPublicBody(b.Id,b.Appearance,b.Motion.Position,b.FacingX,b.FacingZ,b.Speed,b.Visible,
                 b.Motion.State,combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
         public VerticalPrivateBody PrivateFor(int slot)

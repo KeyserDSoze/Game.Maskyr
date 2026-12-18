@@ -41,8 +41,8 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8||
-       !Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()<8||O->Values.Num()>9||
+       (O->Values.Num()==9&&!Type(O,TEXT("movables"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
        (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3"))||
        !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
        !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
@@ -84,6 +84,22 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
+    if(O->Values.Num()==9)
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Loose=nullptr;
+        if(!O->TryGetArrayField(TEXT("movables"),Loose)||!Loose||Loose->Num()>64)return false;
+        TSet<int32> LooseIds;
+        for(const auto& Item:*Loose)
+        {
+            FMaskyrVerticalMovable M;
+            const FObject L=Item.IsValid()&&Item->Type==EJson::Object?Item->AsObject():FObject();
+            if(!L.IsValid()||L->Values.Num()!=7||!Int(L,TEXT("id"),1,100000,M.Id)||LooseIds.Contains(M.Id)||!Str(L,TEXT("kind"),M.Kind)||
+               !(M.Kind==TEXT("crate")||M.Kind==TEXT("barrel")||M.Kind==TEXT("jug")||M.Kind==TEXT("basket"))||
+               !Str(L,TEXT("state"),M.State)||!(M.State==TEXT("resting")||M.State==TEXT("carried")||M.State==TEXT("flying")||M.State==TEXT("broken"))||
+               !Pos(L,M.Position)||!Int(L,TEXT("holder"),0,MAX_int32,M.Holder)||(M.State==TEXT("carried")?!Ids.Contains(M.Holder):M.Holder!=0))return false;
+            LooseIds.Add(M.Id);F.Movables.Add(MoveTemp(M));
+        }
+    }
     if(Prev&&Prev->OwnId!=0)
     {
         if(Prev->Bodies.Num()!=F.Bodies.Num())return false;
@@ -133,7 +149,7 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
        !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
-       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social"))||
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact"))||
        ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
     auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);

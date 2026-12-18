@@ -36,6 +36,8 @@ public:
     void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
     // Cosmetic strike effects; they reuse the translucent dust batch and are bounded by the caller.
     void AddEffect(const TArray<FTransform>& Pieces,bool bCubes);
+    // One batched primitive piece (loose objects, shards); bounded like every other batch.
+    void AddPart(const FMaskyrStudyPart& Part);
 private:
     static constexpr int32 BatchCount=3*static_cast<int32>(EMaskyrStudyTone::Count);
     UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> StaticBatches;

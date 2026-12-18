@@ -160,6 +160,53 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     VerticalLatest=MoveTemp(Frame);
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
 }
+// Draws every loose object from the latest public frame and a shard burst the moment one breaks.
+void AMaskyrPracticeView::RenderLoose(double Now)
+{
+    bLooseNearby=bCarryingLoose=false;
+    if(!VerticalLatest.IsSet()||!Stage)return;
+    if(VerticalLatest->Tick<2)LooseVisuals.Reset();
+    const auto* Own=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;});
+    for(const auto& M:VerticalLatest->Movables)
+    {
+        EMaskyrMovableKind Kind;
+        if(!FMaskyrMovableModel::KindFromName(M.Kind,Kind))continue;
+        auto& L=LooseVisuals.FindOrAdd(M.Id);
+        const FVector Cm=M.Position*100.;
+        const double Yaw=(M.Id*47)%360;
+        if(M.State==TEXT("broken"))
+        {
+            if(L.State!=TEXT("broken")){L.BrokeAt=Now;L.State=M.State;}
+            TArray<FMaskyrStudyPart> Shards;
+            FMaskyrMovableModel::Debris(Kind,Now-L.BrokeAt,L.LastCm,M.Id,Shards);
+            for(const auto& P:Shards)Stage->AddPart(P);
+            continue;
+        }
+        if(M.State==TEXT("flying")&&L.State!=TEXT("flying"))L.FlightStart=Now;
+        L.State=M.State;
+        const float Half=FMaskyrMovableModel::HeightCm(Kind)*.5f;
+        TArray<FMaskyrStudyPart> Parts;
+        if(M.State==TEXT("resting"))
+        {
+            FMaskyrMovableModel::Build(Kind,FTransform(FRotator(0,Yaw,0),Cm),Parts);
+            L.LastCm=Cm;
+        }
+        else
+        {
+            // Carried and thrown objects are centred on their reported position and tumble in flight.
+            double HolderYaw=Yaw;
+            if(const auto* V=M.Holder?Visuals.Find(M.Holder):nullptr)HolderYaw=V->Rotation.Rotator().Yaw;
+            const FQuat Spin=M.State==TEXT("flying")?FMaskyrMovableModel::Tumble(Now-L.FlightStart,M.Id):FQuat::Identity;
+            FMaskyrMovableModel::Build(Kind,FTransform::Identity,Parts);
+            for(auto& P:Parts)P.Transform=P.Transform*FTransform(FVector(0,0,-Half))*FTransform(Spin*FQuat(FRotator(0,HolderYaw,0)),Cm);
+            L.LastCm=FVector(Cm.X,Cm.Y,FMath::Max(0.,Cm.Z-Half));
+        }
+        for(const auto& P:Parts)Stage->AddPart(P);
+        if(Own&&Own->Id==M.Holder)bCarryingLoose=true;
+        else if(Own&&M.State==TEXT("resting")&&FMath::Abs(M.Position.Z-Own->Position.Z)<.8&&
+            FVector2D::Distance(FVector2D(M.Position.X,M.Position.Y),FVector2D(Own->Position.X,Own->Position.Y))<=1.5)bLooseNearby=true;
+    }
+}
 void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
 {
     if(!IsValid(Stage))return;
@@ -236,6 +283,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
+                else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
                 {
                     if(NearbyClimbLink){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyClimbLink;}
@@ -445,6 +493,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     Dust.Prune(Now);
+    if(Running&&bNativeGame)RenderLoose(Now);
     if(Running&&bNativeGame&&Own&&Own->Motion==TEXT("grounded")&&Focused&&!Controls.bMenu&&VerticalLatest->bAlive)
     {
         if(GrabAnchorsFor!=VerticalLinks.Num())

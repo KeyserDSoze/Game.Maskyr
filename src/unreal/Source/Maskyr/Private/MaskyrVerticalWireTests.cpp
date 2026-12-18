@@ -64,6 +64,8 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Invalid intent does not increment"),Seq,1);
     TestTrue(TEXT("Social join intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,0,Intent));
     TestTrue(TEXT("Social disengage intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),0,0,Intent));
+    TestTrue(TEXT("Interact intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),0,0,Intent));
+    TestFalse(TEXT("Interact cannot target"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),42,0,Intent));
     TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));
     return true;
 }

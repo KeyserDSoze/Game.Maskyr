@@ -131,6 +131,9 @@ namespace Maskyr.Rules
         private (float X,float Z) activeOutward;
         private JumpArc jump;
         private float fallVelocity,velocityX,velocityZ;
+        // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
+        public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
+        private float speedScale=1f;
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
@@ -158,7 +161,7 @@ namespace Maskyr.Rules
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
             float length=(float)Math.Sqrt(x*x+z*z);
             if(length>1){x/=length;z/=length;length=1;}
-            float top=(running?RunSpeed:WalkSpeed),targetSpeed=top*length,tx=x*top,tz=z*top;
+            float top=(running?RunSpeed:WalkSpeed)*speedScale,targetSpeed=top*length,tx=x*top,tz=z*top;
             float dt=1f/AuthoritativeArena.TickRate,dx=tx-velocityX,dz=tz-velocityZ;
             float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=(targetSpeed>=HorizontalSpeed?Acceleration:Deceleration)*dt;
             if(delta<=limit){velocityX=tx;velocityZ=tz;}

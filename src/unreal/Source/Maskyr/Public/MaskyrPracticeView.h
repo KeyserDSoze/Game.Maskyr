@@ -1,5 +1,6 @@
 #pragma once
 #include "MaskyrCombatFx.h"
+#include "MaskyrMovables.h"
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/GameModeBase.h"
@@ -21,6 +22,7 @@ class IWebSocket;
 class UCameraComponent;
 class AMaskyrStudyStage;
 class APointLight;
+class APostProcessVolume;
 
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
@@ -52,6 +54,8 @@ public:
     int32 NearbyTraversal() const{return NearbyLink;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
+    // 0 none, 1 an object is within reach, 2 the player is carrying one.
+    int32 LooseHint() const{return bCarryingLoose?2:bLooseNearby?1:0;}
     bool IsMainMenu() const{return bInMenu&&OverviewPose<0;}
     bool IsOverview() const{return OverviewPose>=0;}
     bool HasMainMenu() const{return bMenuMode;}
@@ -104,6 +108,19 @@ private:
     bool bAwaitingTicket=false;
     TMap<int32,FVisual> Visuals;
     TArray<TWeakObjectPtr<AActor>> Lights;
+    TWeakObjectPtr<APostProcessVolume> GradeVolume;
+    float IndoorCover=0.f;
+    void UpdateIndoorGrade(float DeltaSeconds);
+    struct FLooseVisual
+    {
+        FString State;
+        FVector LastCm=FVector::ZeroVector;
+        double BrokeAt=-100;
+        double FlightStart=0;
+    };
+    TMap<int32,FLooseVisual> LooseVisuals;
+    bool bLooseNearby=false,bCarryingLoose=false;
+    void RenderLoose(double Now);
     TOptional<FMaskyrPracticeObservation> Latest;
     FString Ticket,Mode,Status;
     FString BuiltMap;

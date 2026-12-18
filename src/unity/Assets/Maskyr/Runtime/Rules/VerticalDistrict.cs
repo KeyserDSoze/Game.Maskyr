@@ -46,11 +46,12 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalLoft> Lofts {get;}
         public IReadOnlyList<VerticalPassage> Passages {get;}
         public IReadOnlyList<VerticalTower> Towers {get;}
+        public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null)
         {
             Ledges=(city?.Ledges??new List<VerticalLedge>()).AsReadOnly();
             Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
@@ -59,6 +60,7 @@ namespace Maskyr.Rules
             Lofts=(city?.Lofts??new List<VerticalLoft>()).AsReadOnly();
             Passages=(city?.Passages??new List<VerticalPassage>()).AsReadOnly();
             Towers=(city?.Towers??new List<VerticalTower>()).AsReadOnly();
+            Movables=(movables??new List<VerticalMovableSpawn>()).AsReadOnly();
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
@@ -242,7 +244,14 @@ namespace Maskyr.Rules
             Prop("stall",-8,13.5f,1f,2.6f,1.6f,0,-1,(0,-1),(1,0));
             Prop("stall",8,-13.5f,1f,2.6f,1.6f,0,1,(0,1),(1,0));
             Prop("wagon",13,-15,1f,4f,2f,0,0,(0,1),(1,0));
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city);
+            // Loose objects on free ground: jugs by the stalls, baskets and barrels along the arcades, crates near the wagon.
+            var movables=new List<VerticalMovableSpawn>();
+            void Loose(MovableKind kind,params (float x,float z)[] points){foreach(var (x,z) in points)movables.Add(new VerticalMovableSpawn(kind,x,z));}
+            Loose(MovableKind.Jug,(-9.5f,-3.5f),(-3.5f,9.5f),(4.5f,-9.5f),(9.5f,5.5f),(-14.5f,-2.5f),(14.5f,2.5f),(-7f,2f),(7f,-2f));
+            Loose(MovableKind.Basket,(-9.5f,9f),(9.5f,-9f),(-4.5f,-8.5f),(4.5f,8.5f),(-15f,12f),(15f,-12f));
+            Loose(MovableKind.Barrel,(-5f,-3.6f),(5f,3.6f),(-16f,10f),(16f,-10f),(-2.5f,-13f),(2.5f,13f));
+            Loose(MovableKind.Crate,(-10f,-12f),(10f,12f),(-16f,-8f),(16f,8f));
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables);
         }
     }
 

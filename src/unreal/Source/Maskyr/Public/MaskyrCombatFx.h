@@ -160,6 +160,19 @@ struct FMaskyrGrabAssist
     }
 };
 
+// Eye-adaptation helper: how "indoors" the camera is, eased so walking through a doorway never pops.
+struct FMaskyrIndoorGrade
+{
+    static constexpr float CoverRangeCm=700.f,InSpeed=4.f,OutSpeed=2.5f;
+    // A camera is covered when something solid sits above it within the range (ceilings, galleries), not under a distant roof bridge.
+    static bool Covered(bool bHit,float HitDistanceCm){return bHit&&FMath::IsFinite(HitDistanceCm)&&HitDistanceCm>=0.f&&HitDistanceCm<=CoverRangeCm;}
+    static float Step(float Current,bool bCovered,float Dt)
+    {
+        if(!FMath::IsFinite(Current)||!FMath::IsFinite(Dt)||Dt<0.f)return bCovered?1.f:0.f;
+        return FMath::Clamp(FMath::FInterpTo(FMath::Clamp(Current,0.f,1.f),bCovered?1.f:0.f,FMath::Min(Dt,.25f),bCovered?InSpeed:OutSpeed),0.f,1.f);
+    }
+};
+
 // Short damped camera shake, triggered by strikes that land or hit the player.
 struct FMaskyrCameraShake
 {

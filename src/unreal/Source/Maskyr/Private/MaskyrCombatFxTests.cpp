@@ -1,4 +1,5 @@
 #include "MaskyrCombatFx.h"
+#include "MaskyrMovables.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrCombatFxTest,"Maskyr.Native.CombatFx",
@@ -76,6 +77,33 @@ bool FMaskyrCombatFxTest::RunTest(const FString& Parameters)
     }
     Arc.Reset();
     TestEqual(TEXT("Bad time draws nothing"),FMaskyrGrabAssist::Marker(Anchors[0],NAN,Arc),0);
+    // Indoor grade: ceilings cover the camera, distant bridges do not, and the blend stays bounded and smooth.
+    TestTrue(TEXT("A ceiling covers"),FMaskyrIndoorGrade::Covered(true,250.f));
+    TestFalse(TEXT("A far roof bridge does not"),FMaskyrIndoorGrade::Covered(true,780.f));
+    TestFalse(TEXT("No hit is open sky"),FMaskyrIndoorGrade::Covered(false,0.f));
+    float Cover=0.f;for(int32 I=0;I<20;++I)Cover=FMaskyrIndoorGrade::Step(Cover,true,.03f);
+    TestTrue(TEXT("Entering rises smoothly"),Cover>.3f&&Cover<1.f);
+    for(int32 I=0;I<400;++I)Cover=FMaskyrIndoorGrade::Step(Cover,true,.03f);
+    TestTrue(TEXT("Stays within range"),Cover<=1.f&&Cover>.99f);
+    TestTrue(TEXT("Leaving falls"),FMaskyrIndoorGrade::Step(1.f,false,.03f)<1.f);
+    TestEqual(TEXT("Bad dt snaps safely"),FMaskyrIndoorGrade::Step(.5f,true,NAN),1.f);
+    // Movables: every kind builds a bounded, finite model; shards last under a second and never exceed twelve.
+    for(const TCHAR* Name:{TEXT("crate"),TEXT("barrel"),TEXT("jug"),TEXT("basket")})
+    {
+        EMaskyrMovableKind Kind;
+        TestTrue(TEXT("Known kind"),FMaskyrMovableModel::KindFromName(Name,Kind));
+        TArray<FMaskyrStudyPart> Model;FMaskyrMovableModel::Build(Kind,FTransform(FRotator(0,40,0),FVector(100,200,0)),Model);
+        TestTrue(TEXT("Model has parts"),Model.Num()>=3&&Model.Num()<=8);
+        for(const auto& P:Model){TestFalse(TEXT("Model is finite"),P.Transform.ContainsNaN());TestTrue(TEXT("Model stands on the ground"),P.Transform.GetLocation().Z>=-1.f&&P.Transform.GetLocation().Z<=100.f);}
+        TArray<FMaskyrStudyPart> Shards;
+        TestEqual(TEXT("Burst size"),FMaskyrMovableModel::Debris(Kind,.2,FVector(0,0,0),5,Shards),FMaskyrMovableModel::DebrisPieces);
+        TestEqual(TEXT("Burst ends"),FMaskyrMovableModel::Debris(Kind,1.0,FVector(0,0,0),5,Shards),0);
+        TestEqual(TEXT("Negative age draws nothing"),FMaskyrMovableModel::Debris(Kind,-1.0,FVector(0,0,0),5,Shards),0);
+    }
+    EMaskyrMovableKind Unknown;
+    TestFalse(TEXT("Unknown kind is rejected"),FMaskyrMovableModel::KindFromName(TEXT("throne"),Unknown));
+    TestTrue(TEXT("Tumble is a rotation"),FMath::IsNearlyEqual(static_cast<float>(FMaskyrMovableModel::Tumble(.7,3).Size()),1.f,.001f));
+    TestTrue(TEXT("Bad age does not tumble"),FMaskyrMovableModel::Tumble(NAN,3).Equals(FQuat::Identity));
     return true;
 }
 #endif

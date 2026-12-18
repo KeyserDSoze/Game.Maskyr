@@ -10,12 +10,20 @@ struct FMaskyrVerticalBody
     FString Motion;
     bool bVisible=false,bWindup=false,bStaggered=false;
 };
+// Loose world object in a solo-training frame; Position is metres (base for resting, centre for carried or flying).
+struct FMaskyrVerticalMovable
+{
+    int32 Id=0,Holder=0;
+    FString Kind,State;
+    FVector Position=FVector::ZeroVector;
+};
 struct FMaskyrVerticalObservation
 {
     FString Mode,State;
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0,IncomingUntil=0,StunnedUntil=0,TargetAppearance=-1,Round=0;
     bool bAlive=false,bHunter=false,bSocial=false;
     TArray<FMaskyrVerticalBody> Bodies;
+    TArray<FMaskyrVerticalMovable> Movables;
 };
 struct FMaskyrTrainingScore
 {

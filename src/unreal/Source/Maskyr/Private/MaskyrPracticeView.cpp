@@ -16,6 +16,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
+#include "HAL/IConsoleManager.h"
 
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
@@ -571,7 +572,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=1.6f;
                 S.bOverride_FilmGrainIntensity=true;S.FilmGrainIntensity=.03f;
                 S.bOverride_MotionBlurAmount=true;S.MotionBlurAmount=0;
-                Lights.Add(Grade);
+                Lights.Add(Grade);GradeVolume=Grade;
             }
         }
         if(Sky)Sky->GetLightComponent()->RecaptureSky();
@@ -726,9 +727,36 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
                 Stage->AddSmoke(Smoke.Id,FVector(Smoke.Position.X*100,Smoke.Position.Y*100,0),Latest->Tick/30.0);
     return Stage->EndBodies();
 }
+namespace
+{
+    // Tunable without a repackage: -ExecCmds="maskyr.IndoorBias -1.4" in a capture, or the console in the editor.
+    TAutoConsoleVariable<float> CVarIndoorBias(TEXT("maskyr.IndoorBias"),-1.0f,TEXT("Auto exposure bias under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),.25f,TEXT("Auto exposure minimum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),.7f,TEXT("Auto exposure maximum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorGreen(TEXT("maskyr.IndoorGainGreen"),.84f,TEXT("Colour gain of green under cover."));
+    TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.62f,TEXT("Colour gain of blue under cover."));
+}
+// Under a ceiling the sky-lit bounce is far brighter and bluer than the lanterns; adapt exposure and warm the grade.
+void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
+{
+    if(!GradeVolume.IsValid()||!GetWorld())return;
+    const FVector Eye=GetActorLocation();
+    FHitResult Hit;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(MaskyrIndoor),false,this);
+    const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+FVector(0,0,1200),ECC_Visibility,Params);
+    IndoorCover=FMaskyrIndoorGrade::Step(IndoorCover,FMaskyrIndoorGrade::Covered(bHit,bHit?Hit.Distance:0.f),DeltaSeconds);
+    auto& S=GradeVolume->Settings;
+    S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(.9f,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(.6f,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(1.6f,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_ColorGain=true;
+    S.ColorGain=FVector4(1.0,FMath::Lerp(1.0,static_cast<double>(CVarIndoorGreen.GetValueOnGameThread()),IndoorCover),
+        FMath::Lerp(1.0,static_cast<double>(CVarIndoorBlue.GetValueOnGameThread()),IndoorCover),1.0);
+}
 void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    UpdateIndoorGrade(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
     if(bNativeGame)
