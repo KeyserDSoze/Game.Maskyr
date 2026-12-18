@@ -33,8 +33,16 @@ class ContractTests(unittest.TestCase):
         view=read("src/unreal/Source/Maskyr/Private/MaskyrPracticeView.cpp")
         self.assertIn("SetAtmosphereSunLight(true)",view)
         self.assertIn("SetAtmosphereSunLightIndex(0)",view)
-        self.assertIn("SetLightSourceAngle(1.5f)",view)
+        self.assertIn("SetLightSourceAngle(2.5f)",view)
         self.assertEqual(view.count("RecaptureSky()"),1)
+    def test_facades_use_instancing_and_original_plaster(self):
+        dress=read("src/unreal/Editor/dress_vertical.py")
+        batch=read("src/unreal/Source/Maskyr/Private/MaskyrFacadeBatch.cpp")
+        self.assertIn('facades["plan"](data)',dress)
+        self.assertIn('plaster["prepare"](Path(work))',dress)
+        self.assertIn("batch.configure(",dress)
+        self.assertIn("Instances->AddInstances(",batch)
+        self.assertIn("ECollisionEnabled::NoCollision",batch)
     def test_graphics_rebuild_clears_only_generated_art_and_regenerates_a_new_package(self):
         launcher=read("scripts/start-maskyr.ps1")
         prepare=read("scripts/prepare-maskyr-graphics.ps1").replace("\\","/")

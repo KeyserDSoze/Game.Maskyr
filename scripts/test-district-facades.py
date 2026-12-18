@@ -1,0 +1,69 @@
+"""Portable acceptance tests for the district's architectural presentation."""
+import json
+from pathlib import Path
+import runpy
+import unittest
+
+ROOT=Path(__file__).resolve().parents[1]
+LAYOUT=json.loads((ROOT/"scripts/fixtures/district-v3.json").read_text())
+F=runpy.run_path(str(ROOT/"scripts/district-facades.py"))
+
+class FacadeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.plan=F["plan"](LAYOUT)
+
+    def test_every_visible_face_is_dressed_without_external_assets(self):
+        faces=self.plan["faces"]
+        self.assertEqual(len(faces),len({(f["building"],f["side"]) for f in faces}))
+        self.assertGreater(len(faces),40)
+        self.assertEqual({f["building"] for f in faces},set(range(len(LAYOUT["buildings"]))))
+        for f in faces:
+            pieces=[p for p in self.plan["parts"] if (p["building"],p["side"])==(f["building"],f["side"])]
+            self.assertTrue(any(p["feature"]=="plaster" for p in pieces))
+            self.assertTrue(any(p["feature"]=="window" for p in pieces))
+
+    def test_openings_are_preserved_by_every_surface_and_ornament(self):
+        self.assertEqual(len(self.plan["openings"]),len(LAYOUT["rooms"])+2+2*len(LAYOUT["passages"]))
+        for o in self.plan["openings"]:
+            for p in self.plan["parts"]:
+                if (p["building"],p["side"])!=(o["building"],o["side"]):continue
+                a,b,c,d=p["rect"]
+                x,y,z,w=o["rect"]
+                self.assertFalse(min(b,y)-max(a,x)>1e-5 and min(d,w)-max(c,z)>1e-5,p["name"])
+
+    def test_architectural_heads_vary_between_buildings(self):
+        features={p["feature"] for p in self.plan["parts"]}
+        self.assertIn("arch",features)
+        self.assertIn("keystone",features)
+        self.assertIn("lintel",features)
+
+    def test_every_bridge_has_two_open_ends(self):
+        elevated=[o for o in self.plan["openings"] if o["rect"][2]>0]
+        self.assertEqual(len(elevated),2*len(LAYOUT["passages"]))
+
+    def test_houses_have_upper_storey_windows(self):
+        for i,b in enumerate(LAYOUT["buildings"]):
+            if b["kind"]=="house":
+                self.assertTrue(any(p["building"]==i and p["feature"]=="glass" and p["rect"][2]>3 for p in self.plan["parts"]))
+
+    def test_parts_are_deterministic_bounded_and_noncolliding(self):
+        self.assertEqual(self.plan,F["plan"](LAYOUT))
+        parts=self.plan["parts"]
+        self.assertEqual(len(parts),len({p["name"] for p in parts}))
+        self.assertLess(len(parts),20000)
+        for p in parts:
+            self.assertFalse(p["collision"])
+            self.assertTrue(all(v>0 for v in p["size"]))
+            self.assertEqual(p["shape"],"Cube")
+            self.assertTrue(all(abs(v)<150 for v in p["center"]))
+        self.assertGreater(len({p["tone"] for p in parts if p["feature"]=="plaster"}),3)
+
+    def test_optional_kit_does_not_duplicate_building_facades(self):
+        kit=runpy.run_path(str(ROOT/"scripts/renaissance-map.py"))
+        for p in kit["plan"](LAYOUT):
+            self.assertFalse(p["name"].startswith("Maskyr_Renaissance_B"),p["name"])
+            self.assertFalse(p["name"].startswith(("Maskyr_Renaissance_West_Front","Maskyr_Renaissance_East_Front")),p["name"])
+
+if __name__=="__main__":
+    unittest.main()

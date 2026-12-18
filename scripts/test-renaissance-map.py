@@ -26,14 +26,10 @@ class RenaissanceMapTests(unittest.TestCase):
         tops={round(b["height"],2) for b in LAYOUT["buildings"]}
         for stack in stacks:self.assertIn(round(stack["location"][2],2),tops)
 
-    def test_palette_cycles_and_adjacent_blocks_differ(self):
-        used=[S["palette_for"](i) for i in range(15)]
-        self.assertEqual(set(used),set(S["PALETTES"]))
-        self.assertTrue(all(a!=b for a,b in zip(used,used[1:])))
+    def test_roof_tints_vary_and_kit_palettes_are_valid(self):
         for part in S["plan"](LAYOUT):
             if "palette" in part:self.assertIn(part["palette"],S["PALETTES"])
-        caps=S["roof_caps"](LAYOUT)
-        self.assertGreaterEqual(len({c["tint"] for c in caps}),4)
+        self.assertGreaterEqual(len({c["tint"] for c in S["roof_caps"](LAYOUT)}),4)
 
     def test_market_stalls_stand_on_every_authoritative_stall_prop(self):
         dressing=runpy.run_path(str(Path(__file__).with_name("piazza-dressing.py")))
@@ -43,18 +39,13 @@ class RenaissanceMapTests(unittest.TestCase):
         for prop in stalls:
             self.assertTrue(any(abs(t["center"][0]-prop["x"])<.01 and abs(t["center"][1]-prop["z"])<.01 for t in tables))
 
-    def test_every_room_doorway_has_a_door_module_exactly_there(self):
+    def test_kit_leaves_district_facades_to_procedural_planner(self):
         parts=S["plan"](LAYOUT)
-        doors=[p for p in parts if p["asset"]=="WallDoor"]
-        for room in LAYOUT["rooms"]:
-            near=[p for p in doors if abs(p["location"][0]-room["door"][0])<.9 and abs(p["location"][1]-room["door"][1])<.9]
-            self.assertEqual(len(near),1,f"room {room['block']}")
+        self.assertFalse(any(p["name"].startswith("Maskyr_Renaissance_B") for p in parts))
+        self.assertFalse(any(p["name"].startswith(("Maskyr_Renaissance_West_Front","Maskyr_Renaissance_East_Front")) for p in parts))
 
-    def test_every_ledge_has_a_front_and_two_side_rails(self):
-        parts=S["plan"](LAYOUT)
-        rails=[p for p in parts if p["name"].startswith("Maskyr_Renaissance_Ledge_")]
-        self.assertEqual(len(rails),3*len(LAYOUT["ledges"]))
-        self.assertTrue(all(p["asset"]=="Balcony" and p["collision"] is False for p in rails))
+    def test_kit_does_not_cover_climbable_ledges_with_railings(self):
+        self.assertFalse(any(p["name"].startswith("Maskyr_Renaissance_Ledge_") for p in S["plan"](LAYOUT)))
 
     def test_piazza_rooms_are_furnished_and_lit(self):
         dressing=runpy.run_path(str(Path(__file__).with_name("piazza-dressing.py")))
@@ -87,38 +78,11 @@ class RenaissanceMapTests(unittest.TestCase):
             self.assertTrue(-61<=part["location"][0]<=61 and -51<=part["location"][1]<=51)
             self.assertTrue(0<=part["location"][2]<=26)
 
-    def test_every_dressed_street_face_has_continuous_modules(self):
-        parts=S["plan"](LAYOUT)
-        for index,b in enumerate(x for x in LAYOUT["buildings"] if x["kind"]=="block"):
-            floors=max(2,round(b["height"]/S["STOREY"]))
-            for side,_,lo,hi,coord in S["_sides"](b):
-                if not S["visible"](side,coord):continue
-                count=sum(p["name"].startswith(f"Maskyr_Renaissance_B{index:02d}_{side}_0_") and p["asset"] in FACADES for p in parts)
-                self.assertEqual(count,max(1,int(round((hi-lo)/2))))
-                top=sum(p["name"].startswith(f"Maskyr_Renaissance_B{index:02d}_{side}_{floors-1}_") and p["asset"] in FACADES for p in parts)
-                self.assertEqual(top,count)
-
-    def test_finished_faces_point_outward_after_unreal_axis_flip(self):
-        self.assertAlmostEqual(S["facing"]((0,1)),0)
-        self.assertAlmostEqual(S["facing"]((0,-1)),180)
-        self.assertAlmostEqual(S["facing"]((1,0)),-90)
-        self.assertAlmostEqual(S["facing"]((-1,0)),90)
-        blocks=[x for x in LAYOUT["buildings"] if x["kind"]=="block"]
-        for part in S["plan"](LAYOUT):
-            if part["asset"] not in FACADES or not part["name"].startswith("Maskyr_Renaissance_B"):continue
-            index=int(part["name"].split("_")[2][1:]);b=blocks[index]
-            yaw=math.radians(part["rotation"][1]);exterior=(-math.sin(yaw),math.cos(yaw))
-            centre=((b["min"][0]+b["max"][0])/2,(b["min"][1]+b["max"][1])/2)
-            x,y=part["location"][:2]
-            self.assertGreater(exterior[0]*(x-centre[0])+exterior[1]*(y-centre[1]),0,part["name"])
-
-    def test_neighbouring_blocks_use_different_facade_families_and_every_family_appears(self):
-        styles=[S["style_for"](i) for i in range(15)]
-        self.assertEqual(set(styles),set(S["STYLES"]))
-        self.assertTrue(all(a!=b for a,b in zip(styles,styles[1:])))
-        used={p["asset"] for p in S["plan"](LAYOUT)}
-        for asset in ("WallGrid","WallWindowFlat","WallWindowThin","WallBrickWindowThin","ShuttersClosed","ShuttersFlat","BalconyCross"):
-            self.assertIn(asset,used)
+    def test_kit_facing_points_outward(self):
+        for normal in ((0,1),(0,-1),(1,0),(-1,0)):
+            yaw=math.radians(S["facing"](normal))
+            self.assertAlmostEqual(-math.sin(yaw),normal[0])
+            self.assertAlmostEqual(math.cos(yaw),normal[1])
 
     def test_every_loft_has_a_stair_and_every_tower_a_roof_and_walls(self):
         parts=S["plan"](LAYOUT)

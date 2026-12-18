@@ -22,16 +22,14 @@ class PiazzaLifeTests(unittest.TestCase):
                 abs(p["center"][0]-h["x"])<.35 and abs(p["center"][1]-h["z"])<.35 for p in courses))
         self.assertTrue(all(not p["collision"] for p in courses+pilasters))
 
-    def test_ledges_join_continuous_storey_bands(self):
+    def test_ledges_have_floors_and_brackets_without_duplicate_cornices(self):
         parts=DRESS["plan"](LAYOUT)
-        bands=[p for p in parts if p["feature"]=="storey-cornice"]
-        self.assertTrue(bands)
-        for ledge in LAYOUT["ledges"]:
-            nx,nz=ledge["normal"]
-            def meets(p):
-                x,z,h=p["center"];sx,sz,_=p["size"]
-                return abs(h-ledge["height"]+.10)<.02 and abs((x-ledge["x"])*nx+(z-ledge["z"])*nz+.3)<.4 and (abs(x-ledge["x"])<=sx/2+.1 if nz else abs(z-ledge["z"])<=sz/2+.1)
-            self.assertTrue(any(meets(p) for p in bands),f"ledge {ledge['id']}")
+        names={p["name"] for p in parts}
+        for i,_ in enumerate(LAYOUT["ledges"]):
+            self.assertIn(f"Maskyr_City_LedgeFloor_{i:03d}",names)
+            for side in range(2):self.assertIn(f"Maskyr_City_LedgeBracket_{i:03d}_{side}",names)
+        self.assertFalse(any(p["feature"]=="storey-cornice" for p in parts))
+
 
     def test_fountain_has_open_water_and_rim_within_its_authoritative_footprint(self):
         parts=DRESS["plan"](LAYOUT)

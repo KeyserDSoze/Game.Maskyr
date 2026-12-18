@@ -1,4 +1,4 @@
-"""Dress the generated v3 piazza map: PBR masses, CC0 facades, roof terraces and piazza props. No gameplay collision."""
+"""Dress the generated v3 piazza map: PBR masses, procedural facades, optional CC0 details, roof terraces and piazza props. No gameplay collision."""
 import hashlib
 import json
 import os
@@ -10,12 +10,20 @@ import unreal
 root=Path(__file__).resolve().parents[3]
 source=root/"scripts/piazza-dressing.py"
 planner=runpy.run_path(str(source))
-tones=runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"]
+tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
+tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.16,.18),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
+facade_source=root/"scripts/district-facades.py"
+facades=runpy.run_path(str(facade_source))
+lighting_source=root/"scripts/district-lighting.py"
+lighting=runpy.run_path(str(lighting_source))
+plaster_source=root/"scripts/facade-surfaces.py"
+plaster=runpy.run_path(str(plaster_source))
 kit_planner=runpy.run_path(str(root/"scripts/renaissance-map.py"))
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
 if data.get("version")!=3 or data.get("map")!="hollow-district-v3":raise RuntimeError("District v3 layout required")
 parts=planner["plan"](data)
+facade_plan=facades["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -50,6 +58,9 @@ with tempfile.TemporaryDirectory() as work:
     district_folder="/Game/Generated/DistrictSurfaces"
     district_materials=graph["ensure_surface_materials"](
         {"T_"+prefix+key:file for key,file in inputs.items()},surface["KINDS"],prefix,district_folder)
+    plaster_inputs=plaster["prepare"](Path(work))
+    district_materials.update(graph["ensure_surface_materials"](
+        {"T_Facade1_"+key:file for key,file in plaster_inputs.items()},("Plaster",),"Facade1_",district_folder))
 district_materials["Timber"]=families["Timber"]
 meshes={
     "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
@@ -89,7 +100,7 @@ if kit_source:
 caps=kit_planner["roof_caps"](data)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
-pbr_tones={"Limestone","Sandstone","Mortar","Paving","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile","Timber"}
+pbr_tones={"Limestone","Sandstone","Mortar","Paving","RoofTile","Timber"}
 # The procedural timber family stretched a blue zigzag over every scaled box; planks read better as warm brown on the masonry PBR set.
 WOOD_COLOR=(.55,.36,.22)
 def tone_color(name):return WOOD_COLOR if name=="Timber" else tones[name]
@@ -101,28 +112,25 @@ for name,color in tones.items():
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
-    if name in pbr_tones:
+    if name.startswith("Plaster"):
+        parent=district_materials["Plaster"]
+    elif name in pbr_tones:
         parent=district_materials["Roofing" if name=="RoofTile" else "Paving" if name=="Paving" else "Masonry"]
     else:
-        parent=base if name in ("Iron","Water") else families[family]
+        parent=base if name in ("Iron","Water","WindowRecess","WindowGlass","ShutterGreen","ShutterBrown") or name.startswith("Plaster") else families[family]
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    roughness=.22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
+    roughness=.25 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
-def is_block(box):
-    c,s=box["center"],box["size"]
-    return any(b["kind"]=="block" and abs((b["min"][0]+b["max"][0])/2-c[0])<.01 and abs((b["min"][1]+b["max"][1])/2-c[1])<.01 and
-        abs(b["max"][0]-b["min"][0]-s[0])<.01 and abs(b["max"][1]-b["min"][1]-s[1])<.01 for b in data["buildings"])
 # Boxes share instances per surface family and tile density: one saved asset per box made the dressing step take a quarter of an hour.
 TILE_BUCKETS=(1,2,3,4,6,8,12,16,24,32,48)
 box_instances={}
 visible_boxes=0
 for a in canonical:
     i=int(a.get_actor_label().rsplit("_",1)[1]);size=data["boxes"][i]["size"]
-    block=is_block(data["boxes"][i])
     family,wanted=("Paving",max(size[0],size[1])/2) if i==0 else ("Masonry",max(size)/2)
     tile=min(TILE_BUCKETS,key=lambda b:abs(b-wanted))
     key=(family,tile)
@@ -141,16 +149,18 @@ for a in canonical:
         if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
         box_instances[key]=m
     a.get_editor_property("static_mesh_component").set_material(0,box_instances[key])
-    # Boundary walls, fountain and pillar collision are replaced by visible modules; collision stays.
-    hidden=i!=0 and not block and (bool(kit_evidence) or i<5 or tuple(size[:2])==(.8,.8) or abs(size[0]-3.6)<.01)
-    # The speaking platform replaces the visible crate while retaining its collision.
-    platform=next(p for p in data["props"] if p["id"]==4)
-    if abs(data["boxes"][i]["center"][0]-platform["x"])<.01 and abs(data["boxes"][i]["center"][1]-platform["z"])<.01 and abs(size[2]-platform["height"])<.01:
-        hidden=True
+    # Keep canonical walls and floors visible. Only hide props with a replacement.
+    center=data["boxes"][i]["center"]
+    hidden=tuple(round(v,3) for v in size)==(.8,.8,4.5)
+    if kit_evidence and tuple(round(v,3) for v in size)==(1,1,3):hidden=True
+    for prop in data["props"]:
+        replaced=prop["kind"] in ("fountain","stall") or prop["id"]==4 or bool(kit_evidence)
+        if replaced and abs(center[0]-prop["x"])<.01 and abs(center[1]-prop["z"])<.01 and abs(center[2]-prop["height"]/2)<.01:
+            hidden=True
     a.set_actor_hidden_in_game(hidden)
     visible_boxes+=0 if hidden else 1
 old=[a for a in existing if a.get_actor_label().startswith(
-    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_City_","Maskyr_DressBatch_","Maskyr_Renaissance_"))]
+    ("Maskyr_Dress_","Maskyr_Market_","Maskyr_City_","Maskyr_DressBatch_","Maskyr_Renaissance_","Maskyr_FacadeBatch_"))]
 # Only replace our generated overlay, never user-authored geometry.
 for a in old:
     if a.get_actor_enable_collision():raise RuntimeError("Unexpected colliding dressing actor")
@@ -214,7 +224,8 @@ def instance(tone,size,floor):
     color=FLOOR_TINT[tone] if floor and tone in FLOOR_TINT else tone_color(tone)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.9 if floor else .82)
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.25 if tone=="WindowGlass" else .9 if floor else .82)
+    if tone=="WindowGlass":unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",.25)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
     instances[key]=m;return m
 roof_instances={}
@@ -236,18 +247,31 @@ def roof_instance(tint,size):
 interior_lights=0
 for p in parts:
     if p.get("feature") not in ("interior-light","loft-light"):continue
-    loft=p["feature"]=="loft-light"
+    preset=lighting["lantern"](p["feature"])
     light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
     if not light:raise RuntimeError("Interior light spawn failed")
     light.set_actor_label("Maskyr_City_Light_%02d"%interior_lights)
     light.set_actor_enable_collision(False)
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    component.set_editor_property("intensity",70.0 if loft else 450.0)
-    component.set_editor_property("attenuation_radius",700.0)
-    component.set_editor_property("light_color",unreal.Color(255,168,92,255))
-    component.set_editor_property("cast_shadows",not loft)
+    component.set_editor_property("intensity",preset["intensity"])
+    component.set_editor_property("attenuation_radius",preset["radius"])
+    component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
+    component.set_editor_property("cast_shadows",preset["shadows"])
     interior_lights+=1
+# One hierarchical instance component per material keeps the facade detail affordable.
+facade_groups={}
+for p in facade_plan["parts"]:
+    facade_groups.setdefault(p["tone"],[]).append(p)
+for tone,group in sorted(facade_groups.items()):
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("Facade batch spawn failed: "+tone)
+    batch.set_actor_label("Maskyr_FacadeBatch_"+tone)
+    batch.set_actor_enable_collision(False)
+    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+        unreal.Rotator(),unreal.Vector(*p["size"])) for p in group]
+    batch.configure(meshes["Cube"],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms)
+    if batch.get_actor_enable_collision():raise RuntimeError("Facade batch unexpectedly collides")
 for p in parts:
     floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2
     spawn(p["name"],meshes[p["shape"]],p["center"],p["size"],p["rotation"],instance(p["tone"],p["size"],floor),shadow=p["size"][2]>.1)
@@ -263,10 +287,14 @@ for p in kit_parts:
             if current and current.get_name()=="M_Kit_Plaster":
                 component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
-total_parts=len(parts)+len(caps)+len(kit_parts)
+total_parts=len(parts)+len(caps)+len(kit_parts)+len(facade_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,
+    "facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
+    "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
+    "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
+    "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),

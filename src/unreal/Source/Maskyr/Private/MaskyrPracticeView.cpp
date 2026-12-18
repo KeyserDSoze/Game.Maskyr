@@ -517,19 +517,19 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     }
     if(Lights.IsEmpty())
     {
-        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-31,-52,0):FRotator(-55,-35,0));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-38,-48,0):FRotator(-55,-35,0));
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?7.f:4.f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?5.5f:4.f);
             // Late-afternoon sun: warm key light, long shadows between the facades.
-            Light->SetLightColor(bScene?FLinearColor(1,.9f,.76f):FLinearColor(1,.91f,.8f));
+            Light->SetLightColor(bScene?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
             // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
             if(auto* Directional=Cast<UDirectionalLightComponent>(Light))
             {
                 Directional->SetAtmosphereSunLight(true);
                 Directional->SetAtmosphereSunLightIndex(0);
-                Directional->SetLightSourceAngle(1.5f);
+                Directional->SetLightSourceAngle(2.5f);
             }
             Lights.Add(Sun);
         }
@@ -537,9 +537,9 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.35f:1.0f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.15f:1.0f);
             // The blue sky dome filled every shadow and room with cyan; a warm bounce keeps interiors lamp-lit.
-            if(bScene)Light->SetLightColor(FLinearColor(1.f,.9f,.76f));
+            if(bScene)Light->SetLightColor(FLinearColor(.88f,.94f,1.f));
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
@@ -548,28 +548,28 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
             if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
             {
                 auto* C=Fog->GetComponent();
-                C->SetFogDensity(.007f);C->SetFogHeightFalloff(.18f);
+                C->SetFogDensity(.0025f);C->SetFogHeightFalloff(.18f);
                 C->SetFogInscatteringColor(FLinearColor(.72f,.58f,.46f));
-                C->SetStartDistance(900.f);C->SetVolumetricFog(true);C->SetVolumetricFogScatteringDistribution(.35f);
+                C->SetStartDistance(900.f);C->SetVolumetricFog(false);C->SetVolumetricFogScatteringDistribution(.35f);
                 Lights.Add(Fog);
             }
             if(auto* Grade=GetWorld()->SpawnActor<APostProcessVolume>())
             {
                 Grade->bUnbound=true;
                 auto& S=Grade->Settings;
-                S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(1.04,1.03,1.0,1);
-                S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.1,1.1,1.1,1);
+                S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(1.02,1.02,1.02,1);
+                S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.02,1.02,1.02,1);
                 // Warm highlights over cool shadows give the filmic late-afternoon grade.
                 S.bOverride_ColorGainHighlights=true;S.ColorGainHighlights=FVector4(1.02,1.0,.96,1);
                 S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(1.0,1.01,1.03,1);
-                S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.3f;
-                S.bOverride_BloomIntensity=true;S.BloomIntensity=.45f;
+                S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.12f;
+                S.bOverride_BloomIntensity=true;S.BloomIntensity=.25f;
                 S.bOverride_BloomThreshold=true;S.BloomThreshold=.9f;
-                S.bOverride_AmbientOcclusionIntensity=true;S.AmbientOcclusionIntensity=.55f;
-                S.bOverride_AmbientOcclusionRadius=true;S.AmbientOcclusionRadius=120.f;
-                S.bOverride_AutoExposureBias=true;S.AutoExposureBias=.9f;
-                S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=.6f;
-                S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=1.6f;
+                S.bOverride_AmbientOcclusionIntensity=true;S.AmbientOcclusionIntensity=.35f;
+                S.bOverride_AmbientOcclusionRadius=true;S.AmbientOcclusionRadius=65.f;
+                S.bOverride_AutoExposureBias=true;S.AutoExposureBias=.35f;
+                S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=.85f;
+                S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=1.05f;
                 S.bOverride_FilmGrainIntensity=true;S.FilmGrainIntensity=.03f;
                 S.bOverride_MotionBlurAmount=true;S.MotionBlurAmount=0;
                 Lights.Add(Grade);GradeVolume=Grade;
@@ -730,13 +730,13 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
 namespace
 {
     // Tunable without a repackage: -ExecCmds="maskyr.IndoorBias -1.4" in a capture, or the console in the editor.
-    TAutoConsoleVariable<float> CVarIndoorBias(TEXT("maskyr.IndoorBias"),-1.0f,TEXT("Auto exposure bias under cover."));
-    TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),.25f,TEXT("Auto exposure minimum brightness under cover."));
-    TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),.7f,TEXT("Auto exposure maximum brightness under cover."));
-    TAutoConsoleVariable<float> CVarIndoorGreen(TEXT("maskyr.IndoorGainGreen"),.84f,TEXT("Colour gain of green under cover."));
-    TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.62f,TEXT("Colour gain of blue under cover."));
+    TAutoConsoleVariable<float> CVarIndoorBias(TEXT("maskyr.IndoorBias"),.65f,TEXT("Auto exposure bias under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),.55f,TEXT("Auto exposure minimum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),.95f,TEXT("Auto exposure maximum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorGreen(TEXT("maskyr.IndoorGainGreen"),.98f,TEXT("Colour gain of green under cover."));
+    TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.94f,TEXT("Colour gain of blue under cover."));
 }
-// Under a ceiling the sky-lit bounce is far brighter and bluer than the lanterns; adapt exposure and warm the grade.
+// Adapt gently under cover while preserving detail and neutral daylight colors.
 void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
 {
     if(!GradeVolume.IsValid()||!GetWorld())return;
@@ -746,9 +746,9 @@ void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
     const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+FVector(0,0,1200),ECC_Visibility,Params);
     IndoorCover=FMaskyrIndoorGrade::Step(IndoorCover,FMaskyrIndoorGrade::Covered(bHit,bHit?Hit.Distance:0.f),DeltaSeconds);
     auto& S=GradeVolume->Settings;
-    S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(.9f,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(.6f,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(1.6f,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(.35f,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(.85f,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(1.05f,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
     S.bOverride_ColorGain=true;
     S.ColorGain=FVector4(1.0,FMath::Lerp(1.0,static_cast<double>(CVarIndoorGreen.GetValueOnGameThread()),IndoorCover),
         FMath::Lerp(1.0,static_cast<double>(CVarIndoorBlue.GetValueOnGameThread()),IndoorCover),1.0);

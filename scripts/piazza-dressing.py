@@ -299,29 +299,6 @@ def _bridges(parts,data):
                 pos=[cx+t,cz+off,h+.5] if b["alongX"] else [cx+off,cz+t,h+.5]
                 _part(parts,f"BridgePost_{k}_{side}_{i}",pos,[.12,.12,1.0],"Timber","Cylinder",feature="bridge")
 
-def _cornices(parts,data):
-    """A stone cornice under every parapet and a plinth along the street faces; faces on the map border are skipped."""
-    for index,b in enumerate(x for x in data["buildings"] if x["kind"]=="block"):
-        (x0,z0),(x1,z1)=b["min"],b["max"];h=b["height"]
-        for side,(nx,nz),lo,hi,coord in (("S",(0,-1),x0,x1,z0),("N",(0,1),x0,x1,z1),("W",(-1,0),z0,z1,x0),("E",(1,0),z0,z1,x1)):
-            edge=(PERIMETER[2],PERIMETER[3]) if side in "SN" else (PERIMETER[0],PERIMETER[1])
-            if min(abs(coord-edge[0]),abs(coord-edge[1]))<.05:continue
-            length=hi-lo;mid=(lo+hi)/2
-            if side in "SN":cx,cz,sx,sz=mid,coord+nz*.15,length,.5
-            else:cx,cz,sx,sz=coord+nx*.15,mid,.5,length
-            _part(parts,f"Cornice_{index:02d}_{side}",[cx,cz,h-.3],[sx,sz,.34],"Limestone",feature="cornice")
-            # Storey bands meet the tops of the authored balcony ledges.
-            floors=max(1,math.ceil(h/3.4))
-            for floor in range(1,floors):
-                bx,by=(mid,coord+nz*.05) if side in "SN" else (coord+nx*.05,mid)
-                bw,bd=(length,.20) if side in "SN" else (.20,length)
-                _part(parts,f"StoreyBand_{index:02d}_{side}_{floor}",
-                      [bx,by,h*floor/floors-.10],[bw,bd,.16],"Limestone",feature="storey-cornice")
-            if side in "SN":cz2,sz2=coord+nz*.06,.2
-            else:cx,sx=coord+nx*.06,.2
-            if side in "SN":_part(parts,f"Plinth_{index:02d}_{side}",[mid,cz2,.25],[length,sz2,.5],"Sandstone",feature="plinth")
-            else:_part(parts,f"Plinth_{index:02d}_{side}",[cx,mid,.25],[sx,length,.5],"Sandstone",feature="plinth")
-
 def _house_interiors(parts,data):
     for k,b in enumerate(x for x in data["buildings"] if x["kind"]=="house"):
         cx=(b["min"][0]+b["max"][0])/2;dz=(b["min"][1]+b["max"][1])/2;p=f"House{k}"
@@ -571,7 +548,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_cornices(parts,data);_house_interiors(parts,data)
+    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")

@@ -19,7 +19,7 @@ jobs:
         run: |
           dotnet build Game.Maskyr.slnx -c Release
           mkdir -p TestResults/Unreal/vertical
-          dotnet run --project src/tools/MatchHarness -c Release --no-build -- --vertical-layout "$GITHUB_WORKSPACE/TestResults/Unreal/vertical/district.json"
+          dotnet run --project src/tools/MatchHarness -c Release --no-build -- --vertical-layout-v3 "$GITHUB_WORKSPACE/TestResults/Unreal/vertical/district.json"
       - name: Surface dressing tests and actual canonical plan
         run: |
           python3 scripts/test-district-dressing.py
@@ -27,20 +27,26 @@ jobs:
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
           python3 scripts/test-renaissance-map.py
+          python3 scripts/test-district-facades.py
+          python3 scripts/test-district-lighting.py
+          python3 scripts/test-facade-surfaces.py
           python3 - <<'PY'
           import json, pathlib, runpy
-          planner=runpy.run_path("scripts/district-dressing.py")
+          facade=runpy.run_path("scripts/district-facades.py")
+          piazza=runpy.run_path("scripts/piazza-dressing.py")
           exported=pathlib.Path("TestResults/Unreal/vertical/district.json")
           raw=exported.read_bytes()
           data=json.loads(raw)
           before=json.dumps(data,sort_keys=True)
-          assert len(data["boxes"])==33 and len(data["links"])==16
-          parts=planner["plan"](data)
-          assert all(planner["valid_part"](p,data["boxes"][p["box"]],data) for p in parts)
+          assert data["version"]==3 and data["map"]=="hollow-district-v3"
+          assert len(data["boxes"])==611 and len(data["links"])==609
+          plan=facade["plan"](data)
+          parts=piazza["plan"](data)
+          assert all(p["collision"] is False for p in plan["parts"]+parts)
+          assert len(plan["faces"])==49 and len(plan["openings"])==25
+          assert sum(p["feature"]=="fountain-rim" for p in parts)==12
           assert json.dumps(data,sort_keys=True)==before and exported.read_bytes()==raw
-          assert sum(p.get("feature")=="StreetSurface" for p in parts)==4
-          assert sum(p.get("feature")=="TownhouseFacade" for p in parts)==4
-          print("DISTRICT_DRESSING_PLAN",len(parts),"collision-free details,",len(data["boxes"]),"boxes,",len(data["links"]),"links")
+          print("DISTRICT_PRESENTATION_PLAN",len(plan["parts"]),"facade instances,",len(parts),"city details")
           PY
       - name: Original model and audio sources
         run: |

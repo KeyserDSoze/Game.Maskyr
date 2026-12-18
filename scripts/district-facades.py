@@ -1,0 +1,142 @@
+"""Original, deterministic architectural dressing over the canonical district walls.
+
+All dimensions are metres in the layout's X/Z ground plane and Y-up world.
+These surfaces have no collision. Windows are closed glazing on solid walls.
+"""
+import math
+
+VERSION=1
+PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
+SIDES=("S","N","W","E")
+STREET=("NegZ","PosZ","NegX","PosX")
+NORMAL=((0,-1),(0,1),(-1,0),(1,0))
+
+def faces(building):
+    (x0,z0),(x1,z1)=building["min"],building["max"]
+    return (("S",x0,x1,z0),("N",x0,x1,z1),("W",z0,z1,x0),("E",z0,z1,x1))
+
+def visible(side,coord):
+    return not any(abs(coord-v)<.05 for v in ((-49.8,49.8) if side in ("S","N") else (-59.8,59.8)))
+
+def intersects(a,b):
+    return min(a[1],b[1])-max(a[0],b[0])>1e-5 and min(a[3],b[3])-max(a[2],b[2])>1e-5
+
+def plan(data):
+    if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
+        raise ValueError("District v3 required")
+    parts=[];face_list=[];openings=[]
+    rooms={r["block"]:r for r in data["rooms"]}
+    for index,b in enumerate(data["buildings"]):
+        height=b["height"]
+        for side,lo,hi,plane in faces(b):
+            if not visible(side,plane):continue
+            si=SIDES.index(side);nx,nz=NORMAL[si];along_x=si<2
+            face_list.append({"building":index,"side":side,"range":[lo,hi],"height":height})
+            holes=[]
+            if index in rooms and b["street"]==STREET[si]:
+                r=rooms[index];u=r["door"][0 if along_x else 1]
+                holes.append([u-1.2,u+1.2,0,r["height"]])
+            elif b["kind"]=="house" and side=="S":
+                u=(lo+hi)/2
+                holes.append([u-1.2,u+1.2,0,2.5])
+            # Bridges enter the loft through the side wall at either end.
+            for passage in data["passages"]:
+                if passage["alongX"]==along_x:continue
+                axis=1 if along_x else 0
+                tangent=1-axis
+                if min(abs(plane-passage["min"][axis]),abs(plane-passage["max"][axis]))>.02:continue
+                a=max(lo,passage["min"][tangent]);c=min(hi,passage["max"][tangent])
+                if c-a>.1:holes.append([a,c,passage["height"],min(height,passage["height"]+3.2)])
+            for hole in holes:
+                openings.append({"building":index,"side":side,"rect":hole})
+            serial=0
+            def add(rect,depth,thickness,tone,feature):
+                nonlocal serial
+                u0,u1,z0,z1=rect
+                if u1-u0<1e-5 or z1-z0<1e-5:return
+                if any(intersects(rect,hole) for hole in holes):
+                    raise ValueError("Facade covers opening")
+                u=(u0+u1)/2;z=(z0+z1)/2
+                xy=(u,plane+nz*depth) if along_x else (plane+nx*depth,u)
+                size=(u1-u0,thickness,z1-z0) if along_x else (thickness,u1-u0,z1-z0)
+                parts.append({"name":f"Maskyr_Facade_{index:02d}_{side}_{serial:04d}","building":index,
+                    "side":side,"rect":list(rect),"center":[*xy,z],"size":list(size),"rotation":[0,0,0],
+                    "shape":"Cube","tone":tone,"feature":feature,"collision":False})
+                serial+=1
+            plaster=PALETTES[(index*3+index//4)%len(PALETTES)]
+            def subtract(rect,hole):
+                if not intersects(rect,hole):return [rect]
+                a,c,z,t=rect
+                x,y,v,w=max(a,hole[0]),min(c,hole[1]),max(z,hole[2]),min(t,hole[3])
+                return [[a,x,z,t],[y,c,z,t],[x,y,z,v],[x,y,w,t]]
+            def uncovered(rect):
+                result=[rect]
+                for hole in holes:
+                    result=[piece for r in result for piece in subtract(r,hole)
+                        if piece[1]-piece[0]>1e-5 and piece[3]-piece[2]>1e-5]
+                return result
+            # Split surfaces around entrances and bridge passages.
+            for rect in uncovered([lo,hi,0,height]):
+                add(rect,.025,.04,plaster,"plaster")
+            def trim(rect,depth,thick,tone,feature):
+                for piece in uncovered(rect):add(piece,depth,thick,tone,feature)
+            trim([lo,hi,.08,.42],.075,.10,"Sandstone","plinth")
+            floors=2 if height<8.5 else 3 if height<12.5 else 4
+            levels=[0,3.6] if floors==2 else [0,3.6,7.0] if floors==3 else [0,3.6,7.0,10.4]
+            if b["kind"]=="house":levels=[0,3]
+            levels=[z for z in levels if z+2.55<height or b["kind"]=="house"]
+            for z in levels[1:]:
+                trim([lo,hi,z-.15,z+.04],.085,.12,"Limestone","course")
+            trim([lo,hi,height-.30,height-.09],.13,.22,"Limestone","cornice")
+            trim([lo,hi,height-.09,height],.17,.30,"Sandstone","cornice")
+            for a,c,bottom,top in holes:
+                trim([a-.22,a,bottom+.04,top],.13,.22,"Limestone","door-frame")
+                trim([c,c+.22,bottom+.04,top],.13,.22,"Limestone","door-frame")
+                trim([a-.26,c+.26,top,top+.22],.14,.24,"Limestone","door-frame")
+            count=max(1,int((hi-lo)/3.3))
+            step=(hi-lo)/count
+            for floor,z in enumerate(levels):
+                for bay in range(count):
+                    u=lo+(bay+.5)*step
+                    bottom=z+(.95 if floor==0 else .50 if b["kind"]=="house" else .78)
+                    top=bottom+1.58
+                    # Keep frames and shutters clear of entrances and adjacent corners.
+                    shutters=floor>0 and (bay+index+floor)%3!=0 and step>2.65
+                    extent=1.13 if shutters else .77
+                    area=[u-extent,u+extent,bottom-.18,top+.30]
+                    if area[0]<lo+.15 or area[1]>hi-.15 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes):continue
+                    arch=floor>0 and (index+si)%3==0
+                    if arch:
+                        # Stepped voussoirs and a keystone form a shallow arched head.
+                        add([u-.62,u+.62,bottom,top-.25],.065,.045,"WindowRecess","window")
+                        add([u-.51,u+.51,bottom+.10,top-.28],.095,.035,"WindowGlass","glass")
+                        add([u-.52,u+.52,top-.25,top-.12],.065,.045,"WindowRecess","window")
+                        add([u-.34,u+.34,top-.12,top],.065,.045,"WindowRecess","window")
+                        add([u-.40,u+.40,top-.28,top-.18],.095,.035,"WindowGlass","glass")
+                        add([u-.21,u+.21,top-.18,top-.10],.095,.035,"WindowGlass","glass")
+                        for sign in (-1,1):
+                            a,c=sorted((u+sign*.60,u+sign*.74))
+                            add([a,c,bottom-.05,top-.24],.15,.18,"Limestone","window-frame")
+                            a,c=sorted((u+sign*.46,u+sign*.64))
+                            add([a,c,top-.24,top-.09],.15,.18,"Limestone","arch")
+                        add([u-.48,u+.48,top-.09,top+.06],.15,.19,"Limestone","arch")
+                        add([u-.12,u+.12,top-.10,top+.21],.22,.16,"Sandstone","keystone")
+                    else:
+                        add([u-.62,u+.62,bottom,top],.065,.045,"WindowRecess","window")
+                        add([u-.51,u+.51,bottom+.10,top-.10],.095,.035,"WindowGlass","glass")
+                        for a,c in ((u-.74,u-.60),(u+.60,u+.74)):
+                            add([a,c,bottom-.05,top+.03],.15,.18,"Limestone","window-frame")
+                        add([u-.77,u+.77,top-.01,top+.13],.15,.19,"Limestone","lintel")
+                        add([u-.55,u+.55,top+.13,top+.23],.13,.16,"Sandstone","lintel")
+                    add([u-.81,u+.81,bottom-.16,bottom+.01],.19,.25,"Limestone","sill")
+                    add([u-.025,u+.025,bottom+.09,top-.09],.125,.04,"ShutterBrown","mullion")
+                    add([u-.51,u+.51,bottom+.75,bottom+.80],.125,.04,"ShutterBrown","mullion")
+                    if shutters:
+                        tone="ShutterGreen" if index%2 else "ShutterBrown"
+                        for a,c in ((u-1.13,u-.79),(u+.79,u+1.13)):
+                            add([a,c,bottom+.02,top-.02],.15,.10,tone,"shutter")
+                            for h in (.28,.80,1.30):
+                                add([a+.025,c-.025,bottom+h,bottom+h+.045],.215,.045,"Sandstone" if index%5==0 else tone,"shutter-rail")
+    if len(parts)>20000 or len({p["name"] for p in parts})!=len(parts):
+        raise ValueError("Facade budget or name collision")
+    return {"faces":face_list,"openings":openings,"parts":parts}

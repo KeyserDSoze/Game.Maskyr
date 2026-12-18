@@ -269,6 +269,13 @@ switch($Action){
             $district=Get-Content $layout -Raw | ConvertFrom-Json
             if($e.artRevision -ne 8 -or $e.renaissance.active -ne $kitActive -or
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
+            if($e.facadeRevision -ne 1 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
+               $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
+               $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
+               $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
+               $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash){
+                throw 'Invalid facade or lighting evidence'
+            }
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 53 -or $e.cityFeatures.fountainRims -ne 12 -or
@@ -279,7 +286,7 @@ switch($Action){
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 30 -or
                $e.renaissance.climbAccents -ne 8 -or $e.renaissance.chimneys -ne 32 -or @($e.renaissance.palettes).Count -ne 5 -or
-               $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4800)){
+               $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 100 -or $e.renaissanceDecorations -gt 4800)){
                 throw 'Invalid Renaissance presentation evidence'
             }
             if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 9500){throw 'Invalid dressing evidence'}
