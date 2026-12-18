@@ -160,6 +160,15 @@ public:
         if(From.ContainsNaN()||To.ContainsNaN()||!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0)return 0;
         return static_cast<float>(FMath::Clamp(FVector::Dist2D(From,To)/(100.0*DeltaSeconds),0.0,5.0));
     }
+    // Turn the visible body toward the wall using elapsed time, preserving
+    // consistent response across render rates.
+    static FQuat FaceWall(const FQuat& Current,const FVector2D& Outward,float DeltaSeconds)
+    {
+        if(Current.ContainsNaN()||Outward.ContainsNaN()||Outward.IsNearlyZero()||
+           !FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return Current;
+        const float Alpha=1.f-FMath::Exp(-14.f*FMath::Clamp(DeltaSeconds,0.f,.1f));
+        return FQuat::Slerp(Current,FacingRotation(-Outward),Alpha).GetNormalized();
+    }
     static FQuat FacingRotation(const FVector2D& Facing)
     {
         if(Facing.ContainsNaN()||Facing.SizeSquared()<.000001)return FQuat::Identity;

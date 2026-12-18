@@ -461,7 +461,6 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             const bool bGrounded=B.Motion==TEXT("grounded")&&Running;
             const FQuat Lean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
-            const FTransform BodyTransform(BodyRotation*Lean,Lunged);
             if(Strike>=0)
             {
                 TArray<FTransform> Arc;
@@ -482,9 +481,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 }
                 if(Wall)
                 {
-                    const FQuat ToWall=FMaskyrSkeletalPose::FacingRotation(-Wall->Outward);
-                    BodyRotation=FQuat::Slerp(BodyRotation,ToWall,.85).GetNormalized();
-                    V->Rotation=FQuat::Slerp(V->Rotation,ToWall,FMath::Clamp(Dt*12.f,0.f,1.f)).GetNormalized();
+                    BodyRotation=FMaskyrSkeletalPose::FaceWall(BodyRotation,Wall->Outward,Dt);
+                    V->Rotation=BodyRotation;
                 }
             }
             // A traversal that loses height is a drop (or a let-go), not a climb; on a stair the body simply walks.
@@ -498,6 +496,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     if(FVector2D::Distance(P,A+D*T)<=1.2&&B.Position.Z>=FMath::Min(L.Entry.Z,L.Exit.Z)-.5&&B.Position.Z<=FMath::Max(L.Entry.Z,L.Exit.Z)+.5)
                     {bOnStairs=true;break;}
                 }
+            const FTransform BodyTransform(BodyRotation*Lean,Lunged);
             const FString Motion=bOnStairs?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {

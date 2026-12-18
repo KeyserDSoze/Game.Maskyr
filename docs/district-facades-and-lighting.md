@@ -60,3 +60,7 @@ surrounds. Windows are placed clear of the grip edges. Separate route pegs,
 vertical route pilasters and kit climb markers have been removed. Collision and
 traversal remain unchanged. Review the edges at close range and during climbs in
 the native client to confirm their visual alignment.
+
+The climb presentation turns the current body transform toward the authored
+wall normal with elapsed-time smoothing. Verify the turn at the first grip,
+during ascent and when releasing the wall in the native client.

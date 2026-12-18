@@ -46,6 +46,19 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Disabled pose resets"),Sample(TEXT("airborne"),C::Jump,1,12.,false).Clip==C::Jump);
         TestTrue(TEXT("Midair observation does not fabricate takeoff"),Sample(TEXT("airborne"),C::Jump,1,12.1).Clip==C::Jump);
     }
+    {
+        const FQuat Start=FQuat::Identity;
+        const FVector2D Outward(0,1);
+        const FQuat One=FMaskyrSkeletalPose::FaceWall(Start,Outward,1.f/30.f);
+        const FQuat Two=FMaskyrSkeletalPose::FaceWall(
+            FMaskyrSkeletalPose::FaceWall(Start,Outward,1.f/60.f),Outward,1.f/60.f);
+        TestTrue(TEXT("Wall turn is stable across frame rates"),One.Equals(Two,.0002f));
+        TestTrue(TEXT("Wall turn advances"),!One.Equals(Start,.001f));
+        TestTrue(TEXT("No wall leaves rotation unchanged"),
+            FMaskyrSkeletalPose::FaceWall(Start,FVector2D::ZeroVector,.03f).Equals(Start));
+        TestTrue(TEXT("Paused wall turn holds"),
+            FMaskyrSkeletalPose::FaceWall(Start,Outward,0.f).Equals(Start));
+    }
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
     TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
     TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));
