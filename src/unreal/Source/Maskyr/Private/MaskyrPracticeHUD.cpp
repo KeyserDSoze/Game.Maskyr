@@ -232,7 +232,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
             case HintKind::Traverse:Hint=View->HasNearbyClimb()?
                 Local(TEXT("SPACE / R   CLIMB"),TEXT("SPAZIO / R   SCALA")):View->HasNearbyDrop()?
-                    Local(TEXT("C / R   DROP"),TEXT("C / R   SCENDI")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+                    Local(TEXT("S / C   DROP"),TEXT("S / C   SCENDI")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
             case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
@@ -264,7 +264,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para")),H-M-39*U,.82f,Ivory);
-        Center(Local(TEXT("Mouse  Camera  |  Space  Jump / Climb  |  G  Social  |  R  Traverse  |  C  Drop  |  ESC  Menu"),TEXT("Mouse  Camera  |  Spazio  Salta / Scala  |  G  Sociale  |  R  Attraversa  |  C  Scendi  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  S  Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  S  Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())
         {

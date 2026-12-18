@@ -102,6 +102,7 @@ namespace Maskyr.Rules
                 .OrderByDescending(s=>s.Height).ThenBy(s=>s.Id);
 #nullable enable
         public bool TryLink(int id,out TraversalLink? link)=>links.TryGetValue(id,out link);
+        internal IEnumerable<TraversalLink> LinksFrom(int surface)=>links.Values.Where(l=>l.From==surface).OrderBy(l=>l.Id);
 #nullable restore
     }
     // Trusted engine boundary. TrySweep must be atomic: on false the capsule stays at from.
@@ -116,13 +117,15 @@ namespace Maskyr.Rules
     public sealed class TraversalBody
     {
         public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
-        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f;
+        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,GrabStandingReach=1.2f;
         private readonly int entity;
         private readonly TraversalMap map;
         private readonly ISpatialTraversalWorld world;
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
+        private TraversalKind activeKind;
+        private SpatialPoint activeEntry,activeExit;
         private JumpArc jump;
         private float fallVelocity,velocityX,velocityZ;
         public SpatialPoint Position {get;private set;}
@@ -167,8 +170,40 @@ namespace Maskyr.Rules
         public bool TryStart(int linkId)
         {
             if(State!=TraversalState.Grounded||!map.TryLink(linkId,out var link)||link==null||
-               link.From!=SurfaceId||Position.Distance(link.Entry)>(link.Kind==TraversalKind.Climb?ClimbEntryRadius:DefaultEntryRadius)||
+               link.From!=SurfaceId||Position.Distance(link.Entry)>(link.Kind==TraversalKind.Climb?ClimbEntryRadius:
+                   link.Kind==TraversalKind.Drop?DropEntryRadius:DefaultEntryRadius)||
                !world.HasSupport(entity,Position))return false;
+            return Begin(link);
+        }
+        // A jump toward a nearby authored ledge grabs it instead of leaping: only explicit climb links, never free-climb.
+        public bool TryGrab(float x,float z)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            TraversalLink? best=null;float bestDistance=float.MaxValue;
+            foreach(var link in map.LinksFrom(SurfaceId))
+            {
+                if(link.Kind!=TraversalKind.Climb||link.Exit.Height-link.Entry.Height<.25f||
+                   Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
+                float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d>GrabReach||(input<=.2f&&d>GrabStandingReach))continue;
+                if(input>.2f&&d>.5f&&(dx*x+dz*z)/(d*input)<.5f)continue;
+                if(d<bestDistance){best=link;bestDistance=d;}
+            }
+            return best!=null&&Begin(best);
+        }
+        // Pressing away from the wall while hanging on a climb lets go; the normal bounded fall then lands on real support.
+        public bool TryReleaseGrip(float x,float z)
+        {
+            if(State!=TraversalState.Traversing||activeKind!=TraversalKind.Climb||progress<4||progress>duration-4||
+               activeExit.Height-activeEntry.Height<.25f)return false;
+            float nx=activeEntry.X-activeExit.X,nz=activeEntry.Z-activeExit.Z,wall=(float)Math.Sqrt(nx*nx+nz*nz);
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(wall<.5f||input<.5f||(x*nx+z*nz)/(input*wall)<.6f)return false;
+            State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=5f;Halt();return true;
+        }
+        private bool Begin(TraversalLink link)
+        {
             var raw=link.PathFrom(Position);
             var unique=new List<SpatialPoint>{raw[0]};
             for(int i=1;i<raw.Length;i++)if(!raw[i].Equals(unique[unique.Count-1]))unique.Add(raw[i]);
@@ -179,6 +214,7 @@ namespace Maskyr.Rules
             if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
                  lengths[lengths.Length-1]*AuthoritativeArena.TickRate/link.DurationTicks<=10))return false;
             path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
+            activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;
             Halt();State=TraversalState.Traversing;return true;
         }
         public bool TryJump(float x,float z,bool running)

@@ -50,6 +50,22 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     C.MouseOrbit(20,-10);
     TestTrue(TEXT("Mouse orbit changes yaw"),C.Yaw>0);
     TestTrue(TEXT("Mouse pitch changes"),C.Pitch<35);
+    {
+        FMaskyrViewControls Look;Look.Yaw=0;
+        Look.UpdateFreeLook(true,.016);
+        Look.MouseOrbit(150,0);
+        TestTrue(TEXT("Free look turns the camera"),Look.Yaw>60.);
+        TestTrue(TEXT("Movement stays latched while looking around"),Look.Axes(1,0,true).Equals(FVector2D(1,0),.001));
+        Look.UpdateFreeLook(false,.016);
+        TestTrue(TEXT("Release keeps movement latched while the camera swings back"),Look.Axes(1,0,true).Equals(FVector2D(1,0),.001));
+        for(int32 I=0;I<120;++I)Look.UpdateFreeLook(false,.016);
+        TestFalse(TEXT("Free look ends"),Look.bFreeLook);
+        TestTrue(TEXT("Camera returned to the latched heading"),FMath::Abs(Look.Yaw)<1.);
+        TestTrue(TEXT("Look offset is bounded"),FMath::IsNearlyEqual(FMaskyrViewControls::LookOffset(0,170),100.));
+        TestTrue(TEXT("Look offset is signed"),FMaskyrViewControls::LookOffset(10,-30)<0);
+        TestTrue(TEXT("Look offset wraps"),FMath::IsNearlyEqual(FMaskyrViewControls::LookOffset(170,-170),20.));
+        TestEqual(TEXT("Non-finite look offset is zero"),FMaskyrViewControls::LookOffset(NAN,0),0.);
+    }
     C.MouseOrbit(0,10000);
     TestEqual(TEXT("Pitch upper clamp"),C.Pitch,65.0);
     C.MouseOrbit(0,-10000);

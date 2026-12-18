@@ -23,6 +23,12 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Legacy climb is unchanged"),FMaskyrSkeletalPose::Rate(C::Climb,1.f),1.f);
     TestTrue(TEXT("Combat blends fast"),FMaskyrSkeletalPose::BlendSeconds(C::Walk,C::Strike)<FMaskyrSkeletalPose::BlendSeconds(C::Idle,C::Walk));
     TestTrue(TEXT("Blend bounded"),FMaskyrSkeletalPose::BlendSeconds(C::Run,C::Idle)<=.3f);
+    TestTrue(TEXT("Letting go of a ledge plays the fall"),FMaskyrSkeletalPose::Select(TEXT("descending"),1,false,false)==C::Jump);
+    TestEqual(TEXT("Strike warp starts at zero"),FMaskyrSkeletalPose::StrikeWarp(0),0.f);
+    TestEqual(TEXT("Strike warp ends at one"),FMaskyrSkeletalPose::StrikeWarp(1),1.f);
+    TestTrue(TEXT("Server peak lands on the thrust peak"),FMath::IsNearlyEqual(FMaskyrSkeletalPose::StrikeWarp(FMaskyrStrikePhase::Extension),.3f,.001f));
+    TestTrue(TEXT("Strike warp is monotonic"),FMaskyrSkeletalPose::StrikeWarp(.5f)<FMaskyrSkeletalPose::StrikeWarp(.7f));
+    TestFalse(TEXT("Landing is a one-shot"),FMaskyrSkeletalPose::Loops(C::Land));
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
     TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
     TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));

@@ -13,7 +13,15 @@ struct FMaskyrViewControls
 {
     double Yaw=45.0,Distance=920.0,Pitch=42.61;
     bool bMenu=false,bDiagnostics=false;
+    // Free look: the camera orbits freely while movement stays latched to the heading held when it began.
+    bool bFreeLook=false;
+    double MoveYaw=45.0;
+    // Held = look around; released = the camera swings back to the latched heading and movement resumes relative to it.
+    void UpdateFreeLook(bool bHeld,double Dt);
+    double EffectiveMoveYaw()const{return bFreeLook?MoveYaw:Yaw;}
     void MouseOrbit(double X,double Y);
+    // Angle in degrees from a body heading to the camera heading, limited to the neck and spine range.
+    static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
     void Adjust(double Orbit,double Zoom,double Seconds);
     FVector2D Axes(double Forward,double Right,bool bFocused,bool bRun=true) const;
     static int32 ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates);

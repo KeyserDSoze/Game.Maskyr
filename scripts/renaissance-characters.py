@@ -7,18 +7,21 @@ from pathlib import Path
 
 VERSION=1
 PACK="GeneratedRenaissanceV1"
-# The same thirteen client clips as the previous pack, each backed by one Quaternius action.
+# The fifteen client clips as the previous pack, each backed by one Quaternius action.
 CLIPS={
     "idle":("UAL1","Idle_Loop"),
     "walk":("UAL1","Walk_Loop"),
     "run":("UAL1","Jog_Fwd_Loop"),
-    "strike":("UAL1","Sword_Attack"),
+    # A straight thrust with the dagger in the fist; peaks at 30 % of the clip.
+    "strike":("UAL1","Punch_Cross"),
     "hit":("UAL1","Hit_Chest"),
     "down":("UAL1","Death01"),
     "respawn":("UAL2","LayToIdle"),
     "parry":("UAL2","Sword_Block"),
     "climb":("UAL2","ClimbUp_1m"),
-    "jump":("UAL1","Jump_Loop"),
+    "jump":("UAL2","NinjaJump_Idle_Loop"),
+    "jump_start":("UAL2","NinjaJump_Start"),
+    "land":("UAL2","NinjaJump_Land"),
     "stun":("UAL2","Hit_Knockback"),
     "talk_idle":("UAL1","Idle_Talking_Loop"),
     "talk_walk":("UAL1","Walk_Formal_Loop"),
@@ -117,5 +120,5 @@ def validate():
             raise ValueError("Invalid identity: "+i["name"])
         if i["outfit"] not in ("Peasant","Ranger") or "Body" not in i["parts"] or "Legs" not in i["parts"]:
             raise ValueError("Incomplete outfit: "+i["name"])
-    if len(CLIPS)!=13:raise ValueError("Thirteen clips required")
+    if len(CLIPS)!=15:raise ValueError("Fifteen clips required")
     return True

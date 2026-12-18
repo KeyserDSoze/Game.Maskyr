@@ -23,7 +23,7 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
     Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
-    LocoSpeed=Owner->LocoSpeed;
+    LocoSpeed=Owner->LocoSpeed;LookYaw=Owner->LookYawRequested;
     if(const UAnimSequence* FastSequence=Owner->LocoFast.Get();FastSequence&&LocoSpeed>=0.f)
     {Fast.Sequence=FastSequence;Fast.Length=FastSequence->GetPlayLength();Fast.bLoop=true;}
     else Fast=FMaskyrClipState();
@@ -76,6 +76,24 @@ void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Outpu
     const FAnimExtractContext Context(static_cast<double>(Clip.Time),false,FDeltaTimeRecord(),Clip.bLoop);
     Sequence->GetAnimationPose(Data,Context);
 }
+void FMaskyrBlendProxy::ApplyLook(FPoseContext& Output) const
+{
+    const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
+    const FReferenceSkeleton& RefPose=Bones.GetReferenceSkeleton();
+    struct FLink{const TCHAR* Name;float Share;};
+    const FLink Chain[]={{TEXT("spine_03"),.2f},{TEXT("neck_01"),.3f},{TEXT("Head"),.5f}};
+    for(const FLink& Link:Chain)
+    {
+        const int32 Mesh=RefPose.FindBoneIndex(Link.Name);
+        if(Mesh==INDEX_NONE)continue;
+        const FCompactPoseBoneIndex Compact=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+        if(!Compact.IsValid())continue;
+        // Bone-local axis that points up in the rest pose; turning about it yaws the bone in world space.
+        const FQuat Rest=FAnimationRuntime::GetComponentSpaceTransformRefPose(RefPose,Mesh).GetRotation();
+        const FVector Axis=Rest.UnrotateVector(FVector::UpVector);
+        Output.Pose[Compact].SetRotation((Output.Pose[Compact].GetRotation()*FQuat(Axis,FMath::DegreesToRadians(LookYaw*Link.Share))).GetNormalized());
+    }
+}
 bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
 {
     Extract(Current,Output);
@@ -104,6 +122,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
         const FAnimationPoseData Theirs(Other);
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
     }
+    if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     return true;
 }
 void FMaskyrBlendProxy::PostUpdate(UAnimInstance* Instance) const

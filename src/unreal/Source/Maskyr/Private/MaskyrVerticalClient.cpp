@@ -86,7 +86,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
         const bool bDrop=Kind==TEXT("drop");
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:.4f,bClimb,bDrop});
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop});
     }
     return true;
 }
@@ -164,6 +164,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
             int32(PC->IsInputKeyDown(EKeys::X))-int32(PC->IsInputKeyDown(EKeys::Z)),FMath::Clamp(static_cast<double>(Dt),0.0,.25));
         if(PC->WasInputKeyJustPressed(EKeys::Tab))Controls.bMenu=!Controls.bMenu;
+        // Right mouse button or Left Alt: look around while the run direction stays as it was.
+        Controls.UpdateFreeLook(bNativeGame&&(PC->IsInputKeyDown(EKeys::RightMouseButton)||PC->IsInputKeyDown(EKeys::LeftAlt)),Dt);
         if(bNativeGame&&!Controls.bMenu)
         {
             float MouseX=0,MouseY=0;PC->GetInputMouseDelta(MouseX,MouseY);
@@ -230,7 +232,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     if(NearbyClimbLink){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyClimbLink;}
                     else VerticalAction=TEXT("jump");
                 }
-                else if(NearbyDropLink&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
+                else if(NearbyDropLink&&(PC->WasInputKeyJustPressed(EKeys::C)||PC->WasInputKeyJustPressed(EKeys::S))){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
@@ -254,6 +256,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
         V.RenderedSpeed=FMaskyrSkeletalPose::MovementSpeed(Before,V.Position,Dt);
+        V.FallSpeed=FMath::FInterpTo(V.FallSpeed,Dt>.0001f?(V.Position.Z-Before.Z)/Dt:0.f,FMath::Clamp(Dt,0.f,.25f),12.f);
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
         const FVector2D Travel(V.Position.X-Before.X,V.Position.Y-Before.Y);
         if(V.RenderedSpeed>.08f&&Travel.SizeSquared()>.000001)
@@ -348,11 +351,47 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     TalkRequests.Add({B.Id,V->Position});
             }
             // A short lunge into the swing, then lean into speed and turns; all cosmetic and bounded.
-            const FVector Ahead=V->Rotation.RotateVector(FVector(0,1,0));
-            const FVector Lunged=V->Position+FVector(Ahead.X,Ahead.Y,0).GetSafeNormal()*FMaskyrStrikeFx::Lunge(Strike);
+            FVector Ahead=V->Rotation.RotateVector(FVector(0,1,0));
+            FQuat BodyRotation=V->Rotation;
+            FVector Lunged=V->Position+FVector(Ahead.X,Ahead.Y,0).GetSafeNormal()*FMaskyrStrikeFx::Lunge(Strike);
+            if(Strike>=0)
+            {
+                // Stealth stab: the attacker slips up to 70 cm toward the back of whoever stands ahead of the blade.
+                // Chosen from public pose only, so it says nothing about who is a player.
+                const FMaskyrVerticalBody* Mark=nullptr;const FVisual* MarkVisual=nullptr;double Nearest=230.;
+                for(const auto& Other:VerticalLatest->Bodies)
+                {
+                    const auto* OV=Visuals.Find(Other.Id);
+                    if(Other.Id==B.Id||!Other.bVisible||Other.Motion!=TEXT("grounded")||!OV)continue;
+                    FVector Delta=OV->Position-V->Position;Delta.Z=0;
+                    const double Distance=Delta.Size();
+                    if(Distance<1.||Distance>Nearest||FVector2D::DotProduct(FVector2D(Delta.X,Delta.Y)/Distance,FVector2D(Ahead.X,Ahead.Y).GetSafeNormal())<.45)continue;
+                    Nearest=Distance;Mark=&Other;MarkVisual=OV;
+                }
+                if(Mark&&MarkVisual)
+                {
+                    const FVector Back=MarkVisual->Position-FVector(Mark->Facing.X,Mark->Facing.Y,0).GetSafeNormal()*55.;
+                    FVector Offset=Back-V->Position;Offset.Z=0;Offset=Offset.GetClampedToMaxSize(70.);
+                    const float Slip=FMath::SmoothStep(0.f,.6f,Strike);
+                    Lunged=V->Position+Offset*Slip;
+                    FVector ToMark=MarkVisual->Position-Lunged;ToMark.Z=0;
+                    if(!ToMark.IsNearlyZero())
+                    {
+                        BodyRotation=FQuat::Slerp(V->Rotation,FMaskyrSkeletalPose::FacingRotation(FVector2D(ToMark.X,ToMark.Y)),Slip).GetNormalized();
+                        Ahead=ToMark.GetSafeNormal();
+                    }
+                }
+            }
+            // The own head follows the camera, within the neck and spine range; the body keeps running the other way.
+            if(B.Id==VerticalLatest->OwnId)
+            {
+                const float Wanted=Running&&Strike<0&&B.Motion!=TEXT("traversing")?
+                    static_cast<float>(FMaskyrViewControls::LookOffset(V->Rotation.Rotator().Yaw+90.,Controls.Yaw)):0.f;
+                V->HeadYaw=FMath::FInterpTo(V->HeadYaw,Wanted,FMath::Clamp(Dt,0.f,.25f),14.f);
+            }
             const bool bGrounded=B.Motion==TEXT("grounded")&&Running;
             const FQuat Lean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
-            const FTransform BodyTransform(V->Rotation*Lean,Lunged);
+            const FTransform BodyTransform(BodyRotation*Lean,Lunged);
             if(Strike>=0)
             {
                 TArray<FTransform> Arc;
@@ -360,9 +399,11 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(B.Id==VerticalLatest->OwnId&&Strike>=.62f&&!V->bPeakShaken){V->bPeakShaken=true;CameraShake.Trigger(Now,4.f);}
             }
             else V->bPeakShaken=false;
+            // A traversal that loses height is a drop (or a let-go), not a climb.
+            const FString Motion=B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,B.Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

@@ -34,7 +34,8 @@ bool FMaskyrCombatFxTest::RunTest(const FString& Parameters)
     TArray<FTransform> Arc;
     TestEqual(TEXT("No slash before the extension"),FMaskyrStrikeFx::Slash(.2f,FVector::ZeroVector,FVector2D(1,0),Arc),0);
     TestTrue(TEXT("Slash appears at the peak"),FMaskyrStrikeFx::Slash(.66f,FVector::ZeroVector,FVector2D(1,0),Arc)>=6);
-    TestTrue(TEXT("Slash is bounded"),Arc.Num()<=FMaskyrStrikeFx::MaxSlashSegments);
+    TestTrue(TEXT("Thrust is bounded"),Arc.Num()<=FMaskyrStrikeFx::MaxSlashSegments);
+    for(const auto& T:Arc)TestTrue(TEXT("Thrust is at chest height"),T.GetLocation().Z>90.f&&T.GetLocation().Z<150.f);
     for(const auto& T:Arc)
     {
         TestFalse(TEXT("Slash is finite"),T.ContainsNaN());

@@ -223,7 +223,9 @@ void AMaskyrPracticeView::UpdateTrainingPreview(double Now)
         Fx.Reset();
         if(FMaskyrStrikeFx::Impact(.12f,FVector(300,-540,0),Fx))Stage->AddEffect(Fx,false);
         bOk=bOk&&Stage->AddSkinnedBody(1002,(TrainingChoice+5)%8,TEXT("grounded"),4.6f,false,false,true,
-            FTransform(FQuat(FRotator(0,200,0))*FMaskyrLean::Local(4.6f,260.f),FVector(560,-700,100)));
+            FTransform(FQuat(FRotator(0,200,0))*FMaskyrLean::Local(4.6f,260.f),FVector(560,-700,100)),false,-1.f,false,75.f);
+        // A body in the air shows the take-off pose; a looking-back runner shows the head turn above.
+        bOk=bOk&&Stage->AddSkinnedBody(1003,(TrainingChoice+1)%8,TEXT("airborne"),3.f,false,false,true,FTransform(FQuat(FRotator(0,110,0)),FVector(260,-760,160)));
         if(!bOk){Stage->ResetMatchBodies();return;}
         Stage->EndBodies();
         return;

@@ -76,8 +76,8 @@ namespace Maskyr.Rules
             var climb=P(4.8f,0,0);var roofLanding=P(2,0,6);var upperLanding=P(2,0,3);var bottom=P(0,0,0);
             links.Add(new TraversalLink(key+1,1,ground,TraversalKind.Door,outside,inside,30));
             links.Add(new TraversalLink(key+2,ground,1,TraversalKind.Door,inside,outside,30));
-            links.Add(new TraversalLink(key+3,1,roof,TraversalKind.Climb,climb,roofLanding,120,P(4.8f,0,6)));
-            links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,120,P(4.8f,0,6)));
+            links.Add(new TraversalLink(key+3,1,roof,TraversalKind.Climb,climb,roofLanding,84,P(4.8f,0,6)));
+            links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,48,P(4.8f,0,6)));
             links.Add(new TraversalLink(key+5,roof,upper,TraversalKind.Hatch,roofLanding,upperLanding,90,P(0,0,6),P(0,0,3)));
             links.Add(new TraversalLink(key+6,upper,roof,TraversalKind.Climb,upperLanding,roofLanding,90,P(0,0,3),P(0,0,6)));
             links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Hatch,upperLanding,bottom,75,P(0,0,3)));
@@ -137,8 +137,9 @@ namespace Maskyr.Rules
                     case Street.PosX:entry=new(x1+.8f,cz,0);landing=new(x1-1f,cz,h);rim=new(x1+.8f,cz,h);break;
                     default:entry=new(x0-.8f,cz,0);landing=new(x0+1f,cz,h);rim=new(x0-.8f,cz,h);break;
                 }
-                links.Add(new TraversalLink(linkId++,1,id,TraversalKind.Climb,entry,landing,Math.Max(60,(int)(h*10)),rim));
-                links.Add(new TraversalLink(linkId++,id,1,TraversalKind.Drop,landing,entry,Math.Max(60,(int)(h*10)),rim));
+                links.Add(new TraversalLink(linkId++,1,id,TraversalKind.Climb,entry,landing,Math.Max(40,(int)(h*7f)),rim));
+                // Dropping is much quicker than climbing; the shortest legal duration is three ticks per metre of path.
+                links.Add(new TraversalLink(linkId++,id,1,TraversalKind.Drop,landing,entry,Math.Max(30,(int)(h*3.6f)+8),rim));
                 return id;
             }
             void Pair(float x0,float x1,float z0,float z1,bool splitX,float ha,float hb,Street street)
@@ -193,8 +194,8 @@ namespace Maskyr.Rules
                     var entry=new SpatialPoint(x+dx*(hx+.55f),z+dz*(hz+.55f),0);
                     var top=new SpatialPoint(x+dx*Math.Max(0,hx-.5f),z+dz*Math.Max(0,hz-.5f),height);
                     var rim=new SpatialPoint(entry.X,entry.Z,height);
-                    links.Add(new TraversalLink(propLink++,1,surface,TraversalKind.Climb,entry,top,45,rim));
-                    links.Add(new TraversalLink(propLink++,surface,1,TraversalKind.Drop,top,entry,45,rim));
+                    links.Add(new TraversalLink(propLink++,1,surface,TraversalKind.Climb,entry,top,36,rim));
+                    links.Add(new TraversalLink(propLink++,surface,1,TraversalKind.Drop,top,entry,24,rim));
                 }
             }
             Prop("fountain",0,0,.9f,3.6f,3.6f,0,0,(1,0),(-1,0),(0,1),(0,-1));

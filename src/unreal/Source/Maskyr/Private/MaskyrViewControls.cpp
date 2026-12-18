@@ -3,8 +3,24 @@
 void FMaskyrViewControls::MouseOrbit(double X,double Y)
 {
     if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
-    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-240.,240.)*.28);
-    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-240.,240.)*.22,15.,65.);
+    // Quick glances need a fast orbit; free look turns it up a little more.
+    const double Speed=bFreeLook?1.35:1.;
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*.44*Speed);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.28,15.,65.);
+}
+void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
+{
+    if(bMenu){bFreeLook=false;return;}
+    if(bHeld&&!bFreeLook){bFreeLook=true;MoveYaw=Yaw;return;}
+    if(bHeld||!bFreeLook)return;
+    const double Delta=FMath::FindDeltaAngleDegrees(Yaw,MoveYaw);
+    if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;bFreeLook=false;return;}
+    Yaw=FMath::UnwindDegrees(Yaw+Delta*FMath::Clamp(Dt*11.,0.,1.));
+}
+double FMaskyrViewControls::LookOffset(double BodyYaw,double CameraYaw,double Limit)
+{
+    if(!FMath::IsFinite(BodyYaw)||!FMath::IsFinite(CameraYaw))return 0.;
+    return FMath::Clamp(FMath::FindDeltaAngleDegrees(BodyYaw,CameraYaw),-Limit,Limit);
 }
 FVector FMaskyrCameraMotion::Resolve(const FVector& Focus,const FVector& Desired,double ClearFraction,double Dt,bool bSnap)
 {
@@ -26,7 +42,7 @@ void FMaskyrViewControls::Adjust(double Orbit,double Zoom,double Seconds)
 FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bool bRun) const
 {
     if(!bFocused||bMenu||!FMath::IsFinite(Forward)||!FMath::IsFinite(Right))return FVector2D::ZeroVector;
-    const double A=FMath::DegreesToRadians(Yaw);
+    const double A=FMath::DegreesToRadians(EffectiveMoveYaw());
     const FVector2D F(FMath::Cos(A),FMath::Sin(A)),R(-F.Y,F.X);
     const FVector2D V=F*FMath::Clamp(Forward,-1.0,1.0)+R*FMath::Clamp(Right,-1.0,1.0);
     return (V.SizeSquared()>1.0?V.GetSafeNormal():V)*(bRun?1.0:1.5/3.2);

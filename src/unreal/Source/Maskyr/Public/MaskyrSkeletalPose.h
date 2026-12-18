@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Count};
 
 // The public windup telegraph lasts nine authoritative ticks (30 Hz).
 // The authored strike peaks at .66 normalized time. Recovery is cosmetic only;
@@ -48,6 +48,8 @@ public:
         using C=EMaskyrSkeletalClip;
         if(bStaggered)return C::Stun;
         if(bWindup)return C::Strike;
+        // Letting go of a ledge is a fall, not a climb.
+        if(Motion==TEXT("descending"))return C::Jump;
         if(Motion==TEXT("traversing"))return C::Climb;
         if(Motion==TEXT("airborne")||Motion==TEXT("interrupted"))return C::Jump;
         if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
@@ -72,6 +74,8 @@ public:
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
         if(bRenaissance&&Clip==C::Climb)return .55f;
+        if(bRenaissance&&Clip==C::JumpStart)return 1.7f;
+        if(bRenaissance&&Clip==C::Land)return 2.1f;
         const float WalkReference=bRenaissance?1.4f:2.2f;
         return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/WalkReference,.5f,1.7f):
             Clip==C::Run?FMath::Clamp(Speed/5.f,.5f,1.6f):1.f;
@@ -83,9 +87,18 @@ public:
         if(To==C::Hit||To==C::Stun)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
         if(To==C::Down)return .15f;
-        if(To==C::Jump||To==C::Climb)return .12f;
+        if(To==C::Jump||To==C::JumpStart||To==C::Climb)return .1f;
+        if(To==C::Land)return .06f;
         if(From==C::Strike||From==C::Parry||From==C::Jump||From==C::Climb||From==C::Down)return .2f;
         return .22f;
+    }
+    // The pack's thrust peaks at 30 % of the clip while the server telegraph peaks at 66 % of its window.
+    static float StrikeWarp(float Phase)
+    {
+        constexpr float Server=FMaskyrStrikePhase::Extension,Clip=.30f;
+        if(!FMath::IsFinite(Phase))return 0.f;
+        Phase=FMath::Clamp(Phase,0.f,1.f);
+        return Phase<=Server?Phase/Server*Clip:Clip+(Phase-Server)/(1.f-Server)*(1.f-Clip);
     }
     static float MovementSpeed(const FVector& From,const FVector& To,float DeltaSeconds)
     {

@@ -68,7 +68,7 @@ struct FMaskyrStrikeFx
         if(!FMath::IsFinite(Phase)||Phase<.38f||Phase>.95f)return 0.f;
         return FMath::SmoothStep(.38f,.58f,Phase)*(1.f-FMath::SmoothStep(.72f,.95f,Phase));
     }
-    // Sword-sweep crescent in front of the attacker, right-high to left-low, centimetres.
+    // Dagger thrust: a short bright streak along the strike line at chest height, strongest as the blade lands.
     static int32 Slash(float Phase,const FVector& Feet,const FVector2D& Facing,TArray<FTransform>& Out)
     {
         const float Strength=SlashStrength(Phase);
@@ -76,31 +76,23 @@ struct FMaskyrStrikeFx
         const FVector2D F=Facing.GetSafeNormal();
         if(F.IsNearlyZero())return 0;
         const FVector Forward(F.X,F.Y,0),Right(-F.Y,F.X,0);
-        const float Head=FMath::Lerp(-30.f,70.f,FMath::Clamp((Phase-.38f)/.34f,0.f,1.f));
-        constexpr float Trail=60.f,Radius=105.f;
+        const float Reach=FMath::Lerp(40.f,95.f,FMath::SmoothStep(.38f,.66f,Phase));
+        constexpr int32 Pieces=8;
         int32 Added=0;
-        auto Point=[&](float Degrees)
+        for(int32 I=0;I<Pieces;++I)
         {
-            const float A=FMath::DegreesToRadians(Degrees);
-            const float H=FMath::Lerp(165.f,55.f,FMath::Clamp((Degrees+90.f)/160.f,0.f,1.f));
-            return Feet+Forward*(FMath::Cos(A)*Radius)+Right*(FMath::Sin(A)*Radius)+FVector(0,0,H);
-        };
-        for(int32 I=0;I<MaxSlashSegments;++I)
-        {
-            const float Age=static_cast<float>(I)/(MaxSlashSegments-1);
-            const float Degrees=Head-Trail*Age;
-            const FVector Position=Point(Degrees);
-            // The tangent follows the real 3D path so neighbouring pieces join into one streak.
-            const FVector Tangent=(Point(Degrees+2.f)-Point(Degrees-2.f)).GetSafeNormal();
-            const float Taper=(1.f-Age)*Strength;
+            const float Age=static_cast<float>(I)/(Pieces-1);
+            const float Taper=(1.f-Age*.85f)*Strength;
             if(Taper<=.02f)continue;
-            Out.Add(FTransform(FRotationMatrix::MakeFromX(Tangent).ToQuat(),Position,
-                FVector(.55f,.01f+.05f*Taper,.008f+.04f*Taper)));
+            const float Distance=Reach-Age*48.f;
+            // Slight downward slope: the blade drops into the back rather than skimming the shoulder.
+            const FVector Position=Feet+Forward*Distance+Right*10.f+FVector(0,0,128.f-Age*5.f-Distance*.12f);
+            Out.Add(FTransform(FRotationMatrix::MakeFromX(Forward).ToQuat(),Position,
+                FVector(.16f,.006f+.02f*Taper,.006f+.02f*Taper)));
             ++Added;
         }
         return Added;
-    }
-    // Short burst of motes where a strike lands, expanding and falling; bounded to sixteen.
+    }    // Short burst of motes where a strike lands, expanding and falling; bounded to sixteen.
     static int32 Impact(float AgeSeconds,const FVector& Where,TArray<FTransform>& Out)
     {
         if(!FMath::IsFinite(AgeSeconds)||AgeSeconds<0||AgeSeconds>.45f)return 0;

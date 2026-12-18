@@ -293,7 +293,12 @@ namespace Maskyr.Rules
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
+                {
+                    // Hanging on a ledge: pressing away from the wall lets go.
+                    if(b.Slot>0&&b.Motion.State==TraversalState.Traversing&&Tick-inputs[b.Slot].Received<=8)
+                        b.Motion.TryReleaseGrip(inputs[b.Slot].X,inputs[b.Slot].Z);
                     b.Motion.Step();
+                }
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Grounded)
                 {
                     var input=inputs[b.Slot];
@@ -301,7 +306,7 @@ namespace Maskyr.Rules
                     if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
-                        if(input.Action==VerticalAction.Jump){b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        if(input.Action==VerticalAction.Jump){if(!b.Motion.TryGrab(input.X,input.Z))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)b.Motion.TryStart(input.Link);
                         else b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }

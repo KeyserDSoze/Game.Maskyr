@@ -103,9 +103,62 @@ public sealed class VerticalDistrictV3Tests
         Assert.Equal(4,still);
         Assert.True(before.Count==after.Count);
     }
-    [Fact]
-    public void EveryBoxStaysInsideTheAuthoritativeBounds()
+    private static (TraversalLink Climb,SpatialPoint Away,float NormalX,float NormalZ) StreetClimb(VerticalDistrict d)
     {
+        var link=d.Links.First(l=>l.Kind==TraversalKind.Climb&&l.From==1&&l.Exit.Height>=8&&Math.Abs(l.Entry.Height)<.01f);
+        float nx=link.Entry.X-link.Exit.X,nz=link.Entry.Z-link.Exit.Z,n=(float)Math.Sqrt(nx*nx+nz*nz);nx/=n;nz/=n;
+        return (link,new SpatialPoint(link.Entry.X+nx*1.5f,link.Entry.Z+nz*1.5f,0),nx,nz);
+    }
+    [Fact]
+    public void JumpingTowardALedgeGrabsItAndReachesTheRoof()
+    {
+        var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);
+        Assert.True(w.Register(1,start));
+        var body=new TraversalBody(1,d.Map,w,1,start);
+        Assert.True(body.TryGrab(-nx,-nz),"grab toward the wall");
+        Assert.Equal(TraversalState.Traversing,body.State);
+        for(int i=0;i<link.DurationTicks+2&&body.State==TraversalState.Traversing;i++)body.Step();
+        Assert.Equal(TraversalState.Grounded,body.State);Assert.Equal(link.To,body.SurfaceId);
+    }
+    [Fact]
+    public void JumpingAwayFromOrFarFromALedgeStaysAnOrdinaryJump()
+    {
+        var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);
+        Assert.True(w.Register(1,start));
+        var body=new TraversalBody(1,d.Map,w,1,start);
+        Assert.False(body.TryGrab(nx,nz),"away from the wall");
+        var far=new SpatialPoint(link.Entry.X+nx*4f,link.Entry.Z+nz*4f,0);
+        var w2=new SpatialBlockoutWorld(d);Assert.True(w2.Register(2,far));
+        Assert.False(new TraversalBody(2,d.Map,w2,1,far).TryGrab(-nx,-nz),"too far");
+    }
+    [Fact]
+    public void PressingAwayWhileHangingLetsGoAndFallsToTheStreet()
+    {
+        var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);
+        Assert.True(w.Register(1,start));
+        var body=new TraversalBody(1,d.Map,w,1,start);
+        Assert.True(body.TryGrab(-nx,-nz));
+        for(int i=0;i<20;i++)body.Step();
+        Assert.False(body.TryReleaseGrip(-nx,-nz),"pressing into the wall keeps the grip");
+        Assert.False(body.TryReleaseGrip(0,0));
+        Assert.True(body.TryReleaseGrip(nx,nz));
+        Assert.Equal(TraversalState.Interrupted,body.State);
+        for(int i=0;i<200&&body.State!=TraversalState.Grounded;i++)body.TryRecoverFall();
+        Assert.Equal(TraversalState.Grounded,body.State);Assert.Equal(1,body.SurfaceId);Assert.Equal(0f,body.Position.Height);
+    }
+    [Fact]
+    public void DroppingIsMuchFasterThanClimbingAndEveryDropIsPhysicallyLegal()
+    {
+        var d=VerticalDistrict.CreateV3();
+        foreach(var drop in d.Links.Where(l=>l.Kind==TraversalKind.Drop&&-(l.Exit.Height-l.Entry.Height)>=5))
+        {
+            var climb=d.Links.First(l=>l.Kind==TraversalKind.Climb&&l.Entry.Equals(drop.Exit)&&l.Exit.Equals(drop.Entry)||
+                l.Kind==TraversalKind.Climb&&l.Entry.Equals(drop.Exit)&&l.From==1&&l.To==drop.From);
+            Assert.True(drop.DurationTicks*1.5<=climb.DurationTicks,$"drop {drop.Id} {drop.DurationTicks} vs climb {climb.DurationTicks}");
+        }
+    }
+    [Fact]
+    public void EveryBoxStaysInsideTheAuthoritativeBounds()    {
         var d=VerticalDistrict.CreateV3();var b=d.Map.Bounds;
         foreach(var box in d.Boxes)
         {

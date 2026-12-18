@@ -11,7 +11,7 @@ class RenaissanceCharacterTests(unittest.TestCase):
     def test_plan_is_valid_and_keeps_the_client_contract(self):
         self.assertTrue(S["validate"]())
         self.assertEqual(S["NAMES"],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
-        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","stun","talk_idle","talk_walk"])
+        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk"])
 
     def test_every_identity_looks_different_without_a_role_marker(self):
         looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"]}

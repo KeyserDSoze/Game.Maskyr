@@ -87,7 +87,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
     if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
     const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
-    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
@@ -105,7 +105,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
         Skeleton=Mesh->GetSkeleton();Meshes.Add(Mesh);
     }
-    for(int32 I=0;I<(bExpanded?13:11);++I)
+    for(int32 I=0;I<(bRenaissance?15:bExpanded?13:11);++I)
     {
         const TCHAR* Name=Clips[I];
         const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
@@ -115,7 +115,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -140,10 +140,30 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     C->SetVisibility(true);C->SetComponentTickEnabled(true);
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
     const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
-    auto Clip=bDown?EMaskyrSkeletalClip::Down:FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()==13);
+    auto Clip=bDown?EMaskyrSkeletalClip::Down:FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()>=13);
     // The Renaissance pack blends walk and jog by ground speed, so Run is just a faster Walk.
     const bool bLocomotion=bRenaissancePack&&(Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
     if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
+    float StartOverride=-1.f;
+    if(bRenaissancePack&&SkinnedClips.Num()>=15)
+    {
+        // Jump in three parts: a short take-off, the air pose, then a brief landing absorb when stopping.
+        const double Moment=FPlatformTime::Seconds();
+        if(Clip==EMaskyrSkeletalClip::Jump)
+        {
+            const double Since=AirSince.FindOrAdd(Id,Moment);
+            if(Motion==TEXT("airborne")&&Moment-Since<.34)Clip=EMaskyrSkeletalClip::JumpStart;
+            LandUntil.Remove(Id);
+        }
+        else
+        {
+            if(AirSince.Remove(Id)&&Speed<3.f&&(Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk))LandUntil.Add(Id,Moment+.34);
+            const double* Until=LandUntil.Find(Id);
+            if(Until&&Moment<*Until&&Speed<3.f&&(Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk))Clip=EMaskyrSkeletalClip::Land;
+        }
+        // The take-off clip opens with a crouch; the server leaves the ground at once, so start past it.
+        if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.3f;
+    }
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
@@ -152,7 +172,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         float Phase=FMaskyrSkeletalPose::InitialPhase(Id);
         if(Old&&FMaskyrSkeletalPose::PreservePhase(*Old,Clip))Phase=FMath::Clamp(Blend->GetNormalized(),0.f,.999f);
         const bool bStartsAtRest=Clip==EMaskyrSkeletalClip::Stun||Clip==EMaskyrSkeletalClip::Climb||!FMaskyrSkeletalPose::Loops(Clip);
-        Blend->Play(SkinnedClips[static_cast<int32>(Clip)].Get(),FMaskyrSkeletalPose::Loops(Clip),bStartsAtRest?0.f:Phase,
+        Blend->Play(SkinnedClips[static_cast<int32>(Clip)].Get(),FMaskyrSkeletalPose::Loops(Clip),StartOverride>=0.f?StartOverride:bStartsAtRest?0.f:Phase,
             Old?FMaskyrSkeletalPose::BlendSeconds(*Old,Clip):0.f);
         Playing.Add(Id,Clip);
     }
@@ -161,24 +181,26 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         // Short blade held in the right hand, drawn through the batched metal boxes: identical for every body.
         const FTransform Hand=C->GetSocketTransform(TEXT("hand_r"),RTS_World);
         const FQuat Along=Hand.GetRotation();
-        const FVector Grip=Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*30.f,0,0));
+        // Dagger: 26 cm of blade held forward from the fist.
+        const FVector Grip=Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*17.f,0,0));
         const int32 Index=static_cast<int32>(EMaskyrStudyShape::Box)*static_cast<int32>(EMaskyrStudyTone::Count)+static_cast<int32>(EMaskyrStudyTone::Metal);
         const int32 Guard=static_cast<int32>(EMaskyrStudyShape::Box)*static_cast<int32>(EMaskyrStudyTone::Count)+static_cast<int32>(EMaskyrStudyTone::Leather);
         if(!Grip.ContainsNaN()&&!Along.ContainsNaN())
         {
-            Pending[Index].Add(FTransform(Along,Grip,FVector(.52f,.022f,.05f)));
+            Pending[Index].Add(FTransform(Along,Grip,FVector(.26f,.02f,.04f)));
             Pending[Guard].Add(FTransform(Along,Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*-2.f,0,0)),FVector(.01f,.045f,.07f)));
         }
     }    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),Speed);
     else Blend->ClearLocomotion();
-    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(StrikePhase);
+    Blend->SetLookYaw(LookYaw);
+    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}
     return true;
 }
 void AMaskyrStudyStage::ResetMatchBodies()
 {
     for(auto& Pair:SkinnedBodies)if(IsValid(Pair.Value.Get()))Pair.Value->DestroyComponent();
-    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();
+    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirSince.Reset();LandUntil.Reset();
     BeginBodies();EndBodies();
 }
 void AMaskyrStudyStage::BeginBodies()

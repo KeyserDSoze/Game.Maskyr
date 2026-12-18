@@ -27,9 +27,10 @@ public:
 private:
     static void Advance(FMaskyrClipState& Clip,float Delta,bool bHold);
     static void Extract(const FMaskyrClipState& Clip,FPoseContext& Output);
+    void ApplyLook(FPoseContext& Output) const;
     FMaskyrClipState Current,Previous,Fast;
     // Locomotion mode: Current is the walk cycle, Fast the jog cycle, both phase-locked and blended by ground speed.
-    float LocoSpeed=-1.f;
+    float LocoSpeed=-1.f,LookYaw=0.f;
     float Rate=1.f,BlendDuration=0.f,BlendElapsed=0.f,HoldNormalized=0.f;
     bool bHold=false;
     uint32 SeenSerial=0;
@@ -46,6 +47,8 @@ public:
     // Phase-locks the playing walk cycle with a jog cycle so the feet match the ground speed exactly.
     void SetLocomotion(const UAnimSequence* FastSequence,float SpeedMetresPerSecond){LocoFast=FastSequence;LocoSpeed=SpeedMetresPerSecond;}
     void ClearLocomotion(){LocoFast=nullptr;LocoSpeed=-1.f;}
+    // Degrees the head turns away from the body heading; shared between spine, neck and head so the glance reads naturally.
+    void SetLookYaw(float Degrees){LookYawRequested=FMath::IsFinite(Degrees)?FMath::Clamp(Degrees,-100.f,100.f):0.f;}
     // Pins the current clip at a normalized time (used for the server-timed strike telegraph).
     void Scrub(float Normalized){bHold=true;HoldNormalized=Normalized;}
     void Release(){bHold=false;}
@@ -56,7 +59,7 @@ protected:
 private:
     friend class FMaskyrBlendProxy;
     TWeakObjectPtr<const UAnimSequence> Requested,LocoFast;
-    float LocoSpeed=-1.f;
+    float LocoSpeed=-1.f,LookYawRequested=0.f;
     bool bRequestedLoop=true,bHold=false;
     float RequestedStart=0.f,RequestedBlend=0.f,Rate=1.f,HoldNormalized=0.f;
     float MirrorNormalized=0.f;

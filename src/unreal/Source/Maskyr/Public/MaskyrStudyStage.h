@@ -25,7 +25,7 @@ public:
     bool BuildMap(bool bCourtyard);
     bool EnableSkinned(bool bExpanded=false);
     bool HasSkinned() const{return bSkinned;}
-    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false);
+    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false,float LookYaw=0.f);
     void BeginBodies();
     void ResetMatchBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);
@@ -50,6 +50,8 @@ private:
     // Local axis of the hand bone that points along the fingers; fixed by the character import.
     static constexpr float BladeAxis=1.f;
     TMap<int32,EMaskyrSkeletalClip> Playing;
+    // Wall-clock bookkeeping for the three-part jump: take-off, air loop, landing.
+    TMap<int32,double> AirSince,LandUntil;
     TMap<int32,int32> SkinAppearance;
     TSet<int32> SeenBodies;
     bool InitMaterials();

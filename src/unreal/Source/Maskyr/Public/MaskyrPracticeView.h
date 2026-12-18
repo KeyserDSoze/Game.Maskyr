@@ -80,7 +80,7 @@ private:
         bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false;
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
         double GhostUntil=0,ImpactAt=-1;
-        float YawRate=0;
+        float YawRate=0,HeadYaw=0,FallSpeed=0;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
