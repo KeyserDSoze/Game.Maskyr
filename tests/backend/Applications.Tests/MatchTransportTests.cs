@@ -228,6 +228,11 @@ public sealed class MatchTransportTests
             Closed.TrySetResult(state);return Task.FromResult(true);
         }
         public static string Token(int slot)=>slot.ToString("X64");
+        public async Task<HarnessAdmission?> AdmitVerticalAsync(Guid matchId,string ticket,CancellationToken ct)
+        {
+            var admission=await AdmitAsync(matchId,ticket,ct);
+            return admission is null?null:admission with {CharacterId=AvatarCatalog.At(admission.Slot-1).Id};
+        }
         public Task<HarnessAdmission?> AdmitAsync(Guid matchId,string ticket,CancellationToken ct)
         {
             if(matchId!=match)return Task.FromResult<HarnessAdmission?>(null);

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {assertSoloSnapshotEnvelope} from "./solo-snapshot-contract.mjs";
 import {spawn} from "node:child_process";
 import {randomBytes,randomUUID} from "node:crypto";
 import {createServer} from "node:net";
@@ -36,7 +37,7 @@ try{
  const start=frames[0];
  assert.equal(start.tick,0);assert.equal(start.entities.length,28);assert.equal(new Set(start.entities.map(b=>b.appearance)).size,8);
  assert.equal(start.entities.find(b=>b.entityId===start.self.entityId).appearance,4);
- assert.equal(Object.keys(start).length,8);assert.equal(Object.keys(start.self).length,13);
+ assertSoloSnapshotEnvelope(start);assert.equal(Object.keys(start.self).length,13);
  assert.ok(start.entities.every(b=>Object.keys(b).length===12&&!Object.hasOwn(b,"bot")&&!Object.hasOwn(b,"slot")));
  duplicate=new WebSocket("ws://127.0.0.1:"+port+"/vertical/match/"+match);
  await once(duplicate,"open");
