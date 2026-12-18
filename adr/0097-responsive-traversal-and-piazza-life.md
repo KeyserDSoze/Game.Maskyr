@@ -14,7 +14,9 @@ to respond.
 Apply mouse deltas directly at a higher angular gain. Keep the free-look movement
 heading latched and return the camera more quickly on release. Use a bounded
 trapezoidal velocity profile for authoritative climbs, preserving swept collision
-checks and the existing path-speed ceiling. Doors and drops retain their timing.
+checks and the existing path-speed ceiling. Allow bounded horizontal steering in flight and retain
+momentum on neutral input. Keep the ballistic height and physical sweeps.
+Doors and drops retain their timing.
 
 Replace isolated pegs with continuous stone pilasters and projecting courses on
 the existing routes. Construct the central basin from an open rim and visible

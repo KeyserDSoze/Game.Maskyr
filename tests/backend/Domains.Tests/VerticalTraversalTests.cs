@@ -180,4 +180,25 @@ public sealed class VerticalTraversalTests
         Assert.Equal(TraversalState.Grounded,body.State);
     }
 
+    [Fact]
+    public void JumpSteeringTurnsGraduallyAndKeepsMomentumWhenInputStops()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        Assert.True(body.TryJump(1,0,true));
+        var start=body.Position;
+        Assert.Equal(TraversalState.Airborne,body.StepAirborne(0,1,true));
+        var first=body.Position;
+        Assert.True(first.X>start.X);
+        Assert.InRange(first.Z-start.Z,0f,8f/(30f*30f)+.0001f);
+        for(int i=0;i<8;i++)body.StepAirborne(0,1,true);
+        var turned=body.Position;
+        Assert.True(turned.Z>first.Z);
+        body.StepAirborne(0,0,false);
+        Assert.True(body.Position.Z>turned.Z);
+        Assert.InRange(turned.Distance(body.Position),0f,1f);
+        world.Clear=false;var before=body.Position;
+        Assert.Equal(TraversalState.Interrupted,body.StepAirborne(-1,0,true));
+        Assert.Equal(before,body.Position);
+    }
+
 }

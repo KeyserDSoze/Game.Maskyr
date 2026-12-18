@@ -130,6 +130,7 @@ namespace Maskyr.Rules
         private SpatialPoint activeEntry,activeExit;
         private (float X,float Z) activeOutward;
         private JumpArc jump;
+        private float jumpVelocityX,jumpVelocityZ;
         private float fallVelocity,velocityX,velocityZ;
         // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
         public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
@@ -273,11 +274,37 @@ namespace Maskyr.Rules
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             jump=new JumpArc(Position,x,z,running?RunSpeed:WalkSpeed);jumpTick=0;
+            // Keep the ground velocity on a neutral takeoff.
+            bool carry=x*x+z*z<.04f&&HorizontalSpeed>.02f;
+            jumpVelocityX=carry?velocityX:jump.VelocityX;
+            jumpVelocityZ=carry?velocityZ:jump.VelocityZ;
             Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
+        }
+        // Air input changes horizontal velocity gradually. Releasing input keeps
+        // momentum, while the ballistic height and every sweep remain server-owned.
+        public TraversalState StepAirborne(float x,float z,bool running)
+        {
+            if(State!=TraversalState.Airborne)return State;
+            if(x>=-1&&x<=1&&z>=-1&&z<=1)
+            {
+                float length=(float)Math.Sqrt(x*x+z*z);
+                if(length>.02f)
+                {
+                    if(length>1){x/=length;z/=length;}
+                    float speed=running?RunSpeed:WalkSpeed;
+                    float dx=x*speed-jumpVelocityX,dz=z*speed-jumpVelocityZ;
+                    float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=8f/AuthoritativeArena.TickRate;
+                    if(delta<=limit){jumpVelocityX+=dx;jumpVelocityZ+=dz;}
+                    else {jumpVelocityX+=dx/delta*limit;jumpVelocityZ+=dz/delta*limit;}
+                }
+            }
+            return StepJump();
         }
         private TraversalState StepJump()
         {
-            var next=jump.AtTick(++jumpTick);
+            var height=jump.AtTick(++jumpTick).Height;
+            float dt=1f/AuthoritativeArena.TickRate;
+            var next=new SpatialPoint(Position.X+jumpVelocityX*dt,Position.Z+jumpVelocityZ*dt,height);
             if(next.Height<=Position.Height)
             {
                 foreach(var surface in map.LandingSurfaces(Position,next))

@@ -10,7 +10,8 @@ The scene uses existing collision and public figure positions. The server
 owns movement and support. The client infers gestures from the same public
 poses for every figure. The camera applies mouse movement immediately with a
 higher orbit gain. Climb speed ramps at the beginning and end of the authored
-path, with collision sweeps and the existing speed limit retained.
+path, with collision sweeps and the existing speed limit retained. Jumps
+allow bounded horizontal steering and preserve momentum when input is released.
 
 ## Verification
 

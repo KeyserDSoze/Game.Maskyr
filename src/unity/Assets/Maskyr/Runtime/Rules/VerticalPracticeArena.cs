@@ -307,7 +307,13 @@ namespace Maskyr.Rules
                     // Hanging on a ledge: pressing away from the wall lets go.
                     if(b.Slot>0&&b.Motion.State==TraversalState.Traversing&&Tick-inputs[b.Slot].Received<=8)
                         b.Motion.TryReleaseGrip(inputs[b.Slot].X,inputs[b.Slot].Z);
-                    b.Motion.Step();
+                    if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
+                    {
+                        var input=inputs[b.Slot];
+                        if(Tick-input.Received>8)input.Clear();
+                        b.Motion.StepAirborne(input.X,input.Z,input.Run);
+                    }
+                    else b.Motion.Step();
                 }
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Grounded)
                 {
