@@ -1,5 +1,6 @@
 """Contracts for architectural routes and the public speaking scene."""
 import json
+import math
 from pathlib import Path
 import runpy
 import unittest
@@ -39,6 +40,18 @@ class PiazzaLifeTests(unittest.TestCase):
         self.assertTrue(water)
         self.assertTrue(all(abs(p["center"][0])<.001 and abs(p["center"][1])<.001 for p in water))
         self.assertTrue(all(1.3<(p["center"][0]**2+p["center"][1]**2)**.5<1.8 for p in rim))
+
+    def test_piazza_inlay_is_made_of_separate_stones(self):
+        parts=DRESS["plan"](LAYOUT)
+        stones=[p for p in parts if p["feature"]=="piazza-inlay"]
+        self.assertGreaterEqual(len(stones),80)
+        self.assertTrue(all(p["shape"]=="Cube" and p["size"][2]<=.02 for p in stones))
+        self.assertFalse(any("PiazzaRing_" in p["name"] for p in parts))
+        for p in stones:
+            x,y,z=p["center"]
+            self.assertTrue(3.2<math.hypot(x,y)<7.1)
+            self.assertGreater(z+p["size"][2]/2,.024)
+            self.assertLessEqual(z+p["size"][2]/2,.05)
 
     def test_speaking_platform_reuses_an_existing_supported_prop(self):
         parts=DRESS["plan"](LAYOUT)

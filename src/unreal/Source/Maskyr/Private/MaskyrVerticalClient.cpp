@@ -224,12 +224,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         Controls.UpdateFreeLook(bNativeGame&&(PC->IsInputKeyDown(EKeys::RightMouseButton)||PC->IsInputKeyDown(EKeys::LeftAlt)),Dt);
         if(bNativeGame&&!Controls.bMenu)
         {
+            if(PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton))Controls.SwapShoulder();
             float MouseX=0,MouseY=0;PC->GetInputMouseDelta(MouseX,MouseY);
             Controls.MouseOrbit(MouseX*Options.MouseScale(),-MouseY*Options.MouseScale());
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))Controls.Adjust(0,-1,.18);
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))Controls.Adjust(0,1,.18);
         }
     }
+    Controls.UpdateShoulder(Dt);
     if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
     {
         auto Line=[&](const FMaskyrVerticalBody& B)
@@ -324,25 +326,29 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     if(Own)
         if(const auto* V=Visuals.Find(Own->Id))
         {
-            Origin=V->Position;FVector Aim=Origin+FVector(0,0,45);
+            Origin=V->Position;
+            const bool Snap=!bCameraOriginReady||FVector::DistSquared(Origin,PreviousCameraOrigin)>22500;
+            const FVector Follow=CameraFollow.Update(Origin,Dt,Snap);
+            const FVector Pivot=Origin+FVector(0,0,45);
+            FVector Aim=Controls.ShoulderFocus(Follow+FVector(0,0,45));
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
-            {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Aim,L->Position);}
+            {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Pivot,L->Position);}
             const float StrikePhase=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
             const float Cinematic=FMaskyrPresentation::StrikeCameraPulse(StrikePhase);
-            const FVector NaturalDesired=Controls.Camera(Origin);
-            const FVector Desired=FMath::Lerp(NaturalDesired,Aim,.075f*Cinematic);
+            const FVector NaturalDesired=Controls.ShoulderPosition(Controls.Camera(Follow));
+            FVector Desired=FMath::Lerp(NaturalDesired,Aim,.075f*Cinematic);
+            // Include the camera shake in the sweep so it cannot push the view through a wall.
+            Desired+=(Aim-Desired).Rotation().RotateVector(CameraShake.Offset(Now));
             FHitResult Hit;
-            // Keep the entire camera sphere on the near side of authoritative geometry.
-            const double Length=FVector::Dist(Aim,Desired);
+            const double Length=FVector::Dist(Pivot,Desired);
             double Clear=1.;
-            if(GetWorld()->SweepSingleByChannel(Hit,Aim,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
+            if(GetWorld()->SweepSingleByChannel(Hit,Pivot,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
                 Clear=Hit.bStartPenetrating?0.:FMath::Max(0.,static_cast<double>(Hit.Time)-5./FMath::Max(Length,1.));
-            const bool Snap=!bCameraOriginReady||FVector::DistSquared(Origin,PreviousCameraOrigin)>22500;
-            const FVector Safe=CameraMotion.Resolve(Aim,Desired,Clear,Dt,Snap);
+            const FVector Safe=CameraMotion.Resolve(Pivot,Desired,Clear,Dt,Snap);
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;
             const FRotator CameraRotation=Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation();
-            SetActorLocationAndRotation(Safe+CameraRotation.RotateVector(CameraShake.Offset(Now)),CameraRotation);
+            SetActorLocationAndRotation(Safe,CameraRotation);
             // A sprint widens the view a little for the sense of speed; the strike pulse narrows it.
             const float Sprint=FMath::SmoothStep(2.8f,5.f,V->RenderedSpeed);
             Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,FMath::Clamp(Dt,0.f,.25f),Sprint>0?4.f:10.f));

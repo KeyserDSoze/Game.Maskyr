@@ -66,7 +66,8 @@ class MarketTests(unittest.TestCase):
         self.assertNotIn("StaticMeshEditorSubsystem",script)
         self.assertNotIn("merge_static_mesh_actors",script)
         workflow=(root/".github/workflows/test-presentation.yml").read_text()
-        self.assertIn('planner["valid_part"](p,data["boxes"][p["box"]],data)',workflow)
+        self.assertIn('plan=facade["plan"](data)',workflow)
+        self.assertIn('all(p["collision"] is False for p in plan["parts"]+parts)',workflow)
         self.assertIn("python3 scripts/test-district-market.py",workflow)
 
 if __name__=="__main__":unittest.main()

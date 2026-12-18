@@ -11,7 +11,7 @@ struct FMaskyrLockCandidate
 // Local presentation only. Protocol axes remain in world coordinates.
 struct FMaskyrViewControls
 {
-    double Yaw=45.0,Distance=920.0,Pitch=42.61;
+    double Yaw=45.0,Distance=620.0,Pitch=22.0;
     bool bMenu=false,bDiagnostics=false;
     // Free look: the camera orbits freely while movement stays latched to the heading held when it began.
     bool bFreeLook=false;
@@ -20,6 +20,12 @@ struct FMaskyrViewControls
     void UpdateFreeLook(bool bHeld,double Dt);
     double EffectiveMoveYaw()const{return bFreeLook?MoveYaw:Yaw;}
     void MouseOrbit(double X,double Y);
+    // Shoulder changes are local to the camera and never change movement axes.
+    double Shoulder=1.,ShoulderTarget=1.;
+    void SwapShoulder(){ShoulderTarget=-ShoulderTarget;}
+    void UpdateShoulder(double Dt);
+    FVector ShoulderPosition(const FVector& Position) const;
+    FVector ShoulderFocus(const FVector& Focus) const;
     // Angle in degrees from a body heading to the camera heading, limited to the neck and spine range.
     static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
     void Adjust(double Orbit,double Zoom,double Seconds);
@@ -39,4 +45,13 @@ struct FMaskyrCameraMotion
     bool bReady=false;
     void Reset(){Fraction=1;bReady=false;}
     FVector Resolve(const FVector& Focus,const FVector& Desired,double ClearFraction,double Dt,bool bSnap);
+};
+
+// Follow horizontal movement immediately while softening small vertical steps.
+struct FMaskyrCameraFollow
+{
+    double Height=0.;
+    bool bReady=false;
+    void Reset(){bReady=false;}
+    FVector Update(const FVector& Target,double Dt,bool bSnap);
 };

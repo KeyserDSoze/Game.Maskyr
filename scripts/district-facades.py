@@ -81,6 +81,15 @@ def plan(data):
             def trim(rect,depth,thick,tone,feature):
                 for piece in uncovered(rect):add(piece,depth,thick,tone,feature)
             trim([lo,hi,.08,.42],.075,.10,"Sandstone","plinth")
+            # Alternating dressed corner stones articulate the plaster mass.
+            course=0
+            while .48+course*.44<height-.65:
+                bottom=.48+course*.44
+                width=.76 if course%2 else .53
+                tone="Limestone" if course%3 else "Sandstone"
+                for a,c in ((lo+.015,lo+.015+width),(hi-.015-width,hi-.015)):
+                    trim([a,c,bottom,bottom+.38],.09,.12,tone,"corner-stone")
+                course+=1
             floors=2 if height<8.5 else 3 if height<12.5 else 4
             levels=[0,3.6] if floors==2 else [0,3.6,7.0] if floors==3 else [0,3.6,7.0,10.4]
             if b["kind"]=="house":levels=[0,3]
@@ -104,7 +113,7 @@ def plan(data):
                     shutters=floor>0 and (bay+index+floor)%3!=0 and step>2.65
                     extent=1.13 if shutters else .77
                     area=[u-extent,u+extent,bottom-.18,top+.30]
-                    if area[0]<lo+.15 or area[1]>hi-.15 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes):continue
+                    if area[0]<lo+.85 or area[1]>hi-.85 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes):continue
                     arch=floor>0 and (index+si)%3==0
                     if arch:
                         # Stepped voussoirs and a keystone form a shallow arched head.
@@ -131,6 +140,10 @@ def plan(data):
                     add([u-.81,u+.81,bottom-.16,bottom+.01],.19,.25,"Limestone","sill")
                     add([u-.025,u+.025,bottom+.09,top-.09],.125,.04,"ShutterBrown","mullion")
                     add([u-.51,u+.51,bottom+.75,bottom+.80],.125,.04,"ShutterBrown","mullion")
+                    if floor==0 and (index+si+bay)%2==0:
+                        for dx in (-.32,0,.32):
+                            add([u+dx-.018,u+dx+.018,bottom+.09,top-.10],.21,.045,"Iron","grille")
+                        add([u-.51,u+.51,bottom+.74,bottom+.78],.23,.045,"Iron","grille")
                     if shutters:
                         tone="ShutterGreen" if index%2 else "ShutterBrown"
                         for a,c in ((u-1.13,u-.79),(u+.79,u+1.13)):

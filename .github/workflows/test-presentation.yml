@@ -30,6 +30,7 @@ jobs:
           python3 scripts/test-district-facades.py
           python3 scripts/test-district-lighting.py
           python3 scripts/test-facade-surfaces.py
+          python3 scripts/test-native-camera-contract.py
           python3 - <<'PY'
           import json, pathlib, runpy
           facade=runpy.run_path("scripts/district-facades.py")

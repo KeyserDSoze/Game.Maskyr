@@ -32,6 +32,15 @@ class FacadeTests(unittest.TestCase):
                 x,y,z,w=o["rect"]
                 self.assertFalse(min(b,y)-max(a,x)>1e-5 and min(d,w)-max(c,z)>1e-5,p["name"])
 
+    def test_corner_stones_and_ground_floor_grilles(self):
+        parts=self.plan["parts"]
+        corners=[p for p in parts if p["feature"]=="corner-stone"]
+        grilles=[p for p in parts if p["feature"]=="grille"]
+        self.assertGreater(len(corners),100)
+        self.assertGreater(len(grilles),20)
+        self.assertTrue(all(p["rect"][3]<3.4 for p in grilles))
+        self.assertGreater(len({round(p["rect"][1]-p["rect"][0],2) for p in corners}),1)
+
     def test_architectural_heads_vary_between_buildings(self):
         features={p["feature"] for p in self.plan["parts"]}
         self.assertIn("arch",features)

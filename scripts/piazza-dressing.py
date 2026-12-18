@@ -63,13 +63,20 @@ def _floor(parts):
         _part(parts,f"PiazzaBorderZ_{sign}",[0,sign*(HALF_Z-.5),.03],[2*HALF_X-.2,.8,.012],"Limestone")
         _part(parts,f"PiazzaInnerX_{sign}",[sign*(HALF_X-1.4),0,.034],[.18,2*HALF_Z-2.4,.012],"Mortar")
         _part(parts,f"PiazzaInnerZ_{sign}",[0,sign*(HALF_Z-1.4),.034],[2*HALF_X-2.4,.18,.012],"Mortar")
-    for n,(diameter,tone) in enumerate(((14.0,"Limestone"),(11.4,"Sandstone"),(8.8,"Limestone"),(6.4,"Mortar"))):
-        _part(parts,f"PiazzaRing_{n}",[0,0,.03+n*.004],[diameter,diameter,.012],tone,"Cylinder")
-    # Short star rays make the central rings read from the gameplay camera.
+    # Cut stone inlays sit on the paving, with joints between each segment.
+    for ring,(radius,count,width) in enumerate(((3.45,24,.24),(6.8,48,.30))):
+        length=2*(radius-width/2)*math.tan(math.pi/count)-.035
+        for n in range(count):
+            angle=360*n/count;a=math.radians(angle)
+            tone="Limestone" if (n+ring)%4 else "Sandstone"
+            _part(parts,f"PiazzaInlay_{ring}_{n:02d}",[radius*math.cos(a),radius*math.sin(a),.034],
+                [length,width,.016],tone,rotation=(0,angle+90,0),feature="piazza-inlay")
     for n in range(8):
-        angle=n*45
-        _part(parts,f"PiazzaRay_{n}",[math.cos(math.radians(angle))*6.5,math.sin(math.radians(angle))*6.5,.046],[5.8,.2,.012],
-            "Limestone",rotation=(0,angle,0))
+        angle=45*n;a=math.radians(angle)
+        for k,(radius,width) in enumerate(((4.18,.27),(4.83,.20),(5.48,.13))):
+            _part(parts,f"PiazzaCompass_{n}_{k}",[radius*math.cos(a),radius*math.sin(a),.034],
+                [.55,width,.016],"Limestone",rotation=(0,angle,0),feature="piazza-inlay")
+
 
 def _arcade(parts,data):
     pillars=sorted((b["center"] for b in data["boxes"] if abs(b["size"][0]-.8)<.01 and abs(b["size"][1]-.8)<.01 and abs(b["size"][2]-4.5)<.01),

@@ -26,3 +26,9 @@ python3 scripts/test-district-art-contract.py
 ```
 
 On Windows with the configured Unreal toolchain, run `.\scripts\start-maskyr.ps1 -RebuildGraphics` to regenerate the map and package. Capture the piazza, street corners, doorway interiors, bridge entrances and roof approaches. Check for seams, shadow acne, clipping, exposure transitions and frame time on the target hardware. Native compilation, cooking, screenshots and performance review remain required for visual acceptance.
+
+## Architectural finish and camera
+
+Corner stones alternate in width and ground-floor windows include iron grilles on selected bays. Piazza paving uses separate cut stones with visible joints and a radial pattern around the fountain. These details share the facade batches and remain outside the entrance and passage openings.
+
+The native vertical client starts closer to the character at a lower angle. Middle mouse switches shoulders. Mouse orbit applies input deltas with project mouse smoothing disabled. Vertical camera follow softens small steps with bounded lag, and the camera collision sweep includes shake. Verify mouse response, shoulder switching, stairs, jumps and tight alleys in a native capture.

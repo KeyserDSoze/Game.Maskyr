@@ -53,7 +53,7 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     {
         FMaskyrViewControls Look;Look.Yaw=0;
         Look.UpdateFreeLook(true,.016);
-        Look.MouseOrbit(150,0);
+        Look.MouseOrbit(80,0);
         TestTrue(TEXT("Free look turns the camera"),Look.Yaw>60.);
         TestTrue(TEXT("Movement stays latched while looking around"),Look.Axes(1,0,true).Equals(FVector2D(1,0),.001));
         Look.UpdateFreeLook(false,.016);
@@ -70,15 +70,44 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         FMaskyrViewControls Fast,Split;Fast.Yaw=Split.Yaw=0;Fast.Pitch=Split.Pitch=35;
         Fast.MouseOrbit(20,-10);
         Split.MouseOrbit(10,-5);Split.MouseOrbit(10,-5);
-        TestTrue(TEXT("Mouse input turns immediately"),FMath::IsNearlyEqual(Fast.Yaw,18.0,.001));
+        TestTrue(TEXT("Mouse input turns immediately"),FMath::IsNearlyEqual(Fast.Yaw,23.0,.001));
         TestTrue(TEXT("Mouse response is independent of frame partition"),FMath::IsNearlyEqual(Fast.Yaw,Split.Yaw,.001)&&FMath::IsNearlyEqual(Fast.Pitch,Split.Pitch,.001));
         Fast.MouseOrbit(NAN,0);
-        TestTrue(TEXT("Invalid mouse input is ignored"),FMath::IsNearlyEqual(Fast.Yaw,18.0,.001));
+        TestTrue(TEXT("Invalid mouse input is ignored"),FMath::IsNearlyEqual(Fast.Yaw,23.0,.001));
+    }
+    {
+        FMaskyrViewControls Rig;
+        Rig.Yaw=0;
+        TestTrue(TEXT("Default camera is close and low"),Rig.Distance<=650&&Rig.Pitch<=25);
+        const FVector Pivot(0,0,100);
+        const FVector Right=Rig.ShoulderPosition(Rig.Camera(Pivot));
+        TestTrue(TEXT("Right shoulder offsets camera sideways"),Right.Y>40);
+        Rig.SwapShoulder();
+        Rig.UpdateShoulder(.016);
+        TestTrue(TEXT("Shoulder changes smoothly"),Rig.Shoulder<1&&Rig.Shoulder>0);
+        for(int32 I=0;I<120;++I)Rig.UpdateShoulder(.016);
+        TestTrue(TEXT("Left shoulder reaches opposite side"),Rig.ShoulderPosition(Rig.Camera(Pivot)).Y<-40);
+        TestTrue(TEXT("Aim follows shoulder"),Rig.ShoulderFocus(Pivot).Y<0);
+        const double OldShoulder=Rig.Shoulder;
+        Rig.UpdateShoulder(NAN);
+        TestEqual(TEXT("Invalid delta leaves shoulder unchanged"),Rig.Shoulder,OldShoulder);
     }
     C.MouseOrbit(0,10000);
     TestEqual(TEXT("Pitch upper clamp"),C.Pitch,65.0);
     C.MouseOrbit(0,-10000);
     TestEqual(TEXT("Pitch lower clamp"),C.Pitch,15.0);
+    {
+        FMaskyrCameraFollow Follow;
+        TestTrue(TEXT("Initial follow snaps"),Follow.Update(FVector(0,0,100),.016,false).Equals(FVector(0,0,100),.01));
+        const FVector Step=Follow.Update(FVector(50,20,110),.016,false);
+        TestTrue(TEXT("Horizontal follow is immediate"),Step.X==50&&Step.Y==20);
+        TestTrue(TEXT("Small height steps are softened"),Step.Z>100&&Step.Z<110);
+        const FVector Jump=Follow.Update(FVector(60,20,350),.016,false);
+        TestTrue(TEXT("Vertical lag stays bounded"),FMath::Abs(Jump.Z-350)<=35.001);
+        TestTrue(TEXT("Teleport snaps"),Follow.Update(FVector(1000,0,0),.016,true).Equals(FVector(1000,0,0),.01));
+        Follow.Reset();
+        TestTrue(TEXT("Reset snaps on next update"),Follow.Update(FVector(0,0,70),.016,false).Z==70);
+    }
     const FVector Focus(0,0,100),Desired(-600,0,400);
     FMaskyrCameraMotion Camera;
     TestTrue(TEXT("Initial placement snaps"),Camera.Resolve(Focus,Desired,1.,.016,true).Equals(Desired,.01));

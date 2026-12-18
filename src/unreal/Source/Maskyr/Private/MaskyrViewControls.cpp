@@ -5,8 +5,36 @@ void FMaskyrViewControls::MouseOrbit(double X,double Y)
     if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
     // Mouse deltas apply immediately; free look uses a slightly faster orbit.
     const double Speed=bFreeLook?1.35:1.;
-    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*.90*Speed);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*1.15*Speed);
     Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.45,15.,65.);
+}
+void FMaskyrViewControls::UpdateShoulder(double Dt)
+{
+    if(!FMath::IsFinite(Dt)||Dt<=0)return;
+    const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+    Shoulder=FMath::Lerp(Shoulder,ShoulderTarget,Alpha);
+}
+FVector FMaskyrViewControls::ShoulderPosition(const FVector& Position) const
+{
+    const double A=FMath::DegreesToRadians(Yaw);
+    return Position+FVector(-FMath::Sin(A),FMath::Cos(A),0)*55.*Shoulder;
+}
+FVector FMaskyrViewControls::ShoulderFocus(const FVector& Focus) const
+{
+    const double A=FMath::DegreesToRadians(Yaw);
+    return Focus+FVector(-FMath::Sin(A),FMath::Cos(A),0)*24.*Shoulder;
+}
+FVector FMaskyrCameraFollow::Update(const FVector& Target,double Dt,bool bSnap)
+{
+    if(Target.ContainsNaN())return FVector::ZeroVector;
+    if(!bReady||bSnap)Height=Target.Z;
+    else if(FMath::IsFinite(Dt)&&Dt>0)
+    {
+        const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+        Height=FMath::Clamp(FMath::Lerp(Height,Target.Z,Alpha),Target.Z-35.,Target.Z+35.);
+    }
+    bReady=true;
+    return FVector(Target.X,Target.Y,Height);
 }
 void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
 {

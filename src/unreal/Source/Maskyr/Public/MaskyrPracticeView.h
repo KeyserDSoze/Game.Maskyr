@@ -157,6 +157,7 @@ private:
     void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
+    FMaskyrCameraFollow CameraFollow;
     FMaskyrCameraShake CameraShake;
     TArray<FMaskyrGrabAssist::FAnchor> GrabAnchors;
     int32 GrabAnchorsFor=-1;

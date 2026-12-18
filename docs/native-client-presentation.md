@@ -17,7 +17,7 @@ Skip generation steps that already have matching evidence; existing canonical ma
 
 ## Client changes
 - Native menu with live selected-character preview and original 8-look catalogue; no server call for preview.
-- Third-person default distance 650 cm, pitch 30 degrees, FOV 75; mouse orbit/pitch, wheel zoom, keyboard arrows and Z/X retained. Obstruction retracts immediately; recovery eases within the current sphere-swept clear segment. No gameplay physics changes.
+- The vertical third-person camera starts at 620 cm, pitch 22 degrees and FOV 75. Mouse orbit and pitch, wheel zoom, keyboard arrows and Z/X remain available. Middle mouse switches shoulders. Vertical follow softens small steps, and the collision sweep includes camera shake. No gameplay physics changes.
 - Native HUD uses viewport-scaled score, time and target-look panels, contextual hint priority, own score delta pulses and locally visible manual lock marker. No hidden target identity or public bot labels. TAB neutralizes movement while the match continues; ESC returns to native menu.
 - Walking/running/talk-walk transitions preserve normalized skeletal animation phase. Individual idle/loop offsets come from public entity ID. No true cross-fade, IK, mocap or measured foot-sliding acceptance yet.
 - Vertical footsteps use observed grounded locomotion and the existing shared bounded voice pool. Existing conversation sound remains optional and shared.
