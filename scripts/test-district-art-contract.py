@@ -38,7 +38,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn('"streetLights":street_lights',dress)
         self.assertIn('"districtMeshSources":mesh_evidence["sources"]',dress)
         self.assertIn('validate(directory,root)',importer)
-        self.assertIn('$e.districtMeshAssets -ne 6',dev)
+        self.assertIn('$e.districtMeshAssets -ne 8',dev)
         self.assertIn('$e.streetLights -ne 4',dev)
         self.assertIn('export-district-meshes.py',dev)
 

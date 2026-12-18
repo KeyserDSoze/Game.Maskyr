@@ -142,7 +142,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
     auto Clip=bDown?EMaskyrSkeletalClip::Down:FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()>=13);
     // The Renaissance pack blends walk and jog by ground speed, so Run is just a faster Walk.
-    const bool bLocomotion=bRenaissancePack&&(Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
+    const bool bLocomotion=bRenaissancePack&&bRunning&&Motion==TEXT("grounded")&&
+        (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
     if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
     float StartOverride=-1.f;
     const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=15&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
@@ -177,7 +178,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             Pending[Guard].Add(FTransform(Along,Hand.GetLocation()+Along.RotateVector(FVector(BladeAxis*-2.f,0,0)),FVector(.01f,.045f,.07f)));
         }
     }
-    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),Speed);
+    if(bLocomotion&&bRunning)Blend->SetLocomotion(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Run)].Get(),SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Idle)].Get(),Speed);
     else Blend->ClearLocomotion();
     if(Air.LandingWeight>0.f)
         Blend->SetLanding(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Land)].Get(),Air.LandingPhase,Air.LandingWeight);

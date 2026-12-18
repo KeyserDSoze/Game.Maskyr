@@ -1,10 +1,14 @@
 #include "MaskyrSkeletalPose.h"
+#include "MaskyrPresentationMath.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.SkeletalPose",
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
+    TestEqual(TEXT("Rest has full idle weight"),MaskyrPresentationMath::IdleWeight(0.f),1.f);
+    TestEqual(TEXT("Walking has no idle weight"),MaskyrPresentationMath::IdleWeight(1.2f),0.f);
+    TestTrue(TEXT("Idle fades smoothly"),MaskyrPresentationMath::IdleWeight(.3f)>MaskyrPresentationMath::IdleWeight(.8f));
     using C=EMaskyrSkeletalClip;
     TestTrue(TEXT("Idle"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,false,false)==C::Idle);
     TestTrue(TEXT("Walk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),2.2f,false,false)==C::Walk);

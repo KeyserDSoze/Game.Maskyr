@@ -27,9 +27,12 @@ public:
 private:
     static void Advance(FMaskyrClipState& Clip,float Delta,bool bHold);
     static void Extract(const FMaskyrClipState& Clip,FPoseContext& Output);
+    static void ExtractLocomotion(const FMaskyrClipState& Base,const FMaskyrClipState& Jog,
+        const FMaskyrClipState& Rest,float Speed,FPoseContext& Output);
     void ApplyLook(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
-    FMaskyrClipState Current,Previous,Fast,Landing;
+    FMaskyrClipState Current,Previous,Fast,Idle,Landing,PreviousFast,PreviousIdle;
+    float PreviousLocoSpeed=-1.f;
     float LandingWeight=0.f;
     // Locomotion mode: Current is the walk cycle, Fast the jog cycle, both phase-locked and blended by ground speed.
     float LocoSpeed=-1.f,LookYaw=0.f,Speaker=0.f;
@@ -47,8 +50,8 @@ public:
     void Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds);
     void SetRate(float NewRate){Rate=NewRate;}
     // Phase-locks the playing walk cycle with a jog cycle so the feet match the ground speed exactly.
-    void SetLocomotion(const UAnimSequence* FastSequence,float SpeedMetresPerSecond){LocoFast=FastSequence;LocoSpeed=SpeedMetresPerSecond;}
-    void ClearLocomotion(){LocoFast=nullptr;LocoSpeed=-1.f;}
+    void SetLocomotion(const UAnimSequence* FastSequence,const UAnimSequence* IdleSequence,float SpeedMetresPerSecond){LocoFast=FastSequence;LocoIdle=IdleSequence;LocoSpeed=SpeedMetresPerSecond;}
+    void ClearLocomotion(){LocoFast=nullptr;LocoIdle=nullptr;LocoSpeed=-1.f;}
     // A short landing pose overlays the running cycle without restarting its phase.
     void SetLanding(const UAnimSequence* Sequence,float Phase,float Weight)
     {
@@ -68,7 +71,7 @@ protected:
     virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
 private:
     friend class FMaskyrBlendProxy;
-    TWeakObjectPtr<const UAnimSequence> Requested,LocoFast,Landing;
+    TWeakObjectPtr<const UAnimSequence> Requested,LocoFast,LocoIdle,Landing;
     float LandingPhase=0.f,LandingWeight=0.f;
     float LocoSpeed=-1.f,LookYawRequested=0.f,SpeakerRequested=0.f;
     bool bRequestedLoop=true,bHold=false;

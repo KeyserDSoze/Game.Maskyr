@@ -4,6 +4,7 @@
 #include "Animation/AnimationPoseData.h"
 #include "AnimationRuntime.h"
 #include "MaskyrCombatFx.h"
+#include "MaskyrPresentationMath.h"
 
 void UMaskyrBlendAnimInstance::Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds)
 {
@@ -22,6 +23,8 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     FAnimInstanceProxy::PreUpdate(Instance,DeltaSeconds);
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
+    const FMaskyrClipState OldFast=Fast,OldIdle=Idle;
+    const float OldLocoSpeed=LocoSpeed;
     Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
     LocoSpeed=Owner->LocoSpeed;LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
     LandingWeight=Owner->LandingWeight;
@@ -34,6 +37,12 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     if(const UAnimSequence* FastSequence=Owner->LocoFast.Get();FastSequence&&LocoSpeed>=0.f)
     {Fast.Sequence=FastSequence;Fast.Length=FastSequence->GetPlayLength();Fast.bLoop=true;}
     else Fast=FMaskyrClipState();
+    if(const UAnimSequence* Sequence=Owner->LocoIdle.Get();Sequence&&LocoSpeed>=0.f)
+    {
+        if(Idle.Sequence.Get()!=Sequence)
+        {Idle=FMaskyrClipState();Idle.Sequence=Sequence;Idle.Length=Sequence->GetPlayLength();Idle.bLoop=true;}
+    }
+    else Idle=FMaskyrClipState();
     if(Owner->Serial==SeenSerial)return;
     SeenSerial=Owner->Serial;
     const UAnimSequence* Next=Owner->Requested.Get();
@@ -43,7 +52,8 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     Fresh.Time=Fresh.Length*Owner->RequestedStart;
     if(Current.Sequence.IsValid()&&Owner->RequestedBlend>0.f)
     {
-        Previous=Current;BlendDuration=Owner->RequestedBlend;BlendElapsed=0.f;
+        Previous=Current;PreviousFast=OldFast;PreviousIdle=OldIdle;PreviousLocoSpeed=OldLocoSpeed;
+        BlendDuration=Owner->RequestedBlend;BlendElapsed=0.f;
     }
     else {Previous=FMaskyrClipState();BlendDuration=0.f;}
     Current=Fresh;
@@ -59,6 +69,7 @@ void FMaskyrBlendProxy::Update(float DeltaSeconds)
 {
     FAnimInstanceProxy::Update(DeltaSeconds);
     const float Step=DeltaSeconds*Rate;
+    Advance(Idle,DeltaSeconds,false);
     if(bHold&&Current.Sequence.IsValid())Current.Time=FMath::Clamp(HoldNormalized,0.f,1.f)*Current.Length;
     else if(Fast.Sequence.IsValid()&&Current.Length>0.f)
     {
@@ -69,9 +80,16 @@ void FMaskyrBlendProxy::Update(float DeltaSeconds)
     else Advance(Current,Step,false);
     if(Previous.Sequence.IsValid())
     {
-        Advance(Previous,Step,false);
+        if(PreviousFast.Sequence.IsValid()&&Previous.Length>0.f&&PreviousLocoSpeed>=0.f)
+        {
+            const float Cycles=FMaskyrLocomotion::CyclesPerSecond(PreviousLocoSpeed);
+            Previous.Time=FMath::Fmod(Previous.Time+DeltaSeconds*Cycles*Previous.Length,Previous.Length);
+        }
+        else Advance(Previous,Step,false);
+        Advance(PreviousIdle,DeltaSeconds,false);
         BlendElapsed+=DeltaSeconds;
-        if(BlendElapsed>=BlendDuration)Previous=FMaskyrClipState();
+        if(BlendElapsed>=BlendDuration)
+        {Previous=FMaskyrClipState();PreviousFast=FMaskyrClipState();PreviousIdle=FMaskyrClipState();PreviousLocoSpeed=-1.f;}
     }
 }
 void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Output)
@@ -118,27 +136,47 @@ void FMaskyrBlendProxy::ApplySpeaker(FPoseContext& Output) const
             FQuat(Axis,FMath::DegreesToRadians(-28.f*Speaker))).GetNormalized());
     }
 }
-bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
+void FMaskyrBlendProxy::ExtractLocomotion(const FMaskyrClipState& Base,const FMaskyrClipState& Jog,
+    const FMaskyrClipState& Rest,float Speed,FPoseContext& Output)
 {
-    Extract(Current,Output);
-    if(Fast.Sequence.IsValid()&&Current.Length>0.f&&Fast.Length>0.f)
+    if(Rest.Sequence.IsValid()&&Speed>=0.f&&MaskyrPresentationMath::IdleWeight(Speed)>=.999f)
+    {Extract(Rest,Output);return;}
+    Extract(Base,Output);
+    if(Jog.Sequence.IsValid()&&Base.Length>0.f&&Jog.Length>0.f&&Speed>=0.f)
     {
-        const float Weight=FMaskyrLocomotion::FastWeight(LocoSpeed);
+        const float Weight=FMaskyrLocomotion::FastWeight(Speed);
         if(Weight>.001f)
         {
-            FMaskyrClipState Jog=Fast;
-            Jog.Time=FMath::Clamp(Current.Time/Current.Length,0.f,.9999f)*Fast.Length;
+            FMaskyrClipState PhaseLocked=Jog;
+            PhaseLocked.Time=FMath::Clamp(Base.Time/Base.Length,0.f,.9999f)*Jog.Length;
             FPoseContext Other(Output);
-            Extract(Jog,Other);
+            Extract(PhaseLocked,Other);
             FAnimationPoseData Mine(Output);
             const FAnimationPoseData Theirs(Other);
             FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
         }
     }
+    // Idle has an independent clock and fades into the continuously phased gait.
+    if(Rest.Sequence.IsValid()&&Speed>=0.f)
+    {
+        const float Weight=MaskyrPresentationMath::IdleWeight(Speed);
+        if(Weight>.001f)
+        {
+            FPoseContext Other(Output);
+            Extract(Rest,Other);
+            FAnimationPoseData Mine(Output);
+            const FAnimationPoseData Theirs(Other);
+            FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
+        }
+    }
+}
+bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
+{
+    ExtractLocomotion(Current,Fast,Idle,LocoSpeed,Output);
     if(Previous.Sequence.IsValid()&&BlendDuration>0.f)
     {
         FPoseContext Other(Output);
-        Extract(Previous,Other);
+        ExtractLocomotion(Previous,PreviousFast,PreviousIdle,PreviousLocoSpeed,Other);
         // Smoothstep keeps both ends of the fade tangent-continuous.
         const float T=FMath::Clamp(BlendElapsed/BlendDuration,0.f,1.f);
         const float Weight=1.f-(T*T*(3.f-2.f*T));

@@ -1,4 +1,5 @@
 #include "MaskyrPracticeView.h"
+#include "MaskyrPresentationMath.h"
 #include "MaskyrStudyStage.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -231,6 +232,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollDown))Controls.Adjust(0,1,.18);
         }
     }
+    if(!Focused)Controls.UpdateFreeLook(false,Dt);
     Controls.UpdateShoulder(Dt);
     if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
     {
@@ -315,13 +317,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
         V.RenderedSpeed=FMaskyrSkeletalPose::MovementSpeed(Before,V.Position,Dt);
-        V.FallSpeed=FMath::FInterpTo(V.FallSpeed,Dt>.0001f?(V.Position.Z-Before.Z)/Dt:0.f,FMath::Clamp(Dt,0.f,.25f),12.f);
+        V.FallSpeed=FMath::Lerp(V.FallSpeed,static_cast<float>(Dt>.0001f?(V.Position.Z-Before.Z)/Dt:0.),static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt)));
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
         const FVector2D Travel(V.Position.X-Before.X,V.Position.Y-Before.Y);
         if(V.RenderedSpeed>.08f&&Travel.SizeSquared()>.000001)
-            V.Rotation=FQuat::Slerp(V.Rotation,FMaskyrSkeletalPose::FacingRotation(Travel),FMath::Clamp(Dt*18.f,0.f,1.f)).GetNormalized();
+            V.Rotation=FQuat::Slerp(V.Rotation,FMaskyrSkeletalPose::FacingRotation(Travel),static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,Dt))).GetNormalized();
         const float Turn=Dt>.0001f?FMath::FindDeltaAngleDegrees(PreviousYaw,V.Rotation.Rotator().Yaw)/Dt:0.f;
-        V.YawRate=FMath::FInterpTo(V.YawRate,FMath::Clamp(Turn,-720.f,720.f),FMath::Clamp(Dt,0.f,.25f),10.f);
+        V.YawRate=FMath::Lerp(V.YawRate,FMath::Clamp(Turn,-720.f,720.f),static_cast<float>(MaskyrPresentationMath::DampingAlpha(10.,Dt)));
     }
     if(Own)
         if(const auto* V=Visuals.Find(Own->Id))
@@ -351,7 +353,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             SetActorLocationAndRotation(Safe,CameraRotation);
             // A sprint widens the view a little for the sense of speed; the strike pulse narrows it.
             const float Sprint=FMath::SmoothStep(2.8f,5.f,V->RenderedSpeed);
-            Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,FMath::Clamp(Dt,0.f,.25f),Sprint>0?4.f:10.f));
+            Camera->SetFieldOfView(FMath::Lerp(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,static_cast<float>(MaskyrPresentationMath::DampingAlpha(FMath::Lerp(10.,4.,static_cast<double>(Sprint)),Dt))));
         }
     TArray<FMaskyrStepRequest> TalkRequests,StepRequests,SwingRequests;
     Stage->BeginBodies();
@@ -500,7 +502,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=bOnStairs?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,B.Motion==TEXT("grounded")?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

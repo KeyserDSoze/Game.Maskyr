@@ -103,3 +103,32 @@ then inspect the fountain from street and elevated viewpoints, the awnings
 from below, arched windows on each side of a building, and the lanterns under
 daylight and in shade. Check material seams, light overlap, collision alignment
 and frame time. Blender previews and portable checks do not replace this review.
+
+## Continuous motion and window planting
+
+Facade revision 4 uses original curved leaves, stems and petals in window
+boxes. The plants share the district mesh export and instance batches.
+Graphics preparation now exports eight FBX meshes.
+
+Grounded Renaissance characters retain their walk phase through starts and
+stops. An independently looping idle pose blends in at low speed. Transitions
+also retain the outgoing locomotion blend. Social, airborne and other
+non-grounded states keep their existing clip selection.
+
+Free-look recovery, shoulder and follow movement use elapsed-time damping.
+Movement direction remains latched while the camera returns. Focus loss
+releases free look. The native camera sweep still constrains the final view.
+
+The shared presentation curves can be checked with a C++17 compiler.
+
+```text
+g++ -std=c++17 -Wall -Wextra -Werror scripts/test-presentation-math.cpp -o /tmp/maskyr-presentation-math
+/tmp/maskyr-presentation-math
+python3 scripts/test-native-air-motion-contract.py
+python3 scripts/test-native-camera-contract.py
+python3 scripts/test-district-facades.py
+```
+
+Review starts, stops, turns, free-look release and window planting in the
+native client at different frame rates. Portable checks cover the curves and
+source contracts. They do not establish native animation quality.

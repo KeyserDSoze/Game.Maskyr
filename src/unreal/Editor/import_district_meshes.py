@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import unreal
 
-NAMES={"FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary","ArchStone","ArchGlass"}
+NAMES={"FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary","ArchStone","ArchGlass","WindowFoliage","WindowFlowers"}
 SOURCES=("scripts/district-meshes.py","scripts/export-district-meshes.py")
 
 def digest(path):

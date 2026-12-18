@@ -43,3 +43,4 @@ For every future imported asset record source URL, author, license/version, redi
 | Fountain water | `scripts/fountain-water.py`, `src/unreal/Editor/fountain_water_material.py` | Original periodic normal map and animated material graph | Generated locally; no external samples |
 | Sculpted fountain, fabric awnings and window arches | `scripts/district-meshes.py`, `scripts/export-district-meshes.py` | Original project-authored geometry, exported with Blender; no external source art | Six generated FBX meshes, local Unreal import; native visual review pending |
 | District lantern glass | `src/unreal/Editor/lantern_material.py`, `scripts/district-lighting.py` | Original emissive material and light presets | Generated locally; native lighting review pending |
+| Window planting | `scripts/district-meshes.py` | Original procedural stems, leaves and petals | Two additional generated FBX meshes; native review pending |

@@ -10,7 +10,7 @@ class DistrictMeshTests(unittest.TestCase):
     def test_meshes_are_deterministic_and_well_formed(self):
         meshes=M["build"]()
         self.assertEqual(meshes,M["build"]())
-        self.assertEqual(set(meshes),{"FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary","ArchStone","ArchGlass"})
+        self.assertEqual(set(meshes),{"FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary","ArchStone","ArchGlass","WindowFoliage","WindowFlowers"})
         for mesh in meshes.values():
             vertices,faces=mesh["vertices"],mesh["faces"]
             self.assertTrue(vertices and faces)
@@ -39,6 +39,16 @@ class DistrictMeshTests(unittest.TestCase):
         self.assertAlmostEqual(max(abs(x) for x,y,z in glass),.60,places=3)
         self.assertAlmostEqual(max(z for x,y,z in glass),.25,places=3)
         self.assertEqual(min(z for x,y,z in glass),0)
+
+    def test_window_plants_have_curved_leaves_and_flowers_within_planter(self):
+        meshes=M["build"]()
+        leaves=meshes["WindowFoliage"]["vertices"];flowers=meshes["WindowFlowers"]["vertices"]
+        self.assertGreater(len(leaves),500)
+        self.assertTrue(flowers)
+        for x,y,z in leaves+flowers:
+            self.assertLessEqual(abs(x),.86)
+            self.assertLessEqual(abs(y),.27)
+            self.assertTrue(-.015<=z<=.52)
 
     def test_canvas_panels_sag_and_have_hanging_edges(self):
         meshes=M["build"]()

@@ -5,7 +5,7 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=3
+VERSION=4
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -211,12 +211,9 @@ def plan(data):
                         add([u-.76,u+.76,bottom-.24,bottom-.21],.43,.42,"ShutterBrown","window-soil")
                         for dx in (-.55,.55):
                             add([u+dx-.06,u+dx+.06,bottom-.72,bottom-.48],.26,.28,"Limestone","window-bracket")
-                        for n,dx in enumerate((-.52,0,.52)):
-                            add([u+dx-.23,u+dx+.23,bottom-.22,bottom+.11+(n%2)*.08],
-                                .44,.38,"Sage","window-foliage","Sphere")
-                            if (index+bay+n)%2==0:
-                                add([u+dx-.08,u+dx+.08,bottom+.02,bottom+.17],.61,.14,
-                                    "PlasterRose","window-flower","Sphere")
+                        metric([u-.86,u+.86,bottom-.21,bottom+.31],.43,"Sage","window-foliage","WindowFoliage")
+                        if (index+bay)%2==0:
+                            metric([u-.86,u+.86,bottom-.21,bottom+.31],.43,"PlasterRose","window-flower","WindowFlowers")
                     if shutters:
                         tone="ShutterGreen" if index%2 else "ShutterBrown"
                         for a,c in ((u-1.13,u-.79),(u+.79,u+1.13)):

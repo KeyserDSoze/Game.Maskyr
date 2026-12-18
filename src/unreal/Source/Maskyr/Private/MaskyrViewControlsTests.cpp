@@ -76,6 +76,20 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Invalid mouse input is ignored"),FMath::IsNearlyEqual(Fast.Yaw,23.0,.001));
     }
     {
+        FMaskyrViewControls Slow,Fast;Slow.Yaw=Fast.Yaw=170.;
+        Slow.UpdateFreeLook(true,.01);Fast.UpdateFreeLook(true,.01);
+        Slow.MouseOrbit(40,0);Fast.MouseOrbit(40,0);
+        const double Before=Slow.Yaw;
+        Slow.UpdateFreeLook(false,NAN);
+        TestEqual(TEXT("Invalid return time holds"),Slow.Yaw,Before);
+        for(int32 I=0;I<30;++I)Slow.UpdateFreeLook(false,1./30.);
+        for(int32 I=0;I<120;++I)Fast.UpdateFreeLook(false,1./120.);
+        TestTrue(TEXT("Return is frame independent across wrap"),FMath::Abs(FMath::FindDeltaAngleDegrees(Slow.Yaw,Fast.Yaw))<.001);
+        FMaskyrViewControls Large,Split;Large.Yaw=Split.Yaw=0.;
+        Large.MouseOrbit(600,0);Split.MouseOrbit(300,0);Split.MouseOrbit(300,0);
+        TestTrue(TEXT("Large mouse deltas retain full response"),FMath::Abs(FMath::FindDeltaAngleDegrees(Large.Yaw,Split.Yaw))<.001);
+    }
+    {
         FMaskyrViewControls Rig;
         Rig.Yaw=0;
         TestTrue(TEXT("Default camera is close and low"),Rig.Distance<=650&&Rig.Pitch<=25);
@@ -107,6 +121,14 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Teleport snaps"),Follow.Update(FVector(1000,0,0),.016,true).Equals(FVector(1000,0,0),.01));
         Follow.Reset();
         TestTrue(TEXT("Reset snaps on next update"),Follow.Update(FVector(0,0,70),.016,false).Z==70);
+    }
+    {
+        FMaskyrCameraFollow Slow,Fast;
+        Slow.Update(FVector(0,0,100),0,true);Fast.Update(FVector(0,0,100),0,true);
+        FVector A,B;
+        for(int32 I=0;I<30;++I)A=Slow.Update(FVector(0,0,120),1./30.,false);
+        for(int32 I=0;I<120;++I)B=Fast.Update(FVector(0,0,120),1./120.,false);
+        TestTrue(TEXT("Vertical follow is independent of frame rate"),A.Equals(B,.001));
     }
     const FVector Focus(0,0,100),Desired(-600,0,400);
     FMaskyrCameraMotion Camera;

@@ -159,6 +159,65 @@ def arches():
         prism(glass,[(0,0),point(.60,.25,a),point(.60,.25,b)],.035)
     return stone.data(),glass.data()
 
+def window_plants():
+    leaves,flowers=Mesh(),Mesh()
+    def tube(mesh,a,b,r):
+        delta=[b[i]-a[i] for i in range(3)]
+        length=math.sqrt(sum(v*v for v in delta))
+        w=[v/length for v in delta]
+        ref=(0,1,0) if abs(w[1])<.9 else (1,0,0)
+        def cross(x,y):return (x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0])
+        u=cross(ref,w);mag=math.sqrt(sum(v*v for v in u));u=[v/mag for v in u]
+        v=cross(w,u)
+        mesh.rings([[tuple(p[k]+r*(u[k]*math.cos(TAU*i/6)+v[k]*math.sin(TAU*i/6))
+                           for k in range(3)) for i in range(6)] for p in (a,b)])
+    def blade(base,angle,length,rise):
+        dx,dy=math.cos(angle),math.sin(angle)
+        layers=[]
+        for dz in (0,-.004):
+            rows=[]
+            for j in range(6):
+                t=j/5
+                width=.002+.047*math.sin(math.pi*t)
+                x=base[0]+dx*length*t;y=base[1]+dy*length*t
+                z=base[2]+rise*t+.035*math.sin(math.pi*t)+dz
+                rows.append([leaves.vertex((x-dy*width*k,y+dx*width*k,z+(.012 if k==0 else 0)*math.sin(math.pi*t)))
+                             for k in (-1,0,1)])
+            layers.append(rows)
+            for j in range(5):
+                for k in range(2):
+                    f=(rows[j][k],rows[j+1][k],rows[j+1][k+1],rows[j][k+1])
+                    leaves.face(f if dz==0 else f[::-1])
+        top,bot=layers
+        for j in range(5):
+            for k in (0,2):leaves.face((top[j][k],bot[j][k],bot[j+1][k],top[j+1][k]),False)
+        for j in (0,5):
+            for k in range(2):leaves.face((top[j][k],top[j][k+1],bot[j][k+1],bot[j][k]),False)
+    for i,x in enumerate((-.56,-.28,0,.28,.56)):
+        y=(-.045,.04,0,-.04,.045)[i]
+        height=(.30,.42,.35,.40,.29)[i]
+        tip=(x+(.025 if i%2 else -.025),y,height)
+        tube(leaves,(x,y,0),tip,.012)
+        for j,t in enumerate((.28,.48,.68,.82)):
+            base=tuple((x,y,0)[k]*(1-t)+tip[k]*t for k in range(3))
+            angle=(i*1.7+j*2.35)
+            blade(base,angle,.17 if j>1 else .21,.055 if j>1 else .075)
+        if i in (0,2,4):
+            for j in range(5):
+                a=TAU*j/5
+                flowers.ellipsoid((tip[0]+.052*math.cos(a),tip[1]+.052*math.sin(a),tip[2]+.025),
+                    (.033,.018,.060),axis=(math.cos(a),math.sin(a),.45),n=8,m=5)
+            flowers.ellipsoid((tip[0],tip[1],tip[2]+.035),(.028,.028,.025),n=10,m=6)
+    # Lower shoots fill the soil line between the taller flowering stems.
+    for i,x in enumerate((-.42,-.14,.14,.42)):
+        y=.065 if i%2 else -.065
+        tip=(x,y,.17+.025*(i%2))
+        tube(leaves,(x,y,0),tip,.009)
+        for j,t in enumerate((.3,.55,.78)):
+            base=(x,y,tip[2]*t)
+            blade(base,i*1.9+j*2.1,.15,.045)
+    return leaves.data(),flowers.data()
+
 def build():
-    stone,trim=fountain();primary,secondary=canvas();arch,glass=arches()
-    return {"FountainStone":stone,"FountainTrim":trim,"CanvasPrimary":primary,"CanvasSecondary":secondary,"ArchStone":arch,"ArchGlass":glass}
+    stone,trim=fountain();primary,secondary=canvas();arch,glass=arches();leaves,flowers=window_plants()
+    return {"FountainStone":stone,"FountainTrim":trim,"CanvasPrimary":primary,"CanvasSecondary":secondary,"ArchStone":arch,"ArchGlass":glass,"WindowFoliage":leaves,"WindowFlowers":flowers}

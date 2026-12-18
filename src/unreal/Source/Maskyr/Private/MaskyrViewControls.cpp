@@ -1,17 +1,18 @@
 #include "MaskyrViewControls.h"
+#include "MaskyrPresentationMath.h"
 
 void FMaskyrViewControls::MouseOrbit(double X,double Y)
 {
     if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
     // Mouse deltas apply immediately; free look uses a slightly faster orbit.
     const double Speed=bFreeLook?1.35:1.;
-    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*1.15*Speed);
-    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.45,15.,65.);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-4000.,4000.)*1.15*Speed);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-4000.,4000.)*.45,15.,65.);
 }
 void FMaskyrViewControls::UpdateShoulder(double Dt)
 {
     if(!FMath::IsFinite(Dt)||Dt<=0)return;
-    const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+    const double Alpha=MaskyrPresentationMath::DampingAlpha(12.,Dt);
     Shoulder=FMath::Lerp(Shoulder,ShoulderTarget,Alpha);
 }
 FVector FMaskyrViewControls::ShoulderPosition(const FVector& Position) const
@@ -30,7 +31,7 @@ FVector FMaskyrCameraFollow::Update(const FVector& Target,double Dt,bool bSnap)
     if(!bReady||bSnap)Height=Target.Z;
     else if(FMath::IsFinite(Dt)&&Dt>0)
     {
-        const double Alpha=1.-FMath::Exp(-12.*FMath::Min(Dt,.1));
+        const double Alpha=MaskyrPresentationMath::DampingAlpha(12.,Dt);
         Height=FMath::Clamp(FMath::Lerp(Height,Target.Z,Alpha),Target.Z-35.,Target.Z+35.);
     }
     bReady=true;
@@ -41,9 +42,10 @@ void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
     if(bMenu){bFreeLook=false;return;}
     if(bHeld&&!bFreeLook){bFreeLook=true;MoveYaw=Yaw;return;}
     if(bHeld||!bFreeLook)return;
+    if(!FMath::IsFinite(Dt)||Dt<=0.)return;
     const double Delta=FMath::FindDeltaAngleDegrees(Yaw,MoveYaw);
     if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;bFreeLook=false;return;}
-    Yaw=FMath::UnwindDegrees(Yaw+Delta*FMath::Clamp(Dt*18.,0.,1.));
+    Yaw=FMath::UnwindDegrees(Yaw+Delta*MaskyrPresentationMath::DampingAlpha(18.,Dt));
 }
 double FMaskyrViewControls::LookOffset(double BodyYaw,double CameraYaw,double Limit)
 {
@@ -54,9 +56,8 @@ FVector FMaskyrCameraMotion::Resolve(const FVector& Focus,const FVector& Desired
 {
     if(Focus.ContainsNaN()||Desired.ContainsNaN())return FVector::ZeroVector;
     const double Clear=FMath::IsFinite(ClearFraction)?FMath::Clamp(ClearFraction,0.,1.):0.;
-    const double Step=FMath::IsFinite(Dt)?FMath::Clamp(Dt,0.,.1):0.;
     if(!bReady||bSnap||Clear<Fraction)Fraction=Clear;
-    else Fraction=FMath::Min(Clear,FMath::Lerp(Fraction,Clear,1.-FMath::Exp(-5.*Step)));
+    else Fraction=FMath::Min(Clear,FMath::Lerp(Fraction,Clear,MaskyrPresentationMath::DampingAlpha(5.,Dt)));
     bReady=true;
     return FMath::Lerp(Focus,Desired,Fraction);
 }

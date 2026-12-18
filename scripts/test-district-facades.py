@@ -37,8 +37,11 @@ class FacadeTests(unittest.TestCase):
         boxes=[p for p in parts if p["feature"]=="window-box"]
         leaves=[p for p in parts if p["feature"]=="window-foliage"]
         self.assertGreater(len(boxes),5)
-        self.assertGreater(len(leaves),len(boxes))
-        self.assertTrue(all(p["shape"]=="Sphere" for p in leaves))
+        self.assertEqual(2*len(leaves),len(boxes))
+        self.assertTrue(all(p["shape"]=="WindowFoliage" for p in leaves))
+        flowers=[p for p in parts if p["feature"]=="window-flower"]
+        self.assertTrue(flowers)
+        self.assertTrue(all(p["shape"]=="WindowFlowers" for p in flowers))
         for p in boxes+leaves:
             self.assertTrue(F["route_clear"](p["center"],LAYOUT))
             self.assertGreater(p["rect"][2],2.5)
@@ -97,7 +100,7 @@ class FacadeTests(unittest.TestCase):
         for p in parts:
             self.assertFalse(p["collision"])
             self.assertTrue(all(v>0 for v in p["size"]))
-            self.assertIn(p["shape"],("Cube","Sphere","ArchStone","ArchGlass"))
+            self.assertIn(p["shape"],("Cube","Sphere","ArchStone","ArchGlass","WindowFoliage","WindowFlowers"))
             self.assertTrue(all(abs(v)<150 for v in p["center"]))
         self.assertGreater(len({p["tone"] for p in parts if p["feature"]=="plaster"}),3)
 

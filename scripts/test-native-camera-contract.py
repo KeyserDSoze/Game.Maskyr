@@ -6,6 +6,13 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class CameraContractTests(unittest.TestCase):
+    def test_free_look_return_uses_elapsed_time_and_handles_focus_loss(self):
+        controls=read("src/unreal/Source/Maskyr/Private/MaskyrViewControls.cpp")
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        self.assertIn("MaskyrPresentationMath::DampingAlpha(18.,Dt)",controls)
+        self.assertIn("if(!Focused)Controls.UpdateFreeLook(false,Dt)",client)
+        self.assertIn("if(!FMath::IsFinite(Dt)||Dt<=0.)return;",controls)
+
     def test_vertical_camera_sweeps_the_final_desired_position(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         shake=client.index("RotateVector(CameraShake.Offset(Now))")

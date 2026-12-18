@@ -274,10 +274,10 @@ switch($Action){
             $district=Get-Content $layout -Raw | ConvertFrom-Json
             if($e.artRevision -ne 8 -or $e.renaissance.active -ne $kitActive -or
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
-            if($e.districtMeshAssets -ne 6 -or
+            if($e.districtMeshAssets -ne 8 -or
                $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
                $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
-               $e.facadeRevision -ne 3 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
+               $e.facadeRevision -ne 4 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
                $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
