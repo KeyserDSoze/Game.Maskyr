@@ -2,6 +2,7 @@ using Game.Maskyr.MatchHarness;
 using Maskyr.Rules;
 using System.Text.Json;
 using Xunit;
+using VerticalRoom = Game.Maskyr.MatchHarness.VerticalRoom;
 
 namespace Game.Maskyr.Applications.Tests;
 public sealed class VerticalRoomTests
