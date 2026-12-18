@@ -21,6 +21,14 @@ class LightingTests(unittest.TestCase):
         self.assertLess(loft["radius"],room["radius"])
         self.assertTrue(room["shadows"])
 
+    def test_street_lantern_is_warm_and_uses_bounded_light(self):
+        light=S["lantern"]("street-light")
+        r,g,b=light["color"]
+        self.assertTrue(r>g>b)
+        self.assertTrue(0<light["radius"]<=600)
+        self.assertTrue(0<light["intensity"]<=250)
+        self.assertFalse(light["shadows"])
+
     def test_unknown_light_is_rejected(self):
         with self.assertRaises(ValueError):S["lantern"]("sun")
 

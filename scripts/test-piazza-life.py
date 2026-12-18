@@ -26,12 +26,14 @@ class PiazzaLifeTests(unittest.TestCase):
 
     def test_fountain_has_open_water_and_rim_within_its_authoritative_footprint(self):
         parts=DRESS["plan"](LAYOUT)
-        rim=[p for p in parts if p["feature"]=="fountain-rim"]
+        stone=[p for p in parts if p["feature"]=="fountain-stone"]
+        trim=[p for p in parts if p["feature"]=="fountain-trim"]
         water=[p for p in parts if p["feature"]=="fountain-water"]
-        self.assertEqual(len(rim),12)
-        self.assertTrue(water)
-        self.assertTrue(all(abs(p["center"][0])<.001 and abs(p["center"][1])<.001 for p in water))
-        self.assertTrue(all(1.3<(p["center"][0]**2+p["center"][1]**2)**.5<1.8 for p in rim))
+        self.assertEqual([p["shape"] for p in stone],["FountainStone"])
+        self.assertEqual([p["shape"] for p in trim],["FountainTrim"])
+        self.assertEqual(len(water),2)
+        self.assertTrue(all(p["center"][:2]==[0,0] for p in stone+trim+water))
+        self.assertTrue(all(p["size"]==[1,1,1] and not p["collision"] for p in stone+trim))
 
     def test_piazza_inlay_is_made_of_separate_stones(self):
         parts=DRESS["plan"](LAYOUT)
@@ -60,9 +62,12 @@ class PiazzaLifeTests(unittest.TestCase):
     def test_market_stalls_have_distinct_goods_and_cloth_edges(self):
         parts=DRESS["plan"](LAYOUT)
         goods=[p for p in parts if p["feature"]=="stall-goods"]
-        edges=[p for p in parts if p["feature"]=="stall-valance"]
+        edges=[p for p in parts if p["feature"]=="stall-canvas"]
         self.assertGreaterEqual(len(goods),16)
-        self.assertGreaterEqual(len(edges),20)
+        self.assertEqual(len(edges),8)
+        self.assertEqual(sum(p["shape"]=="CanvasPrimary" for p in edges),4)
+        self.assertEqual(sum(p["shape"]=="CanvasSecondary" for p in edges),4)
+        self.assertTrue(all(p["size"]==[1,1,1] and not p["collision"] for p in edges))
         self.assertGreaterEqual(len({p["tone"] for p in goods}),4)
 
 if __name__=="__main__":unittest.main()

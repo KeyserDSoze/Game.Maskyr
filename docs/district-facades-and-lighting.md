@@ -64,3 +64,42 @@ the native client to confirm their visual alignment.
 The climb presentation turns the current body transform toward the authored
 wall normal with elapsed-time smoothing. Verify the turn at the first grip,
 during ascent and when releasing the wall in the native client.
+
+## Sculpted piazza and curved window heads
+
+The fountain uses original metric meshes with a stepped base, scalloped basin,
+carved reliefs, a fluted stem and a draped figure. The two water surfaces remain
+separate and retain their animated material. Market awnings use curved fabric
+panels with sag and scalloped hems, supported by timber frames.
+
+Facade revision 3 replaces stepped window heads with curved stone voussoirs
+and matching arched glazing. The same meshes are instanced on all four wall
+orientations. Openings and traversal clearances are preserved.
+
+Lantern glass uses a warm emissive material. Four street lamps have bounded
+local fill lights. Wall lanterns remain emissive without adding point lights.
+
+## Regeneration and checks
+
+Set `MASKYR_BLENDER` to the Blender executable or pass `-Blender` to the
+package launcher. Graphics preparation exports six FBX meshes into
+`TestResults/Unreal/district-meshes`. The Unreal importer verifies the source
+and file hashes in the generated manifest before importing them into
+`/Game/Generated/DistrictMeshes`. The dressing report records the source
+hashes and mesh and light counts.
+
+Run the portable checks with
+
+```text
+python3 scripts/test-district-meshes.py
+python3 scripts/test-district-mesh-import.py
+python3 scripts/test-district-facades.py
+python3 scripts/test-piazza-life.py
+python3 scripts/test-district-lighting.py
+```
+
+For native acceptance, regenerate graphics with the existing Windows launcher,
+then inspect the fountain from street and elevated viewpoints, the awnings
+from below, arched windows on each side of a building, and the lanterns under
+daylight and in shade. Check material seams, light overlap, collision alignment
+and frame time. Blender previews and portable checks do not replace this review.

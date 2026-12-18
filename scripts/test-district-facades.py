@@ -69,6 +69,17 @@ class FacadeTests(unittest.TestCase):
         self.assertIn("keystone",features)
         self.assertIn("lintel",features)
 
+    def test_arches_use_curved_metric_meshes_on_every_orientation(self):
+        parts=self.plan["parts"]
+        arches=[p for p in parts if p["shape"]=="ArchStone"]
+        glass=[p for p in parts if p["shape"]=="ArchGlass"]
+        self.assertGreater(len(arches),10)
+        self.assertEqual(len(arches),len(glass))
+        self.assertEqual({p["side"] for p in arches},{"S","N","W","E"})
+        for p in arches+glass:
+            self.assertEqual(p["size"],[1,1,1])
+            self.assertEqual(p["rotation"],[0,90 if p["side"] in ("W","E") else 0,0])
+
     def test_every_bridge_has_two_open_ends(self):
         elevated=[o for o in self.plan["openings"] if o["rect"][2]>0]
         self.assertEqual(len(elevated),2*len(LAYOUT["passages"]))
@@ -86,7 +97,7 @@ class FacadeTests(unittest.TestCase):
         for p in parts:
             self.assertFalse(p["collision"])
             self.assertTrue(all(v>0 for v in p["size"]))
-            self.assertIn(p["shape"],("Cube","Sphere"))
+            self.assertIn(p["shape"],("Cube","Sphere","ArchStone","ArchGlass"))
             self.assertTrue(all(abs(v)<150 for v in p["center"]))
         self.assertGreater(len({p["tone"] for p in parts if p["feature"]=="plaster"}),3)
 

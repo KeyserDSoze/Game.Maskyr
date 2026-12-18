@@ -29,6 +29,19 @@ class ContractTests(unittest.TestCase):
         self.assertIn('"TownhouseFacade"',planner)
         self.assertIn("test-district-city.py",read(".github/workflows/test-presentation.yml"))
         self.assertIn("-AllowCommandletRendering",dev.split("'dress-vertical' {")[1].split("'generate-navigation' {")[0])
+    def test_sculpted_meshes_and_lanterns_are_wired_to_native_evidence(self):
+        dress=read("src/unreal/Editor/dress_vertical.py")
+        dev=read("scripts/unreal-dev.ps1")
+        importer=read("src/unreal/Editor/import_district_meshes.py")
+        self.assertIn('mesh_import["ensure"]',dress)
+        self.assertIn('lantern_graph["ensure"]()',dress)
+        self.assertIn('"streetLights":street_lights',dress)
+        self.assertIn('"districtMeshSources":mesh_evidence["sources"]',dress)
+        self.assertIn('validate(directory,root)',importer)
+        self.assertIn('$e.districtMeshAssets -ne 6',dev)
+        self.assertIn('$e.streetLights -ne 4',dev)
+        self.assertIn('export-district-meshes.py',dev)
+
     def test_sun_connected_to_atmosphere_and_single_capture(self):
         view=read("src/unreal/Source/Maskyr/Private/MaskyrPracticeView.cpp")
         self.assertIn("SetAtmosphereSunLight(true)",view)

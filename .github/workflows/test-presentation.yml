@@ -26,6 +26,8 @@ jobs:
           python3 scripts/test-district-market.py
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
+          python3 scripts/test-district-meshes.py
+          python3 scripts/test-district-mesh-import.py
           python3 scripts/test-renaissance-map.py
           node --test scripts/test-solo-snapshot-contract.mjs
           python3 scripts/test-district-batches.py
@@ -50,7 +52,8 @@ jobs:
           parts=piazza["plan"](data)
           assert all(p["collision"] is False for p in plan["parts"]+parts)
           assert len(plan["faces"])==49 and len(plan["openings"])==25
-          assert sum(p["feature"]=="fountain-rim" for p in parts)==12
+          assert sum(p["feature"]=="fountain-stone" for p in parts)==1
+          assert sum(p["feature"]=="stall-canvas" for p in parts)==8
           assert json.dumps(data,sort_keys=True)==before and exported.read_bytes()==raw
           print("DISTRICT_PRESENTATION_PLAN",len(plan["parts"]),"facade instances,",len(parts),"city details")
           PY

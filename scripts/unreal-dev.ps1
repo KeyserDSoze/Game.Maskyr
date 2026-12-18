@@ -251,6 +251,10 @@ switch($Action){
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }
     'dress-vertical' {
+        if(!$Blender -or !(Test-Path -LiteralPath $Blender -PathType Leaf)){throw 'Set MASKYR_BLENDER to the Blender executable to generate district meshes'}
+        $meshDirectory=Join-Path $root 'TestResults/Unreal/district-meshes'
+        New-Item $meshDirectory -ItemType Directory -Force | Out-Null
+        Invoke-Checked $Blender @('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'scripts/export-district-meshes.py'),'--',$meshDirectory)
         Build-Target 'MaskyrEditor'
         $directory=Join-Path $root 'TestResults/Unreal/vertical'
         $layout=Join-Path $directory 'district.json'
@@ -258,6 +262,7 @@ switch($Action){
         $result=Join-Path $directory 'dressing.json'
         if(!(Test-Path $layout) -or !(Test-Path $geometry)){throw 'Generate and verify vertical geometry first'}
         Remove-Item $result -ErrorAction SilentlyContinue
+        $env:MASKYR_DISTRICT_MESHES=$meshDirectory
         $env:MASKYR_VERTICAL_LAYOUT=$layout
         $env:MASKYR_VERTICAL_REPORT=$geometry
         $env:MASKYR_DRESS_REPORT=$result
@@ -269,7 +274,10 @@ switch($Action){
             $district=Get-Content $layout -Raw | ConvertFrom-Json
             if($e.artRevision -ne 8 -or $e.renaissance.active -ne $kitActive -or
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
-            if($e.facadeRevision -ne 2 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
+            if($e.districtMeshAssets -ne 6 -or
+               $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
+               $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
+               $e.facadeRevision -ne 3 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
                $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
@@ -285,9 +293,10 @@ switch($Action){
                $e.primitiveDecorations -lt $e.primitiveBatches){throw 'Invalid district batch evidence'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
-               $e.cityFeatures.fountainParts -ne 53 -or $e.cityFeatures.fountainRims -ne 12 -or
+               $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or
                $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
+               $e.streetLights -ne 4 -or
                $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count)){
                 throw 'Invalid piazza dressing evidence'
             }
@@ -297,7 +306,7 @@ switch($Action){
                 throw 'Invalid Renaissance presentation evidence'
             }
             if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 9500){throw 'Invalid dressing evidence'}
-        } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
+        } finally {Remove-Item Env:MASKYR_DISTRICT_MESHES,Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {
         Build-Target 'MaskyrEditor'

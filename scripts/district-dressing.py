@@ -8,7 +8,7 @@ TONES={
     "Sage":(.12,.22,.16),"Paving":(.28,.26,.21),"Mortar":(.19,.17,.13),
     "PlasterCream":(.69,.57,.41),"PlasterOchre":(.58,.34,.15),
     "PlasterRose":(.55,.28,.21),"PlasterSage":(.32,.42,.31),
-    "RoofTile":(.36,.12,.07),"Water":(.08,.25,.30)
+    "RoofTile":(.36,.12,.07),"Water":(.08,.25,.30),"LanternGlass":(.80,.48,.19)
 }
 
 def on_surface(part,box):

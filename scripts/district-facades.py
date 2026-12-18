@@ -5,7 +5,7 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=2
+VERSION=3
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -106,6 +106,18 @@ def plan(data):
                     "side":side,"rect":list(rect),"center":[*xy,z],"size":list(size),"rotation":[0,0,0],
                     "shape":shape,"tone":tone,"feature":feature,"collision":False})
                 serial+=1
+            def metric(rect,depth,tone,feature,shape):
+                nonlocal serial
+                u0,u1,z0,z1=rect
+                if any(intersects(rect,hole) for hole in holes):
+                    raise ValueError("Metric facade covers opening")
+                u=(u0+u1)/2
+                xy=(u,plane+nz*depth) if along_x else (plane+nx*depth,u)
+                parts.append({"name":f"Maskyr_Facade_{index:02d}_{side}_{serial:04d}","building":index,
+                    "side":side,"rect":list(rect),"center":[*xy,z0],"size":[1,1,1],
+                    "rotation":[0,0 if along_x else 90,0],"shape":shape,"tone":tone,
+                    "feature":feature,"collision":False})
+                serial+=1
             plaster=PALETTES[(index*3+index//4)%len(PALETTES)]
             def subtract(rect,hole):
                 if not intersects(rect,hole):return [rect]
@@ -162,20 +174,16 @@ def plan(data):
                     window_areas.append(area)
                     arch=floor>0 and (index+si)%3==0
                     if arch:
-                        # Stepped voussoirs and a keystone form a shallow arched head.
-                        add([u-.62,u+.62,bottom,top-.25],.065,.045,"WindowRecess","window")
-                        add([u-.51,u+.51,bottom+.10,top-.28],.095,.035,"WindowGlass","glass")
-                        add([u-.52,u+.52,top-.25,top-.12],.065,.045,"WindowRecess","window")
-                        add([u-.34,u+.34,top-.12,top],.065,.045,"WindowRecess","window")
-                        add([u-.40,u+.40,top-.28,top-.18],.095,.035,"WindowGlass","glass")
-                        add([u-.21,u+.21,top-.18,top-.10],.095,.035,"WindowGlass","glass")
+                        # Curved voussoirs and a matching semicircular pane start at the spring.
+                        spring=top-.25
+                        add([u-.62,u+.62,bottom,spring],.065,.045,"WindowRecess","window")
+                        add([u-.56,u+.56,bottom+.10,spring],.095,.035,"WindowGlass","glass")
+                        metric([u-.60,u+.60,spring,spring+.25],.095,"WindowGlass","glass","ArchGlass")
+                        metric([u-.78,u+.78,spring,spring+.46],.15,"Limestone","arch","ArchStone")
                         for sign in (-1,1):
                             a,c=sorted((u+sign*.60,u+sign*.74))
-                            add([a,c,bottom-.05,top-.24],.15,.18,"Limestone","window-frame")
-                            a,c=sorted((u+sign*.46,u+sign*.64))
-                            add([a,c,top-.24,top-.09],.15,.18,"Limestone","arch")
-                        add([u-.48,u+.48,top-.09,top+.06],.15,.19,"Limestone","arch")
-                        add([u-.12,u+.12,top-.10,top+.21],.22,.16,"Sandstone","keystone")
+                            add([a,c,bottom-.05,spring],.15,.18,"Limestone","window-frame")
+                        add([u-.12,u+.12,top-.10,top+.21],.23,.16,"Sandstone","keystone")
                     else:
                         add([u-.62,u+.62,bottom,top],.065,.045,"WindowRecess","window")
                         add([u-.51,u+.51,bottom+.10,top-.10],.095,.035,"WindowGlass","glass")

@@ -22,7 +22,7 @@ $layout=Join-Path $root 'TestResults/Unreal/vertical/district.json'
 $report=Join-Path $root 'TestResults/Unreal/vertical/geometry.json'
 $map=Join-Path $content 'Maskyr/Maps/HollowDistrictStudy.umap'
 function RunDev([string[]]$Arguments){
-    & $dev @Arguments -EngineRoot $EngineRoot
+    & $dev @Arguments -EngineRoot $EngineRoot -Blender $Blender
     if(!$? -or $LASTEXITCODE -ne 0){throw "Unreal preparation failed: $Arguments"}
 }
 RunDev @('generate-materials')

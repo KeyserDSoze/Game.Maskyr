@@ -11,45 +11,18 @@ VERSION=2
 HALF_X,HALF_Z=17.0,19.0
 
 def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="piazza"):
-    if tone not in TONES or shape not in ("Cube","Cylinder","Sphere","Cone") or min(size)<=0 or not all(map(math.isfinite,(*center,*size,*rotation))):
+    if tone not in TONES or shape not in ("Cube","Cylinder","Sphere","Cone","FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary") or min(size)<=0 or not all(map(math.isfinite,(*center,*size,*rotation))):
         raise ValueError("Invalid piazza part: "+name)
     parts.append({"name":"Maskyr_City_"+name,"center":[round(v,4) for v in center],"size":[round(v,4) for v in size],
         "tone":tone,"shape":shape,"rotation":list(rotation),"collision":False,"feature":feature})
 
 def _fountain(parts):
-    # The basin stays inside the canonical 3.6 m footprint. Open segments leave
-    # the water visible from above and from the street.
-    _part(parts,"FountainStep_0",[0,0,.05],[5.6,5.6,.1],"Limestone","Cylinder")
-    _part(parts,"FountainStep_1",[0,0,.15],[4.6,4.6,.2],"Sandstone","Cylinder")
-    _part(parts,"FountainBasinFloor",[0,0,.27],[3.6,3.6,.14],"Sandstone","Cylinder")
-    for n in range(12):
-        angle=n*30
-        a=math.radians(angle)
-        x,y=1.62*math.cos(a),1.62*math.sin(a)
-        # Local X is radial and local Y follows the circumference.
-        _part(parts,f"FountainWall_{n}",[x,y,.61],[.26,.89,.58],"Sandstone",
-              rotation=(0,angle,0),feature="fountain-wall")
-        _part(parts,f"FountainRim_{n}",[x,y,.93],[.34,.91,.12],"Limestone",
-              rotation=(0,angle,0),feature="fountain-rim")
-        if n%2==0:
-            _part(parts,f"FountainRosette_{n}",[1.77*math.cos(a),1.77*math.sin(a),.62],
-                  [.12,.16,.16],"Limestone","Sphere",feature="fountain-relief")
+    # The original metric meshes share an origin with the two water surfaces.
+    # Their steps and reliefs are visual only and preserve the canonical footprint.
+    _part(parts,"FountainStone",[0,0,0],[1,1,1],"Limestone","FountainStone",feature="fountain-stone")
+    _part(parts,"FountainTrim",[0,0,0],[1,1,1],"Sandstone","FountainTrim",feature="fountain-trim")
     _part(parts,"FountainWater",[0,0,.80],[2.98,2.98,.04],"Water","Cylinder",feature="fountain-water")
-    _part(parts,"FountainPedestal",[0,0,.98],[1.0,1.0,.38],"Limestone","Cylinder")
-    _part(parts,"FountainColumn",[0,0,1.7],[.52,.52,1.1],"Sandstone","Cylinder")
-    for n in range(8):
-        a=math.radians(n*45)
-        _part(parts,f"FountainFlute_{n}",[.25*math.cos(a),.25*math.sin(a),1.7],
-              [.09,.09,.93],"Limestone","Cylinder",feature="fountain-relief")
-    _part(parts,"FountainBowl",[0,0,2.26],[1.65,1.65,.22],"Limestone","Cylinder")
-    _part(parts,"FountainUpperWater",[0,0,2.38],[1.42,1.42,.035],"Water","Cylinder")
-    _part(parts,"FountainUpperStem",[0,0,2.65],[.28,.28,.5],"Sandstone","Cylinder")
-    _part(parts,"FountainUpperBowl",[0,0,2.93],[.85,.85,.16],"Limestone","Cylinder")
-    _part(parts,"FountainPlinth",[0,0,3.08],[.36,.36,.18],"Limestone")
-    _part(parts,"FountainFigureRobe",[0,0,3.48],[.38,.38,.65],"Limestone","Cone")
-    _part(parts,"FountainFigureTorso",[0,0,3.77],[.28,.22,.28],"Limestone")
-    _part(parts,"FountainFigureHead",[0,0,3.99],[.20,.20,.22],"Limestone","Sphere")
-    _part(parts,"FountainFigureUrn",[.18,0,3.76],[.18,.18,.25],"Terracotta","Cylinder")
+    _part(parts,"FountainUpperWater",[0,0,2.38],[1.42,1.42,.035],"Water","Cylinder",feature="fountain-water")
 
 def _planters(parts):
     for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),(-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
@@ -96,7 +69,7 @@ def _lamps(parts):
     for n,(x,y) in enumerate(((-15.4,-3.5),(-15.4,3.5),(15.4,-3.5),(15.4,3.5))):
         _part(parts,f"LampBase_{n}",[x,y,.1],[.5,.5,.2],"Iron","Cylinder",feature="lamp-post")
         _part(parts,f"LampPost_{n}",[x,y,1.9],[.12,.12,3.4],"Iron","Cylinder",feature="lamp-post")
-        _part(parts,f"LampGlobe_{n}",[x,y,3.75],[.42,.42,.42],"PlasterCream","Sphere",feature="lamp-post")
+        _part(parts,f"LampGlobe_{n}",[x,y,3.75],[.42,.42,.42],"LanternGlass","Sphere",feature="street-light")
         _part(parts,f"LampCap_{n}",[x,y,4.12],[.55,.55,.3],"RoofTile","Cone",feature="lamp-post")
 
 def _wall_lanterns(parts,data):
@@ -115,8 +88,11 @@ def _wall_lanterns(parts,data):
             wall=(along,coord) if side in ("S","N") else (coord,along)
             out=lambda d:(wall[0]+nx*d,wall[1]+nz*d)
             bracket=out(.2);globe=out(.42);cap=out(.42)
-            _part(parts,f"WallBracket_{count}",[bracket[0],bracket[1],2.6],[.08,.08,.08] if nx==0 else [.08,.08,.08],"Iron","Cube",feature="wall-lantern")
-            _part(parts,f"WallLantern_{count}",[globe[0],globe[1],2.55],[.26,.26,.34],"PlasterCream","Sphere",feature="wall-lantern")
+            _part(parts,f"WallPlate_{count}",[wall[0]+nx*.025,wall[1]+nz*.025,2.6],
+                  [.05,.20,.38] if nx else [.20,.05,.38],"Iron","Cube",feature="wall-lantern")
+            _part(parts,f"WallBracket_{count}",[bracket[0],bracket[1],2.42],
+                  [.4,.055,.055] if nx else [.055,.4,.055],"Iron","Cube",feature="wall-lantern")
+            _part(parts,f"WallLantern_{count}",[globe[0],globe[1],2.55],[.26,.26,.34],"LanternGlass","Sphere",feature="wall-lantern")
             _part(parts,f"WallLanternCap_{count}",[cap[0],cap[1],2.8],[.34,.34,.14],"RoofTile","Cone",feature="wall-lantern")
             count+=1
     return count
@@ -137,12 +113,11 @@ def _stalls(parts,data):
         piece("Table",0,0,.5,[2.6,1.6,1.0],"Timber")
         for i,(dx,dy) in enumerate(((-1.25,-.6),(1.25,-.6),(-1.25,.6),(1.25,.6))):
             piece(f"Post{i}",dx,dy,1.2,[.1,.1,2.4],"Timber","Cylinder")
-        for i in range(5):
-            dx=-1.2+i*.6
-            color=tone if i%2==0 else "PlasterCream"
-            piece(f"Awning{i}",dx,0,2.45,[.58,1.5,.06],color)
-            for side in (-1,1):
-                piece(f"Valance{i}_{side}",dx,side*.73,2.33,[.58,.05,.22],color,feature="stall-valance")
+        piece("Ridge",0,0,2.57,[2.8,.07,.07],"Timber",feature="stall-frame")
+        for side in (-1,1):
+            piece(f"Rail{side}",0,side*.6,2.37,[2.7,.07,.07],"Timber",feature="stall-frame")
+        piece("CanvasPrimary",0,0,0,[1,1,1],tone,"CanvasPrimary","stall-canvas")
+        piece("CanvasSecondary",0,0,0,[1,1,1],"PlasterCream","CanvasSecondary","stall-canvas")
         for i in range(3):
             dx=(i-1)*.72
             piece(f"Tray{i}",dx,0,1.05,[.62,.92,.1],"Sandstone",feature="stall-goods")

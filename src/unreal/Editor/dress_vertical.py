@@ -23,6 +23,7 @@ plaster=runpy.run_path(str(plaster_source))
 water_source=root/"scripts/fountain-water.py"
 water=runpy.run_path(str(water_source))
 water_graph=runpy.run_path(str(Path(__file__).with_name("fountain_water_material.py")))
+lantern_graph=runpy.run_path(str(Path(__file__).with_name("lantern_material.py")))
 kit_planner=runpy.run_path(str(root/"scripts/renaissance-map.py"))
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
@@ -67,6 +68,7 @@ with tempfile.TemporaryDirectory() as work:
     district_materials.update(graph["ensure_surface_materials"](
         {"T_Facade1_"+key:file for key,file in plaster_inputs.items()},("Plaster",),"Facade1_",district_folder))
     water_material=water_graph["ensure"](water["prepare"](Path(work)))
+    lantern_material=lantern_graph["ensure"]()
 district_materials["Timber"]=families["Timber"]
 meshes={
     "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
@@ -75,6 +77,9 @@ meshes={
     "Cone":unreal.load_asset("/Engine/BasicShapes/Cone.Cone")
 }
 if not all(meshes.values()):raise RuntimeError("Load the district primitive set first")
+mesh_import=runpy.run_path(str(Path(__file__).with_name("import_district_meshes.py")))
+district_meshes,mesh_evidence=mesh_import["ensure"](Path(os.environ["MASKYR_DISTRICT_MESHES"]),root)
+meshes.update(district_meshes)
 kit_source=os.environ.get("MASKYR_RENAISSANCE_KIT")
 kit_evidence=None
 kit_meshes={}
@@ -118,7 +123,9 @@ for name,color in tones.items():
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
     family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
-    if name=="Water":
+    if name=="LanternGlass":
+        parent=lantern_material
+    elif name=="Water":
         parent=water_material
     elif name.startswith("Plaster"):
         parent=district_materials["Plaster"]
@@ -129,7 +136,7 @@ for name,color in tones.items():
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    roughness=.25 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
+    roughness=.32 if name=="LanternGlass" else .25 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
@@ -264,6 +271,22 @@ for p in parts:
     component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
     component.set_editor_property("cast_shadows",preset["shadows"])
     interior_lights+=1
+# Street lanterns use a small unshadowed fill, while wall glass is emissive only.
+street_lights=0
+for p in parts:
+    if p.get("feature")!="street-light":continue
+    preset=lighting["lantern"]("street-light")
+    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
+    if not light:raise RuntimeError("Street light spawn failed")
+    light.set_actor_label("Maskyr_City_StreetLight_%02d"%street_lights)
+    light.set_actor_enable_collision(False)
+    component=light.get_component_by_class(unreal.PointLightComponent)
+    component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    component.set_editor_property("intensity",preset["intensity"])
+    component.set_editor_property("attenuation_radius",preset["radius"])
+    component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
+    component.set_editor_property("cast_shadows",preset["shadows"])
+    street_lights+=1
 # One hierarchical instance component per material keeps the facade detail affordable.
 facade_groups={}
 for p in facade_plan["parts"]:
@@ -274,7 +297,7 @@ for (tone,shape),group in sorted(facade_groups.items()):
     batch.set_actor_label("Maskyr_FacadeBatch_"+tone+"_"+shape)
     batch.set_actor_enable_collision(False)
     transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
-        unreal.Rotator(),unreal.Vector(*p["size"])) for p in group]
+        rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes[shape],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms,True)
     if batch.get_actor_enable_collision():raise RuntimeError("Facade batch unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
@@ -306,7 +329,7 @@ total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
-    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,
+    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,
     "facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
     "facadeGripCount":facade_plan["gripCount"],
@@ -314,12 +337,16 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
+    "districtMeshSources":mesh_evidence["sources"],"districtMeshAssets":len(district_meshes),
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),
         "arcadePillars":sum("PillarShaft" in p["name"] for p in parts),
         "marketStalls":sum("StallTable" in p["name"] for p in parts),
-        "fountainRims":sum(p.get("feature")=="fountain-rim" for p in parts),
+        "fountainStone":sum(p.get("feature")=="fountain-stone" for p in parts),
+        "fountainTrim":sum(p.get("feature")=="fountain-trim" for p in parts),
+        "fountainWater":sum(p.get("feature")=="fountain-water" for p in parts),
+        "stallCanvas":sum(p.get("feature")=="stall-canvas" for p in parts),
 
         "speakerPlatforms":sum(p.get("feature")=="speaker-platform" for p in parts),
         "stallGoods":sum(p.get("feature")=="stall-goods" for p in parts)},
