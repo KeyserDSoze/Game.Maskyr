@@ -89,8 +89,12 @@ if kit_source:
 caps=kit_planner["roof_caps"](data)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
-pbr_tones={"Limestone","Sandstone","Mortar","Paving","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile"}
+pbr_tones={"Limestone","Sandstone","Mortar","Paving","PlasterCream","PlasterOchre","PlasterRose","PlasterSage","RoofTile","Timber"}
+# The procedural timber family stretched a blue zigzag over every scaled box; planks read better as warm brown on the masonry PBR set.
+WOOD_COLOR=(.55,.36,.22)
+def tone_color(name):return WOOD_COLOR if name=="Timber" else tones[name]
 for name,color in tones.items():
+    color=tone_color(name)
     path="/Game/Generated/Materials/MI_Dress_"+name
     m=unreal.load_asset(path)
     if not m:
@@ -197,7 +201,7 @@ def instance(tone,size,floor):
     if not m:raise RuntimeError("Missing piazza material instance")
     parent=district_materials["Paving"] if floor and tone in FLOOR_TINT else materials[tone].get_editor_property("parent")
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
-    color=FLOOR_TINT[tone] if floor and tone in FLOOR_TINT else tones[tone]
+    color=FLOOR_TINT[tone] if floor and tone in FLOOR_TINT else tone_color(tone)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.9 if floor else .82)
@@ -228,10 +232,10 @@ for p in parts:
     light.set_actor_enable_collision(False)
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    component.set_editor_property("intensity",260.0)
-    component.set_editor_property("attenuation_radius",800.0)
-    component.set_editor_property("light_color",unreal.Color(255,190,120,255))
-    component.set_editor_property("cast_shadows",False)
+    component.set_editor_property("intensity",450.0)
+    component.set_editor_property("attenuation_radius",700.0)
+    component.set_editor_property("light_color",unreal.Color(255,168,92,255))
+    component.set_editor_property("cast_shadows",True)
     interior_lights+=1
 for p in parts:
     floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2

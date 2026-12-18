@@ -71,7 +71,11 @@ def build_material(name,spec):
         color.set_editor_property("parameter_name","Color");color.set_editor_property("default_value",unreal.LinearColor(.025,.04,.055,1))
         bind(color,"",unreal.MaterialProperty.MP_BASE_COLOR)
         rough=edit.create_material_expression(material,unreal.MaterialExpressionConstant,-400,200)
-        rough.set_editor_property("r",.08);bind(rough,"",unreal.MaterialProperty.MP_ROUGHNESS)
+        rough.set_editor_property("r",.6);bind(rough,"",unreal.MaterialProperty.MP_ROUGHNESS)
+        # A rough dark pane with a faint warm glow reads as a lit room; the glossy version mirrored the white sky.
+        glow=edit.create_material_expression(material,unreal.MaterialExpressionVectorParameter,-400,400)
+        glow.set_editor_property("parameter_name","Glow");glow.set_editor_property("default_value",unreal.LinearColor(.28,.15,.06,1))
+        bind(glow,"",unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     elif "leaf" in spec:
         leaf=sample(spec["leaf"],0,unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
         material.set_editor_property("blend_mode",unreal.BlendMode.BLEND_MASKED)

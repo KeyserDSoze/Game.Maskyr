@@ -532,7 +532,9 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.6f:1.0f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.35f:1.0f);
+            // The blue sky dome filled every shadow and room with cyan; a warm bounce keeps interiors lamp-lit.
+            if(bScene)Light->SetLightColor(FLinearColor(1.f,.9f,.76f));
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
@@ -554,7 +556,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.1,1.1,1.1,1);
                 // Warm highlights over cool shadows give the filmic late-afternoon grade.
                 S.bOverride_ColorGainHighlights=true;S.ColorGainHighlights=FVector4(1.02,1.0,.96,1);
-                S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(1.0,1.02,1.08,1);
+                S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(1.0,1.01,1.03,1);
                 S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.3f;
                 S.bOverride_BloomIntensity=true;S.BloomIntensity=.45f;
                 S.bOverride_BloomThreshold=true;S.BloomThreshold=.9f;
