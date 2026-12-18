@@ -306,9 +306,9 @@ namespace Maskyr.Rules
                     if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
-                        if(input.Action==VerticalAction.Jump){if(!b.Motion.TryGrab(input.X,input.Z))b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        if(input.Action==VerticalAction.Jump){if(!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)b.Motion.TryStart(input.Link);
-                        else b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        else if(!b.Motion.TryAutoClimb(input.X,input.Z,input.Run))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
                 }

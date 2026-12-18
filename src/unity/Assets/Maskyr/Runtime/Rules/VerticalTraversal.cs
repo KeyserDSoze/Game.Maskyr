@@ -119,7 +119,7 @@ namespace Maskyr.Rules
     public sealed class TraversalBody
     {
         public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
-        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,GrabStandingReach=1.2f;
+        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,RunGrabReach=3.4f,AutoClimbReach=1.6f,GrabStandingReach=1.2f;
         private readonly int entity;
         private readonly TraversalMap map;
         private readonly ISpatialTraversalWorld world;
@@ -179,21 +179,38 @@ namespace Maskyr.Rules
             return Begin(link);
         }
         // A jump toward a nearby authored ledge grabs it instead of leaping: only explicit climb links, never free-climb.
-        public bool TryGrab(float x,float z)
+        public bool TryGrab(float x,float z,bool running=false)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             float input=(float)Math.Sqrt(x*x+z*z);
-            TraversalLink? best=null;float bestDistance=float.MaxValue;
+            var best=PickClimb(x,z,input,running?RunGrabReach:GrabReach,input<=.2f?GrabStandingReach:float.MaxValue,.5f);
+            return best!=null&&Begin(best);
+        }
+        // Running straight at an authored climb commits to it without a jump press.
+        public bool TryAutoClimb(float x,float z,bool running)
+        {
+            if(!running||State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(input<.7f)return false;
+            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f);
+            return best!=null&&Begin(best);
+        }
+        // Magnetism: among reachable climbs ahead of the input, prefer the best aligned one, then the nearest.
+        private TraversalLink? PickClimb(float x,float z,float input,float reach,float standingReach,float minAlignment)
+        {
+            TraversalLink? best=null;float bestScore=float.MaxValue;
             foreach(var link in map.LinksFrom(SurfaceId))
             {
                 if(link.Kind!=TraversalKind.Climb||link.Exit.Height-link.Entry.Height<.25f||
                    Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
                 float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(d>GrabReach||(input<=.2f&&d>GrabStandingReach))continue;
-                if(input>.2f&&d>.5f&&(dx*x+dz*z)/(d*input)<.5f)continue;
-                if(d<bestDistance){best=link;bestDistance=d;}
+                if(d>reach||d>standingReach)continue;
+                float alignment=1;
+                if(input>.2f&&d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<minAlignment)continue;}
+                float score=d*(2-alignment);
+                if(score<bestScore){best=link;bestScore=score;}
             }
-            return best!=null&&Begin(best);
+            return best;
         }
         // Pressing away from the wall while hanging on a climb lets go; the normal bounded fall then lands on real support.
         public bool TryReleaseGrip(float x,float z)
@@ -214,10 +231,13 @@ namespace Maskyr.Rules
             var points=unique.ToArray();
             var lengths=new float[points.Length];
             for(int i=1;i<points.Length;i++)lengths[i]=lengths[i-1]+points[i-1].Distance(points[i]);
+            // A long run-up to the wall costs extra time so the body never exceeds the speed bound.
+            float approach=Position.Distance(link.Entry);
+            int ticks=link.DurationTicks+(int)Math.Ceiling(Math.Max(0,approach-1.5f)*AuthoritativeArena.TickRate/6f);
             // Authored paths are finite and bounded; no unreasonably fast/long traversal.
             if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
-                 lengths[lengths.Length-1]*AuthoritativeArena.TickRate/link.DurationTicks<=10))return false;
-            path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
+                 lengths[lengths.Length-1]*AuthoritativeArena.TickRate/ticks<=10))return false;
+            path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
             activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
             Halt();State=TraversalState.Traversing;return true;
         }

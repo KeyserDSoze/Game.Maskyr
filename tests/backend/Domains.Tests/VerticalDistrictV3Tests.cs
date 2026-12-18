@@ -132,6 +132,34 @@ public sealed class VerticalDistrictV3Tests
         Assert.False(new TraversalBody(2,d.Map,w2,1,far).TryGrab(-nx,-nz),"too far");
     }
     [Fact]
+    public void ARunningJumpMagnetsToALedgeFromFurtherAwayThanAWalkingOne()
+    {
+        var d=VerticalDistrict.CreateV3();var (link,_,nx,nz)=StreetClimb(d);
+        var start=new SpatialPoint(link.Entry.X+nx*3.2f,link.Entry.Z+nz*3.2f,0);
+        var w=new SpatialBlockoutWorld(d);Assert.True(w.Register(1,start));
+        var body=new TraversalBody(1,d.Map,w,1,start);
+        Assert.False(body.TryGrab(-nx,-nz),"walking does not reach that far");
+        Assert.True(body.TryGrab(-nx,-nz,running:true),"a run-up does");
+        for(int i=0;i<link.DurationTicks+30&&body.State==TraversalState.Traversing;i++)body.Step();
+        Assert.Equal(TraversalState.Grounded,body.State);Assert.Equal(link.To,body.SurfaceId);
+    }
+    [Fact]
+    public void RunningStraightIntoAWallClimbsWithoutPressingJump()
+    {
+        var d=VerticalDistrict.CreateV3();var (link,_,nx,nz)=StreetClimb(d);
+        var near=new SpatialPoint(link.Entry.X+nx*1.2f,link.Entry.Z+nz*1.2f,0);
+        var w=new SpatialBlockoutWorld(d);Assert.True(w.Register(1,near));
+        var body=new TraversalBody(1,d.Map,w,1,near);
+        Assert.False(body.TryAutoClimb(-nx,-nz,running:false),"walking into a wall just stops");
+        Assert.False(body.TryAutoClimb(nx,nz,running:true),"running away from it does nothing");
+        Assert.False(body.TryAutoClimb(0,0,running:true));
+        Assert.True(body.TryAutoClimb(-nx,-nz,running:true));
+        Assert.Equal(TraversalState.Traversing,body.State);
+        var far=new SpatialPoint(link.Entry.X+nx*2.8f,link.Entry.Z+nz*2.8f,0);
+        var w2=new SpatialBlockoutWorld(d);Assert.True(w2.Register(2,far));
+        Assert.False(new TraversalBody(2,d.Map,w2,1,far).TryAutoClimb(-nx,-nz,running:true),"too far to commit");
+    }
+    [Fact]
     public void PressingAwayWhileHangingLetsGoAndFallsToTheStreet()
     {
         var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);

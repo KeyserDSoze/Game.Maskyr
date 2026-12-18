@@ -22,7 +22,8 @@ The browser is an overhead diagnostic/gameplay prototype, not the finished Unrea
 | E | Strike (face the target) |
 | F | React to incoming strike |
 | G | Join / replace / disengage |
-| Space | Jump, or grab a nearby upward climb anchor |
+| Space | Jump, or grab an authored climb anchor ahead (2.1 m walking, 3.4 m with a Shift run-up) |
+| Shift + W into a wall | Auto-climb an authored anchor within 1.6 m without pressing Space |
 | R | Traverse any nearby authored link |
 
 ## Native Unreal client
