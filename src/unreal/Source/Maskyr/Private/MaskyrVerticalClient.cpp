@@ -146,7 +146,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
-            if(Snap){V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
@@ -471,22 +471,24 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else V->bPeakShaken=false;
             // A body climbing a wall faces it: the authored link next to the body says where the wall is.
+            bool bFacingWall=false;
             if(B.Motion==TEXT("traversing")&&V->FallSpeed>=-150.f)
             {
                 const FVerticalLink* Wall=nullptr;double Nearest=2.2;
                 for(const auto& L:VerticalLinks)
                 {
-                    if(L.Outward.IsNearlyZero()||!L.bClimb)continue;
+                    if(L.Outward.IsNearlyZero()||!L.bClimb||L.bStairs)continue;
                     const double Gap=FVector2D::Distance(FVector2D(L.Entry.X,L.Entry.Y),FVector2D(B.Position.X,B.Position.Y));
                     const double Along=FVector2D::DotProduct(FVector2D(B.Position.X-L.Entry.X,B.Position.Y-L.Entry.Y),FVector2D(-L.Outward.Y,L.Outward.X));
                     if(Gap<Nearest&&FMath::Abs(Along)<2.4&&B.Position.Z>=L.Entry.Z-.5&&B.Position.Z<=L.Exit.Z+.5){Nearest=Gap;Wall=&L;}
                 }
                 if(Wall)
                 {
-                    BodyRotation=FMaskyrSkeletalPose::FaceWall(BodyRotation,Wall->Outward,Dt);
-                    V->Rotation=BodyRotation;
+                    BodyRotation=V->WallFacing.Update(BodyRotation,Wall->Outward,Dt);
+                    bFacingWall=true;
                 }
             }
+            if(!bFacingWall)V->WallFacing.Reset();
             // A traversal that loses height is a drop (or a let-go), not a climb; on a stair the body simply walks.
             bool bOnStairs=false;
             if(B.Motion==TEXT("traversing"))

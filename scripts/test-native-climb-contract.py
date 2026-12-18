@@ -6,7 +6,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class ClimbContractTests(unittest.TestCase):
     def test_wall_rotation_precedes_body_transform(self):
         client=(ROOT/"src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp").read_text()
-        wall=client.index("FMaskyrSkeletalPose::FaceWall(")
+        wall=client.index("V->WallFacing.Update(")
         transform=client.index("const FTransform BodyTransform(")
         render=client.index("Stage->AddSkinnedBody(",transform)
         self.assertLess(wall,transform)

@@ -180,6 +180,22 @@ public:
 };
 
  
+// Keep the rendered wall turn independent of snapshot-facing interpolation.
+struct FMaskyrWallFacing
+{
+    FQuat Rotation=FQuat::Identity;
+    bool bActive=false;
+    void Reset(){bActive=false;Rotation=FQuat::Identity;}
+    FQuat Update(const FQuat& Initial,const FVector2D& Outward,float DeltaSeconds)
+    {
+        if(Initial.ContainsNaN()||Outward.ContainsNaN()||Outward.IsNearlyZero())
+        {Reset();return Initial;}
+        if(!bActive){Rotation=Initial;bActive=true;}
+        Rotation=FMaskyrSkeletalPose::FaceWall(Rotation,Outward,DeltaSeconds);
+        return Rotation;
+    }
+};
+
 // Infer plausible conversations from the same public pose of every figure.
 // A pair can be unrelated; this is deliberately not authoritative membership.
 class FMaskyrSocialPresentation

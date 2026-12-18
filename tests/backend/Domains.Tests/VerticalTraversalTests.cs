@@ -181,6 +181,84 @@ public sealed class VerticalTraversalTests
     }
 
     [Fact]
+    public void ClimbUsesOnlyForwardRunUpAndStillRespectsTheSpeedLimit()
+    {
+        var world=new World();
+        var moving=new TraversalBody(7,Map(),world,1,new SpatialPoint(2.5f,0,0));
+        for(int i=0;i<9;i++)Assert.True(moving.TryDrive(1,0,true));
+        var entry=moving.Position;
+        var standing=new TraversalBody(8,Map(),world,1,entry);
+        Assert.True(moving.TryStart(1));Assert.True(standing.TryStart(1));
+        moving.Step();standing.Step();
+        Assert.True(entry.Distance(moving.Position)>entry.Distance(standing.Position)+.01f);
+        var previous=moving.Position;
+        for(int i=1;i<60;i++)
+        {
+            moving.Step();
+            Assert.InRange(previous.Distance(moving.Position),0f,10f/AuthoritativeArena.TickRate+.0001f);
+            previous=moving.Position;
+        }
+        Assert.Equal(Roof,moving.Position);
+        Assert.Equal(TraversalState.Grounded,moving.State);
+    }
+
+    [Fact]
+    public void SidewaysRunUpDoesNotAccelerateTheClimb()
+    {
+        var world=new World();
+        var moving=new TraversalBody(7,Map(),world,1,new SpatialPoint(3.3f,-.8f,0));
+        for(int i=0;i<9;i++)Assert.True(moving.TryDrive(0,1,true));
+        var entry=moving.Position;
+        var standing=new TraversalBody(8,Map(),world,1,entry);
+        Assert.True(moving.TryStart(1));Assert.True(standing.TryStart(1));
+        moving.Step();standing.Step();
+        Assert.InRange(Math.Abs(entry.Distance(moving.Position)-entry.Distance(standing.Position)),0f,.0001f);
+    }
+
+    [Fact]
+    public void JumpKeepsForwardMomentumWhenInputReverses()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        for(int i=0;i<30;i++)Assert.True(body.TryDrive(1,0,true));
+        var takeoff=body.Position;
+        Assert.True(body.TryJump(-1,0,true));
+        body.StepAirborne(0,0,false);
+        // Reversing the stick cannot instantly reverse the airborne body.
+        Assert.InRange((body.Position.X-takeoff.X)*AuthoritativeArena.TickRate,4.7f,5.01f);
+    }
+
+    [Fact]
+    public void LoadedJumpAndAirSteeringRespectTheSpeedScale()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        body.SpeedScale=.3f;
+        var start=body.Position;
+        Assert.True(body.TryJump(1,0,true));
+        body.StepAirborne(1,0,true);
+        Assert.InRange((body.Position.X-start.X)*AuthoritativeArena.TickRate,1.49f,1.51f);
+        for(int i=0;i<12;i++)
+        {
+            var before=body.Position;
+            Assert.Equal(TraversalState.Airborne,body.StepAirborne(0,1,true));
+            float dx=body.Position.X-before.X,dz=body.Position.Z-before.Z;
+            Assert.InRange((float)Math.Sqrt(dx*dx+dz*dz)*AuthoritativeArena.TickRate,0f,1.51f);
+        }
+    }
+
+    [Fact]
+    public void LandingCarriesHorizontalMomentumIntoTheNextGroundStep()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));
+        Assert.True(body.TryJump(1,0,true));
+        for(int i=0;i<60&&body.State==TraversalState.Airborne;i++)body.StepAirborne(0,0,false);
+        Assert.Equal(TraversalState.Grounded,body.State);
+        Assert.InRange(body.HorizontalSpeed,4.99f,5.01f);
+        var landing=body.Position;
+        Assert.True(body.TryDrive(1,0,true));
+        Assert.InRange((body.Position.X-landing.X)*AuthoritativeArena.TickRate,4.99f,5.01f);
+    }
+
+    [Fact]
     public void JumpSteeringTurnsGraduallyAndKeepsMomentumWhenInputStops()
     {
         var world=new World();var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-20,0,0));

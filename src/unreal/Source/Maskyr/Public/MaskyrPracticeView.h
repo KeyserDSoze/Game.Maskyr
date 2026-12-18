@@ -77,6 +77,7 @@ private:
         FVector Position=FVector::ZeroVector;
         FQuat Rotation=FQuat::Identity;
         FMaskyrGait Gait;
+        FMaskyrWallFacing WallFacing;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,SocialBlend=0,SpeakerBlend=0;

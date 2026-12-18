@@ -63,6 +63,20 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Paused wall turn holds"),
             FMaskyrSkeletalPose::FaceWall(Start,Outward,0.f).Equals(Start));
     }
+    {
+        FMaskyrWallFacing Slow,Fast;
+        const FQuat Initial=FQuat::Identity;
+        const FVector2D Outward(0,1);
+        FQuat A=Initial,B=Initial;
+        for(int32 I=0;I<15;++I)A=Slow.Update(Initial,Outward,1.f/30.f);
+        for(int32 I=0;I<60;++I)B=Fast.Update(Initial,Outward,1.f/120.f);
+        TestTrue(TEXT("Persistent wall turn is frame independent"),A.Equals(B,.0003f));
+        TestTrue(TEXT("Wall turn advances even with repeated snapshot facing"),!A.Equals(Initial,.01f));
+        Slow.Reset();
+        TestTrue(TEXT("A new climb starts from current facing"),Slow.Update(Initial,Outward,0).Equals(Initial,.001f));
+        Slow.Update(Initial,FVector2D::ZeroVector,1.f/30.f);
+        TestFalse(TEXT("Invalid wall clears state"),Slow.bActive);
+    }
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
     TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
     TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));

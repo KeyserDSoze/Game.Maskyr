@@ -34,3 +34,26 @@ The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial p
 ## District facade and daylight revision
 
 The v3 district uses material-batched procedural facades with preserved entrances and bridge passages. Lighting and exposure were retuned for outdoor and covered spaces. See [District facades and lighting](district-facades-and-lighting.md) for the pending native capture and performance checks.
+
+## Parkour continuity review
+
+Jump takeoff inherits the ground velocity when already moving. Direction
+changes in flight are bounded and the carried-load scale applies in the air.
+A supported landing retains horizontal velocity for the next ground step.
+
+Climb entry uses forward run-up speed in the bounded path profile. Sideways
+and opposing movement do not accelerate the climb.
+
+Climbing uses a separate visual wall-facing rotation across frames and
+snapshots. It resets after losing the wall or snapping the visual body.
+Stairs continue to use grounded animation.
+
+For native review, compare standing and running jumps, reversals in flight,
+landings while holding or releasing movement, and climbs approached from
+both sides. Check wall alignment at the first grip and during the mantle.
+Repeat at 30, 60 and 120 FPS and with a carried load. Record any clipping,
+sliding or abrupt camera corrections with the build SHA.
+
+Focused tests live in `VerticalTraversalTests`, `MaskyrSkeletalPoseTests` and
+`scripts/test-parkour-continuity-contract.py`. Native visual acceptance
+remains pending until the Unreal client is available.

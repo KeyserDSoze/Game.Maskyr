@@ -131,7 +131,7 @@ namespace Maskyr.Rules
         private (float X,float Z) activeOutward;
         private JumpArc jump;
         private float jumpVelocityX,jumpVelocityZ;
-        private float fallVelocity,velocityX,velocityZ;
+        private float fallVelocity,velocityX,velocityZ,climbEntryRatio;
         // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
         public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
         private float speedScale=1f;
@@ -266,18 +266,57 @@ namespace Maskyr.Rules
                 ticks=Math.Max(ticks,(int)Math.Ceiling(lengths[lengths.Length-1]*AuthoritativeArena.TickRate/(10f*(1f-ClimbRamp))));
                 if(ticks>300)return false;
             }
+            climbEntryRatio=0;
+            if(link.Kind==TraversalKind.Climb)
+            {
+                // Project the run-up onto the first path segment. A sideways or
+                // opposing approach must retain the stationary climb profile.
+                float first=lengths[1];
+                float forward=Math.Max(0,((points[1].X-points[0].X)*velocityX+
+                    (points[1].Z-points[0].Z)*velocityZ)/first);
+                float mean=lengths[lengths.Length-1]*AuthoritativeArena.TickRate/ticks;
+                // Solve for the initial fraction of peak speed in the ramp
+                // profile. The existing duration bound still limits the peak.
+                float denominator=mean-forward*ClimbRamp*.5f;
+                climbEntryRatio=forward<=0?0:denominator<=0?1:
+                    Math.Max(0,Math.Min(1,forward*(1-ClimbRamp)/denominator));
+            }
             path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
             activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
             Halt();State=TraversalState.Traversing;return true;
         }
+        private const float AirAcceleration=8f;
+        // Steer the horizontal velocity by a bounded amount per simulation tick.
+        // The carried load limits the target speed in the air as well as on land.
+        private void SteerAir(float x,float z,bool running)
+        {
+            if(!(x>=-1&&x<=1&&z>=-1&&z<=1))return;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(length<=.02f)return; // Neutral input preserves momentum.
+            if(length>1){x/=length;z/=length;}
+            float speed=(running?RunSpeed:WalkSpeed)*speedScale;
+            float dx=x*speed-jumpVelocityX,dz=z*speed-jumpVelocityZ;
+            float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=AirAcceleration/AuthoritativeArena.TickRate;
+            if(delta<=limit){jumpVelocityX+=dx;jumpVelocityZ+=dz;}
+            else{jumpVelocityX+=dx/delta*limit;jumpVelocityZ+=dz/delta*limit;}
+        }
         public bool TryJump(float x,float z,bool running)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
-            jump=new JumpArc(Position,x,z,running?RunSpeed:WalkSpeed);jumpTick=0;
-            // Keep the ground velocity on a neutral takeoff.
-            bool carry=x*x+z*z<.04f&&HorizontalSpeed>.02f;
-            jumpVelocityX=carry?velocityX:jump.VelocityX;
-            jumpVelocityZ=carry?velocityZ:jump.VelocityZ;
+            jump=new JumpArc(Position,x,z,(running?RunSpeed:WalkSpeed)*speedScale);jumpTick=0;
+            if(HorizontalSpeed>.02f)
+            {
+                // Inherit the run-up. A new direction can only steer it gradually.
+                jumpVelocityX=velocityX;jumpVelocityZ=velocityZ;
+                float speed=HorizontalSpeed,limit=RunSpeed*speedScale;
+                if(speed>limit){jumpVelocityX*=limit/speed;jumpVelocityZ*=limit/speed;}
+                SteerAir(x,z,running);
+            }
+            else
+            {
+                // A standing jump retains the directional launch impulse.
+                jumpVelocityX=jump.VelocityX;jumpVelocityZ=jump.VelocityZ;
+            }
             Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
         }
         // Air input changes horizontal velocity gradually. Releasing input keeps
@@ -285,19 +324,7 @@ namespace Maskyr.Rules
         public TraversalState StepAirborne(float x,float z,bool running)
         {
             if(State!=TraversalState.Airborne)return State;
-            if(x>=-1&&x<=1&&z>=-1&&z<=1)
-            {
-                float length=(float)Math.Sqrt(x*x+z*z);
-                if(length>.02f)
-                {
-                    if(length>1){x/=length;z/=length;}
-                    float speed=running?RunSpeed:WalkSpeed;
-                    float dx=x*speed-jumpVelocityX,dz=z*speed-jumpVelocityZ;
-                    float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=8f/AuthoritativeArena.TickRate;
-                    if(delta<=limit){jumpVelocityX+=dx;jumpVelocityZ+=dz;}
-                    else {jumpVelocityX+=dx/delta*limit;jumpVelocityZ+=dz/delta*limit;}
-                }
-            }
+            SteerAir(x,z,running);
             return StepJump();
         }
         private TraversalState StepJump()
@@ -315,7 +342,10 @@ namespace Maskyr.Rules
                     var landing=new SpatialPoint(at.X,at.Z,surface.Height);
                     if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
                     if(!world.TrySweep(entity,Position,landing)){State=TraversalState.Interrupted;return State;}
-                    Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;return State;
+                    Position=landing;SurfaceId=surface.Id;
+                    // Continue the flight velocity on the ground instead of restarting from rest.
+                    velocityX=jumpVelocityX;velocityZ=jumpVelocityZ;
+                    State=TraversalState.Grounded;return State;
                 }
             }
             if(jumpTick>=90||!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))
@@ -323,18 +353,22 @@ namespace Maskyr.Rules
             Position=next;return State;
         }
         private const float ClimbRamp=.18f;
-        private static float ClimbProgress(float t)
+        private static float ClimbProgress(float t,float initial)
         {
-            if(t<ClimbRamp)return t*t/(2*ClimbRamp*(1-ClimbRamp));
-            if(t>1-ClimbRamp){float remaining=1-t;return 1-remaining*remaining/(2*ClimbRamp*(1-ClimbRamp));}
-            return (t-ClimbRamp/2)/(1-ClimbRamp);
+            // Integrate a linear speed ramp, a plateau and a final deceleration.
+            // Normalize by the area so the endpoint stays exactly on the link.
+            float area=1-ClimbRamp+initial*ClimbRamp*.5f;
+            if(t<ClimbRamp)return (initial*t+(1-initial)*t*t/(2*ClimbRamp))/area;
+            if(t>1-ClimbRamp)
+            {float remaining=1-t;return 1-remaining*remaining/(2*ClimbRamp*area);}
+            return ((t-ClimbRamp)+ClimbRamp*(1+initial)*.5f)/area;
         }
         public TraversalState Step()
         {
             if(State==TraversalState.Airborne)return StepJump();
             if(State!=TraversalState.Traversing)return State;
             float start=(float)progress/duration,end=(float)(progress+1)/duration;
-            if(activeKind==TraversalKind.Climb){start=ClimbProgress(start);end=ClimbProgress(end);}
+            if(activeKind==TraversalKind.Climb){start=ClimbProgress(start,climbEntryRatio);end=ClimbProgress(end,climbEntryRatio);}
             float from=cumulative[cumulative.Length-1]*start;
             float to=cumulative[cumulative.Length-1]*end;
             // Do not skip corners when a tick crosses multiple authored segments.
