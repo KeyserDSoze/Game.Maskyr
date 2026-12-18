@@ -14,8 +14,8 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),385)
-        self.assertEqual(len(LAYOUT["links"]),549)
+        self.assertEqual(len(LAYOUT["boxes"]),611)
+        self.assertEqual(len(LAYOUT["links"]),609)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
 
@@ -85,7 +85,7 @@ class RenaissanceMapTests(unittest.TestCase):
             self.assertIn(part["asset"],S["ASSETS"])
             self.assertIs(part["collision"],False)
             self.assertTrue(-61<=part["location"][0]<=61 and -51<=part["location"][1]<=51)
-            self.assertTrue(0<=part["location"][2]<=13)
+            self.assertTrue(0<=part["location"][2]<=15)
 
     def test_every_dressed_street_face_has_continuous_modules(self):
         parts=S["plan"](LAYOUT)

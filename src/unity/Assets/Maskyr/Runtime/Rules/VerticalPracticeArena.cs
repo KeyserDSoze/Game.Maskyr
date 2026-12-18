@@ -308,7 +308,7 @@ namespace Maskyr.Rules
                     {
                         if(input.Action==VerticalAction.Jump){if(!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)b.Motion.TryStart(input.Link);
-                        else if(!b.Motion.TryAutoClimb(input.X,input.Z,input.Run))b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        else if(!b.Motion.TryAutoClimb(input.X,input.Z,input.Run)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
                 }

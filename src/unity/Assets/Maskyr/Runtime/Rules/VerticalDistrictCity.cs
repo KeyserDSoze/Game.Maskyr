@@ -37,6 +37,34 @@ namespace Maskyr.Rules
         public readonly float X,Z,Height,NormalX,NormalZ;
         public VerticalHandhold(float x,float z,float height,float nx,float nz){X=x;Z=z;Height=height;NormalX=nx;NormalZ=nz;}
     }
+    // The inhabited upper floor of a block: a hollow storey over the ground room, reached by an interior stair.
+    // Kind selects the partition layout: 0 open hall, 1 transverse chambers, 2 two flats side by side.
+    public readonly struct VerticalLoft
+    {
+        public readonly int Block,Surface,Kind;
+        public readonly float MinX,MaxX,MinZ,MaxZ,Floor,Ceiling,StairX0,StairZ0,StairX1,StairZ1,NormalX,NormalZ;
+        public VerticalLoft(int block,int surface,int kind,float minX,float maxX,float minZ,float maxZ,float floor,float ceiling,
+            float stairX0,float stairZ0,float stairX1,float stairZ1,float nx,float nz)
+        {Block=block;Surface=surface;Kind=kind;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Floor=floor;Ceiling=ceiling;
+         StairX0=stairX0;StairZ0=stairZ0;StairX1=stairX1;StairZ1=stairZ1;NormalX=nx;NormalZ=nz;}
+    }
+    // A roofed walkway at upper-floor level that crosses a street between two lofts.
+    public readonly struct VerticalPassage
+    {
+        public readonly int Id,Surface,FromLoft,ToLoft;
+        public readonly bool AlongX;
+        public readonly float Height,MinX,MaxX,MinZ,MaxZ;
+        public VerticalPassage(int id,int surface,int fromLoft,int toLoft,bool alongX,float height,float minX,float maxX,float minZ,float maxZ)
+        {Id=id;Surface=surface;FromLoft=fromLoft;ToLoft=toLoft;AlongX=alongX;Height=height;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;}
+    }
+    // A solid turret on a roof; Style picks the cap in the presentation layer.
+    public readonly struct VerticalTower
+    {
+        public readonly int Block,Style;
+        public readonly float X,Z,SizeX,SizeZ,BaseHeight,Height;
+        public VerticalTower(int block,int style,float x,float z,float sizeX,float sizeZ,float baseHeight,float height)
+        {Block=block;Style=style;X=x;Z=z;SizeX=sizeX;SizeZ=sizeZ;BaseHeight=baseHeight;Height=height;}
+    }
 
     // A block face: origin at the middle of the face, outward unit normal, tangent along the face.
     internal readonly struct FaceFrame
@@ -66,7 +94,13 @@ namespace Maskyr.Rules
         public readonly List<VerticalRoofBridge> Bridges=new();
         public readonly List<VerticalRoom> Rooms=new();
         public readonly List<VerticalHandhold> Handholds=new();
+        public readonly List<VerticalLoft> Lofts=new();
+        public readonly List<VerticalPassage> Passages=new();
+        public readonly List<VerticalTower> Towers=new();
+        public const float LoftFloor=3.6f,LoftCeiling=6.8f,LoftWall=.6f,DoorHalf=1.2f;
+        private readonly List<(bool AlongX,float A,float B,float Across)> plannedPassages=new();
         private int ledgeSurface=200,ledgeLink=1000,ledgeId=1,bridgeSurface=160,bridgeLink=900,bridgeId=1;
+        private int loftSurface=100,loftLink=2000,passageSurface=140,passageLink=2200,passageId=1;
         public VerticalCityBuilder(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links)
         {this.boxes=boxes;this.surfaces=surfaces;this.links=links;}
 
@@ -77,9 +111,12 @@ namespace Maskyr.Rules
         }
         private void Add((float MinX,float MaxX,float MinZ,float MaxZ) r,float bottom,float top)=>Add(r.MinX,r.MaxX,r.MinZ,r.MaxZ,bottom,top);
         private bool Free((float MinX,float MaxX,float MinZ,float MaxZ) r)=>
-            // The ground slab (top at zero) never counts as an obstacle.
+            // The ground slab (top at zero) never counts as an obstacle; planned passage corridors stay clear of ledges.
             !boxes.Any(b=>b.Center.Height+b.Size.Height/2>.05f&&b.Center.X-b.Size.X/2<r.MaxX-.001f&&b.Center.X+b.Size.X/2>r.MinX+.001f&&
-                          b.Center.Z-b.Size.Z/2<r.MaxZ-.001f&&b.Center.Z+b.Size.Z/2>r.MinZ+.001f);
+                          b.Center.Z-b.Size.Z/2<r.MaxZ-.001f&&b.Center.Z+b.Size.Z/2>r.MinZ+.001f)&&
+            !plannedPassages.Any(p=>{var c=Corridor(p);return c.MinX<r.MaxX&&c.MaxX>r.MinX&&c.MinZ<r.MaxZ&&c.MaxZ>r.MinZ;});
+        private static (float MinX,float MaxX,float MinZ,float MaxZ) Corridor((bool AlongX,float A,float B,float Across) p)=>
+            p.AlongX?(p.A-1.4f,p.B+1.4f,p.Across-2.2f,p.Across+2.2f):(p.Across-2.2f,p.Across+2.2f,p.A-1.4f,p.B+1.4f);
         private static int Ticks(IEnumerable<SpatialPoint> path,float metresPerSecond,int minimum)
         {
             var points=path.ToArray();float length=0;
@@ -106,22 +143,132 @@ namespace Maskyr.Rules
             doorU=snapped;
             float uc=doorU,u0=uc-width/2,u1=uc+width/2;
             const float front=.5f,back=8.5f;
-            // Upper storeys over the whole footprint.
-            Add(f.Rect(-lt/2,lt/2,0,-depth),RoomHeight,h);
+            // Upper storeys: a hollow inhabited floor with a slab, walls with door gaps, partitions, then solid up to the roof.
             // Ground storey minus the room: two wings, the back, and the front wall split by the door.
             Add(f.Rect(-lt/2,u0,0,-depth),0,RoomHeight);
             Add(f.Rect(u1,lt/2,0,-depth),0,RoomHeight);
             Add(f.Rect(u0,u1,-back,-depth),0,RoomHeight);
             Add(f.Rect(u0,doorU-1.2f,0,-front),0,RoomHeight);
             Add(f.Rect(doorU+1.2f,u1,0,-front),0,RoomHeight);
-            // Counter and shelves are real obstacles; tables, barrels and crates are dressing only.
+            // Counter and shelves are real obstacles; tables, barrels and crates are dressing only. The left wall is the stair.
             Add(f.Rect(uc-width*.3f,uc+width*.3f,-6.8f,-7.6f),0,1.2f);
-            Add(f.Rect(u0,u0+.5f,-1.5f,-6f),0,2.2f);
             Add(f.Rect(u1-.5f,u1,-1.5f,-6f),0,2.2f);
+            Add(f.Rect(u1-.9f,u1-.1f,-6.4f,-7.2f),0,.95f);
+            Add(f.Rect(u1-.9f,u1-.1f,-7.4f,-8.2f),0,.95f);
             var room=f.Rect(u0,u1,-front,-back);
             var door=f.At(doorU,0);
             Rooms.Add(new VerticalRoom(blockIndex,blockIndex%4,room.MinX,room.MaxX,room.MinZ,room.MaxZ,RoomHeight,door.X,door.Z,f.NX,f.NZ,doorU,width));
+            AddLoft(x0,x1,z0,z1,h,f,blockIndex,u0);
             AddStations(f,h,roofSurface,blockIndex,doorU,true);
+        }
+
+        // Interior floor above the ground room. The stair runs along the left wall of the room and opens a well in the slab.
+        private void AddLoft(float x0,float x1,float z0,float z1,float h,FaceFrame f,int blockIndex,float u0)
+        {
+            float lt=f.Length,depth=f.Depth;
+            const float well0=-.6f,well1=-6.2f,wellWidth=1.4f;
+            Add(f.Rect(-lt/2,u0,0,-depth),RoomHeight,LoftFloor);
+            Add(f.Rect(u0+wellWidth,lt/2,0,-depth),RoomHeight,LoftFloor);
+            Add(f.Rect(u0,u0+wellWidth,0,well0),RoomHeight,LoftFloor);
+            Add(f.Rect(u0,u0+wellWidth,well1,-depth),RoomHeight,LoftFloor);
+            // Outer walls with a lintel-topped gap wherever a passage leaves the building.
+            var gaps=plannedPassages.ToList();
+            void Wall(bool alongX,float fixedMin,float fixedMax,float runMin,float runMax,List<float> cuts)
+            {
+                float cursor=runMin;
+                foreach(float c in cuts.OrderBy(v=>v))
+                {
+                    float g0=c-DoorHalf,g1=c+DoorHalf;
+                    if(alongX){Add(cursor,g0,fixedMin,fixedMax,LoftFloor,LoftCeiling);Add(g0,g1,fixedMin,fixedMax,LoftFloor+2.6f,LoftCeiling);}
+                    else{Add(fixedMin,fixedMax,cursor,g0,LoftFloor,LoftCeiling);Add(fixedMin,fixedMax,g0,g1,LoftFloor+2.6f,LoftCeiling);}
+                    cursor=g1;
+                }
+                if(alongX)Add(cursor,runMax,fixedMin,fixedMax,LoftFloor,LoftCeiling);else Add(fixedMin,fixedMax,cursor,runMax,LoftFloor,LoftCeiling);
+            }
+            List<float> Cuts(bool alongXPassage,bool atMin,float edge,float lo,float hi)=>gaps.Where(g=>g.AlongX==alongXPassage&&g.Across>lo&&g.Across<hi&&
+                Math.Abs((atMin?g.B:g.A)-edge)<.01f).Select(g=>g.Across).ToList();
+            // West and east walls run along Z; passages with AlongX attach to them at x0 (their B edge) and x1 (their A edge).
+            Wall(false,x0,x0+LoftWall,z0,z1,Cuts(true,true,x0,z0,z1));
+            Wall(false,x1-LoftWall,x1,z0,z1,Cuts(true,false,x1,z0,z1));
+            Wall(true,z0,z0+LoftWall,x0+LoftWall,x1-LoftWall,Cuts(false,true,z0,x0,x1));
+            Wall(true,z1-LoftWall,z1,x0+LoftWall,x1-LoftWall,Cuts(false,false,z1,x0,x1));
+            // The remaining mass above the ceiling.
+            if(h-LoftCeiling>.05f)Add(x0,x1,z0,z1,LoftCeiling,h);
+            int kind=blockIndex%3;
+            float iu0=-lt/2+LoftWall,iu1=lt/2-LoftWall,dEnd=-(depth-LoftWall);
+            const float thin=.1f,gap=1.3f;
+            if(kind==1)
+            {
+                // Chambers one behind the other, each partition opened by two doorways.
+                foreach(float d in depth>26f?new[]{-10.5f,-19f}:new[]{-10.5f})
+                {
+                    float a=iu0,c1=-lt/4-gap,c2=-lt/4+gap,c3=lt/4-gap,c4=lt/4+gap,e=iu1;
+                    Add(f.Rect(a,c1,d-thin,d+thin),LoftFloor,LoftCeiling);Add(f.Rect(c2,c3,d-thin,d+thin),LoftFloor,LoftCeiling);Add(f.Rect(c4,e,d-thin,d+thin),LoftFloor,LoftCeiling);
+                }
+            }
+            else if(kind==2)
+            {
+                // Two flats: a long wall beside the stair hall with doorways into each half; it never crosses the stair well.
+                float u=u0+2.6f;
+                Add(f.Rect(u-thin,u+thin,-LoftWall,-3.5f+gap),LoftFloor,LoftCeiling);
+                Add(f.Rect(u-thin,u+thin,-3.5f-gap,-9f+gap),LoftFloor,LoftCeiling);
+                if(depth>26f)
+                {
+                    Add(f.Rect(u-thin,u+thin,-9f-gap,-18f+gap),LoftFloor,LoftCeiling);
+                    Add(f.Rect(u-thin,u+thin,-18f-gap,dEnd),LoftFloor,LoftCeiling);
+                }
+                else Add(f.Rect(u-thin,u+thin,-9f-gap,dEnd),LoftFloor,LoftCeiling);
+            }
+            int surface=loftSurface++;
+            surfaces.Add(new WalkSurface(surface,x0+LoftWall,x1-LoftWall,z0+LoftWall,z1-LoftWall,LoftFloor));
+            float su=u0+.7f;
+            var entry=f.P(su,-1.1f,0);var rise0=f.P(su,-1.5f,0);var rise1=f.P(su,-5.4f,LoftFloor);var exit=f.P(su,-6.6f,LoftFloor);
+            var upPath=new[]{entry,rise0,rise1,exit};
+            Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.3f,60),null,rise0,rise1);
+            Link(loftLink++,surface,1,TraversalKind.Drop,exit,entry,Ticks(upPath,2.6f,50),null,rise1,rise0);
+            Lofts.Add(new VerticalLoft(blockIndex,surface,kind,x0+LoftWall,x1-LoftWall,z0+LoftWall,z1-LoftWall,LoftFloor,LoftCeiling,
+                rise0.X,rise0.Z,rise1.X,rise1.Z,f.NX,f.NZ));
+        }
+
+        // Reserve the corridor of a covered passage before the neighbouring blocks are built.
+        public void PlanPassage(bool alongX,float a,float b,float across)=>plannedPassages.Add((alongX,a,b,across));
+
+        // Roofed walkways at upper-floor level between two lofts; call after every block exists.
+        public void BuildPassages()
+        {
+            foreach(var p in plannedPassages)
+            {
+                var from=Lofts.Single(l=>p.AlongX?Math.Abs(l.MaxX+LoftWall-p.A)<.01f&&p.Across>l.MinZ&&p.Across<l.MaxZ:
+                    Math.Abs(l.MaxZ+LoftWall-p.A)<.01f&&p.Across>l.MinX&&p.Across<l.MaxX);
+                var to=Lofts.Single(l=>p.AlongX?Math.Abs(l.MinX-LoftWall-p.B)<.01f&&p.Across>l.MinZ&&p.Across<l.MaxZ:
+                    Math.Abs(l.MinZ-LoftWall-p.B)<.01f&&p.Across>l.MinX&&p.Across<l.MaxX);
+                const float half=1.4f,wall=.2f;
+                float minX,maxX,minZ,maxZ;
+                if(p.AlongX){minX=p.A;maxX=p.B;minZ=p.Across-half;maxZ=p.Across+half;}
+                else{minZ=p.A;maxZ=p.B;minX=p.Across-half;maxX=p.Across+half;}
+                Add(minX-(p.AlongX?LoftWall:0),maxX+(p.AlongX?LoftWall:0),minZ-(p.AlongX?0:LoftWall),maxZ+(p.AlongX?0:LoftWall),RoomHeight,LoftFloor);
+                Add(minX,maxX,minZ,maxZ,LoftFloor+2.8f,LoftCeiling);
+                if(p.AlongX){Add(minX,maxX,minZ,minZ+wall,LoftFloor,LoftFloor+2.8f);Add(minX,maxX,maxZ-wall,maxZ,LoftFloor,LoftFloor+2.8f);}
+                else{Add(minX,minX+wall,minZ,maxZ,LoftFloor,LoftFloor+2.8f);Add(maxX-wall,maxX,minZ,maxZ,LoftFloor,LoftFloor+2.8f);}
+                int id=passageSurface++;
+                if(p.AlongX)surfaces.Add(new WalkSurface(id,p.A-.1f,p.B+.1f,p.Across-1f,p.Across+1f,LoftFloor));
+                else surfaces.Add(new WalkSurface(id,p.Across-1f,p.Across+1f,p.A-.1f,p.B+.1f,LoftFloor));
+                SpatialPoint At(float along)=>p.AlongX?new SpatialPoint(along,p.Across,LoftFloor):new SpatialPoint(p.Across,along,LoftFloor);
+                Link(passageLink++,from.Surface,id,TraversalKind.Door,At(p.A-1.2f),At(p.A+.3f),24,null);
+                Link(passageLink++,id,from.Surface,TraversalKind.Door,At(p.A+.3f),At(p.A-1.2f),24,null);
+                Link(passageLink++,id,to.Surface,TraversalKind.Door,At(p.B-.3f),At(p.B+1.2f),24,null);
+                Link(passageLink++,to.Surface,id,TraversalKind.Door,At(p.B+1.2f),At(p.B-.3f),24,null);
+                Passages.Add(new VerticalPassage(passageId++,id,from.Surface,to.Surface,p.AlongX,LoftFloor,minX,maxX,minZ,maxZ));
+            }
+        }
+
+        // A solid turret in the middle of a roof, clear of chimneys and of every roof edge.
+        public void AddTower(int blockIndex,float x0,float x1,float z0,float z1,float roofHeight,int style)
+        {
+            float sx=style==0?3.6f:style==1?4f:5f,sz=style==0?3.6f:style==1?4f:4f,height=style==0?3.5f:style==1?4.4f:5f;
+            float x=(x0+x1)/2,z=(z0+z1)/2;
+            boxes.Add(new SpatialBox(new SpatialPoint(x,z,roofHeight+height/2),new SpatialPoint(sx,sz,height)));
+            Towers.Add(new VerticalTower(blockIndex,style,x,z,sx,sz,roofHeight,height));
         }
 
         // Stations on a second face (an alley side) of a block, without a doorway or a second quick drop.

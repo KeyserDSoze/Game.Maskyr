@@ -119,7 +119,7 @@ namespace Maskyr.Rules
     public sealed class TraversalBody
     {
         public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
-        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,RunGrabReach=3.4f,AutoClimbReach=1.6f,GrabStandingReach=1.2f;
+        private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,RunGrabReach=3.4f,AutoClimbReach=1.6f,AutoDoorReach=.6f,GrabStandingReach=1.2f;
         private readonly int entity;
         private readonly TraversalMap map;
         private readonly ISpatialTraversalWorld world;
@@ -193,6 +193,23 @@ namespace Maskyr.Rules
             float input=(float)Math.Sqrt(x*x+z*z);
             if(input<.7f)return false;
             var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f);
+            return best!=null&&Begin(best);
+        }
+        // Walking into a doorway or a bridge mouth crosses it without pressing the traverse key.
+        public bool TryAutoDoor(float x,float z)
+        {
+            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(input<.3f)return false;
+            TraversalLink? best=null;float bestDistance=float.MaxValue;
+            foreach(var link in map.LinksFrom(SurfaceId))
+            {
+                if(link.Kind!=TraversalKind.Door||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
+                float ex=link.Entry.X-Position.X,ez=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(ex*ex+ez*ez);
+                float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d>AutoDoorReach||length<.1f||(dx*x+dz*z)/(length*input)<.7f)continue;
+                if(d<bestDistance){best=link;bestDistance=d;}
+            }
             return best!=null&&Begin(best);
         }
         // Magnetism: among reachable climbs ahead of the input, prefer the best aligned one, then the nearest.

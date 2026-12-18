@@ -26,6 +26,10 @@ internal static class VerticalStudyExport
             bridges=d.Bridges.Select(b=>new{id=b.Id,surface=b.Surface,from=b.From,to=b.To,alongX=b.AlongX,height=b.Height,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ}}),
             rooms=d.Rooms.Select(r=>new{block=r.Block,kind=r.Kind,min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,door=new[]{r.DoorX,r.DoorZ},normal=new[]{r.NormalX,r.NormalZ},doorU=r.DoorU,width=r.Width}),
             handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
+            lofts=d.Lofts.Select(l=>new{block=l.Block,surface=l.Surface,kind=l.Kind,min=new[]{l.MinX,l.MinZ},max=new[]{l.MaxX,l.MaxZ},floor=l.Floor,ceiling=l.Ceiling,
+                stairFrom=new[]{l.StairX0,l.StairZ0},stairTo=new[]{l.StairX1,l.StairZ1},normal=new[]{l.NormalX,l.NormalZ}}),
+            passages=d.Passages.Select(p=>new{id=p.Id,surface=p.Surface,from=p.FromLoft,to=p.ToLoft,alongX=p.AlongX,height=p.Height,min=new[]{p.MinX,p.MinZ},max=new[]{p.MaxX,p.MaxZ}}),
+            towers=d.Towers.Select(t=>new{block=t.Block,style=t.Style,x=t.X,z=t.Z,size=new[]{t.SizeX,t.SizeZ},baseHeight=t.BaseHeight,height=t.Height}),
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
             keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });

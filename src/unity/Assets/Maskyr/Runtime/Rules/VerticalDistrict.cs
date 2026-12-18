@@ -43,6 +43,9 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalRoofBridge> Bridges {get;}
         public IReadOnlyList<VerticalRoom> Rooms {get;}
         public IReadOnlyList<VerticalHandhold> Handholds {get;}
+        public IReadOnlyList<VerticalLoft> Lofts {get;}
+        public IReadOnlyList<VerticalPassage> Passages {get;}
+        public IReadOnlyList<VerticalTower> Towers {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
@@ -53,6 +56,9 @@ namespace Maskyr.Rules
             Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
             Rooms=(city?.Rooms??new List<VerticalRoom>()).AsReadOnly();
             Handholds=(city?.Handholds??new List<VerticalHandhold>()).AsReadOnly();
+            Lofts=(city?.Lofts??new List<VerticalLoft>()).AsReadOnly();
+            Passages=(city?.Passages??new List<VerticalPassage>()).AsReadOnly();
+            Towers=(city?.Towers??new List<VerticalTower>()).AsReadOnly();
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
@@ -147,6 +153,7 @@ namespace Maskyr.Rules
                 surfaces.Add(new WalkSurface(id,x0+.5f,x1-.5f,z0+.5f,z1-.5f,h));
                 // Open ground-floor room, solid storeys, and a stepped wall climb of balcony ledges up to this roof.
                 city.AddBlock(x0,x1,z0,z1,h,face,blockIndex,id);
+                if((blockIndex-2)%3==1)city.AddTower(blockIndex,x0,x1,z0,z1,h,((blockIndex-2)/3)%3);
                 return id;
             }
             (int A,int B) Pair(float x0,float x1,float z0,float z1,bool splitX,float ha,float hb,Street street)
@@ -183,23 +190,29 @@ namespace Maskyr.Rules
                     return (a,b);
                 }
             }
-            // Heights are paired so every six-metre street can be crossed by a level bridge.
-            var s1=Pair(-59.8f,-23,-49.8f,-19,true,9,10,Street.PosZ);
-            var s2=Pair(-17,17,-49.8f,-19,true,10,11,Street.PosZ);
-            var s3=Pair(23,59.8f,-49.8f,-19,true,11,12,Street.PosZ);
-            var w=Pair(-59.8f,-17,-13,13,false,10,12,Street.PosX);
-            var e=Pair(17,59.8f,-13,13,false,11,12,Street.NegX);
-            var n1=Pair(-59.8f,-23,19,49.8f,true,11,12,Street.NegZ);
-            var n2=Pair(23,59.8f,19,49.8f,true,12,11,Street.NegZ);
+            // Heights are paired so every six-metre street can be crossed by a level bridge; the skyline still varies by 6.5 m.
+            // Jump pairs across an alley differ by at most 2.5 m. Covered passages join the lofts at four of the street crossings.
+            city.PlanPassage(true,-23,-17,-34.4f);
+            city.PlanPassage(true,-23,-17,40);
+            city.PlanPassage(false,-19,-13,-31.45f);
+            city.PlanPassage(false,13,19,31.45f);
+            var s1=Pair(-59.8f,-23,-49.8f,-19,true,7.5f,9.5f,Street.PosZ);
+            var s2=Pair(-17,17,-49.8f,-19,true,9.5f,11.5f,Street.PosZ);
+            var s3=Pair(23,59.8f,-49.8f,-19,true,11.5f,14,Street.PosZ);
+            var w=Pair(-59.8f,-17,-13,13,false,9.5f,12,Street.PosX);
+            var e=Pair(17,59.8f,-13,13,false,11.5f,12,Street.NegX);
+            var n1=Pair(-59.8f,-23,19,49.8f,true,14,12,Street.NegZ);
+            var n2=Pair(23,59.8f,19,49.8f,true,12,9.6f,Street.NegZ);
             int nc=Block(-17,17,30,49.8f,12,Street.NegZ);
-            city.AddBridge(10,true,-23,-17,-34.4f,s1.B,s2.A);
-            city.AddBridge(11,true,17,23,-34.4f,s2.B,s3.A);
+            city.AddBridge(9.5f,true,-23,-17,-34.4f,s1.B,s2.A);
+            city.AddBridge(11.5f,true,17,23,-34.4f,s2.B,s3.A);
             city.AddBridge(12,true,-23,-17,40,n1.B,nc);
             city.AddBridge(12,true,17,23,40,nc,n2.A);
-            city.AddBridge(10,false,-19,-13,-31.45f,s1.B,w.A);
+            city.AddBridge(9.5f,false,-19,-13,-31.45f,s1.B,w.A);
             city.AddBridge(12,false,13,19,-31.45f,w.B,n1.B);
-            city.AddBridge(11,false,-19,-13,31.45f,s3.A,e.A);
+            city.AddBridge(11.5f,false,-19,-13,31.45f,s3.A,e.A);
             city.AddBridge(12,false,13,19,31.45f,e.B,n2.A);
+            city.BuildPassages();
             // Climbable plaza props: each is a collision box with a walk surface on top and authored climb/drop links.
             var props=new List<VerticalProp>();int propId=1,propSurface=70,propLink=600;
             void Prop(string kind,float x,float z,float height,float sx,float sz,float fx,float fz,params (float dx,float dz)[] sides)
