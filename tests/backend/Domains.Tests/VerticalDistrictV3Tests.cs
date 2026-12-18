@@ -160,6 +160,33 @@ public sealed class VerticalDistrictV3Tests
         Assert.False(new TraversalBody(2,d.Map,w2,1,far).TryAutoClimb(-nx,-nz,running:true),"too far to commit");
     }
     [Fact]
+    public void CloseWallGrabsRequireMovementTowardTheWall()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var (link,_,nx,nz)=StreetClimb(district);
+        var map=new TraversalMap("wall-approach-test",district.Map.Bounds,district.Surfaces,new[]{link});
+        TraversalBody At(float offset)
+        {
+            var point=new SpatialPoint(link.Entry.X-nz*offset,link.Entry.Z+nx*offset,link.Entry.Height);
+            return new TraversalBody(1,map,new OpenApproachWorld(),1,point);
+        }
+        foreach(float offset in new[]{0f,.3f})
+        {
+            Assert.False(At(offset).TryAutoClimb(nx,nz,true),"outward run");
+            Assert.False(At(offset).TryAutoClimb(-nz,nx,true),"lateral run");
+            Assert.False(At(offset).TryGrab(nx,nz),"outward grab");
+            Assert.False(At(offset).TryGrab(-nz,nx),"lateral grab");
+            Assert.True(At(offset).TryAutoClimb(-nx,-nz,true),"inward run");
+            Assert.True(At(offset).TryGrab(-nx,-nz),"inward grab");
+            Assert.True(At(offset).TryGrab(0,0),"explicit stationary grab");
+        }
+    }
+    private sealed class OpenApproachWorld:ISpatialTraversalWorld
+    {
+        public bool TrySweep(int entity,SpatialPoint from,SpatialPoint to)=>true;
+        public bool HasSupport(int entity,SpatialPoint point)=>true;
+    }
+    [Fact]
     public void PressingAwayWhileHangingLetsGoAndFallsToTheStreet()
     {
         var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);

@@ -57,3 +57,18 @@ sliding or abrupt camera corrections with the build SHA.
 Focused tests live in `VerticalTraversalTests`, `MaskyrSkeletalPoseTests` and
 `scripts/test-parkour-continuity-contract.py`. Native visual acceptance
 remains pending until the Unreal client is available.
+
+## Wall approach and cadence review
+
+Assisted wall grabs use the authored wall normal to reject lateral and outward
+input even at the entry anchor. Explicit stationary grabs remain available.
+
+Vertical locomotion cadence uses horizontal displacement between authoritative
+snapshots rather than per-render-frame displacement. It holds through short
+interpolation gaps and fades when updates stop. Stationary samples and snaps
+reset the speed immediately. Positions remain bounded by the existing snapshot
+interpolation.
+
+Review approaches from both sides of a facade, stop/start movement and delayed
+updates in the native client. Check the gait and sprint field of view at 30,
+60 and 120 FPS. See ADR 0101 and issues #183 and #184.

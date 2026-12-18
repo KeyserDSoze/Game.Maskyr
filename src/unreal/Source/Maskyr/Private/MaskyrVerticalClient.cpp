@@ -139,10 +139,13 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
                 const float Distance=FVector::Dist(GetActorLocation(),V.Position);
                 CameraShake.Trigger(Moment,B.Id==Frame.OwnId?12.f:FMath::Clamp(9.f*(1.f-Distance/1400.f),0.f,9.f));
             }
-            bool Snap=New||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
+            bool Snap=New||!Previous||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
+            V.MotionAge=0;
+            V.MotionSampleSpeed=Snap?0:MaskyrPresentationMath::HorizontalSampleSpeed(
+                B.Position.X-Previous->Position.X,B.Position.Y-Previous->Position.Y,V.Duration);
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
@@ -316,7 +319,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         V.Elapsed=FMath::Min(V.Duration,V.Elapsed+FMath::Max(0.f,Dt));
         const float T=V.Duration>0?V.Elapsed/V.Duration:1;
         V.Position=FMath::Lerp(V.Start,V.Target,T);
-        V.RenderedSpeed=FMaskyrSkeletalPose::MovementSpeed(Before,V.Position,Dt);
+        if(FMath::IsFinite(Dt)&&Dt>0)V.MotionAge+=Dt;
+        V.RenderedSpeed=MaskyrPresentationMath::SnapshotSpeedAtAge(V.MotionSampleSpeed,V.MotionAge,V.Duration);
         V.FallSpeed=FMath::Lerp(V.FallSpeed,static_cast<float>(Dt>.0001f?(V.Position.Z-Before.Z)/Dt:0.),static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt)));
         V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T);
         const FVector2D Travel(V.Position.X-Before.X,V.Position.Y-Before.Y);

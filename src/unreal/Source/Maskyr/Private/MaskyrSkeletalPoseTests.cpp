@@ -77,6 +77,16 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         Slow.Update(Initial,FVector2D::ZeroVector,1.f/30.f);
         TestFalse(TEXT("Invalid wall clears state"),Slow.bActive);
     }
+    {
+        const float Speed=MaskyrPresentationMath::HorizontalSampleSpeed(.1,0.,1./30.);
+        TestTrue(TEXT("Snapshot speed uses horizontal displacement"),FMath::IsNearlyEqual(Speed,3.f,.001f));
+        TestEqual(TEXT("Cadence survives interpolation end"),
+            MaskyrPresentationMath::SnapshotSpeedAtAge(Speed,.08f,1.f/30.f),Speed);
+        TestEqual(TEXT("Missing snapshots eventually stop cadence"),
+            MaskyrPresentationMath::SnapshotSpeedAtAge(Speed,.3f,1.f/30.f),0.f);
+        TestEqual(TEXT("A stationary sample stops cadence immediately"),
+            MaskyrPresentationMath::SnapshotSpeedAtAge(0.f,0.f,1.f/30.f),0.f);
+    }
     TestEqual(TEXT("Rendered locomotion speed"),FMaskyrSkeletalPose::MovementSpeed(FVector(0,0,0),FVector(5,0,0),.01f),5.f);
     TestTrue(TEXT("Forward X rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(1,0)).Rotator().Equals(FRotator(0,-90,0),.01f));
     TestTrue(TEXT("Forward Y rotation matches imported asset"),FMaskyrSkeletalPose::FacingRotation(FVector2D(0,1)).Rotator().Equals(FRotator(0,0,0),.01f));

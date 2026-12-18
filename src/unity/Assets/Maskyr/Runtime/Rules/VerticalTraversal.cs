@@ -227,7 +227,18 @@ namespace Maskyr.Rules
                 float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(d>reach||d>standingReach)continue;
                 float alignment=1;
-                if(input>.2f&&d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<minAlignment)continue;}
+                if(input>.2f)
+                {
+                    // At the anchor the vector to Entry is undefined. The authored
+                    // wall normal still distinguishes inward, lateral and outward input.
+                    float nx=link.Outward.X,nz=link.Outward.Z,normal=(float)Math.Sqrt(nx*nx+nz*nz);
+                    if(normal>.5f)
+                    {
+                        float inward=-(nx*x+nz*z)/(normal*input);
+                        if(inward<minAlignment)continue;
+                    }
+                    if(d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<minAlignment)continue;}
+                }
                 float score=d*(2-alignment);
                 if(score<bestScore){best=link;bestScore=score;}
             }

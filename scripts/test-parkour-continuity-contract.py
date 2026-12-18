@@ -21,6 +21,19 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("ClimbProgress(start,climbEntryRatio)",domain)
         self.assertIn("ClimbProgress(end,climbEntryRatio)",domain)
 
+    def test_assisted_wall_approach_uses_authored_normal(self):
+        domain=read("src/unity/Assets/Maskyr/Runtime/Rules/VerticalTraversal.cs")
+        pick=domain.split("private TraversalLink? PickClimb(",1)[1].split("public bool TryReleaseGrip(",1)[0]
+        self.assertIn("link.Outward.X",pick)
+        self.assertIn("inward<minAlignment",pick)
+        self.assertIn("if(input>.2f)",pick)
+
+    def test_native_cadence_uses_snapshot_samples(self):
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        self.assertIn("HorizontalSampleSpeed(",client)
+        self.assertIn("SnapshotSpeedAtAge(V.MotionSampleSpeed,V.MotionAge,V.Duration)",client)
+        self.assertNotIn("MovementSpeed(Before,V.Position,Dt)",client)
+
     def test_wall_turn_has_separate_persistent_state(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         state=read("src/unreal/Source/Maskyr/Public/MaskyrPracticeView.h")
