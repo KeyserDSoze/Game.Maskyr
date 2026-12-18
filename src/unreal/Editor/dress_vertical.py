@@ -116,25 +116,31 @@ def is_block(box):
     c,s=box["center"],box["size"]
     return any(b["kind"]=="block" and abs((b["min"][0]+b["max"][0])/2-c[0])<.01 and abs((b["min"][1]+b["max"][1])/2-c[1])<.01 and
         abs(b["max"][0]-b["min"][0]-s[0])<.01 and abs(b["max"][1]-b["min"][1]-s[1])<.01 for b in data["buildings"])
-# Each canonical box gets its own tile density, so a texture is never stretched over a 120 m ground plane.
+# Boxes share instances per surface family and tile density: one saved asset per box made the dressing step take a quarter of an hour.
+TILE_BUCKETS=(1,2,3,4,6,8,12,16,24,32,48)
+box_instances={}
 visible_boxes=0
 for a in canonical:
     i=int(a.get_actor_label().rsplit("_",1)[1]);size=data["boxes"][i]["size"]
     block=is_block(data["boxes"][i])
-    family,tile=("Paving",max(size[0],size[1])/2) if i==0 else ("Masonry",max(size)/2)
-    name="MI_District3_Box_%02d"%i
-    path=district_folder+"/"+name
-    m=unreal.load_asset(path)
-    if not m:
-        m=tools.create_asset(name,district_folder,unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
-    if not isinstance(m,unreal.MaterialInstanceConstant):raise RuntimeError("Missing canonical surface instance")
-    unreal.MaterialEditingLibrary.set_material_instance_parent(m,district_materials[family])
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",tile)
-    tint=(.72,.63,.52) if family=="Masonry" else (.72,.72,.69)
-    unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*tint,1))
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
-    if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
-    a.get_editor_property("static_mesh_component").set_material(0,m)
+    family,wanted=("Paving",max(size[0],size[1])/2) if i==0 else ("Masonry",max(size)/2)
+    tile=min(TILE_BUCKETS,key=lambda b:abs(b-wanted))
+    key=(family,tile)
+    if key not in box_instances:
+        name="MI_District3_%s_%d"%(family,tile)
+        path=district_folder+"/"+name
+        m=unreal.load_asset(path)
+        if not m:
+            m=tools.create_asset(name,district_folder,unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
+        if not isinstance(m,unreal.MaterialInstanceConstant):raise RuntimeError("Missing canonical surface instance")
+        unreal.MaterialEditingLibrary.set_material_instance_parent(m,district_materials[family])
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
+        tint=(.72,.63,.52) if family=="Masonry" else (.72,.72,.69)
+        unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*tint,1))
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
+        if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
+        box_instances[key]=m
+    a.get_editor_property("static_mesh_component").set_material(0,box_instances[key])
     # Boundary walls, fountain and pillar collision are replaced by visible modules; collision stays.
     hidden=i!=0 and not block and (bool(kit_evidence) or i<5 or tuple(size[:2])==(.8,.8) or abs(size[0]-3.6)<.01)
     a.set_actor_hidden_in_game(hidden)
