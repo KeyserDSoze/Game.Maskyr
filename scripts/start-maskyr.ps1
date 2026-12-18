@@ -12,6 +12,11 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $compose=@('compose','-f',(Join-Path $root 'scripts/compose.yaml'),'-f',(Join-Path $root 'scripts/compose.identity.yaml'),'-f',(Join-Path $root 'scripts/compose.game.yaml'))
 if($RebuildCharacters -and !$RebuildGraphics){throw 'RebuildCharacters requires RebuildGraphics'}
+# A package folder is never overwritten, so every build without an explicit -Version gets its own.
+if($BuildPackage -and !$RebuildGraphics -and !$PSBoundParameters.ContainsKey('Version')){
+    $Version='0.1.0-alpha.'+[DateTime]::UtcNow.ToString('yyyyMMddHHmmss')
+    Write-Output "Building package $Version"
+}
 if($RebuildGraphics){
     if($ServerOnly){throw 'RebuildGraphics cannot be combined with ServerOnly'}
     if($GameExe){throw 'RebuildGraphics selects the newly packaged executable; do not supply GameExe'}
