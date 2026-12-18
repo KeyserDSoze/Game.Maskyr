@@ -133,6 +133,8 @@ for path in files:
     for slot in asset.get_editor_property("static_materials"):
         label=(str(slot.get_editor_property("imported_material_slot_name"))+" "+str(slot.get_editor_property("material_slot_name"))).lower()
         match=next((n for n in ordered if n.lower() in label),None)
+        # The tower finial's iron ornaments have no texture of their own; dark stone trim reads as wrought iron at this size.
+        if match is None and "metalornaments" in label:match="RockTrim"
         if match is None:raise RuntimeError("Unmapped Quaternius material slot: "+label)
         # Array elements are temporary copies; rebuilt structs are the only assignment that persists.
         new_slots.append(unreal.StaticMaterial(material_interface=kit_materials[match],

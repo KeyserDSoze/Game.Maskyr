@@ -8,7 +8,7 @@ import unittest
 ROOT=Path(__file__).resolve().parents[1]
 S=runpy.run_path(str(Path(__file__).with_name("renaissance-map.py")))
 LAYOUT=json.loads((ROOT/"scripts/fixtures/district-v3.json").read_text())
-FACADES=("WallPlaster","WallWindow","WallDoor","WallBrick","WallBrickWindow")
+FACADES=("WallPlaster","WallWindow","WallDoor","WallBrick","WallBrickWindow","WallWindowFlat","WallWindowThin","WallGrid","WallBrickWindowFlat","WallBrickWindowThin")
 
 class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
@@ -85,7 +85,7 @@ class RenaissanceMapTests(unittest.TestCase):
             self.assertIn(part["asset"],S["ASSETS"])
             self.assertIs(part["collision"],False)
             self.assertTrue(-61<=part["location"][0]<=61 and -51<=part["location"][1]<=51)
-            self.assertTrue(0<=part["location"][2]<=15)
+            self.assertTrue(0<=part["location"][2]<=26)
 
     def test_every_dressed_street_face_has_continuous_modules(self):
         parts=S["plan"](LAYOUT)
@@ -111,6 +111,48 @@ class RenaissanceMapTests(unittest.TestCase):
             centre=((b["min"][0]+b["max"][0])/2,(b["min"][1]+b["max"][1])/2)
             x,y=part["location"][:2]
             self.assertGreater(exterior[0]*(x-centre[0])+exterior[1]*(y-centre[1]),0,part["name"])
+
+    def test_neighbouring_blocks_use_different_facade_families_and_every_family_appears(self):
+        styles=[S["style_for"](i) for i in range(15)]
+        self.assertEqual(set(styles),set(S["STYLES"]))
+        self.assertTrue(all(a!=b for a,b in zip(styles,styles[1:])))
+        used={p["asset"] for p in S["plan"](LAYOUT)}
+        for asset in ("WallGrid","WallWindowFlat","WallWindowThin","WallBrickWindowThin","ShuttersClosed","ShuttersFlat","BalconyCross"):
+            self.assertIn(asset,used)
+
+    def test_every_loft_has_a_stair_and_every_tower_a_roof_and_walls(self):
+        parts=S["plan"](LAYOUT)
+        stairs=[p for p in parts if p["name"].endswith("_Stairs")]
+        self.assertEqual(len(stairs),len(LAYOUT["lofts"]))
+        for stair,loft in zip(stairs,LAYOUT["lofts"]):
+            self.assertAlmostEqual(stair["location"][0],loft["stairFrom"][0],places=3)
+            self.assertAlmostEqual(stair["location"][1],loft["stairFrom"][1],places=3)
+            self.assertAlmostEqual(stair["scale"][2]*3.02,loft["floor"],places=2)
+        self.assertEqual(len(LAYOUT["towers"]),5)
+        for n,t in enumerate(LAYOUT["towers"]):
+            walls=[p for p in parts if p["name"].startswith(f"Maskyr_Renaissance_Tower{n}_") and p["asset"] in FACADES]
+            self.assertGreaterEqual(len(walls),8)
+            if t["style"] in (0,1):self.assertEqual(sum(p["name"]==f"Maskyr_Renaissance_Tower{n}_Roof" for p in parts),1)
+
+    def test_lofts_passages_towers_and_roofs_are_dressed_without_collision(self):
+        dressing=runpy.run_path(str(Path(__file__).with_name("piazza-dressing.py")))
+        parts=dressing["plan"](LAYOUT)
+        names={p["name"] for p in parts}
+        for k,_ in enumerate(LAYOUT["lofts"]):
+            for piece in ("Floor0","Ceiling","WallW_0","Lantern0"):self.assertIn(f"Maskyr_City_Loft{k:02d}_{piece}",names)
+            self.assertGreaterEqual(sum(p["name"].startswith(f"Maskyr_City_Loft{k:02d}_F") for p in parts),6,f"furniture in loft {k}")
+        self.assertEqual(len([p for p in parts if p["feature"]=="loft-light"]),2*len(LAYOUT["lofts"]))
+        for k,_ in enumerate(LAYOUT["passages"]):
+            for piece in ("Planks","RoofSlab","LowA","LowB","Lantern"):self.assertIn(f"Maskyr_City_Passage{k}_{piece}",names)
+        for n,_ in enumerate(LAYOUT["towers"]):self.assertIn(f"Maskyr_City_Tower{n}_CorniceX",names)
+        roofs={p["name"].split("_")[2] for p in parts if p["name"].startswith("Maskyr_City_Roof")}
+        self.assertGreaterEqual(len(roofs),9)
+        self.assertTrue(all(p["collision"] is False for p in parts))
+        for p in parts:self.assertLessEqual(p["center"][2]+p["size"][2]/2,22,p["name"])
+
+    def test_roof_materials_vary_between_buildings(self):
+        tones={c["tone"] for c in S["roof_caps"](LAYOUT) if c["kind"]=="block"}
+        self.assertGreaterEqual(len(tones),3)
 
     def test_roof_caps_cover_every_walkable_roof(self):
         caps=S["roof_caps"](LAYOUT)

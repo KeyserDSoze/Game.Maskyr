@@ -20,6 +20,19 @@ ASSETS={
     "Vine":"Prop_Vine1.fbx",
     "Wagon":"Prop_Wagon.fbx",
     "Stairs":"Stairs_Exterior_Straight.fbx",
+    "WallWindowFlat":"Wall_Plaster_Window_Wide_Flat.fbx",
+    "WallWindowThin":"Wall_Plaster_Window_Thin_Round.fbx",
+    "WallGrid":"Wall_Plaster_WoodGrid.fbx",
+    "WallBrickWindowFlat":"Wall_UnevenBrick_Window_Wide_Flat.fbx",
+    "WallBrickWindowThin":"Wall_UnevenBrick_Window_Thin_Round.fbx",
+    "ShuttersClosed":"WindowShutters_Wide_Round_Closed.fbx",
+    "ShuttersFlat":"WindowShutters_Wide_Flat_Open.fbx",
+    "BalconyCross":"Balcony_Cross_Straight.fbx",
+    "StairSimple":"Stair_Interior_Simple.fbx",
+    "StairSolid":"Stair_Interior_Solid.fbx",
+    "StairRails":"Stair_Interior_Rails.fbx",
+    "TowerRoof":"Roof_Tower_RoundTiles.fbx",
+    "PitchedRoof":"Roof_RoundTiles_4x4.fbx",
     "Border":"Prop_ExteriorBorder_Straight1.fbx",
 }
 # Measured after the UE FBX import: modules are 2 m wide on local X, the finished face
@@ -27,7 +40,7 @@ ASSETS={
 STOREY=3.12
 HOUSE_HALF=4.1
 PERIMETER=(-59.8,59.8,-49.8,49.8)
-BUDGET=4200
+BUDGET=4800
 # Quaternius plaster is a warm marble; per-building tints keep the city from reading as one stained colour.
 PALETTES=("Cream","Ochre","Rose","Sage","Stone")
 ROOF_TINTS=(0,1,2,3,4)
@@ -118,12 +131,44 @@ def visible(side,coord):
     axis_min,axis_max=(PERIMETER[2],PERIMETER[3]) if side in ("S","N") else (PERIMETER[0],PERIMETER[1])
     return not (abs(coord-axis_min)<.05 or abs(coord-axis_max)<.05)
 
+STYLES=("plaster","timber","brick","mixed","gabled")
+
+def style_for(index):
+    """Facade family of a block; neighbouring blocks always differ."""
+    return STYLES[(index*2+index//5)%5]
+
+def _facade(style,index,floor,floors,k):
+    """Wall module and matching shutter module for one bay; the shutter is None when the bay has no window."""
+    ground=floor==0
+    if style=="plaster":
+        window=k%2==1 if not ground else k%3==1
+        if ground and index%2==0:return ("WallBrickWindow" if window else "WallBrick"),None
+        if window:return "WallWindow",("Shutters" if k%4!=1 and not ground else None)
+        return ("WallGrid" if floor==floors-1 and index%2==0 else "WallPlaster"),None
+    if style=="timber":
+        window=k%3==1
+        if ground:return ("WallBrickWindowThin" if window else "WallBrick"),None
+        return ("WallWindowFlat" if window else "WallGrid"),("ShuttersFlat" if window else None)
+    if style=="brick":
+        window=k%2==1
+        if window:return ("WallBrickWindowThin" if k%4==3 and floor>0 else "WallBrickWindow"),("ShuttersClosed" if floor>0 else None)
+        return "WallBrick",None
+    if style=="mixed":
+        if ground:return ("WallBrickWindowFlat" if k%3==1 else "WallBrick"),None
+        window=k%2==1 if floor==1 else k%3!=0
+        if window:return ("WallWindowThin" if floor==1 else "WallWindowFlat"),("ShuttersClosed" if floor%2 else "ShuttersFlat")
+        return "WallPlaster",None
+    # gabled: plaster with flat windows, half-timbered top floor
+    window=k%2==0 if not ground else k%3==1
+    if floor==floors-1 and not ground:return ("WallWindowFlat" if window else "WallGrid"),("ShuttersFlat" if window else None)
+    if window:return "WallWindowFlat" if not ground else "WallWindow",("ShuttersFlat" if not ground else None)
+    return "WallPlaster",None
+
 def _block(parts,index,b,room=None):
     h=b["height"];floors=max(2,round(h/STOREY));scale_z=h/(floors*STOREY)
-    brick_ground=index%2==0
-    # Every third block is a brick house above the ground floor too, and every fourth wears a vine on its street face.
-    brick_upper=index%3==2
+    style=style_for(index)
     vine_block=index%4==2
+    balcony="BalconyCross" if index%2==1 else "Balcony"
     palette=palette_for(index)
     for side,exterior,lo,hi,coord in _sides(b):
         if not visible(side,coord):continue
@@ -137,31 +182,31 @@ def _block(parts,index,b,room=None):
                 # The doorway of the block's room: the module whose middle is the door.
                 door_axis=0 if side in ("S","N") else 1
                 shop=floor==0 and facing_street and room is not None and abs(mid-room["door"][door_axis])<step/2
-                window=floor>0 and k%2==1 or floor==0 and k%3==1
-                if shop:asset="WallDoor"
-                elif floor==0 and brick_ground:asset="WallBrickWindow" if window else "WallBrick"
-                elif brick_upper and floor>0:asset="WallBrickWindow" if window else "WallBrick"
-                else:asset="WallWindow" if window else "WallPlaster"
+                asset,shutter=_facade(style,index,floor,floors,k)
+                if shop:asset,shutter="WallDoor",None
                 _part(parts,f"B{index:02d}_{side}_{floor}_{k}",asset,
                     [anchor[0],anchor[1],floor*STOREY*scale_z],(0,facing(exterior),0),(scale_x,1,scale_z),"architecture",palette)
-                if window and floor>0 and k%4!=1:
-                    _part(parts,f"B{index:02d}_{side}_{floor}_{k}_S","Shutters",
+                if shutter:
+                    _part(parts,f"B{index:02d}_{side}_{floor}_{k}_S",shutter,
                         on_plane(anchor,exterior,0,floor*STOREY*scale_z),(0,facing(exterior),0),(scale_x,1,scale_z),"detail")
             if facing_street and vine_block and k%4==0:
                 _part(parts,f"B{index:02d}_{side}_{k}_Vine","Vine",on_plane(anchor,exterior,.4,.2,.06),(0,facing(exterior),0),category="detail")
             if facing_street and k%6==3:
-                _part(parts,f"B{index:02d}_{side}_{k}_Balcony","Balcony",on_plane(anchor,exterior,0,STOREY*scale_z,.04),
+                _part(parts,f"B{index:02d}_{side}_{k}_Balcony",balcony,on_plane(anchor,exterior,0,STOREY*scale_z,.04),
                     (0,facing(exterior),0),(scale_x,1,scale_z),"detail")
             # Low parapet along the walkable roof edge.
             _part(parts,f"B{index:02d}_{side}_{k}_Parapet","Border",on_plane(anchor,exterior,0,h,-.3),
                 (0,facing(exterior)+180,0),(scale_x,1,1),"roof")
 
+ROOF_KINDS=(None,"Limestone",None,"Sandstone",None,"Timber")
+
 def roof_caps(data):
-    """Thin terracotta terraces over every walkable roof; presentation only."""
+    """Thin terraces over every walkable roof: terracotta tile, pale stone, sandstone or a timber deck."""
     caps=[]
     for index,b in enumerate(data["buildings"]):
         (x0,z0),(x1,z1)=b["min"],b["max"]
         caps.append({"name":f"Maskyr_Renaissance_RoofCap_{index:02d}","kind":b["kind"],"tint":roof_tint_for(index),
+            "tone":ROOF_KINDS[(index*5+index//4)%len(ROOF_KINDS)] if b["kind"]=="block" else None,
             "center":[(x0+x1)/2,(z0+z1)/2,b["height"]+.03],"size":[x1-x0-.1,z1-z0-.1,.06]})
     return caps
 
@@ -195,6 +240,42 @@ def _ledge_rails(parts,data):
             anchor=(wall[0]+n[0]*.3+t[0]*sign*.5,wall[1]+n[1]*.3+t[1]*sign*.5)
             _part(parts,f"Ledge_{k:03d}_Side{s}","Balcony",on_plane(anchor,ext,0,l["height"],.04),(0,facing(ext),0),(.8,1,1),"detail")
 
+def _stairs(parts,data):
+    """Interior stairs from the ground room to every upper floor, standing on the authoritative stair path."""
+    kinds=("StairRails","StairSimple","StairSolid")
+    for k,loft in enumerate(data.get("lofts",[])):
+        n=loft["normal"];x0,z0=loft["stairFrom"];x1,z1=loft["stairTo"]
+        length=math.hypot(x1-x0,z1-z0);rise=loft["floor"]
+        _part(parts,f"Loft{k:02d}_Stairs",kinds[loft["kind"]%3],[x0,z0,0],(0,facing((-n[0],-n[1])),0),
+            (.78,length/4.55,rise/3.02),"interior")
+
+TOWER_SIDES=(("S",(0,-1)),("N",(0,1)),("W",(-1,0)),("E",(1,0)))
+
+def _towers(parts,data):
+    """Plastered turrets over the roof boxes, capped by a kit cone or pitched roof (style 2 is a battlemented top drawn elsewhere)."""
+    blocks=[i for i,b in enumerate(data["buildings"]) if b["kind"]=="block"]
+    for n,t in enumerate(data.get("towers",[])):
+        sx,sz=t["size"];base=t["baseHeight"];height=t["height"];ordinal=blocks.index(t["block"])
+        floors=max(1,round(height/STOREY));scale_z=height/(floors*STOREY);palette=palette_for(ordinal+2)
+        for side,exterior in TOWER_SIDES:
+            along_x=side in ("S","N")
+            length=sx if along_x else sz;count=max(1,round(length/2));step=length/count
+            for k in range(count):
+                mid=-length/2+(k+.5)*step
+                coord=(t["x"]+mid,t["z"]+exterior[1]*sz/2) if along_x else (t["x"]+exterior[0]*sx/2,t["z"]+mid)
+                for floor in range(floors):
+                    window=k==count//2 and (floor==floors-1 or floors==1)
+                    asset="WallWindowThin" if window else "WallGrid" if (n+floor)%2 else "WallPlaster"
+                    _part(parts,f"Tower{n}_{side}_{floor}_{k}",asset,[coord[0],coord[1],base+floor*STOREY*scale_z],
+                        (0,facing(exterior),0),(step/2,1,scale_z),"architecture",palette)
+        top=base+height;span=max(sx,sz)
+        if t["style"]==0:
+            s=(span+.5)/5.66
+            _part(parts,f"Tower{n}_Roof","TowerRoof",[t["x"],t["z"],top+.55*s],scale=(s,s,s),category="roof",palette=None)
+        elif t["style"]==1:
+            s=(span+.9)/5.5
+            _part(parts,f"Tower{n}_Roof","PitchedRoof",[t["x"],t["z"],top+.5*s],(0,45,0),(s*.8,s*.8,s),category="roof")
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
         raise ValueError("Unexpected district layout")
@@ -208,6 +289,8 @@ def plan(data):
     for index,b in enumerate(b for b in data["buildings"] if b["kind"]=="block"):
         _block(parts,index,b,rooms.get(data["buildings"].index(b)))
     _ledge_rails(parts,data)
+    _stairs(parts,data)
+    _towers(parts,data)
     for stack in chimneys(data):
         _part(parts,stack["name"].removeprefix("Maskyr_Renaissance_"),"Chimney",stack["location"],category="roof")
     _props(parts,data)

@@ -66,7 +66,7 @@ if($renaissance){
                 throw 'Renaissance texture evidence is stale; run -RebuildGraphics'
             }
         }
-        if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 17 -or @($evidence.assets.PSObject.Properties).Count -ne 17){throw 'Incomplete Renaissance kit evidence'}
+        if(@($evidence.sourceSha256.PSObject.Properties).Count -ne 30 -or @($evidence.assets.PSObject.Properties).Count -ne 30){throw 'Incomplete Renaissance kit evidence'}
     }
     if($needImport){RunDev @('import-renaissance-kit')}
     if(!(Test-Path $renaissanceReport -PathType Leaf)){throw 'Renaissance import evidence missing'}

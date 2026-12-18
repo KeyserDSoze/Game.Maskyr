@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory)][string]$GameExe,
     [string]$Output=(Join-Path $PSScriptRoot '../TestResults/Unreal/native-home'),
-    [ValidateRange(-1,7)][int]$Overview=-1
+    [ValidateRange(-1,13)][int]$Overview=-1
 )
 $ErrorActionPreference='Stop'
 $GameExe=(Resolve-Path $GameExe).Path

@@ -250,13 +250,17 @@ void AMaskyrPracticeView::CancelMenu()
 void AMaskyrPracticeView::MenuTick(double Now)
 {
     if(!IsValid(Stage))return;
-    if(bNativeGame&&OverviewPose>=0&&OverviewPose<8)
+    if(bNativeGame&&OverviewPose>=0&&OverviewPose<14)
     {
         // Review captures only: fixed aerial and street-level poses over the real packaged district.
         static const FVector Eyes[]={FVector(-6000,-5000,3200),FVector(6000,4800,3200),FVector(0,500,220),FVector(1800,0,220),
-            FVector(-828,-1450,170),FVector(0,2450,165),FVector(-2200,2300,620),FVector(-828,-2020,150)};
+            FVector(-828,-1450,170),FVector(0,2450,165),FVector(-2200,2300,620),FVector(-828,-2020,150),
+            FVector(1452,-2000,160),FVector(1452,-2500,520),FVector(-2000,-2700,170),FVector(-2000,-1200,1600),
+            FVector(-2240,-3440,530),FVector(-3800,-2200,530)};
         static const FVector Targets[]={FVector(0,0,300),FVector(0,0,300),FVector(0,2300,420),FVector(5500,0,420),
-            FVector(-828,-2400,120),FVector(0,3500,150),FVector(-2000,4000,1200),FVector(-828,-2700,130)};
+            FVector(-828,-2400,120),FVector(0,3500,150),FVector(-2000,4000,1200),FVector(-828,-2700,130),
+            FVector(1452,-2400,300),FVector(800,-4000,480),FVector(-2000,-3440,560),FVector(-3145,-3440,1250),
+            FVector(-1750,-3440,500),FVector(-2600,-4000,480)};
         SetActorLocationAndRotation(Eyes[OverviewPose],(Targets[OverviewPose]-Eyes[OverviewPose]).Rotation());
     }
     if(ReviewCaptureTick(Now))return;

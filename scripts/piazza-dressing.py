@@ -256,12 +256,243 @@ def _house_interiors(parts,data):
         box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber");box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,"Sage");box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
         box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,"Ochre");box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"PlasterCream","Sphere","interior-light")
 
+def _rect_minus(rect,hole):
+    """Axis-aligned rectangle (x0,x1,z0,z1) minus a hole, as up to four rectangles."""
+    x0,x1,z0,z1=rect;h0,h1,g0,g1=hole
+    h0,h1,g0,g1=max(h0,x0),min(h1,x1),max(g0,z0),min(g1,z1)
+    if h0>=h1 or g0>=g1:return [rect]
+    out=[(x0,h0,z0,z1),(h1,x1,z0,z1),(h0,h1,z0,g0),(h0,h1,g1,z1)]
+    return [r for r in out if r[1]-r[0]>.02 and r[3]-r[2]>.02]
+
+def _overlap(a,b,margin=0.0):
+    return a[0]-margin<b[1] and a[1]+margin>b[0] and a[2]-margin<b[3] and a[3]+margin>b[2]
+
+def _wall_run(parts,name,alongx,fixed,lo,hi,cuts,z0,z1,thickness,tone,feature="loft",lintel=True):
+    """Wall dressing along one side of a loft, opened where a passage leaves the building."""
+    segments=[];cursor=lo
+    for c in sorted(cuts):segments.append((cursor,c-1.2));cursor=c+1.2
+    segments.append((cursor,hi))
+    for i,(a,b) in enumerate(segments):
+        if b-a<.05:continue
+        mid=(a+b)/2;length=b-a
+        _part(parts,f"{name}_{i}",[mid,fixed,(z0+z1)/2] if alongx else [fixed,mid,(z0+z1)/2],
+            [length,thickness,z1-z0] if alongx else [thickness,length,z1-z0],tone,feature=feature)
+    if lintel:
+        for i,c in enumerate(sorted(cuts)):
+            _part(parts,f"{name}_Lintel{i}",[c,fixed,(z0+z1)/2+1.3] if alongx else [fixed,c,(z0+z1)/2+1.3],
+                [2.4,thickness,max(.2,(z1-z0)-2.6)] if alongx else [thickness,2.4,max(.2,(z1-z0)-2.6)],tone,feature=feature)
+
+def _loft_cuts(data,l):
+    """Door centres per side of a loft: west, east, south, north."""
+    cuts={"W":[],"E":[],"S":[],"N":[]}
+    for p in data.get("passages",[]):
+        across=(p["min"][1]+p["max"][1])/2 if p["alongX"] else (p["min"][0]+p["max"][0])/2
+        if p["from"]==l["surface"]:cuts["E" if p["alongX"] else "N"].append(across)
+        if p["to"]==l["surface"]:cuts["W" if p["alongX"] else "S"].append(across)
+    return cuts
+
+def _furniture(parts,name,kind,cx,cz,yaw,floor):
+    """One furniture group centred at (cx,cz); yaw 0 lays its long side along X."""
+    c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
+    def at(dx,dz):return cx+dx*c-dz*s,cz+dx*s+dz*c
+    def box(tag,dx,dz,z,sx,sz,sh,tone,shape="Cube"):
+        x,y=at(dx,dz);_part(parts,f"{name}_{tag}",[x,y,floor+z+sh/2],[sx,sz,sh],tone,shape,rotation=(0,yaw,0),feature="loft")
+    if kind=="bed":
+        box("Frame",0,0,.1,2.0,1.0,.35,"Timber");box("Mattress",0,0,.45,1.9,.92,.16,"PlasterCream")
+        box("Pillow",-.75,0,.61,.4,.6,.1,"Ochre");box("Blanket",.25,0,.61,1.1,.94,.06,"Terracotta");box("Head",-1.02,0,0,.08,1.0,1.0,"Timber")
+    elif kind=="wardrobe":
+        box("Body",0,0,0,1.2,.6,2.1,"Timber");box("Door",0,.31,.2,.05,.02,1.6,"Iron");box("Cornice",0,0,2.1,1.3,.7,.08,"Sandstone")
+    elif kind=="table":
+        box("Top",0,0,.74,1.6,.9,.06,"Timber")
+        for i,(dx,dz) in enumerate(((-.7,-.35),(.7,-.35),(-.7,.35),(.7,.35))):box(f"Leg{i}",dx,dz,0,.07,.07,.74,"Timber")
+        box("StoolA",-.4,.78,0,.36,.36,.45,"Timber","Cylinder");box("StoolB",.4,-.78,0,.36,.36,.45,"Timber","Cylinder")
+        box("Jug",.2,0,.8,.18,.18,.26,"Terracotta","Cylinder")
+    elif kind=="table_long":
+        box("Top",0,0,.76,3.2,.9,.07,"Timber");box("BenchA",0,.75,.4,3.0,.3,.06,"Timber");box("BenchB",0,-.75,.4,3.0,.3,.06,"Timber")
+        for i,dx in enumerate((-1.4,0,1.4)):box(f"Trestle{i}",dx,0,0,.1,.7,.76,"Timber")
+        for i,dx in enumerate((-1,0,1)):box(f"Mug{i}",dx,.1,.83,.14,.14,.16,"Terracotta","Cylinder")
+    elif kind=="chest":
+        box("Box",0,0,0,1.0,.5,.55,"Timber");box("Lid",0,0,.55,1.04,.54,.08,"Iron");box("Rug",0,.9,0,1.3,.9,.02,"Ochre")
+    elif kind=="barrel":
+        box("BarrelA",-.4,0,0,.75,.75,.95,"Timber","Cylinder");box("BandA",-.4,0,.5,.78,.78,.05,"Iron","Cylinder")
+        box("BarrelB",.45,.1,0,.7,.7,.9,"Timber","Cylinder");box("Crate",0,.75,0,.6,.6,.6,"Timber")
+    elif kind=="kitchen":
+        box("Counter",0,0,0,2.2,.7,.9,"Timber");box("Top",0,0,.9,2.3,.76,.06,"Sandstone");box("Hearth",1.4,0,0,.9,.8,1.0,"Limestone")
+        box("Pot",.2,0,.96,.34,.34,.3,"Iron","Cylinder");box("Shelf",-.2,-.3,1.6,1.8,.2,.05,"Timber")
+    else:
+        raise ValueError("Unknown furniture: "+kind)
+
+LOFT_SETS=(("table_long","barrel","table_long","barrel","chest"),
+           ("bed","wardrobe","bed","chest","wardrobe","bed"),
+           ("kitchen","table","bed","wardrobe","table","chest"))
+FURNITURE_FOOTPRINT={"bed":(2.2,1.2),"wardrobe":(1.4,.8),"table":(1.8,2.0),"table_long":(3.4,2.4),"chest":(1.3,1.7),"barrel":(1.6,1.4),"kitchen":(2.4,1.0)}
+
+def _lofts(parts,data):
+    boxes=data["boxes"]
+    for k,l in enumerate(data.get("lofts",[])):
+        x0,z0=l["min"];x1,z1=l["max"];fl=l["floor"];ce=l["ceiling"];n=l["normal"];t=(-n[1],n[0])
+        cuts=_loft_cuts(data,l)
+        # Plaster walls, a timber wainscot and a beamed ceiling.
+        for side,alongx,fixed,lo,hi in (("W",False,x0+.03,z0,z1),("E",False,x1-.03,z0,z1),("S",True,z0+.03,x0,x1),("N",True,z1-.03,x0,x1)):
+            _wall_run(parts,f"Loft{k:02d}_Wall{side}",alongx,fixed,lo,hi,cuts[side],fl,ce,.05,"PlasterCream")
+            _wall_run(parts,f"Loft{k:02d}_Panel{side}",alongx,fixed+(.03 if side in "WS" else -.03),lo,hi,cuts[side],fl,fl+1.0,.04,"Timber",lintel=False)
+        _part(parts,f"Loft{k:02d}_Ceiling",[(x0+x1)/2,(z0+z1)/2,ce-.02],[x1-x0,z1-z0,.04],"PlasterCream",feature="loft")
+        along_x=(x1-x0)>=(z1-z0)
+        span=(z1-z0) if along_x else (x1-x0);length=(x1-x0) if along_x else (z1-z0)
+        for i in range(int(length//3.0)):
+            pos=(x0 if along_x else z0)+1.5+i*3.0
+            _part(parts,f"Loft{k:02d}_Beam{i}",[pos,(z0+z1)/2,ce-.17] if along_x else [(x0+x1)/2,pos,ce-.17],
+                [.25,span,.25] if along_x else [span,.25,.25],"Timber",feature="loft")
+        # Floor planks with the stair well left open.
+        sx0,sz0=l["stairFrom"];sx1,sz1=l["stairTo"]
+        a=(sx0+n[0]*.9,sz0+n[1]*.9);b=(sx0-n[0]*4.7,sz0-n[1]*4.7)
+        well=(min(a[0],b[0])-(.7 if abs(t[0])>.5 else 0),max(a[0],b[0])+(.7 if abs(t[0])>.5 else 0),
+              min(a[1],b[1])-(.7 if abs(t[1])>.5 else 0),max(a[1],b[1])+(.7 if abs(t[1])>.5 else 0))
+        for i,r in enumerate(_rect_minus((x0,x1,z0,z1),well)):
+            _part(parts,f"Loft{k:02d}_Floor{i}",[(r[0]+r[1])/2,(r[2]+r[3])/2,fl+.015],[r[1]-r[0],r[3]-r[2],.03],"Timber",feature="loft")
+        # Rails along the open sides of the well.
+        for side,sign in (("A",1),("B",-1)):
+            off=.72*sign
+            p0=(sx0+t[0]*off+n[0]*.9,sz0+t[1]*off+n[1]*.9);p1=(sx1+t[0]*off,sz1+t[1]*off)
+            mid=((p0[0]+p1[0])/2,(p0[1]+p1[1])/2);ln=math.hypot(p1[0]-p0[0],p1[1]-p0[1])
+            _part(parts,f"Loft{k:02d}_Rail{side}",[mid[0],mid[1],fl+.95],[.06 if abs(n[0])<.5 else ln,.06 if abs(n[1])<.5 else ln,.06],"Timber",feature="loft")
+            for i in range(int(ln//1.0)+1):
+                f=i/max(1,int(ln//1.0))
+                _part(parts,f"Loft{k:02d}_Post{side}{i}",[p0[0]+(p1[0]-p0[0])*f,p0[1]+(p1[1]-p0[1])*f,fl+.48],[.08,.08,.96],"Timber","Cylinder",feature="loft")
+        # Partitions are real collision walls; draw them plastered with end posts.
+        partitions=[]
+        for bx in boxes:
+            c=bx["center"];s=bx["size"]
+            if abs(s[2]-(ce-fl))<.01 and min(s[0],s[1])<=.21 and abs(c[2]-(fl+ce)/2)<.01 and x0-.1<=c[0]<=x1+.1 and z0-.1<=c[1]<=z1+.1:
+                partitions.append((c[0]-s[0]/2,c[0]+s[0]/2,c[1]-s[1]/2,c[1]+s[1]/2))
+                _part(parts,f"Loft{k:02d}_Partition{len(partitions)}",c,s,"PlasterCream",feature="loft")
+                for e,(px,pz) in enumerate(((c[0]-(s[0]/2 if s[0]>s[1] else 0),c[1]-(s[1]/2 if s[1]>=s[0] else 0)),(c[0]+(s[0]/2 if s[0]>s[1] else 0),c[1]+(s[1]/2 if s[1]>=s[0] else 0)))):
+                    _part(parts,f"Loft{k:02d}_PartitionPost{len(partitions)}_{e}",[px,pz,(fl+ce)/2],[.2,.2,ce-fl],"Timber",feature="loft")
+        # Furniture along the walls, clear of partitions, doorways, the stair well and each other.
+        blocked=[(r[0]-.6,r[1]+.6,r[2]-.6,r[3]+.6) for r in partitions]+[(well[0]-.9,well[1]+.9,well[2]-.9,well[3]+.9)]
+        for side,cs in cuts.items():
+            for c in cs:
+                blocked.append((x0,x0+2.6,c-1.9,c+1.9) if side=="W" else (x1-2.6,x1,c-1.9,c+1.9) if side=="E" else
+                    (c-1.9,c+1.9,z0,z0+2.6) if side=="S" else (c-1.9,c+1.9,z1-2.6,z1))
+        placed=[];kinds=LOFT_SETS[l["kind"]];count=0;target=9
+        step=max(3.4,2*(length+span)/target)
+        walls=((x0,x1,z0,1,0),(x0,x1,z1,-1,0),(z0,z1,x0,1,90),(z0,z1,x1,-1,90))
+        for lo,hi,wall,sign,yaw in walls:
+            pos=lo+2.0
+            while pos<hi-2.0 and count<target:
+                kind=kinds[count%len(kinds)]
+                fw,fd=FURNITURE_FOOTPRINT[kind];off=wall+sign*(fd/2+.15)
+                cx,cz=(pos,off) if yaw==0 else (off,pos)
+                hx,hz=(fw/2,fd/2) if yaw==0 else (fd/2,fw/2)
+                rect=(cx-hx,cx+hx,cz-hz,cz+hz)
+                if rect[0]>=x0+.05 and rect[1]<=x1-.05 and rect[2]>=z0+.05 and rect[3]<=z1-.05 and not any(_overlap(rect,o) for o in blocked+placed):
+                    _furniture(parts,f"Loft{k:02d}_F{count}",kind,cx,cz,yaw,fl)
+                    placed.append(rect);count+=1
+                pos+=step
+        # Two lanterns with real lights, away from the walls.
+        for i,f in enumerate((.3,.7)):
+            lx=x0+(x1-x0)*(f if along_x else .5);lz=z0+(z1-z0)*(.5 if along_x else f)
+            _part(parts,f"Loft{k:02d}_LanternChain{i}",[lx,lz,ce-.35],[.03,.03,.7],"Iron","Cylinder",feature="loft")
+            _part(parts,f"Loft{k:02d}_Lantern{i}",[lx,lz,ce-.8],[.34,.34,.34],"PlasterCream","Sphere",feature="loft-light")
+
+def _passages(parts,data):
+    """Timber-floored, plastered and tiled galleries over the street, with window openings along both sides."""
+    for k,p in enumerate(data.get("passages",[])):
+        fl=p["height"];x0,z0=p["min"];x1,z1=p["max"]
+        ax=p["alongX"];length=(x1-x0) if ax else (z1-z0);cx=(x0+x1)/2;cz=(z0+z1)/2
+        def part(tag,dl,da,z,sl,sa,sh,tone,shape="Cube"):
+            _part(parts,f"Passage{k}_{tag}",[cx+dl,cz+da,z] if ax else [cx+da,cz+dl,z],[sl,sa,sh] if ax else [sa,sl,sh],tone,shape,feature="passage")
+        part("Under",0,0,fl-.15,length+.4,2.9,.3,"Timber");part("Planks",0,0,fl+.015,length+1.0,2.6,.03,"Timber")
+        for i in range(int(length//1.0)):
+            off=-length/2+.5+i
+            part(f"Joist{i}",off,0,fl-.36,.18,3.0,.2,"Timber")
+            part(f"Corbel{i}",off,1.5,fl-.5,.16,.5,.3,"Timber")
+            part(f"CorbelB{i}",off,-1.5,fl-.5,.16,.5,.3,"Timber")
+        windows=max(1,int(length//2.4));gap=length/windows
+        for side,sign in (("A",1),("B",-1)):
+            a=sign*1.3
+            part(f"Low{side}",0,a,fl+.55,length,.2,1.1,"PlasterCream");part(f"High{side}",0,a,fl+2.45,length,.2,.7,"PlasterCream")
+            part(f"Sill{side}",0,a,fl+1.12,length,.3,.06,"Limestone")
+            for w in range(windows+1):part(f"Pier{side}{w}",-length/2+w*gap,a,fl+1.6,.28 if 0<w<windows else .5,.26,1.0,"Timber")
+            part(f"Beam{side}",0,a,fl+2.82,length+.2,.28,.14,"Timber")
+        part("RoofSlab",0,0,fl+3.0,length+1.2,3.6,.32,"RoofTile");part("RoofRidge",0,0,fl+3.3,length+.8,1.8,.24,"RoofTile")
+        part("Fascia",0,1.75,fl+2.9,length+1.2,.12,.22,"Timber");part("FasciaB",0,-1.75,fl+2.9,length+1.2,.12,.22,"Timber")
+        part("Lantern",0,0,fl+2.2,.3,.3,.3,"PlasterCream","Sphere");part("LanternChain",0,0,fl+2.65,.03,.03,.5,"Iron","Cylinder")
+
+def _towers(parts,data):
+    """Cornice bands, battlements and flags that finish each tower; the kit supplies walls and cone or pitched roofs."""
+    for n,t in enumerate(data.get("towers",[])):
+        sx,sz=t["size"];top=t["baseHeight"]+t["height"];x,z=t["x"],t["z"]
+        _part(parts,f"Tower{n}_CorniceX",[x,z,top-.05],[sx+.5,sz+.5,.2],"Limestone",feature="tower")
+        _part(parts,f"Tower{n}_Plinth",[x,z,t["baseHeight"]+.15],[sx+.4,sz+.4,.3],"Sandstone",feature="tower")
+        if t["style"]==2:
+            for side,(ux,uz) in enumerate(((1,0),(-1,0),(0,1),(0,-1))):
+                length=sz if ux else sx
+                for i in range(int(length//.9)):
+                    off=-length/2+.45+i*.9
+                    px=x+ux*(sx/2+.1)+(0 if ux else off);pz=z+uz*(sz/2+.1)+(off if ux else 0)
+                    _part(parts,f"Tower{n}_Merlon{side}_{i}",[px,pz,top+.3],[.5,.5,.6],"Limestone",feature="tower")
+            _part(parts,f"Tower{n}_Pole",[x,z,top+1.8],[.08,.08,3.6],"Timber","Cylinder",feature="tower")
+            _part(parts,f"Tower{n}_Flag",[x+.55,z,top+3.1],[1.0,.03,.6],"Terracotta",feature="tower")
+
+ROOF_STYLES=("garden","laundry","canopy","bunting","pergola","plain")
+
+def _roofs(parts,data):
+    """Different furnishing for every roof, placed clear of chimneys, towers and edges; all collision-free and either flat or above head height."""
+    blocks=[(i,b) for i,b in enumerate(data["buildings"]) if b["kind"]=="block"]
+    solids=[(c["center"][0]-c["size"][0]/2,c["center"][0]+c["size"][0]/2,c["center"][1]-c["size"][1]/2,c["center"][1]+c["size"][1]/2)
+        for c in data["boxes"] if c["center"][2]-c["size"][2]/2>=5 and c["size"][2]<=6 and abs(c["size"][0]-1)<.01 and abs(c["size"][1]-1)<.01 or
+        c["center"][2]-c["size"][2]/2>=6.5 and c["size"][2]<=5.5 and c["size"][0]<=5.1 and c["size"][1]<=5.1]
+    for ordinal,(index,b) in enumerate(blocks):
+        style=ROOF_STYLES[(ordinal*5+1)%len(ROOF_STYLES)]
+        if style=="plain":continue
+        h=b["height"];(x0,z0),(x1,z1)=b["min"],b["max"]
+        spots=[(fx,.08+.04*j) for j in range(22) for fx in (.5,.3,.7,.2,.8,.4,.6)]
+        for fx,fz in spots:
+            cx=x0+(x1-x0)*fx;cz=z0+(z1-z0)*fz
+            zone=(cx-3.4,cx+3.4,cz-2.6,cz+2.6)
+            if zone[0]<x0+2.5 or zone[1]>x1-2.5 or zone[2]<z0+2.5 or zone[3]>z1-2.5:continue
+            if any(_overlap(zone,s,1.0) for s in solids):continue
+            break
+        else:continue
+        def P(tag,dx,dz,z,sx,sz,sh,tone,shape="Cube",rot=(0,0,0)):
+            _part(parts,f"Roof{ordinal:02d}_{tag}",[cx+dx,cz+dz,h+z+sh/2],[sx,sz,sh],tone,shape,rotation=rot,feature="roof-garden")
+        if style=="garden":
+            for i,dz in enumerate((-1.6,0,1.6)):
+                P(f"Bed{i}",0,dz,0,3.6,.8,.4,"Terracotta");P(f"Soil{i}",0,dz,.4,3.4,.7,.04,"Timber")
+                for j,dx in enumerate((-1.2,0,1.2)):P(f"Bush{i}{j}",dx,dz,.44,.8,.8,.7,"Sage","Sphere")
+            P("PostA",-3.0,0,0,.14,.14,2.4,"Timber","Cylinder");P("PostB",3.0,0,0,.14,.14,2.4,"Timber","Cylinder");P("Arch",0,0,2.4,6.2,.16,.14,"Timber")
+        elif style=="laundry":
+            for line,dz in enumerate((-1.0,1.0)):
+                P(f"PostA{line}",-3.0,dz,0,.12,.12,2.5,"Timber","Cylinder");P(f"PostB{line}",3.0,dz,0,.12,.12,2.5,"Timber","Cylinder")
+                P(f"Line{line}",0,dz,2.4,6.0,.02,.02,"Iron")
+                for i,tone in enumerate(("PlasterCream","Terracotta","Ochre","Sage","PlasterCream","Terracotta")):
+                    P(f"Cloth{line}_{i}",-2.4+i*.95,dz,1.5,.7,.03,.9,tone)
+        elif style=="canopy":
+            for i,(dx,dz) in enumerate(((-2.8,-2.0),(2.8,-2.0),(-2.8,2.0),(2.8,2.0))):P(f"Post{i}",dx,dz,0,.12,.12,2.6,"Timber","Cylinder")
+            for i in range(6):P(f"Stripe{i}",-2.5+i*1.0,0,2.6,.98,4.8,.05,("Terracotta","PlasterCream")[i%2])
+            P("Table",0,0,0,1.8,.9,.78,"Timber");P("StoolA",-.6,1.0,0,.4,.4,.45,"Timber","Cylinder");P("StoolB",.6,-1.0,0,.4,.4,.45,"Timber","Cylinder")
+            P("Rug",0,0,0,3.4,2.6,.02,"Ochre")
+        elif style=="bunting":
+            for end,dx in enumerate((-3.2,3.2)):P(f"Pole{end}",dx,0,0,.1,.1,3.6,"Timber","Cylinder")
+            P("Cord",0,0,3.3,6.4,.02,.02,"Iron")
+            for i in range(9):
+                f=(i+.5)/9;sag=.5*math.sin(math.pi*f)
+                P(f"Flag{i}",-3.2+f*6.4,0,3.1-sag,.3,.03,.34,("Terracotta","Ochre","Sage","PlasterCream")[i%4])
+            P("Banner",3.2,.5,3.0,.04,1.0,.9,"Terracotta")
+        else:  # pergola
+            for i,(dx,dz) in enumerate(((-3.0,-2.2),(3.0,-2.2),(-3.0,2.2),(3.0,2.2),(0,-2.2),(0,2.2))):P(f"Post{i}",dx,dz,0,.16,.16,2.6,"Timber","Cylinder")
+            for i in range(7):P(f"Rafter{i}",-3.0+i,0,2.6,.14,4.8,.12,"Timber")
+            for i in range(3):P(f"Leaves{i}",-2.0+i*2.0,0,2.72,1.4,3.0,.1,"Sage")
+            P("Bench",0,1.8,0,2.6,.5,.45,"Timber")
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
     _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_cornices(parts,data);_house_interiors(parts,data)
+    _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
-    if len(parts)>2600:raise ValueError("Piazza dressing budget exceeded")
+    if len(parts)>4600:raise ValueError("Piazza dressing budget exceeded")
     return parts

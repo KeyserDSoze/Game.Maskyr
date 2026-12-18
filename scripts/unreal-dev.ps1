@@ -247,7 +247,7 @@ switch($Action){
             if(!(Test-Path $result)){throw 'Renaissance import evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
             if($e.version -ne 3 -or $e.artRevision -ne 8 -or $e.license -ne 'CC0-1.0' -or @($e.materials).Count -ne 10 -or
-                @($e.assets.PSObject.Properties).Count -ne 17 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
+                @($e.assets.PSObject.Properties).Count -ne 30 -or !$e.packId){throw 'Invalid Renaissance import evidence'}
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }
     'dress-vertical' {
@@ -273,15 +273,15 @@ switch($Action){
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 25 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
-               $e.interiorLights -ne (@($district.rooms).Count+4)){
+               $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count)){
                 throw 'Invalid piazza dressing evidence'
             }
-            if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 17 -or
+            if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 30 -or
                $e.renaissance.climbAccents -ne 8 -or $e.renaissance.chimneys -ne 32 -or @($e.renaissance.palettes).Count -ne 5 -or
-               $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4200)){
+               $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4800)){
                 throw 'Invalid Renaissance presentation evidence'
             }
-            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 8500){throw 'Invalid dressing evidence'}
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 9500){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {

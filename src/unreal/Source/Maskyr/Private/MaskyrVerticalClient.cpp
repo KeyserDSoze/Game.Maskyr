@@ -86,6 +86,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
         const bool bDrop=Kind==TEXT("drop");
+        // A long, shallow, wall-less link is an interior stair: bodies walk it instead of playing the climb clip.
+        const bool bStairs=(bClimb||bDrop)&&FMath::Abs(End[2]-N[2])>=2.0&&FVector2D::Distance(FVector2D(N[0],N[1]),FVector2D(End[0],End[1]))>=3.0;
         FVector2D Outward=FVector2D::ZeroVector;
         const TArray<TSharedPtr<FJsonValue>>* Out=nullptr;
         if(O->TryGetArrayField(TEXT("outward"),Out)&&Out&&Out->Num()==2&&(*Out)[0].IsValid()&&(*Out)[1].IsValid())
@@ -93,7 +95,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const FVector2D Candidate((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
             if(!Candidate.ContainsNaN()&&Candidate.SizeSquared()>.9&&Candidate.SizeSquared()<1.1)Outward=Candidate;
         }
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward});
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero()});
     }
     return true;
 }
@@ -424,8 +426,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     V->Rotation=FQuat::Slerp(V->Rotation,ToWall,FMath::Clamp(Dt*12.f,0.f,1.f)).GetNormalized();
                 }
             }
-            // A traversal that loses height is a drop (or a let-go), not a climb.
-            const FString Motion=B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
+            // A traversal that loses height is a drop (or a let-go), not a climb; on a stair the body simply walks.
+            bool bOnStairs=false;
+            if(B.Motion==TEXT("traversing"))
+                for(const auto& L:VerticalLinks)
+                {
+                    if(!L.bStairs)continue;
+                    const FVector2D A(L.Entry.X,L.Entry.Y),E(L.Exit.X,L.Exit.Y),P(B.Position.X,B.Position.Y),D=E-A;
+                    const double T=FMath::Clamp(FVector2D::DotProduct(P-A,D)/FMath::Max(D.SizeSquared(),.01),0.,1.);
+                    if(FVector2D::Distance(P,A+D*T)<=1.2&&B.Position.Z>=FMath::Min(L.Entry.Z,L.Exit.Z)-.5&&B.Position.Z<=FMath::Max(L.Entry.Z,L.Exit.Z)+.5)
+                    {bOnStairs=true;break;}
+                }
+            const FString Motion=bOnStairs?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
                 if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw)){Fail();return;}

@@ -225,23 +225,25 @@ def roof_instance(tint,size):
 # Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
 interior_lights=0
 for p in parts:
-    if p.get("feature")!="interior-light":continue
+    if p.get("feature") not in ("interior-light","loft-light"):continue
+    loft=p["feature"]=="loft-light"
     light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
     if not light:raise RuntimeError("Interior light spawn failed")
     light.set_actor_label("Maskyr_City_Light_%02d"%interior_lights)
     light.set_actor_enable_collision(False)
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    component.set_editor_property("intensity",450.0)
+    component.set_editor_property("intensity",70.0 if loft else 450.0)
     component.set_editor_property("attenuation_radius",700.0)
     component.set_editor_property("light_color",unreal.Color(255,168,92,255))
-    component.set_editor_property("cast_shadows",True)
+    component.set_editor_property("cast_shadows",not loft)
     interior_lights+=1
 for p in parts:
     floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2
     spawn(p["name"],meshes[p["shape"]],p["center"],p["size"],p["rotation"],instance(p["tone"],p["size"],floor),shadow=p["size"][2]>.1)
 for cap in caps:
-    spawn(cap["name"],meshes["Cube"],cap["center"],cap["size"],(0,0,0),roof_instance(cap["tint"],cap["size"]),shadow=False)
+    material=instance(cap["tone"],cap["size"],True) if cap.get("tone") else roof_instance(cap["tint"],cap["size"])
+    spawn(cap["name"],meshes["Cube"],cap["center"],cap["size"],(0,0,0),material,shadow=False)
 for p in kit_parts:
     mesh=kit_meshes[kit_planner["ASSETS"][p["asset"]]]
     component=spawn(p["name"],mesh,p["location"],p["scale"],p["rotation"],shadow=p["category"]!="interior")
