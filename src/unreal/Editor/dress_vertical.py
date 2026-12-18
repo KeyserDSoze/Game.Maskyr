@@ -309,6 +309,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,
     "facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
+    "facadeGripCount":facade_plan["gripCount"],
+    "facadeGripCourses":sum(p["feature"]=="grip-course" for p in facade_plan["parts"]),
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
@@ -318,7 +320,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
         "arcadePillars":sum("PillarShaft" in p["name"] for p in parts),
         "marketStalls":sum("StallTable" in p["name"] for p in parts),
         "fountainRims":sum(p.get("feature")=="fountain-rim" for p in parts),
-        "routeCourses":sum(p.get("feature")=="route-course" for p in parts),
+
         "speakerPlatforms":sum(p.get("feature")=="speaker-platform" for p in parts),
         "stallGoods":sum(p.get("feature")=="stall-goods" for p in parts)},
     "renaissance":{"active":bool(kit_evidence),"packId":kit_evidence["packId"] if kit_evidence else None,

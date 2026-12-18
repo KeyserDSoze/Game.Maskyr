@@ -51,3 +51,12 @@ Collision-free city primitives are grouped by shape, material density and shadow
 setting. The fixture groups approximately 4,400 decorations into fewer than 120
 hierarchical instance actors. Roof caps and imported kit modules remain separate.
 The actual frame-time benefit and culling behavior require native profiling.
+
+## Architectural grip edges
+
+Facade revision 2 aligns dressed-stone courses to the authoritative grip heights.
+The courses run along the wall and stop at doors, bridge openings and window
+surrounds. Windows are placed clear of the grip edges. Separate route pegs,
+vertical route pilasters and kit climb markers have been removed. Collision and
+traversal remain unchanged. Review the edges at close range and during climbs in
+the native client to confirm their visual alignment.

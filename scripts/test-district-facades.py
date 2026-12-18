@@ -43,6 +43,17 @@ class FacadeTests(unittest.TestCase):
             self.assertTrue(F["route_clear"](p["center"],LAYOUT))
             self.assertGreater(p["rect"][2],2.5)
 
+    def test_grips_are_part_of_continuous_stone_courses(self):
+        courses=[p for p in self.plan["parts"] if p["feature"]=="grip-course"]
+        self.assertGreater(len(courses),20)
+        for h in LAYOUT["handholds"]:
+            nx,nz=h["normal"];u=h["x"] if nz else h["z"]
+            matches=[p for p in courses if abs(p["rect"][3]-h["height"])<.002
+                and p["rect"][0]-.01<=u<=p["rect"][1]+.01
+                and abs(p["center"][0]-h["x"] if nx else p["center"][1]-h["z"])<.5]
+            self.assertTrue(matches,h)
+        self.assertTrue(all(not p["collision"] for p in courses))
+
     def test_corner_stones_and_ground_floor_grilles(self):
         parts=self.plan["parts"]
         corners=[p for p in parts if p["feature"]=="corner-stone"]

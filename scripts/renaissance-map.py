@@ -81,16 +81,6 @@ def on_plane(anchor,exterior,along,z=0.0,depth=0.0):
     return [anchor[0]+along*math.cos(yaw)+depth*exterior[0],
             anchor[1]+along*math.sin(yaw)+depth*exterior[1],z]
 
-def _house(parts,prefix,cx,dz):
-    # The chimney stacks are authoritative obstacles exported with the layout; see plan().
-    # The authored climb link runs beside the +X wall: show beams, a ledge and vegetation along it.
-    climb=(cx+HOUSE_HALF,dz)
-    for z in (0.42,3.54):
-        _part(parts,f"{prefix}_Climb_{str(z).replace('.','_')}","Support",on_plane(climb,(1,0),0,z,.25),
-            (0,facing((1,0)),0),category="climb")
-    _part(parts,f"{prefix}_ClimbLedge","Balcony",on_plane(climb,(1,0),0,3.0,.04),(0,facing((1,0)),0),category="climb")
-    _part(parts,f"{prefix}_ClimbVine","Vine",on_plane(climb,(1,0),-.9,3.2,.06),(0,facing((1,0)),0),category="climb")
-
 ROOF_KINDS=(None,"Limestone",None,"Sandstone",None,"Timber")
 
 def roof_caps(data):
@@ -166,9 +156,6 @@ def plan(data):
     parts=[]
     houses=sorted((b for b in data["buildings"] if b["kind"]=="house"),key=lambda b:b["min"][0])
     if len(houses)!=2:raise ValueError("Two enterable houses required")
-    for prefix,house in zip(("West","East"),houses):
-        cx=(house["min"][0]+house["max"][0])/2;dz=(house["min"][1]+house["max"][1])/2
-        _house(parts,prefix,cx,dz)
     _stairs(parts,data)
     _towers(parts,data)
     for stack in chimneys(data):

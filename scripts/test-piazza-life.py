@@ -11,17 +11,9 @@ DRESS=runpy.run_path(str(ROOT/"scripts/piazza-dressing.py"))
 KIT=runpy.run_path(str(ROOT/"scripts/renaissance-map.py"))
 
 class PiazzaLifeTests(unittest.TestCase):
-    def test_routes_have_continuous_stonework_instead_of_isolated_pegs(self):
+    def test_routes_do_not_add_separate_grip_markers(self):
         parts=DRESS["plan"](LAYOUT)
-        self.assertFalse(any(p["feature"]=="handhold" for p in parts))
-        courses=[p for p in parts if p["feature"]=="route-course"]
-        pilasters=[p for p in parts if p["feature"]=="route-pilaster"]
-        self.assertEqual(len(courses),len(LAYOUT["handholds"]))
-        self.assertGreater(len(pilasters),0)
-        for h in LAYOUT["handholds"]:
-            self.assertTrue(any(abs(p["center"][2]-h["height"])<.001 and
-                abs(p["center"][0]-h["x"])<.35 and abs(p["center"][1]-h["z"])<.35 for p in courses))
-        self.assertTrue(all(not p["collision"] for p in courses+pilasters))
+        self.assertFalse(any(p["feature"] in ("handhold","route-course","route-pilaster") for p in parts))
 
     def test_ledges_have_floors_and_brackets_without_duplicate_cornices(self):
         parts=DRESS["plan"](LAYOUT)

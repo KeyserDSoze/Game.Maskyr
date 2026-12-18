@@ -5,7 +5,7 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=1
+VERSION=2
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -43,11 +43,29 @@ def clear_of_routes(point,segments,radius=2.0):
 def route_clear(point,data):
     return clear_of_routes(point,route_segments(data))
 
+def face_grips(data):
+    """Match each authoritative grip to its architectural wall plane."""
+    result={}
+    for hold in data["handholds"]:
+        nx,nz=hold["normal"];x,z=hold["x"],hold["z"];candidates=[]
+        for index,building in enumerate(data["buildings"]):
+            for si,(side,lo,hi,plane) in enumerate(faces(building)):
+                if NORMAL[si]!=(nx,nz):continue
+                u=x if si<2 else z
+                distance=abs((z if si<2 else x)-plane)
+                if lo-.3<=u<=hi+.3:candidates.append((distance,index,side,plane,u))
+        if not candidates:raise ValueError("Grip has no facade")
+        distance,index,side,plane,u=min(candidates)
+        if distance>.25 or not visible(side,plane):raise ValueError("Grip is outside the visible facade")
+        result.setdefault((index,side),[]).append((u,hold["height"]))
+    return result
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("District v3 required")
     parts=[];face_list=[];openings=[]
     routes=route_segments(data)
+    grips=face_grips(data)
     rooms={r["block"]:r for r in data["rooms"]}
     for index,b in enumerate(data["buildings"]):
         height=b["height"]
@@ -56,6 +74,8 @@ def plan(data):
             si=SIDES.index(side);nx,nz=NORMAL[si];along_x=si<2
             face_list.append({"building":index,"side":side,"range":[lo,hi],"height":height})
             holes=[]
+            wall_grips=grips.get((index,side),[])
+            window_areas=[]
             if index in rooms and b["street"]==STREET[si]:
                 r=rooms[index];u=r["door"][0 if along_x else 1]
                 holes.append([u-1.2,u+1.2,0,r["height"]])
@@ -137,6 +157,9 @@ def plan(data):
                     extent=1.13 if shutters else .77
                     area=[u-extent,u+extent,bottom-.18,top+.30]
                     if area[0]<lo+.85 or area[1]>hi-.85 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes):continue
+                    # Keep glazing and shutters away from the stone edges used for traversal.
+                    if any(intersects(area,[gu-.5,gu+.5,gh-.22,gh+.10]) for gu,gh in wall_grips):continue
+                    window_areas.append(area)
                     arch=floor>0 and (index+si)%3==0
                     if arch:
                         # Stepped voussoirs and a keystone form a shallow arched head.
@@ -192,6 +215,25 @@ def plan(data):
                             add([a,c,bottom+.02,top-.02],.15,.10,tone,"shutter")
                             for h in (.28,.80,1.30):
                                 add([a+.025,c-.025,bottom+h,bottom+h+.045],.215,.045,"Sandstone" if index%5==0 else tone,"shutter-rail")
+            # Continuous dressed-stone courses form the grip edges. Break the
+            # courses around openings and window surrounds on the same facade.
+            for height in sorted({round(h,3) for _,h in wall_grips}):
+                pieces=[[lo+.015,hi-.015,height-.20,height]]
+                for obstacle in holes+window_areas:
+                    pieces=[piece for rect in pieces for piece in subtract(rect,obstacle)
+                        if piece[1]-piece[0]>1e-5 and piece[3]-piece[2]>1e-5]
+                for piece in pieces:
+                    if any(abs(h-height)<.002 and piece[0]-.01<=u<=piece[1]+.01 for u,h in wall_grips):
+                        add(piece,.15,.30,"Limestone","grip-course")
+    courses={}
+    for part in parts:
+        if part["feature"]=="grip-course":
+            courses.setdefault((part["building"],part["side"]),[]).append(part["rect"])
+    for wall,anchors in grips.items():
+        for u,height in anchors:
+            if not any(a-.01<=u<=b+.01 and abs(top-height)<.002
+                       for a,b,_,top in courses.get(wall,[])):
+                raise ValueError("Uncovered facade grip")
     if len(parts)>20000 or len({p["name"] for p in parts})!=len(parts):
         raise ValueError("Facade budget or name collision")
-    return {"faces":face_list,"openings":openings,"parts":parts}
+    return {"faces":face_list,"openings":openings,"parts":parts,"gripCount":sum(map(len,grips.values()))}

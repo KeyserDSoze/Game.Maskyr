@@ -44,6 +44,9 @@ class RenaissanceMapTests(unittest.TestCase):
         self.assertFalse(any(p["name"].startswith("Maskyr_Renaissance_B") for p in parts))
         self.assertFalse(any(p["name"].startswith(("Maskyr_Renaissance_West_Front","Maskyr_Renaissance_East_Front")) for p in parts))
 
+    def test_kit_has_no_separate_climb_markers(self):
+        self.assertFalse(any(p["category"]=="climb" for p in S["plan"](LAYOUT)))
+
     def test_kit_does_not_cover_climbable_ledges_with_railings(self):
         self.assertFalse(any(p["name"].startswith("Maskyr_Renaissance_Ledge_") for p in S["plan"](LAYOUT)))
 
@@ -56,7 +59,7 @@ class RenaissanceMapTests(unittest.TestCase):
                 self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
         lights=[p for p in parts if p["feature"]=="interior-light"]
         self.assertEqual(len(lights),len(LAYOUT["rooms"])+2*2)
-        self.assertEqual(len([p for p in parts if p["feature"]=="route-course"]),len(LAYOUT["handholds"]))
+        self.assertFalse(any(p["feature"] in ("route-course","route-pilaster") for p in parts))
         self.assertEqual(len([p for p in parts if p["name"].startswith("Maskyr_City_BridgeDeck_")]),len(LAYOUT["bridges"]))
 
     def test_crates_stand_on_every_authoritative_crate_prop(self):

@@ -260,37 +260,6 @@ def _ledges(parts,data):
             bx=l["x"]+t[0]*sign*1.2;bz=l["z"]+t[1]*sign*1.2
             _part(parts,f"LedgeBracket_{k:03d}_{s}",[bx,bz,h-.55],[.14 if tangent_is_x else 1.2,1.2 if tangent_is_x else .14,.6],"Timber",feature="ledge")
 
-def _handholds(parts,data):
-    # Staggered grips sit on continuous masonry pilasters. Group by wall plane
-    # and tangent coordinate so the routes read as architectural stonework.
-    planes={}
-    for hold in data.get("handholds",[]):
-        nx,nz=hold["normal"];x,z=hold["x"],hold["z"]
-        key=(nx,nz,round(x*nx+z*nz,2))
-        planes.setdefault(key,[]).append((x*(-nz)+z*nx,hold))
-    serial=0
-    for (nx,nz,_),items in sorted(planes.items()):
-        groups=[]
-        for u,h in sorted(items,key=lambda pair:pair[0]):
-            if not groups or u-groups[-1][0][0]>.65:groups.append([])
-            groups[-1].append((u,h))
-        for group in groups:
-            lo,hi=min(u for u,_ in group),max(u for u,_ in group)
-            heights=[h["height"] for _,h in group]
-            sample=group[0][1];u0=sample["x"]*(-nz)+sample["z"]*nx
-            mid=(lo+hi)/2
-            x=sample["x"]+(mid-u0)*(-nz)-nx*.07
-            z=sample["z"]+(mid-u0)*nx-nz*.07
-            size=[.08 if nx else .86,.08 if nz else .86,max(heights)-min(heights)+.7]
-            _part(parts,f"RoutePilaster_{serial}",[x,z,(min(heights)+max(heights))/2],size,
-                  "Sandstone",feature="route-pilaster")
-            serial+=1
-            for _,h in group:
-                size=[.24 if nx else .92,.24 if nz else .92,.14]
-                _part(parts,f"RouteCourse_{serial}",[h["x"]-nx*.02,h["z"]-nz*.02,h["height"]],size,
-                      "Limestone",feature="route-course")
-                serial+=1
-
 def _bridges(parts,data):
     for k,b in enumerate(data.get("bridges",[])):
         (x0,z0),(x1,z1)=b["min"],b["max"];h=b["height"];cx=(x0+x1)/2;cz=(z0+z1)/2;sx=x1-x0;sz=z1-z0
@@ -555,7 +524,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_house_interiors(parts,data)
+    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
