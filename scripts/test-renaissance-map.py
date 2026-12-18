@@ -14,8 +14,8 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),107)
-        self.assertEqual(len(LAYOUT["links"]),118)
+        self.assertEqual(len(LAYOUT["boxes"]),385)
+        self.assertEqual(len(LAYOUT["links"]),549)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
 
@@ -42,6 +42,31 @@ class RenaissanceMapTests(unittest.TestCase):
         self.assertEqual(len(tables),len(stalls))
         for prop in stalls:
             self.assertTrue(any(abs(t["center"][0]-prop["x"])<.01 and abs(t["center"][1]-prop["z"])<.01 for t in tables))
+
+    def test_every_room_doorway_has_a_door_module_exactly_there(self):
+        parts=S["plan"](LAYOUT)
+        doors=[p for p in parts if p["asset"]=="WallDoor"]
+        for room in LAYOUT["rooms"]:
+            near=[p for p in doors if abs(p["location"][0]-room["door"][0])<.9 and abs(p["location"][1]-room["door"][1])<.9]
+            self.assertEqual(len(near),1,f"room {room['block']}")
+
+    def test_every_ledge_has_a_front_and_two_side_rails(self):
+        parts=S["plan"](LAYOUT)
+        rails=[p for p in parts if p["name"].startswith("Maskyr_Renaissance_Ledge_")]
+        self.assertEqual(len(rails),3*len(LAYOUT["ledges"]))
+        self.assertTrue(all(p["asset"]=="Balcony" and p["collision"] is False for p in rails))
+
+    def test_piazza_rooms_are_furnished_and_lit(self):
+        dressing=runpy.run_path(str(Path(__file__).with_name("piazza-dressing.py")))
+        parts=dressing["plan"](LAYOUT)
+        names={p["name"] for p in parts}
+        for k,_ in enumerate(LAYOUT["rooms"]):
+            for piece in ("Floor","Counter","ShelfLBoard0","ShelfRBoard0","Lantern","Awning","Sign"):
+                self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
+        lights=[p for p in parts if p["feature"]=="interior-light"]
+        self.assertEqual(len(lights),len(LAYOUT["rooms"])+2*2)
+        self.assertEqual(len([p for p in parts if p["feature"]=="handhold"]),len(LAYOUT["handholds"]))
+        self.assertEqual(len([p for p in parts if p["name"].startswith("Maskyr_City_BridgeDeck_")]),len(LAYOUT["bridges"]))
 
     def test_crates_stand_on_every_authoritative_crate_prop(self):
         crates=[p for p in LAYOUT["props"] if p["kind"]=="crate"]

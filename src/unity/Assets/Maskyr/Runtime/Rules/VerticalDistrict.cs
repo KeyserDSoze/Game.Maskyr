@@ -32,19 +32,27 @@ namespace Maskyr.Rules
         public VerticalProp(int id,string kind,float x,float z,float height,float sizeX,float sizeZ,float faceX,float faceZ,int surfaceId)
         {Id=id;Kind=kind;X=x;Z=z;Height=height;SizeX=sizeX;SizeZ=sizeZ;FaceX=faceX;FaceZ=faceZ;SurfaceId=surfaceId;}
     }
-    public sealed class VerticalDistrict
+    public sealed partial class VerticalDistrict
     {
         public const string Id="hollow-district-v2-study",IdV3="hollow-district-v3";
         public string MapId {get;}
         public VerticalRoster Roster {get;}
         public IReadOnlyList<VerticalBuilding> Buildings {get;}
         public IReadOnlyList<VerticalProp> Props {get;}
+        public IReadOnlyList<VerticalLedge> Ledges {get;}
+        public IReadOnlyList<VerticalRoofBridge> Bridges {get;}
+        public IReadOnlyList<VerticalRoom> Rooms {get;}
+        public IReadOnlyList<VerticalHandhold> Handholds {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null)
         {
+            Ledges=(city?.Ledges??new List<VerticalLedge>()).AsReadOnly();
+            Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
+            Rooms=(city?.Rooms??new List<VerticalRoom>()).AsReadOnly();
+            Handholds=(city?.Handholds??new List<VerticalHandhold>()).AsReadOnly();
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
@@ -119,36 +127,36 @@ namespace Maskyr.Rules
                 new("house",-13.1f,-4.9f,18.9f,27.1f,6,"NegZ"),new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
             };
             int roofId=40,linkId=300;
+            var city=new VerticalCityBuilder(boxes,surfaces,links);
             int Block(float x0,float x1,float z0,float z1,float h,Street street)
             {
                 buildings.Add(new("block",x0,x1,z0,z1,h,street.ToString()));
+                int blockIndex=buildings.Count-1;
                 float cx=(x0+x1)/2,cz=(z0+z1)/2;
-                Box(boxes,cx,cz,h/2,x1-x0,z1-z0,h);
+                FaceFrame face=street switch
+                {
+                    Street.PosZ=>new FaceFrame(cx,z1,0,1,x1-x0,z1-z0),
+                    Street.NegZ=>new FaceFrame(cx,z0,0,-1,x1-x0,z1-z0),
+                    Street.PosX=>new FaceFrame(x1,cz,1,0,z1-z0,x1-x0),
+                    _=>new FaceFrame(x0,cz,-1,0,z1-z0,x1-x0)
+                };
                 // Two 1 m chimney stacks give each roof a different silhouette and real obstacles to run around.
                 foreach(var (fx,fz) in new[]{(.28f,.34f),(.7f,.66f)})
                     boxes.Add(new SpatialBox(new SpatialPoint(x0+(x1-x0)*fx,z0+(z1-z0)*fz,h+1.5f),new SpatialPoint(1,1,3)));
                 int id=roofId++;
                 surfaces.Add(new WalkSurface(id,x0+.5f,x1-.5f,z0+.5f,z1-.5f,h));
-                SpatialPoint entry,landing,rim;
-                switch(street)
-                {
-                    case Street.PosZ:entry=new(cx,z1+.8f,0);landing=new(cx,z1-1f,h);rim=new(cx,z1+.8f,h);break;
-                    case Street.NegZ:entry=new(cx,z0-.8f,0);landing=new(cx,z0+1f,h);rim=new(cx,z0-.8f,h);break;
-                    case Street.PosX:entry=new(x1+.8f,cz,0);landing=new(x1-1f,cz,h);rim=new(x1+.8f,cz,h);break;
-                    default:entry=new(x0-.8f,cz,0);landing=new(x0+1f,cz,h);rim=new(x0-.8f,cz,h);break;
-                }
-                links.Add(new TraversalLink(linkId++,1,id,TraversalKind.Climb,entry,landing,Math.Max(40,(int)(h*7f)),rim));
-                // Dropping is much quicker than climbing; the shortest legal duration is three ticks per metre of path.
-                links.Add(new TraversalLink(linkId++,id,1,TraversalKind.Drop,landing,entry,Math.Max(30,(int)(h*3.6f)+8),rim));
+                // Open ground-floor room, solid storeys, and a stepped wall climb of balcony ledges up to this roof.
+                city.AddBlock(x0,x1,z0,z1,h,face,blockIndex,id);
                 return id;
             }
-            void Pair(float x0,float x1,float z0,float z1,bool splitX,float ha,float hb,Street street)
+            (int A,int B) Pair(float x0,float x1,float z0,float z1,bool splitX,float ha,float hb,Street street)
             {
                 const float gap=3f;
                 if(splitX)
                 {
                     float m=(x0+x1)/2;float ax1=m-gap/2,bx0=m+gap/2;
                     int a=Block(x0,ax1,z0,z1,ha,street),b=Block(bx0,x1,z0,z1,hb,street);
+                    city.AddSideStations(new FaceFrame(ax1,(z0+z1)/2,1,0,z1-z0,ax1-x0),ha,a,buildings.Count-2);
                     float q=(z1-z0)/4;
                     foreach(float z in new[]{z0+q,z1-q})
                     {
@@ -157,11 +165,13 @@ namespace Maskyr.Rules
                         links.Add(new TraversalLink(linkId++,b,a,TraversalKind.Jump,new(bx0+.5f,z,hb),new(ax1-.5f,z,ha),40,
                             new SpatialPoint(bx0-.6f,z,hb),new SpatialPoint(ax1+.6f,z,ha)));
                     }
+                    return (a,b);
                 }
                 else
                 {
                     float m=(z0+z1)/2;float az1=m-gap/2,bz0=m+gap/2;
                     int a=Block(x0,x1,z0,az1,ha,street),b=Block(x0,x1,bz0,z1,hb,street);
+                    city.AddSideStations(new FaceFrame((x0+x1)/2,az1,0,1,x1-x0,az1-z0),ha,a,buildings.Count-2);
                     float q=(x1-x0)/4;
                     foreach(float x in new[]{x0+q,x1-q})
                     {
@@ -170,16 +180,26 @@ namespace Maskyr.Rules
                         links.Add(new TraversalLink(linkId++,b,a,TraversalKind.Jump,new(x,bz0+.5f,hb),new(x,az1-.5f,ha),40,
                             new SpatialPoint(x,bz0-.6f,hb),new SpatialPoint(x,az1+.6f,ha)));
                     }
+                    return (a,b);
                 }
             }
-            Pair(-59.8f,-23,-49.8f,-19,true,9,10,Street.PosZ);
-            Pair(-17,17,-49.8f,-19,true,10,9,Street.PosZ);
-            Pair(23,59.8f,-49.8f,-19,true,11,12,Street.PosZ);
-            Pair(-59.8f,-17,-13,13,false,9,9,Street.PosX);
-            Pair(17,59.8f,-13,13,false,10,10,Street.NegX);
-            Pair(-59.8f,-23,19,49.8f,true,11,12,Street.NegZ);
-            Pair(23,59.8f,19,49.8f,true,12,11,Street.NegZ);
-            Block(-17,17,30,49.8f,8,Street.NegZ);
+            // Heights are paired so every six-metre street can be crossed by a level bridge.
+            var s1=Pair(-59.8f,-23,-49.8f,-19,true,9,10,Street.PosZ);
+            var s2=Pair(-17,17,-49.8f,-19,true,10,11,Street.PosZ);
+            var s3=Pair(23,59.8f,-49.8f,-19,true,11,12,Street.PosZ);
+            var w=Pair(-59.8f,-17,-13,13,false,10,12,Street.PosX);
+            var e=Pair(17,59.8f,-13,13,false,11,12,Street.NegX);
+            var n1=Pair(-59.8f,-23,19,49.8f,true,11,12,Street.NegZ);
+            var n2=Pair(23,59.8f,19,49.8f,true,12,11,Street.NegZ);
+            int nc=Block(-17,17,30,49.8f,12,Street.NegZ);
+            city.AddBridge(10,true,-23,-17,-34.4f,s1.B,s2.A);
+            city.AddBridge(11,true,17,23,-34.4f,s2.B,s3.A);
+            city.AddBridge(12,true,-23,-17,40,n1.B,nc);
+            city.AddBridge(12,true,17,23,40,nc,n2.A);
+            city.AddBridge(10,false,-19,-13,-31.45f,s1.B,w.A);
+            city.AddBridge(12,false,13,19,-31.45f,w.B,n1.B);
+            city.AddBridge(11,false,-19,-13,31.45f,s3.A,e.A);
+            city.AddBridge(12,false,13,19,31.45f,e.B,n2.A);
             // Climbable plaza props: each is a collision box with a walk surface on top and authored climb/drop links.
             var props=new List<VerticalProp>();int propId=1,propSurface=70,propLink=600;
             void Prop(string kind,float x,float z,float height,float sx,float sz,float fx,float fz,params (float dx,float dz)[] sides)
@@ -209,7 +229,7 @@ namespace Maskyr.Rules
             Prop("stall",-8,13.5f,1f,2.6f,1.6f,0,-1,(0,-1),(1,0));
             Prop("stall",8,-13.5f,1f,2.6f,1.6f,0,1,(0,1),(1,0));
             Prop("wagon",13,-15,1f,4f,2f,0,0,(0,1),(1,0));
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city);
         }
     }
 

@@ -250,11 +250,13 @@ void AMaskyrPracticeView::CancelMenu()
 void AMaskyrPracticeView::MenuTick(double Now)
 {
     if(!IsValid(Stage))return;
-    if(bNativeGame&&OverviewPose>=0&&OverviewPose<4)
+    if(bNativeGame&&OverviewPose>=0&&OverviewPose<8)
     {
         // Review captures only: fixed aerial and street-level poses over the real packaged district.
-        static const FVector Eyes[]={FVector(-6000,-5000,3200),FVector(6000,4800,3200),FVector(0,500,220),FVector(1800,0,220)};
-        static const FVector Targets[]={FVector(0,0,300),FVector(0,0,300),FVector(0,2300,420),FVector(5500,0,420)};
+        static const FVector Eyes[]={FVector(-6000,-5000,3200),FVector(6000,4800,3200),FVector(0,500,220),FVector(1800,0,220),
+            FVector(-828,-1450,170),FVector(0,2450,165),FVector(-2200,2300,620),FVector(-828,-2020,150)};
+        static const FVector Targets[]={FVector(0,0,300),FVector(0,0,300),FVector(0,2300,420),FVector(5500,0,420),
+            FVector(-828,-2400,120),FVector(0,3500,150),FVector(-2000,4000,1200),FVector(-828,-2700,130)};
         SetActorLocationAndRotation(Eyes[OverviewPose],(Targets[OverviewPose]-Eyes[OverviewPose]).Rotation());
     }
     if(ReviewCaptureTick(Now))return;

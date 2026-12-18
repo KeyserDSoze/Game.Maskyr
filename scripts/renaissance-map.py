@@ -93,7 +93,6 @@ def _house(parts,prefix,cx,dz):
                         _part(parts,f"{prefix}_{side}_Shutters_{floor}_{bay}","Shutters",on_plane(anchor,exterior,along,floor*STOREY),
                             (0,facing(exterior),0),category="detail")
     front=(cx,dz-HOUSE_HALF)
-    _part(parts,f"{prefix}_DoorLeaf","Door",on_plane(front,(0,-1),-0.5,0.02),(0,facing((0,-1)),0))
     _part(parts,f"{prefix}_FrontBalcony","Balcony",on_plane(front,(0,-1),0,STOREY,0.04),(0,facing((0,-1)),0),category="detail")
     # Interior decks keep the canonical hatch opening visible instead of paving over a gameplay link.
     for floor in range(2):
@@ -119,7 +118,7 @@ def visible(side,coord):
     axis_min,axis_max=(PERIMETER[2],PERIMETER[3]) if side in ("S","N") else (PERIMETER[0],PERIMETER[1])
     return not (abs(coord-axis_min)<.05 or abs(coord-axis_max)<.05)
 
-def _block(parts,index,b):
+def _block(parts,index,b,room=None):
     h=b["height"];floors=max(2,round(h/STOREY));scale_z=h/(floors*STOREY)
     brick_ground=index%2==0
     # Every third block is a brick house above the ground floor too, and every fourth wears a vine on its street face.
@@ -135,7 +134,9 @@ def _block(parts,index,b):
             mid=lo+(k+.5)*step
             anchor=(mid,coord) if side in ("S","N") else (coord,mid)
             for floor in range(floors):
-                shop=floor==0 and facing_street and k%5==2
+                # The doorway of the block's room: the module whose middle is the door.
+                door_axis=0 if side in ("S","N") else 1
+                shop=floor==0 and facing_street and room is not None and abs(mid-room["door"][door_axis])<step/2
                 window=floor>0 and k%2==1 or floor==0 and k%3==1
                 if shop:asset="WallDoor"
                 elif floor==0 and brick_ground:asset="WallBrickWindow" if window else "WallBrick"
@@ -184,6 +185,16 @@ def _props(parts,data):
     w=wagons[0]
     _part(parts,"Market_Wagon","Wagon",[w["x"]-WAGON_CENTER_OFFSET,w["z"],.02],rotation=(0,90,0),category="market")
 
+def _ledge_rails(parts,data):
+    """Balcony railings on the front and both sides of every authoritative ledge."""
+    for k,l in enumerate(data.get("ledges",[])):
+        n=tuple(l["normal"]);t=(-n[1],n[0]);wall=(l["x"]-n[0]*.3,l["z"]-n[1]*.3)
+        _part(parts,f"Ledge_{k:03d}_Rail","Balcony",on_plane(wall,n,0,l["height"],.04),(0,facing(n),0),(1.5,1,1),"detail")
+        for s,sign in enumerate((-1,1)):
+            ext=(t[0]*sign,t[1]*sign)
+            anchor=(wall[0]+n[0]*.3+t[0]*sign*.5,wall[1]+n[1]*.3+t[1]*sign*.5)
+            _part(parts,f"Ledge_{k:03d}_Side{s}","Balcony",on_plane(anchor,ext,0,l["height"],.04),(0,facing(ext),0),(.8,1,1),"detail")
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
         raise ValueError("Unexpected district layout")
@@ -193,8 +204,10 @@ def plan(data):
     for prefix,house in zip(("West","East"),houses):
         cx=(house["min"][0]+house["max"][0])/2;dz=(house["min"][1]+house["max"][1])/2
         _house(parts,prefix,cx,dz)
+    rooms={r["block"]:r for r in data.get("rooms",[])}
     for index,b in enumerate(b for b in data["buildings"] if b["kind"]=="block"):
-        _block(parts,index,b)
+        _block(parts,index,b,rooms.get(data["buildings"].index(b)))
+    _ledge_rails(parts,data)
     for stack in chimneys(data):
         _part(parts,stack["name"].removeprefix("Maskyr_Renaissance_"),"Chimney",stack["location"],category="roof")
     _props(parts,data)

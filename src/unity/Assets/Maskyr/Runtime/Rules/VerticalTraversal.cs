@@ -55,6 +55,8 @@ namespace Maskyr.Rules
         public readonly int Id,From,To,DurationTicks;
         public readonly TraversalKind Kind;
         public readonly SpatialPoint Entry,Exit;
+        // Unit vector from the wall toward open air for wall climbs; zero for every other link.
+        public (float X,float Z) Outward {get;internal set;}
         private readonly SpatialPoint[] via;
         public TraversalLink(int id,int from,int to,TraversalKind kind,SpatialPoint entry,SpatialPoint exit,int durationTicks,params SpatialPoint[] waypoints)
         {
@@ -126,6 +128,7 @@ namespace Maskyr.Rules
         private int progress,duration,destination,jumpTick;
         private TraversalKind activeKind;
         private SpatialPoint activeEntry,activeExit;
+        private (float X,float Z) activeOutward;
         private JumpArc jump;
         private float fallVelocity,velocityX,velocityZ;
         public SpatialPoint Position {get;private set;}
@@ -197,7 +200,8 @@ namespace Maskyr.Rules
         {
             if(State!=TraversalState.Traversing||activeKind!=TraversalKind.Climb||progress<4||progress>duration-4||
                activeExit.Height-activeEntry.Height<.25f)return false;
-            float nx=activeEntry.X-activeExit.X,nz=activeEntry.Z-activeExit.Z,wall=(float)Math.Sqrt(nx*nx+nz*nz);
+            float nx=activeOutward.X,nz=activeOutward.Z,wall=(float)Math.Sqrt(nx*nx+nz*nz);
+            if(wall<.5f){nx=activeEntry.X-activeExit.X;nz=activeEntry.Z-activeExit.Z;wall=(float)Math.Sqrt(nx*nx+nz*nz);}
             float input=(float)Math.Sqrt(x*x+z*z);
             if(wall<.5f||input<.5f||(x*nx+z*nz)/(input*wall)<.6f)return false;
             State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=5f;Halt();return true;
@@ -214,7 +218,7 @@ namespace Maskyr.Rules
             if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
                  lengths[lengths.Length-1]*AuthoritativeArena.TickRate/link.DurationTicks<=10))return false;
             path=points;cumulative=lengths;progress=0;duration=link.DurationTicks;destination=link.To;
-            activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;
+            activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
             Halt();State=TraversalState.Traversing;return true;
         }
         public bool TryJump(float x,float z,bool running)

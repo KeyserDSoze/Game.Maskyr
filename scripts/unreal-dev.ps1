@@ -272,7 +272,8 @@ switch($Action){
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 25 -or $e.cityFeatures.streetLamps -ne 4 -or
-               $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count){
+               $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
+               $e.interiorLights -ne (@($district.rooms).Count+4)){
                 throw 'Invalid piazza dressing evidence'
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 17 -or
@@ -280,7 +281,7 @@ switch($Action){
                $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 1500 -or $e.renaissanceDecorations -gt 4200)){
                 throw 'Invalid Renaissance presentation evidence'
             }
-            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 4600){throw 'Invalid dressing evidence'}
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 8500){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {

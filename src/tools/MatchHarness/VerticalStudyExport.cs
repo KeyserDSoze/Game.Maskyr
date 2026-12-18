@@ -20,8 +20,12 @@ internal static class VerticalStudyExport
             surfaces=d.Surfaces.Select(s=>new{id=s.Id,minX=s.MinX,maxX=s.MaxX,minZ=s.MinZ,maxZ=s.MaxZ,height=s.Height}),
             links=d.Links.Select(l=>new{id=l.Id,from=l.From,to=l.To,kind=l.Kind.ToString().ToLowerInvariant(),
                 durationTicks=l.DurationTicks,entry=Point(l.Entry),exit=Point(l.Exit),
-                path=l.PathFrom(l.Entry).Skip(1).Select(Point)}),
+                path=l.PathFrom(l.Entry).Skip(1).Select(Point),outward=new[]{l.Outward.X,l.Outward.Z}}),
             buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height}),
+            ledges=d.Ledges.Select(l=>new{id=l.Id,surface=l.Surface,block=l.Block,height=l.Height,x=l.X,z=l.Z,normal=new[]{l.NormalX,l.NormalZ}}),
+            bridges=d.Bridges.Select(b=>new{id=b.Id,surface=b.Surface,from=b.From,to=b.To,alongX=b.AlongX,height=b.Height,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ}}),
+            rooms=d.Rooms.Select(r=>new{block=r.Block,kind=r.Kind,min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,door=new[]{r.DoorX,r.DoorZ},normal=new[]{r.NormalX,r.NormalZ},doorU=r.DoorU,width=r.Width}),
+            handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
             keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });

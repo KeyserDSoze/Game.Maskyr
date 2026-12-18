@@ -42,13 +42,13 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     FString Json;
     FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
     if(bNativeGame&&Path.IsEmpty())Path=FPaths::Combine(FPaths::ProjectContentDir(),TEXT("Maskyr/Training/district.json"));
-    if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>65536)return false;
+    if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>524288)return false;
     TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
        !Root->TryGetNumberField(TEXT("version"),Version)||!Root->TryGetStringField(TEXT("map"),Map)||
        !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
-       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>128)return false;
+       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>2048)return false;
     KeeperPosts.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
     if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
@@ -69,7 +69,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
         const auto O=Item->AsObject();double Id=0;
         const TArray<TSharedPtr<FJsonValue>>* Entry=nullptr;const TArray<TSharedPtr<FJsonValue>>* Exit=nullptr;FString Kind;
-        if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>1000||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
+        if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>5000||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
            !O->TryGetStringField(TEXT("kind"),Kind)||!(Kind==TEXT("door")||Kind==TEXT("climb")||Kind==TEXT("jump")||
            Kind==TEXT("hatch")||Kind==TEXT("drop"))||!O->TryGetArrayField(TEXT("entry"),Entry)||!Entry||Entry->Num()!=3||
            !O->TryGetArrayField(TEXT("exit"),Exit)||!Exit||Exit->Num()!=3)return false;
@@ -86,7 +86,14 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
         const bool bDrop=Kind==TEXT("drop");
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop});
+        FVector2D Outward=FVector2D::ZeroVector;
+        const TArray<TSharedPtr<FJsonValue>>* Out=nullptr;
+        if(O->TryGetArrayField(TEXT("outward"),Out)&&Out&&Out->Num()==2&&(*Out)[0].IsValid()&&(*Out)[1].IsValid())
+        {
+            const FVector2D Candidate((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
+            if(!Candidate.ContainsNaN()&&Candidate.SizeSquared()>.9&&Candidate.SizeSquared()<1.1)Outward=Candidate;
+        }
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward});
     }
     return true;
 }
@@ -399,6 +406,24 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(B.Id==VerticalLatest->OwnId&&Strike>=.62f&&!V->bPeakShaken){V->bPeakShaken=true;CameraShake.Trigger(Now,4.f);}
             }
             else V->bPeakShaken=false;
+            // A body climbing a wall faces it: the authored link next to the body says where the wall is.
+            if(B.Motion==TEXT("traversing")&&V->FallSpeed>=-150.f)
+            {
+                const FVerticalLink* Wall=nullptr;double Nearest=2.2;
+                for(const auto& L:VerticalLinks)
+                {
+                    if(L.Outward.IsNearlyZero()||!L.bClimb)continue;
+                    const double Gap=FVector2D::Distance(FVector2D(L.Entry.X,L.Entry.Y),FVector2D(B.Position.X,B.Position.Y));
+                    const double Along=FVector2D::DotProduct(FVector2D(B.Position.X-L.Entry.X,B.Position.Y-L.Entry.Y),FVector2D(-L.Outward.Y,L.Outward.X));
+                    if(Gap<Nearest&&FMath::Abs(Along)<2.4&&B.Position.Z>=L.Entry.Z-.5&&B.Position.Z<=L.Exit.Z+.5){Nearest=Gap;Wall=&L;}
+                }
+                if(Wall)
+                {
+                    const FQuat ToWall=FMaskyrSkeletalPose::FacingRotation(-Wall->Outward);
+                    BodyRotation=FQuat::Slerp(BodyRotation,ToWall,.85).GetNormalized();
+                    V->Rotation=FQuat::Slerp(V->Rotation,ToWall,FMath::Clamp(Dt*12.f,0.f,1.f)).GetNormalized();
+                }
+            }
             // A traversal that loses height is a drop (or a let-go), not a climb.
             const FString Motion=B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())

@@ -431,7 +431,7 @@ def main():
     parser.add_argument("--ranked",action="store_true")
     parser.add_argument("--resume",action="store_true")
     parser.add_argument("--capture-home",type=Path)
-    parser.add_argument("--overview",type=int,default=-1,choices=(-1,0,1,2,3))
+    parser.add_argument("--overview",type=int,default=-1,choices=(-1,0,1,2,3,4,5,6,7))
     args=parser.parse_args()
     target=None
     cwd=None

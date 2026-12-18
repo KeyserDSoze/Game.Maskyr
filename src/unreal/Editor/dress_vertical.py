@@ -218,6 +218,21 @@ def roof_instance(tint,size):
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.8)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Roof material save failed")
     roof_instances[key]=m;return m
+# Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
+interior_lights=0
+for p in parts:
+    if p.get("feature")!="interior-light":continue
+    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
+    if not light:raise RuntimeError("Interior light spawn failed")
+    light.set_actor_label("Maskyr_City_Light_%02d"%interior_lights)
+    light.set_actor_enable_collision(False)
+    component=light.get_component_by_class(unreal.PointLightComponent)
+    component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    component.set_editor_property("intensity",260.0)
+    component.set_editor_property("attenuation_radius",800.0)
+    component.set_editor_property("light_color",unreal.Color(255,190,120,255))
+    component.set_editor_property("cast_shadows",False)
+    interior_lights+=1
 for p in parts:
     floor=p["size"][2]<=.05 or p["center"][2]<=.1 and p["shape"]=="Cylinder" and p["size"][2]<=.2
     spawn(p["name"],meshes[p["shape"]],p["center"],p["size"],p["rotation"],instance(p["tone"],p["size"],floor),shadow=p["size"][2]>.1)
@@ -235,7 +250,7 @@ if not level.save_current_level():raise RuntimeError("Dressing save failed")
 total_parts=len(parts)+len(caps)+len(kit_parts)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
-    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,
+    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),

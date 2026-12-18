@@ -8,7 +8,7 @@ import unreal
 
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
-if (data.get("version"),data.get("map")) not in ((2,"hollow-district-v2-study"),(3,"hollow-district-v3")) or not 1<=len(data.get("boxes",[]))<=200 or not 1<=len(data.get("links",[]))<=128:
+if (data.get("version"),data.get("map")) not in ((2,"hollow-district-v2-study"),(3,"hollow-district-v3")) or not 1<=len(data.get("boxes",[]))<=700 or not 1<=len(data.get("links",[]))<=2048:
     raise RuntimeError("Unexpected vertical district contract")
 if data["version"]==2 and (len(data["boxes"])!=33 or len(data["links"])!=16):
     raise RuntimeError("Unexpected study district contract")
