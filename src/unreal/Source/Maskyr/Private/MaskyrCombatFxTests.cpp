@@ -54,6 +54,28 @@ bool FMaskyrCombatFxTest::RunTest(const FString& Parameters)
     float Max=0;for(int32 I=0;I<40;++I)Max=FMath::Max(Max,static_cast<float>(Shake.Offset(10+I*.01).Size()));
     TestTrue(TEXT("Shake is perceptible but small"),Max>1.f&&Max<=14.f);
     TestTrue(TEXT("Shake ends"),Shake.Offset(10.5).IsZero());
+    // Grab hint: the anchor Space would pick is the aligned, reachable one; a run-up reaches further.
+    TArray<FMaskyrGrabAssist::FAnchor> Anchors;
+    Anchors.Add({1,FVector(0,0,0),FVector(0,0,3),FVector2D(0,-1)});
+    Anchors.Add({2,FVector(0,6,0),FVector(0,6,3),FVector2D(0,-1)});
+    Anchors.Add({3,FVector(10,0,6),FVector(10,0,9),FVector2D(0,-1)});
+    const FVector Feet(0,3.2,0);
+    TestEqual(TEXT("Walking does not reach 3.2 m"),FMaskyrGrabAssist::Choose(Feet,FVector2D(0,-.47),false,Anchors),0);
+    TestEqual(TEXT("A run-up reaches it"),FMaskyrGrabAssist::Choose(Feet,FVector2D(0,-1),true,Anchors),1);
+    TestEqual(TEXT("Facing away picks nothing aligned"),FMaskyrGrabAssist::Choose(Feet,FVector2D(1,0),true,Anchors),0);
+    TestEqual(TEXT("Standing still only reaches 1.2 m"),FMaskyrGrabAssist::Choose(Feet,FVector2D::ZeroVector,true,Anchors),0);
+    TestEqual(TEXT("Standing close grabs"),FMaskyrGrabAssist::Choose(FVector(0,1,0),FVector2D::ZeroVector,false,Anchors),1);
+    TestEqual(TEXT("Another height is ignored"),FMaskyrGrabAssist::Choose(FVector(10,2,0),FVector2D(0,-1),true,Anchors),0);
+    TestEqual(TEXT("Bad input is safe"),FMaskyrGrabAssist::Choose(Feet,FVector2D(NAN,0),true,Anchors),0);
+    Arc.Reset();
+    TestTrue(TEXT("Marker is bounded and finite"),FMaskyrGrabAssist::Marker(Anchors[0],1.3,Arc)==FMaskyrGrabAssist::MarkerPieces&&Arc.Num()==FMaskyrGrabAssist::MarkerPieces);
+    for(const auto& T:Arc)
+    {
+        TestFalse(TEXT("Marker is finite"),T.ContainsNaN());
+        TestTrue(TEXT("Marker hovers at the ledge"),FMath::Abs(T.GetLocation().Z-300.f)<40.f);
+    }
+    Arc.Reset();
+    TestEqual(TEXT("Bad time draws nothing"),FMaskyrGrabAssist::Marker(Anchors[0],NAN,Arc),0);
     return true;
 }
 #endif

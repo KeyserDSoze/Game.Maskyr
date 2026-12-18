@@ -433,6 +433,25 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }
     Dust.Prune(Now);
+    if(Running&&bNativeGame&&Own&&Own->Motion==TEXT("grounded")&&Focused&&!Controls.bMenu&&VerticalLatest->bAlive)
+    {
+        if(GrabAnchorsFor!=VerticalLinks.Num())
+        {
+            GrabAnchors.Reset();
+            for(const auto& L:VerticalLinks)
+                if(L.bClimb&&!L.Outward.IsNearlyZero())GrabAnchors.Add({L.Id,L.Entry,L.Exit,L.Outward});
+            GrabAnchorsFor=VerticalLinks.Num();
+        }
+        const FVector2D Wanted=Controls.Axes(int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)),
+            int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)),true,true);
+        const bool bSprint=PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift);
+        const int32 Hint=FMaskyrGrabAssist::Choose(Own->Position,Wanted,bSprint,GrabAnchors);
+        if(const auto* Anchor=GrabAnchors.FindByPredicate([Hint](const FMaskyrGrabAssist::FAnchor& A){return A.Id==Hint;}))
+        {
+            TArray<FTransform> Ring;
+            if(FMaskyrGrabAssist::Marker(*Anchor,Now,Ring))Stage->AddEffect(Ring,true);
+        }
+    }
     if(Running&&bNativeGame&&Options.Quality>0)Stage->AddDust(Dust.Sample(Now,Origin));
     if(!Stage->EndBodies()){Fail();return;}
     if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);Audio->PlaySwings(Origin,SwingRequests);}else if(bTerminal||bFailed)Audio->Stop();}

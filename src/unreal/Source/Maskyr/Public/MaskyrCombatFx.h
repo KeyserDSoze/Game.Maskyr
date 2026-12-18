@@ -109,6 +109,57 @@ struct FMaskyrStrikeFx
     }
 };
 
+// Cosmetic hint for the authored climb anchor that Space (or a run into the wall) would take. It mirrors the
+// server's magnetism rules; the server stays authoritative and may choose differently on a stale snapshot.
+struct FMaskyrGrabAssist
+{
+    struct FAnchor{int32 Id=0;FVector Entry=FVector::ZeroVector,Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;};
+    static constexpr double WalkReach=2.1,RunReach=3.4,StandingReach=1.2,HeightTolerance=.6;
+    static constexpr int32 MarkerPieces=8;
+    // Anchors and feet in metres, input as the wire axes. Returns the anchor id, or 0 for none.
+    static int32 Choose(const FVector& Feet,const FVector2D& Input,bool bRun,const TArray<FAnchor>& Anchors)
+    {
+        if(Feet.ContainsNaN()||Input.ContainsNaN())return 0;
+        const double Magnitude=Input.Size(),Reach=bRun?RunReach:WalkReach;
+        int32 Best=0;double BestScore=TNumericLimits<double>::Max();
+        for(const auto& A:Anchors)
+        {
+            if(A.Id<=0||A.Exit.Z-A.Entry.Z<.25||FMath::Abs(A.Entry.Z-Feet.Z)>HeightTolerance)continue;
+            const FVector2D To(A.Entry.X-Feet.X,A.Entry.Y-Feet.Y);
+            const double D=To.Size();
+            if(D>Reach||(Magnitude<=.2&&D>StandingReach))continue;
+            double Alignment=1;
+            if(Magnitude>.2&&D>.5)
+            {
+                Alignment=FVector2D::DotProduct(To,Input)/(D*Magnitude);
+                if(Alignment<.5)continue;
+            }
+            const double Score=D*(2-Alignment);
+            if(Score<BestScore){Best=A.Id;BestScore=Score;}
+        }
+        return Best;
+    }
+    // A small pulsing ring on the ledge edge, in the plane of the wall. Centimetres.
+    static int32 Marker(const FAnchor& Anchor,double Seconds,TArray<FTransform>& Out)
+    {
+        if(!FMath::IsFinite(Seconds)||Anchor.Exit.ContainsNaN()||Anchor.Outward.ContainsNaN())return 0;
+        const FVector2D Normal=Anchor.Outward.GetSafeNormal();
+        if(Normal.IsNearlyZero())return 0;
+        const FVector Along(-Normal.Y,Normal.X,0);
+        const double Pulse=.5+.5*FMath::Sin(Seconds*5.);
+        const double Radius=17.+7.*Pulse;
+        const FVector Center=Anchor.Exit*100.+FVector(Normal.X,Normal.Y,0)*14.-FVector(0,0,10);
+        const FQuat Facing=FRotationMatrix::MakeFromX(FVector(Normal.X,Normal.Y,0)).ToQuat();
+        for(int32 I=0;I<MarkerPieces;++I)
+        {
+            const double A=I*(2*PI/MarkerPieces)+Seconds*.8;
+            Out.Add(FTransform(Facing,Center+Along*(FMath::Cos(A)*Radius)+FVector(0,0,FMath::Sin(A)*Radius),
+                FVector(.035+.02*Pulse)));
+        }
+        return MarkerPieces;
+    }
+};
+
 // Short damped camera shake, triggered by strikes that land or hit the player.
 struct FMaskyrCameraShake
 {

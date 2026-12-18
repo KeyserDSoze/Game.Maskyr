@@ -141,6 +141,8 @@ private:
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
     FMaskyrCameraShake CameraShake;
+    TArray<FMaskyrGrabAssist::FAnchor> GrabAnchors;
+    int32 GrabAnchorsFor=-1;
     int32 ReviewCombat=-1;
     FMaskyrScorePulse ScorePulse;
     FMaskyrIncomingCue IncomingCue;
