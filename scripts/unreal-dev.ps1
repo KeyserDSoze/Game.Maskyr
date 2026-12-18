@@ -271,7 +271,8 @@ switch($Action){
                $e.surfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-surfaces.py')).Hash -or !$e.surfaces.packId){throw 'Invalid surface evidence'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
-               $e.cityFeatures.fountainParts -ne 25 -or $e.cityFeatures.streetLamps -ne 4 -or
+               $e.cityFeatures.fountainParts -ne 53 -or $e.cityFeatures.fountainRims -ne 12 -or
+               $e.cityFeatures.routeCourses -ne @($district.handholds).Count -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
                $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count)){
                 throw 'Invalid piazza dressing evidence'

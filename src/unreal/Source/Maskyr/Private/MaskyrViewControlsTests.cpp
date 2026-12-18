@@ -66,6 +66,15 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Look offset wraps"),FMath::IsNearlyEqual(FMaskyrViewControls::LookOffset(170,-170),20.));
         TestEqual(TEXT("Non-finite look offset is zero"),FMaskyrViewControls::LookOffset(NAN,0),0.);
     }
+    {
+        FMaskyrViewControls Fast,Split;Fast.Yaw=Split.Yaw=0;Fast.Pitch=Split.Pitch=35;
+        Fast.MouseOrbit(20,-10);
+        Split.MouseOrbit(10,-5);Split.MouseOrbit(10,-5);
+        TestTrue(TEXT("Mouse input turns immediately"),FMath::IsNearlyEqual(Fast.Yaw,18.0,.001));
+        TestTrue(TEXT("Mouse response is independent of frame partition"),FMath::IsNearlyEqual(Fast.Yaw,Split.Yaw,.001)&&FMath::IsNearlyEqual(Fast.Pitch,Split.Pitch,.001));
+        Fast.MouseOrbit(NAN,0);
+        TestTrue(TEXT("Invalid mouse input is ignored"),FMath::IsNearlyEqual(Fast.Yaw,18.0,.001));
+    }
     C.MouseOrbit(0,10000);
     TestEqual(TEXT("Pitch upper clamp"),C.Pitch,65.0);
     C.MouseOrbit(0,-10000);

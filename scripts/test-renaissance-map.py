@@ -65,11 +65,11 @@ class RenaissanceMapTests(unittest.TestCase):
                 self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
         lights=[p for p in parts if p["feature"]=="interior-light"]
         self.assertEqual(len(lights),len(LAYOUT["rooms"])+2*2)
-        self.assertEqual(len([p for p in parts if p["feature"]=="handhold"]),len(LAYOUT["handholds"]))
+        self.assertEqual(len([p for p in parts if p["feature"]=="route-course"]),len(LAYOUT["handholds"]))
         self.assertEqual(len([p for p in parts if p["name"].startswith("Maskyr_City_BridgeDeck_")]),len(LAYOUT["bridges"]))
 
     def test_crates_stand_on_every_authoritative_crate_prop(self):
-        crates=[p for p in LAYOUT["props"] if p["kind"]=="crate"]
+        crates=[p for p in LAYOUT["props"] if p["kind"]=="crate" and p["id"]!=4]
         placed=[p for p in S["plan"](LAYOUT) if p["name"].startswith("Maskyr_Renaissance_Market_Crate_")]
         self.assertEqual(len(placed),4*len(crates))
         for prop in crates:

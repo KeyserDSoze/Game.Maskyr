@@ -23,7 +23,7 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
     Rate=Owner->Rate;bHold=Owner->bHold;HoldNormalized=Owner->HoldNormalized;
-    LocoSpeed=Owner->LocoSpeed;LookYaw=Owner->LookYawRequested;
+    LocoSpeed=Owner->LocoSpeed;LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
     if(const UAnimSequence* FastSequence=Owner->LocoFast.Get();FastSequence&&LocoSpeed>=0.f)
     {Fast.Sequence=FastSequence;Fast.Length=FastSequence->GetPlayLength();Fast.bLoop=true;}
     else Fast=FMaskyrClipState();
@@ -94,6 +94,23 @@ void FMaskyrBlendProxy::ApplyLook(FPoseContext& Output) const
         Output.Pose[Compact].SetRotation((Output.Pose[Compact].GetRotation()*FQuat(Axis,FMath::DegreesToRadians(LookYaw*Link.Share))).GetNormalized());
     }
 }
+void FMaskyrBlendProxy::ApplySpeaker(FPoseContext& Output) const
+{
+    const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
+    const FReferenceSkeleton& Ref= Bones.GetReferenceSkeleton();
+    // Lift the upper arms gently toward the audience.
+    for(const TCHAR* Name:{TEXT("upperarm_l"),TEXT("upperarm_r")})
+    {
+        const int32 Mesh=Ref.FindBoneIndex(Name);
+        if(Mesh==INDEX_NONE)continue;
+        const FCompactPoseBoneIndex Compact=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+        if(!Compact.IsValid())continue;
+        const FQuat Rest=FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref,Mesh).GetRotation();
+        const FVector Axis=Rest.UnrotateVector(FVector::RightVector);
+        Output.Pose[Compact].SetRotation((Output.Pose[Compact].GetRotation()*
+            FQuat(Axis,FMath::DegreesToRadians(-28.f*Speaker))).GetNormalized());
+    }
+}
 bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
 {
     Extract(Current,Output);
@@ -123,6 +140,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-Weight);
     }
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
+    if(Speaker>.001f)ApplySpeaker(Output);
     return true;
 }
 void FMaskyrBlendProxy::PostUpdate(UAnimInstance* Instance) const

@@ -3,10 +3,10 @@
 void FMaskyrViewControls::MouseOrbit(double X,double Y)
 {
     if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
-    // Quick glances need a fast orbit; free look turns it up a little more.
+    // Mouse deltas apply immediately; free look uses a slightly faster orbit.
     const double Speed=bFreeLook?1.35:1.;
-    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*.44*Speed);
-    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.28,15.,65.);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-400.,400.)*.90*Speed);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-400.,400.)*.45,15.,65.);
 }
 void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
 {
@@ -15,7 +15,7 @@ void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
     if(bHeld||!bFreeLook)return;
     const double Delta=FMath::FindDeltaAngleDegrees(Yaw,MoveYaw);
     if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;bFreeLook=false;return;}
-    Yaw=FMath::UnwindDegrees(Yaw+Delta*FMath::Clamp(Dt*11.,0.,1.));
+    Yaw=FMath::UnwindDegrees(Yaw+Delta*FMath::Clamp(Dt*18.,0.,1.));
 }
 double FMaskyrViewControls::LookOffset(double BodyYaw,double CameraYaw,double Limit)
 {

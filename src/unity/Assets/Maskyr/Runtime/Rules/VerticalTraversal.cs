@@ -257,6 +257,14 @@ namespace Maskyr.Rules
             // Authored paths are finite and bounded; no unreasonably fast/long traversal.
             if(!(lengths[lengths.Length-1]>.05f&&lengths[lengths.Length-1]<=30&&
                  lengths[lengths.Length-1]*AuthoritativeArena.TickRate/ticks<=10))return false;
+            // Climb acceleration and the final mantle use a bounded trapezoidal
+            // velocity profile. Extend short durations when needed to retain the
+            // same 10 m/s path-speed ceiling.
+            if(link.Kind==TraversalKind.Climb)
+            {
+                ticks=Math.Max(ticks,(int)Math.Ceiling(lengths[lengths.Length-1]*AuthoritativeArena.TickRate/(10f*(1f-ClimbRamp))));
+                if(ticks>300)return false;
+            }
             path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
             activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
             Halt();State=TraversalState.Traversing;return true;
@@ -287,12 +295,21 @@ namespace Maskyr.Rules
             {State=TraversalState.Interrupted;return State;}
             Position=next;return State;
         }
+        private const float ClimbRamp=.18f;
+        private static float ClimbProgress(float t)
+        {
+            if(t<ClimbRamp)return t*t/(2*ClimbRamp*(1-ClimbRamp));
+            if(t>1-ClimbRamp){float remaining=1-t;return 1-remaining*remaining/(2*ClimbRamp*(1-ClimbRamp));}
+            return (t-ClimbRamp/2)/(1-ClimbRamp);
+        }
         public TraversalState Step()
         {
             if(State==TraversalState.Airborne)return StepJump();
             if(State!=TraversalState.Traversing)return State;
-            float from=cumulative[cumulative.Length-1]*progress/duration;
-            float to=cumulative[cumulative.Length-1]*(progress+1)/duration;
+            float start=(float)progress/duration,end=(float)(progress+1)/duration;
+            if(activeKind==TraversalKind.Climb){start=ClimbProgress(start);end=ClimbProgress(end);}
+            float from=cumulative[cumulative.Length-1]*start;
+            float to=cumulative[cumulative.Length-1]*end;
             // Do not skip corners when a tick crosses multiple authored segments.
             for(int i=1;i<path.Length;i++)
             {

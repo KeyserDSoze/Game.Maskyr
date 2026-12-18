@@ -68,12 +68,12 @@ public:
     }
     static float InitialPhase(int32 Id)
     {return (static_cast<uint32>(Id)*2654435761u%997u)/997.f;}
-    // The Renaissance pack walks 1.4 m/s per authored cycle and loops a short mantle for climbing.
+    // Match the Renaissance walk cycle and scale climbing to the observed path speed.
     static float Rate(EMaskyrSkeletalClip Clip,float Speed,bool bRenaissance=false)
     {
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
-        if(bRenaissance&&Clip==C::Climb)return .55f;
+        if(bRenaissance&&Clip==C::Climb)return .85f*FMath::Clamp(Speed/1.8f,.3f,1.25f);
         if(bRenaissance&&Clip==C::JumpStart)return 1.7f;
         if(bRenaissance&&Clip==C::Land)return 2.1f;
         const float WalkReference=bRenaissance?1.4f:2.2f;
@@ -138,5 +138,29 @@ public:
         return A.Speed>=.15f&&B.Speed>=.15f&&FMath::Abs(A.Speed-B.Speed)<=.35f&&
             FVector2D::DotProduct(AF,BF)>=.7&&FMath::Abs(FVector2D::DotProduct(AF,N))<=.7&&
             FMath::Abs(FVector2D::DotProduct(BF,N))<=.7;
+    }
+};
+
+// Public poses alone identify a raised speaker and the people facing them.
+// Every figure is evaluated by the same rules.
+class FMaskyrAudiencePresentation
+{
+public:
+    static bool Listens(const FMaskyrVerticalBody& Listener,const FMaskyrVerticalBody& Speaker)
+    {
+        if(Listener.Id==Speaker.Id||!FMaskyrSocialPresentation::Eligible(Listener)||
+           !FMaskyrSocialPresentation::Eligible(Speaker))return false;
+        const double Height=Speaker.Position.Z-Listener.Position.Z;
+        const FVector2D Delta(Speaker.Position.X-Listener.Position.X,Speaker.Position.Y-Listener.Position.Y);
+        const double Distance=Delta.Size();
+        if(Height<.65||Height>1.6||Distance<1.5||Distance>5.5)return false;
+        return FVector2D::DotProduct(Listener.Facing.GetSafeNormal(),Delta/Distance)>=.6&&
+            FVector2D::DotProduct(Speaker.Facing.GetSafeNormal(),-Delta/Distance)>=.35;
+    }
+    static bool Speaker(const FMaskyrVerticalBody& Candidate,TArrayView<const FMaskyrVerticalBody> Bodies)
+    {
+        int32 Count=0;
+        for(const auto& Body:Bodies)if(Listens(Body,Candidate)&&++Count>=2)return true;
+        return false;
     }
 };

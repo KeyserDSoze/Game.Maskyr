@@ -383,14 +383,21 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
-            const bool Social=Running&&(V->bConversing||V->bWorking)&&FMaskyrSocialPresentation::Eligible(B);
+            const bool Speaker=Running&&FMaskyrAudiencePresentation::Speaker(B,VerticalLatest->Bodies);
+            bool Listening=false;
+            if(Running&&!Speaker)
+                for(const auto& Candidate:VerticalLatest->Bodies)
+                    if(FMaskyrAudiencePresentation::Listens(B,Candidate)&&FMaskyrAudiencePresentation::Speaker(Candidate,VerticalLatest->Bodies))
+                    {Listening=true;break;}
+            V->SpeakerBlend=FMath::FInterpTo(V->SpeakerBlend,Speaker?1.f:0.f,FMath::Clamp(Dt,0.f,.25f),5.f);
+            const bool Social=Running&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
             V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
             if(Running&&FMaskyrSocialPresentation::Eligible(B))
             {
                 const double Phase=VerticalLatest->Tick/30.0+V->Elapsed-V->Duration+static_cast<double>(static_cast<uint32>(B.Id)*2654435761u%997u)/113.0;
                 const double Phrase=.5+.5*FMath::Sin(Phase*1.7);
                 const double Gesture=V->SocialBlend*Phrase*Phrase;
-                Pose.GestureSide=(B.Id&1)?1:-1;Pose.GestureArm=-26*Gesture;Pose.GestureElbow=42*Gesture;
+                Pose.GestureSide=(B.Id&1)?1:-1;Pose.GestureArm=-26*Gesture-22*V->SpeakerBlend;Pose.GestureElbow=42*Gesture;
                 Pose.HeadYaw+=7*V->SocialBlend*FMath::Sin(Phase*1.2);
             }
             if(Running&&B.Motion==TEXT("traversing")){Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
@@ -488,7 +495,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=bOnStairs?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,Walking?V->RenderedSpeed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

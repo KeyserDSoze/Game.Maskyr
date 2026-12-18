@@ -225,6 +225,7 @@ def _props(parts,data):
     wagons=[p for p in props if p["kind"]=="wagon"]
     if len(crates)!=4 or len(wagons)!=1:raise ValueError("Four crates and one wagon required")
     for index,p in enumerate(sorted(crates,key=lambda p:p["id"])):
+        if p["id"]==4:continue  # The public speaking platform dresses this surface.
         for sub,(ox,oy) in enumerate(((-.54,-.54),(.54,-.54),(-.54,.54),(.54,.54))):
             _part(parts,f"Market_Crate_{index}_{sub}","Crate",[p["x"]+ox,p["z"]+oy,.02],category="market")
     w=wagons[0]

@@ -57,7 +57,7 @@ namespace Maskyr.Rules
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
-            public bool Keeper;
+            public bool Keeper,Scene;
             public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
@@ -114,16 +114,23 @@ namespace Maskyr.Rules
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)
             {
-                var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[i-roster.Length]);
+                int ordinal=i-roster.Length;
+                var scene=canonicalRoster&&ordinal>=0?district.Roster.SceneMembers.FirstOrDefault(m=>m.Ordinal==ordinal):default;
+                var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],scene.Surface>0?scene.Surface:1);
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
                 var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
+                if(body.Slot==0&&scene.Surface>0)
+                {
+                    body.Scene=true;
+                    body.SpawnFx=body.FacingX=scene.FacingX;
+                    body.SpawnFz=body.FacingZ=scene.FacingZ;
+                }
                 if(body.Slot==0&&movingCrowd)
                 {
-                    int ordinal=i-roster.Length;
                     foreach(var keeper in district.Roster.Keepers)
                         if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
-                    body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper);
+                    body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
                 }
                 bodies.Add(body.Id,body);
                 if(body.Slot==0)civilianBodies.Add(body);
@@ -182,13 +189,13 @@ namespace Maskyr.Rules
                 social.Toggle(members[socialRandom.Next(members.Length)].Id,0,presence,SocialLine,Tick);
                 return;
             }
-            var actors=civilianBodies.Where(b=>Available(b)&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length);
             for(int i=0;i<actors.Length;i++)
             {
                 var actor=actors[(first+i)%actors.Length];
-                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
                 if(candidates.Length==0)continue;
                 int start=socialRandom.Next(candidates.Length);
                 bool accepted=false;

@@ -19,7 +19,7 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f),1.f);
     TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,5.f),1.f);
     TestTrue(TEXT("Renaissance walk is faster per cycle"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f,true)>1.5f);
-    TestEqual(TEXT("Renaissance climb is slowed"),FMaskyrSkeletalPose::Rate(C::Climb,1.f,true),.55f);
+    TestTrue(TEXT("Climb rate follows path speed"),FMath::IsNearlyEqual(FMaskyrSkeletalPose::Rate(C::Climb,1.8f,true),.85f,.001f)&&FMaskyrSkeletalPose::Rate(C::Climb,.5f,true)<.5f);
     TestEqual(TEXT("Legacy climb is unchanged"),FMaskyrSkeletalPose::Rate(C::Climb,1.f),1.f);
     TestTrue(TEXT("Combat blends fast"),FMaskyrSkeletalPose::BlendSeconds(C::Walk,C::Strike)<FMaskyrSkeletalPose::BlendSeconds(C::Idle,C::Walk));
     TestTrue(TEXT("Blend bounded"),FMaskyrSkeletalPose::BlendSeconds(C::Run,C::Idle)<=.3f);
@@ -51,6 +51,21 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("Invalid or one-shot does not preserve phase"),FMaskyrSkeletalPose::PreservePhase(C::Strike,C::TalkWalk));
     TestTrue(TEXT("Stable per-body phase"),FMaskyrSkeletalPose::InitialPhase(19)==FMaskyrSkeletalPose::InitialPhase(19));
     TestTrue(TEXT("Distinct per-body phase"),FMaskyrSkeletalPose::InitialPhase(19)!=FMaskyrSkeletalPose::InitialPhase(20));
+    {
+        FMaskyrVerticalBody Speaker,L1,L2;
+        Speaker.Id=1;L1.Id=2;L2.Id=3;
+        Speaker.bVisible=L1.bVisible=L2.bVisible=true;
+        Speaker.Motion=L1.Motion=L2.Motion=TEXT("grounded");
+        Speaker.Position=FVector(0,0,1.06);Speaker.Facing=FVector2D(0,1);
+        L1.Position=FVector(-1,3,0);L2.Position=FVector(1,3,0);
+        L1.Facing=FVector2D(1,-3).GetSafeNormal();L2.Facing=FVector2D(-1,-3).GetSafeNormal();
+        const FMaskyrVerticalBody Group[]={Speaker,L1,L2};
+        TestTrue(TEXT("Raised speaker facing listeners"),FMaskyrAudiencePresentation::Speaker(Speaker,MakeArrayView(Group)));
+        TestTrue(TEXT("Listener faces speaker"),FMaskyrAudiencePresentation::Listens(L1,Speaker));
+        L1.Facing=FVector2D(0,1);
+        TestFalse(TEXT("Facing away does not count"),FMaskyrAudiencePresentation::Listens(L1,Speaker));
+        TestFalse(TEXT("Same level is not a platform"),FMaskyrAudiencePresentation::Listens(L2,L1));
+    }
     return true;
 }
 

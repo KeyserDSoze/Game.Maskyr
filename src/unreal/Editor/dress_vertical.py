@@ -143,6 +143,10 @@ for a in canonical:
     a.get_editor_property("static_mesh_component").set_material(0,box_instances[key])
     # Boundary walls, fountain and pillar collision are replaced by visible modules; collision stays.
     hidden=i!=0 and not block and (bool(kit_evidence) or i<5 or tuple(size[:2])==(.8,.8) or abs(size[0]-3.6)<.01)
+    # The speaking platform replaces the visible crate while retaining its collision.
+    platform=next(p for p in data["props"] if p["id"]==4)
+    if abs(data["boxes"][i]["center"][0]-platform["x"])<.01 and abs(data["boxes"][i]["center"][1]-platform["z"])<.01 and abs(size[2]-platform["height"])<.01:
+        hidden=True
     a.set_actor_hidden_in_game(hidden)
     visible_boxes+=0 if hidden else 1
 old=[a for a in existing if a.get_actor_label().startswith(
@@ -267,7 +271,11 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),
         "arcadePillars":sum("PillarShaft" in p["name"] for p in parts),
-        "marketStalls":sum("StallTable" in p["name"] for p in parts)},
+        "marketStalls":sum("StallTable" in p["name"] for p in parts),
+        "fountainRims":sum(p.get("feature")=="fountain-rim" for p in parts),
+        "routeCourses":sum(p.get("feature")=="route-course" for p in parts),
+        "speakerPlatforms":sum(p.get("feature")=="speaker-platform" for p in parts),
+        "stallGoods":sum(p.get("feature")=="stall-goods" for p in parts)},
     "renaissance":{"active":bool(kit_evidence),"packId":kit_evidence["packId"] if kit_evidence else None,
         "plannerSourceSha256":hashlib.sha256((root/"scripts/renaissance-map.py").read_bytes()).hexdigest(),
         "assets":len(kit_meshes),"climbAccents":sum(p["category"]=="climb" for p in kit_parts),

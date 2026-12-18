@@ -13,6 +13,15 @@ namespace Maskyr.Rules
         public VerticalKeeper(int ordinal,int stallId,float facingX,float facingZ)
         {Ordinal=ordinal;StallId=stallId;FacingX=facingX;FacingZ=facingZ;}
     }
+    // A public starting pose on a supported surface. Members remain eligible
+    // for the same social interactions as every other civilian.
+    public readonly struct VerticalSceneMember
+    {
+        public readonly int Ordinal,Surface;
+        public readonly float FacingX,FacingZ;
+        public VerticalSceneMember(int ordinal,int surface,float facingX,float facingZ)
+        {Ordinal=ordinal;Surface=surface;FacingX=facingX;FacingZ=facingZ;}
+    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -21,9 +30,11 @@ namespace Maskyr.Rules
         public int[][] Groups{get;}
         public SpatialPoint[] Patrol{get;}
         public VerticalKeeper[] Keepers{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null)
+        public VerticalSceneMember[] SceneMembers{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null)
         {
             Keepers=keepers??Array.Empty<VerticalKeeper>();
+            SceneMembers=sceneMembers??Array.Empty<VerticalSceneMember>();
             Spawns=spawns??throw new ArgumentNullException(nameof(spawns));
             Civilians=civilians??throw new ArgumentNullException(nameof(civilians));
             Groups=groups??throw new ArgumentNullException(nameof(groups));
@@ -61,8 +72,8 @@ namespace Maskyr.Rules
         // Piazza district: crowd gathers around the fountain and in the four access streets.
         public static VerticalRoster Piazza(IReadOnlyList<VerticalProp> props)
         {
-            var groups=GroupOrdinals();
-            var centers=new[]{new SpatialPoint(-9,-4,0),new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
+            var groups=GroupOrdinals().Skip(1).ToArray();
+            var centers=new[]{new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
                 new SpatialPoint(-4,9,0),new SpatialPoint(6,-9.5f,0)};
             var points=new SpatialPoint[24];
             for(int g=0;g<groups.Length;g++)
@@ -72,6 +83,21 @@ namespace Maskyr.Rules
             points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
             points[11]=new SpatialPoint(-20,-16,0);points[19]=new SpatialPoint(20,16,0);
             
+            // The speaker stands on the existing climbable crate platform.
+            // Listeners remain on the street and face the speaker.
+            var platform=props.Single(p=>p.Id==4&&p.Kind=="crate");
+            points[1]=new SpatialPoint(platform.X,platform.Z-.5f,platform.Height);
+            points[2]=new SpatialPoint(-7.3f,-10.7f,0);
+            points[3]=new SpatialPoint(-5.3f,-10.2f,0);
+            points[4]=new SpatialPoint(-3.8f,-11.2f,0);
+            var scene=new List<VerticalSceneMember>{new VerticalSceneMember(1,platform.SurfaceId,0,1)};
+            for(int listener=2;listener<=4;listener++)
+            {
+                float dx=points[1].X-points[listener].X,dz=points[1].Z-points[listener].Z;
+                float length=(float)Math.Sqrt(dx*dx+dz*dz);
+                scene.Add(new VerticalSceneMember(listener,1,dx/length,dz/length));
+            }
+
             // Ordinals 20-23 are the stall keepers, one per stall, standing 1.5 m behind the counter.
             var keepers=new List<VerticalKeeper>();
             int ordinal=20;
@@ -85,7 +111,7 @@ namespace Maskyr.Rules
             var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
                 new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
                 new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
-            return new VerticalRoster(spawns,points,groups,patrol,keepers.ToArray());
+            return new VerticalRoster(spawns,points,groups,patrol,keepers.ToArray(),scene.ToArray());
         }
     }
 }

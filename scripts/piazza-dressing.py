@@ -7,7 +7,7 @@ import runpy
 from pathlib import Path
 
 TONES=runpy.run_path(str(Path(__file__).with_name("district-dressing.py")))["TONES"]
-VERSION=1
+VERSION=2
 HALF_X,HALF_Z=17.0,19.0
 
 def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="piazza"):
@@ -17,28 +17,39 @@ def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="pia
         "tone":tone,"shape":shape,"rotation":list(rotation),"collision":False,"feature":feature})
 
 def _fountain(parts):
-    # Everything stays inside the 3.6 m authoritative basin footprint except the two flat steps the player walks over.
+    # The basin stays inside the canonical 3.6 m footprint. Open segments leave
+    # the water visible from above and from the street.
     _part(parts,"FountainStep_0",[0,0,.05],[5.6,5.6,.1],"Limestone","Cylinder")
-    _part(parts,"FountainStep_1",[0,0,.1],[4.6,4.6,.2],"Sandstone","Cylinder")
-    _part(parts,"FountainBasin",[0,0,.45],[3.6,3.6,.9],"Sandstone","Cylinder")
-    _part(parts,"FountainCoping",[0,0,.95],[3.8,3.8,.1],"Limestone","Cylinder")
-    _part(parts,"FountainWater",[0,0,.88],[3.3,3.3,.04],"Water","Cylinder")
+    _part(parts,"FountainStep_1",[0,0,.15],[4.6,4.6,.2],"Sandstone","Cylinder")
+    _part(parts,"FountainBasinFloor",[0,0,.27],[3.6,3.6,.14],"Sandstone","Cylinder")
+    for n in range(12):
+        angle=n*30
+        a=math.radians(angle)
+        x,y=1.62*math.cos(a),1.62*math.sin(a)
+        # Local X is radial and local Y follows the circumference.
+        _part(parts,f"FountainWall_{n}",[x,y,.61],[.26,.89,.58],"Sandstone",
+              rotation=(0,angle,0),feature="fountain-wall")
+        _part(parts,f"FountainRim_{n}",[x,y,.93],[.34,.91,.12],"Limestone",
+              rotation=(0,angle,0),feature="fountain-rim")
+        if n%2==0:
+            _part(parts,f"FountainRosette_{n}",[1.77*math.cos(a),1.77*math.sin(a),.62],
+                  [.12,.16,.16],"Limestone","Sphere",feature="fountain-relief")
+    _part(parts,"FountainWater",[0,0,.80],[2.98,2.98,.04],"Water","Cylinder",feature="fountain-water")
+    _part(parts,"FountainPedestal",[0,0,.98],[1.0,1.0,.38],"Limestone","Cylinder")
+    _part(parts,"FountainColumn",[0,0,1.7],[.52,.52,1.1],"Sandstone","Cylinder")
     for n in range(8):
-        a=math.radians(n*45+22.5)
-        _part(parts,f"FountainSpout_{n}",[math.cos(a)*1.78,math.sin(a)*1.78,.7],[.16,.16,.16],"Iron","Sphere")
-    _part(parts,"FountainPedestal",[0,0,1.2],[1.3,1.3,.6],"Limestone","Cylinder")
-    _part(parts,"FountainLowerBowl",[0,0,1.62],[2.2,2.2,.24],"Limestone","Cylinder")
-    _part(parts,"FountainLowerWater",[0,0,1.76],[1.9,1.9,.04],"Water","Cylinder")
-    _part(parts,"FountainColumn",[0,0,2.2],[.55,.55,.9],"Sandstone","Cylinder")
-    _part(parts,"FountainUpperBowl",[0,0,2.7],[1.4,1.4,.2],"Limestone","Cylinder")
-    _part(parts,"FountainUpperWater",[0,0,2.81],[1.15,1.15,.04],"Water","Cylinder")
-    # Robed figure holding an urn on a square plinth: simple solids, but a silhouette instead of a mushroom.
-    _part(parts,"FountainPlinth",[0,0,2.95],[.5,.5,.3],"Limestone")
-    _part(parts,"FountainStatueRobe",[0,0,3.65],[.5,.5,1.1],"Limestone","Cone")
-    _part(parts,"FountainStatueTorso",[0,0,4.0],[.34,.28,.34],"Limestone")
-    _part(parts,"FountainStatueHead",[0,0,4.3],[.24,.24,.24],"Limestone","Sphere")
-    _part(parts,"FountainStatueUrn",[.2,0,3.95],[.22,.22,.28],"Terracotta","Cylinder")
-    _part(parts,"FountainStatueArm",[.12,0,4.05],[.1,.1,.3],"Limestone","Cylinder")
+        a=math.radians(n*45)
+        _part(parts,f"FountainFlute_{n}",[.25*math.cos(a),.25*math.sin(a),1.7],
+              [.09,.09,.93],"Limestone","Cylinder",feature="fountain-relief")
+    _part(parts,"FountainBowl",[0,0,2.26],[1.65,1.65,.22],"Limestone","Cylinder")
+    _part(parts,"FountainUpperWater",[0,0,2.38],[1.42,1.42,.035],"Water","Cylinder")
+    _part(parts,"FountainUpperStem",[0,0,2.65],[.28,.28,.5],"Sandstone","Cylinder")
+    _part(parts,"FountainUpperBowl",[0,0,2.93],[.85,.85,.16],"Limestone","Cylinder")
+    _part(parts,"FountainPlinth",[0,0,3.08],[.36,.36,.18],"Limestone")
+    _part(parts,"FountainFigureRobe",[0,0,3.48],[.38,.38,.65],"Limestone","Cone")
+    _part(parts,"FountainFigureTorso",[0,0,3.77],[.28,.22,.28],"Limestone")
+    _part(parts,"FountainFigureHead",[0,0,3.99],[.20,.20,.22],"Limestone","Sphere")
+    _part(parts,"FountainFigureUrn",[.18,0,3.76],[.18,.18,.25],"Terracotta","Cylinder")
 
 def _planters(parts):
     for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),(-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
@@ -104,7 +115,8 @@ def _wall_lanterns(parts,data):
     return count
 
 def _stalls(parts,data):
-    # Counters sit exactly on the climbable authoritative stall boxes; yaw follows the long side of the box.
+    # Counters follow their authoritative footprints. Goods sit on the counter,
+    # leaving the keepers' positions and the street clear.
     tones=("Terracotta","Ochre","Sage","Terracotta")
     found=sorted((p for p in data.get("props",[]) if p["kind"]=="stall"),key=lambda p:p["id"])
     if len(found)!=4:raise ValueError("Four market stalls required")
@@ -112,14 +124,50 @@ def _stalls(parts,data):
         x,y,yaw=prop["x"],prop["z"],(90 if prop["size"][1]>prop["size"][0] else 0)
         c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
         def at(dx,dy):return x+dx*c-dy*s,y+dx*s+dy*c
-        px,py=at(0,0)
-        _part(parts,f"StallTable_{n}",[px,py,.5],[2.6,1.6,1.0],"Timber",rotation=(0,yaw,0),feature="market-stall")
-        for i,(dx,dy) in enumerate(((-1.25,-.6),(1.25,-.6),(-1.25,.6),(1.25,.6))):
+        def piece(tag,dx,dy,z,size,color,shape="Cube",feature="market-stall"):
             qx,qy=at(dx,dy)
-            _part(parts,f"StallPost_{n}_{i}",[qx,qy,1.2],[.1,.1,2.4],"Timber","Cylinder",feature="market-stall")
+            _part(parts,f"Stall{tag}_{n}",[qx,qy,z],size,color,shape,(0,yaw,0),feature)
+        piece("Table",0,0,.5,[2.6,1.6,1.0],"Timber")
+        for i,(dx,dy) in enumerate(((-1.25,-.6),(1.25,-.6),(-1.25,.6),(1.25,.6))):
+            piece(f"Post{i}",dx,dy,1.2,[.1,.1,2.4],"Timber","Cylinder")
         for i in range(5):
-            qx,qy=at(-1.2+i*.6,0)
-            _part(parts,f"StallAwning_{n}_{i}",[qx,qy,2.45],[.58,1.5,.06],tone if i%2==0 else "PlasterCream",rotation=(0,yaw,0),feature="market-stall")
+            dx=-1.2+i*.6
+            color=tone if i%2==0 else "PlasterCream"
+            piece(f"Awning{i}",dx,0,2.45,[.58,1.5,.06],color)
+            for side in (-1,1):
+                piece(f"Valance{i}_{side}",dx,side*.73,2.33,[.58,.05,.22],color,feature="stall-valance")
+        for i in range(3):
+            dx=(i-1)*.72
+            piece(f"Tray{i}",dx,0,1.05,[.62,.92,.1],"Sandstone",feature="stall-goods")
+            if n==0:
+                for j in range(2):
+                    piece(f"Fruit{i}_{j}",dx,(-.22,.22)[j],1.22,[.36,.36,.26],
+                          ("Ochre","Terracotta","Sage")[i],"Sphere","stall-goods")
+            elif n==1:
+                piece(f"Jar{i}",dx,0,1.32,[.38,.38,.48],"Terracotta","Cylinder","stall-goods")
+            elif n==2:
+                piece(f"Cloth{i}",dx,0,1.2,[.54,.72,.2],("Sage","PlasterCream","Ochre")[i],feature="stall-goods")
+            else:
+                piece(f"Basket{i}",dx,0,1.22,[.48,.65,.3],"Timber","Cylinder","stall-goods")
+                piece(f"Produce{i}",dx,0,1.4,[.38,.52,.18],"Sage","Sphere","stall-goods")
+
+def _speaker_platform(parts,data):
+    # Reuse the climbable crate's support surface for a small timber platform.
+    prop=next(p for p in data["props"] if p["id"]==4 and p["kind"]=="crate")
+    x,z=prop["x"],prop["z"]
+    def P(name,dx,dz,h,size,tone,feature):
+        _part(parts,"Speaker"+name,[x+dx,z+dz,h],size,tone,feature=feature)
+    P("Base",0,0,.12,[2.14,2.14,.24],"Timber","speaker-platform")
+    for side in (-1,1):
+        P(f"FaceX{side}",side*1.01,0,.59,[.1,2.12,.7],"Timber","speaker-platform")
+        P(f"FaceZ{side}",0,side*1.01,.59,[1.92,.1,.7],"Timber","speaker-platform")
+    for i in range(6):
+        P(f"Deck{i}",- .9+i*.36,0,1.005,[.35,2.14,.11],"Timber","speaker-platform")
+    # The lectern occupies the front edge, leaving room for the speaker behind it.
+    P("LecternFoot",0,.89,1.12,[.62,.35,.12],"Timber","speaker-lectern")
+    P("LecternPost",0,.89,1.55,[.16,.16,.76],"Timber","speaker-lectern")
+    P("LecternTop",0,.89,1.96,[.66,.35,.12],"Sandstone","speaker-lectern")
+    P("Book",0,.89,2.04,[.42,.27,.05],"Terracotta","speaker-lectern")
 
 # --- Explorable layer: rooms, ledges, handholds, bridges, cornices ---------------------------------------------------
 
@@ -206,9 +254,35 @@ def _ledges(parts,data):
             _part(parts,f"LedgeBracket_{k:03d}_{s}",[bx,bz,h-.55],[.14 if tangent_is_x else 1.2,1.2 if tangent_is_x else .14,.6],"Timber",feature="ledge")
 
 def _handholds(parts,data):
-    for k,hold in enumerate(data.get("handholds",[])):
-        n=hold["normal"];tangent_is_x=abs(n[1])>.5
-        _part(parts,f"Handhold_{k:03d}",[hold["x"],hold["z"],hold["height"]],[.42,.24,.2] if tangent_is_x else [.24,.42,.2],"Limestone",feature="handhold")
+    # Staggered grips sit on continuous masonry pilasters. Group by wall plane
+    # and tangent coordinate so the routes read as architectural stonework.
+    planes={}
+    for hold in data.get("handholds",[]):
+        nx,nz=hold["normal"];x,z=hold["x"],hold["z"]
+        key=(nx,nz,round(x*nx+z*nz,2))
+        planes.setdefault(key,[]).append((x*(-nz)+z*nx,hold))
+    serial=0
+    for (nx,nz,_),items in sorted(planes.items()):
+        groups=[]
+        for u,h in sorted(items,key=lambda pair:pair[0]):
+            if not groups or u-groups[-1][0][0]>.65:groups.append([])
+            groups[-1].append((u,h))
+        for group in groups:
+            lo,hi=min(u for u,_ in group),max(u for u,_ in group)
+            heights=[h["height"] for _,h in group]
+            sample=group[0][1];u0=sample["x"]*(-nz)+sample["z"]*nx
+            mid=(lo+hi)/2
+            x=sample["x"]+(mid-u0)*(-nz)-nx*.07
+            z=sample["z"]+(mid-u0)*nx-nz*.07
+            size=[.08 if nx else .86,.08 if nz else .86,max(heights)-min(heights)+.7]
+            _part(parts,f"RoutePilaster_{serial}",[x,z,(min(heights)+max(heights))/2],size,
+                  "Sandstone",feature="route-pilaster")
+            serial+=1
+            for _,h in group:
+                size=[.24 if nx else .92,.24 if nz else .92,.14]
+                _part(parts,f"RouteCourse_{serial}",[h["x"]-nx*.02,h["z"]-nz*.02,h["height"]],size,
+                      "Limestone",feature="route-course")
+                serial+=1
 
 def _bridges(parts,data):
     for k,b in enumerate(data.get("bridges",[])):
@@ -236,6 +310,13 @@ def _cornices(parts,data):
             if side in "SN":cx,cz,sx,sz=mid,coord+nz*.15,length,.5
             else:cx,cz,sx,sz=coord+nx*.15,mid,.5,length
             _part(parts,f"Cornice_{index:02d}_{side}",[cx,cz,h-.3],[sx,sz,.34],"Limestone",feature="cornice")
+            # Storey bands meet the tops of the authored balcony ledges.
+            floors=max(1,math.ceil(h/3.4))
+            for floor in range(1,floors):
+                bx,by=(mid,coord+nz*.05) if side in "SN" else (coord+nx*.05,mid)
+                bw,bd=(length,.20) if side in "SN" else (.20,length)
+                _part(parts,f"StoreyBand_{index:02d}_{side}_{floor}",
+                      [bx,by,h*floor/floors-.10],[bw,bd,.16],"Limestone",feature="storey-cornice")
             if side in "SN":cz2,sz2=coord+nz*.06,.2
             else:cx,sx=coord+nx*.06,.2
             if side in "SN":_part(parts,f"Plinth_{index:02d}_{side}",[mid,cz2,.25],[length,sz2,.5],"Sandstone",feature="plinth")
@@ -490,9 +571,9 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_cornices(parts,data);_house_interiors(parts,data)
+    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_handholds(parts,data);_bridges(parts,data);_cornices(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
-    if len(parts)>4600:raise ValueError("Piazza dressing budget exceeded")
+    if len(parts)>5000:raise ValueError("Piazza dressing budget exceeded")
     return parts

@@ -159,4 +159,25 @@ public sealed class VerticalTraversalTests
         Assert.Throws<ArgumentException>(()=>new TraversalMap("x",b,surfaces,
             new[]{new TraversalLink(1,1,2,TraversalKind.Climb,new(0,0,0),new(3,0,5),30)}));
     }
+    [Fact]
+    public void ClimbEasesAtTheWallAndAtTheMantleWithoutChangingItsEndpoint()
+    {
+        var world=new World();var body=new TraversalBody(7,Map(),world,1,Street);
+        Assert.True(body.TryStart(1));
+        float first=0,middle=0,last=0;
+        for(int i=0;i<60;i++)
+        {
+            var before=body.Position;body.Step();
+            float distance=before.Distance(body.Position);
+            Assert.InRange(distance,0f,10f/AuthoritativeArena.TickRate+.0001f);
+            if(i==0)first=distance;
+            if(i==30)middle=distance;
+            if(i==59)last=distance;
+        }
+        Assert.True(first<middle*.5f);
+        Assert.True(last<middle*.5f);
+        Assert.Equal(Roof,body.Position);
+        Assert.Equal(TraversalState.Grounded,body.State);
+    }
+
 }

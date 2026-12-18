@@ -25,6 +25,8 @@ jobs:
           python3 scripts/test-district-dressing.py
           python3 scripts/test-district-market.py
           python3 scripts/test-district-city.py
+          python3 scripts/test-piazza-life.py
+          python3 scripts/test-renaissance-map.py
           python3 - <<'PY'
           import json, pathlib, runpy
           planner=runpy.run_path("scripts/district-dressing.py")
