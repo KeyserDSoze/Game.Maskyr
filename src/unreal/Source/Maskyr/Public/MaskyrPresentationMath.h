@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 // Platform-independent presentation curves. No simulation state is modified.
 namespace MaskyrPresentationMath
@@ -10,6 +11,18 @@ namespace MaskyrPresentationMath
         if(!std::isfinite(Speed))return 1.f;
         const float T=std::clamp(Speed/1.15f,0.f,1.f);
         return 1.f-T*T*(3.f-2.f*T);
+    }
+    inline double PointSegmentDistanceSquared(double X,double Y,double Z,
+        double AX,double AY,double AZ,double BX,double BY,double BZ)
+    {
+        if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(Z)||
+           !std::isfinite(AX)||!std::isfinite(AY)||!std::isfinite(AZ)||
+           !std::isfinite(BX)||!std::isfinite(BY)||!std::isfinite(BZ))
+            return std::numeric_limits<double>::infinity();
+        const double DX=BX-AX,DY=BY-AY,DZ=BZ-AZ,Length=DX*DX+DY*DY+DZ*DZ;
+        const double T=Length>1e-12?std::clamp(((X-AX)*DX+(Y-AY)*DY+(Z-AZ)*DZ)/Length,0.,1.):0.;
+        const double RX=X-AX-T*DX,RY=Y-AY-T*DY,RZ=Z-AZ-T*DZ;
+        return RX*RX+RY*RY+RZ*RZ;
     }
     // Horizontal metres per second from two authoritative samples.
     inline float HorizontalSampleSpeed(double Dx,double Dy,double Seconds)

@@ -28,7 +28,10 @@ kit_planner=runpy.run_path(str(root/"scripts/renaissance-map.py"))
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
 if data.get("version")!=3 or data.get("map")!="hollow-district-v3":raise RuntimeError("District v3 layout required")
-parts=planner["plan"](data)
+boundary_source=root/"scripts/district-boundaries.py"
+boundary=runpy.run_path(str(boundary_source))
+boundary_parts=boundary["plan"](data)
+parts=planner["plan"](data)+boundary_parts
 facade_plan=facades["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
@@ -165,13 +168,7 @@ for a in canonical:
         box_instances[key]=m
     a.get_editor_property("static_mesh_component").set_material(0,box_instances[key])
     # Keep canonical walls and floors visible. Only hide props with a replacement.
-    center=data["boxes"][i]["center"]
-    hidden=tuple(round(v,3) for v in size)==(.8,.8,4.5)
-    if kit_evidence and tuple(round(v,3) for v in size)==(1,1,3):hidden=True
-    for prop in data["props"]:
-        replaced=prop["kind"] in ("fountain","stall") or prop["id"]==4 or bool(kit_evidence)
-        if replaced and abs(center[0]-prop["x"])<.01 and abs(center[1]-prop["z"])<.01 and abs(center[2]-prop["height"]/2)<.01:
-            hidden=True
+    hidden=planner["hidden_canonical_box"](data["boxes"][i],data,bool(kit_evidence))
     a.set_actor_hidden_in_game(hidden)
     visible_boxes+=0 if hidden else 1
 old=[a for a in existing if a.get_actor_label().startswith(
@@ -330,7 +327,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,
-    "facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
+    "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),
+    "boundaryParts":len(boundary_parts),"facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
     "facadeGripCount":facade_plan["gripCount"],
     "facadeGripCourses":sum(p["feature"]=="grip-course" for p in facade_plan["parts"]),
@@ -346,6 +344,9 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
         "fountainStone":sum(p.get("feature")=="fountain-stone" for p in parts),
         "fountainTrim":sum(p.get("feature")=="fountain-trim" for p in parts),
         "fountainWater":sum(p.get("feature")=="fountain-water" for p in parts),
+        "plazaLeaves":sum(p.get("feature")=="plaza-leaves" for p in parts),
+        "plazaFlowers":sum(p.get("feature")=="plaza-flowers" for p in parts),
+        "plazaDrainPieces":sum(p.get("feature")=="piazza-drain" for p in parts),
         "stallCanvas":sum(p.get("feature")=="stall-canvas" for p in parts),
 
         "speakerPlatforms":sum(p.get("feature")=="speaker-platform" for p in parts),

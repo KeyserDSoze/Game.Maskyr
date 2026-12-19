@@ -47,6 +47,34 @@ class PiazzaLifeTests(unittest.TestCase):
             self.assertGreater(z+p["size"][2]/2,.024)
             self.assertLessEqual(z+p["size"][2]/2,.05)
 
+    def test_fountain_replacement_hides_the_entire_collision_column(self):
+        fountain=next(p for p in LAYOUT["props"] if p["kind"]=="fountain")
+        column=next(b for b in LAYOUT["boxes"] if b["center"][:2]==[fountain["x"],fountain["z"]]
+                    and b["size"]==[.6,.6,3])
+        self.assertTrue(DRESS["hidden_canonical_box"](column,LAYOUT,False))
+        unrelated={**column,"center":[column["center"][0]+5,*column["center"][1:]]}
+        self.assertFalse(DRESS["hidden_canonical_box"](unrelated,LAYOUT,False))
+
+    def test_plaza_planters_use_leaves_and_flowers(self):
+        parts=DRESS["plan"](LAYOUT)
+        leaves=[p for p in parts if p["feature"]=="plaza-leaves"]
+        flowers=[p for p in parts if p["feature"]=="plaza-flowers"]
+        soil=[p for p in parts if p["feature"]=="plaza-soil"]
+        self.assertEqual(len(leaves),8)
+        self.assertEqual(len(flowers),8)
+        self.assertEqual(len(soil),8)
+        self.assertTrue(all(p["shape"]=="WindowFoliage" for p in leaves))
+        self.assertTrue(all(p["shape"]=="WindowFlowers" for p in flowers))
+        self.assertFalse(any("PlanterFoliage" in p["name"] for p in parts))
+
+    def test_drainage_is_flush_and_outside_the_fountain(self):
+        grates=[p for p in DRESS["plan"](LAYOUT) if p["feature"]=="piazza-drain"]
+        self.assertGreaterEqual(len(grates),40)
+        for p in grates:
+            self.assertLessEqual(p["center"][2]+p["size"][2]/2,.065)
+            self.assertGreater(math.hypot(*p["center"][:2]),10)
+            self.assertFalse(p["collision"])
+
     def test_speaking_platform_reuses_an_existing_supported_prop(self):
         parts=DRESS["plan"](LAYOUT)
         stage=[p for p in parts if p["feature"]=="speaker-platform"]

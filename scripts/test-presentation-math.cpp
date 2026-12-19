@@ -25,6 +25,11 @@ int main()
     assert(SnapshotSpeedAtAge(4.f,-.1f,.1f)==0.f);
     assert(SnapshotSpeedAtAge(0.f,0.f,1.f/30.f)==0.f);
     assert(SnapshotSpeedAtAge(4.f,std::numeric_limits<float>::quiet_NaN(),.1f)==0.f);
+    assert(PointSegmentDistanceSquared(1.,.2,0.,0.,0.,0.,2.,0.,0.)<.041);
+    assert(PointSegmentDistanceSquared(3.,0.,0.,0.,0.,0.,2.,0.,0.)==1.);
+    assert(PointSegmentDistanceSquared(1.,0.,3.,0.,0.,0.,2.,0.,0.)==9.);
+    assert(PointSegmentDistanceSquared(1.,0.,0.,0.,0.,0.,0.,0.,0.)==1.);
+    assert(!std::isfinite(PointSegmentDistanceSquared(NAN,0.,0.,0.,0.,0.,1.,0.,0.)));
     const auto Return=[](double Angle,double Target,double Dt)
     {
         const double Delta=std::remainder(Target-Angle,360.);

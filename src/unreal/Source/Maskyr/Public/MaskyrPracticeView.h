@@ -82,7 +82,7 @@ private:
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,SpeakerBlend=0;
         double NextTalk=0;
-        bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false;
+        bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false,bDoorWalk=false,bRouteJump=false;
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
         double GhostUntil=0,ImpactAt=-1;
         float YawRate=0,HeadYaw=0,FallSpeed=0;
@@ -146,7 +146,7 @@ private:
     void OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void ResetTrainingResult();
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
-    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false;};
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath;};
     TArray<FVerticalLink> VerticalLinks;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;

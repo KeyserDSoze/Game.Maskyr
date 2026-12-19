@@ -231,7 +231,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
             case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
             case HintKind::Traverse:Hint=View->HasNearbyClimb()?
-                Local(TEXT("SPACE / R   CLIMB"),TEXT("SPAZIO / R   SCALA")):View->HasNearbyDrop()?
+                Local(TEXT("SPACE   JUMP / GRAB  |  R   TRAVERSE"),TEXT("SPAZIO   SALTA / AFFERRA  |  R   ATTRAVERSA")):View->HasNearbyDrop()?
                     Local(TEXT("S / C   DROP"),TEXT("S / C   SCENDI")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
             case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;

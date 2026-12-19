@@ -11,7 +11,7 @@ VERSION=2
 HALF_X,HALF_Z=17.0,19.0
 
 def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="piazza"):
-    if tone not in TONES or shape not in ("Cube","Cylinder","Sphere","Cone","FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary") or min(size)<=0 or not all(map(math.isfinite,(*center,*size,*rotation))):
+    if tone not in TONES or shape not in ("Cube","Cylinder","Sphere","Cone","FountainStone","FountainTrim","CanvasPrimary","CanvasSecondary","WindowFoliage","WindowFlowers") or min(size)<=0 or not all(map(math.isfinite,(*center,*size,*rotation))):
         raise ValueError("Invalid piazza part: "+name)
     parts.append({"name":"Maskyr_City_"+name,"center":[round(v,4) for v in center],"size":[round(v,4) for v in size],
         "tone":tone,"shape":shape,"rotation":list(rotation),"collision":False,"feature":feature})
@@ -25,10 +25,33 @@ def _fountain(parts):
     _part(parts,"FountainUpperWater",[0,0,2.38],[1.42,1.42,.035],"Water","Cylinder",feature="fountain-water")
 
 def _planters(parts):
-    for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),(-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
-        _part(parts,f"PlanterPot_{n}",[x,z,.3],[.8,.8,.6],"Terracotta","Cylinder",feature="planter")
-        _part(parts,f"PlanterSoil_{n}",[x,z,.6],[.7,.7,.04],"Timber","Cylinder",feature="planter")
-        _part(parts,f"PlanterFoliage_{n}",[x,z,.95],[.85,.85,.75],"Sage","Sphere",feature="planter")
+    # Stone troughs beside the arcade use the same original leaf meshes as the windows.
+    for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),
+                              (-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
+        _part(parts,f"PlanterBase_{n}",[x,z,.12],[1.84,.76,.24],"Sandstone",feature="planter")
+        for side in (-1,1):
+            _part(parts,f"PlanterLong_{n}_{side}",[x,z+side*.33,.40],[1.84,.10,.38],"Limestone",feature="planter")
+            _part(parts,f"PlanterEnd_{n}_{side}",[x+side*.87,z,.40],[.10,.56,.38],"Limestone",feature="planter")
+        _part(parts,f"PlanterSoil_{n}",[x,z,.55],[1.64,.55,.06],"Timber",feature="plaza-soil")
+        _part(parts,f"PlanterLeaves_{n}",[x,z,.59],[1,1,1],"Sage","WindowFoliage",feature="plaza-leaves")
+        _part(parts,f"PlanterFlowers_{n}",[x,z,.59],[1,1,1],"PlasterRose","WindowFlowers",feature="plaza-flowers")
+
+def _drainage(parts):
+    # Narrow iron gratings sit almost flush with the paving along the square.
+    # Their short slots leave the central fountain and street entrances open.
+    sites=[(x,z,False) for z in (-18.25,18.25) for x in (-12,-6,0,6,12)]
+    sites += [(x,z,True) for x in (-16.25,16.25) for z in (-11,-5,5,11)]
+    for n,(x,z,turn) in enumerate(sites):
+        def piece(tag,du,dv,su,sv,h,depth,tone):
+            center=[x+dv,z+du,h] if turn else [x+du,z+dv,h]
+            size=[sv,su,depth] if turn else [su,sv,depth]
+            _part(parts,f"Drain{n}_{tag}",center,size,tone,feature="piazza-drain")
+        piece("Bed",0,0,1.30,.42,.045,.02,"Mortar")
+        for side in (-1,1):
+            piece(f"Edge{side}",0,side*.19,1.30,.045,.055,.02,"Iron")
+        for bar in range(7):
+            piece(f"Bar{bar}",-.60+bar*.20,0,.045,.36,.055,.02,"Iron")
+
 def _floor(parts):
     _part(parts,"PiazzaSlab",[0,0,.012],[2*HALF_X-.2,2*HALF_Z-.2,.024],"Sandstone")
     for sign in (-1,1):
@@ -495,11 +518,26 @@ def _roofs(parts,data):
             for i in range(3):P(f"Leaves{i}",-2.0+i*2.0,0,2.72,1.4,3.0,.1,"Sage")
             P("Bench",0,1.8,0,2.6,.5,.45,"Timber")
 
+def hidden_canonical_box(box,data,kit_active):
+    """Hide only collision meshes with an explicit visual replacement."""
+    center,size=box["center"],box["size"]
+    dims=tuple(round(v,3) for v in size)
+    if dims==(.8,.8,4.5) or kit_active and dims==(1,1,3):return True
+    for prop in data.get("props",[]):
+        if abs(center[0]-prop["x"])>=.01 or abs(center[1]-prop["z"])>=.01:continue
+        replaced=prop["kind"] in ("fountain","stall") or prop["id"]==4 or kit_active
+        if replaced and abs(center[2]-prop["height"]/2)<.01:return True
+        # The fountain has a second box for its central column. The sculpture
+        # replaces its appearance while the canonical box continues to collide.
+        if (prop["kind"]=="fountain" and dims==(.6,.6,3) and
+            abs(center[2]-(prop["height"]+size[2]/2))<.01):return True
+    return False
+
 def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
+    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_drainage(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")

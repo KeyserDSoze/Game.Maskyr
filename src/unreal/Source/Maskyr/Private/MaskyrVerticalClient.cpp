@@ -96,7 +96,26 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const FVector2D Candidate((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
             if(!Candidate.ContainsNaN()&&Candidate.SizeSquared()>.9&&Candidate.SizeSquared()<1.1)Outward=Candidate;
         }
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero()});
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero(),Kind==TEXT("door")});
+        if(Kind==TEXT("jump"))
+        {
+            const TArray<TSharedPtr<FJsonValue>>* PathPoints=nullptr;
+            if(!O->TryGetArrayField(TEXT("path"),PathPoints)||!PathPoints||PathPoints->Num()<2||PathPoints->Num()>12)return false;
+            for(const auto& Point:*PathPoints)
+            {
+                if(!Point.IsValid()||Point->Type!=EJson::Array)return false;
+                const auto& Values=Point->AsArray();
+                if(Values.Num()!=3)return false;
+                double V[3];
+                for(int32 I=0;I<3;++I)
+                {
+                    if(!Values[I].IsValid()||Values[I]->Type!=EJson::Number)return false;
+                    V[I]=Values[I]->AsNumber();if(!FMath::IsFinite(V[I]))return false;
+                }
+                if(FMath::Abs(V[0])>60||FMath::Abs(V[1])>50||V[2]<-2||V[2]>20)return false;
+                VerticalLinks.Last().JumpPath.Add(FVector(V[0],V[1],V[2]));
+            }
+        }
     }
     return true;
 }
@@ -143,6 +162,22 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.StartRotation=Snap?Rotation:V.Rotation;V.TargetRotation=Rotation;V.Rotation=V.StartRotation;
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
+            // Door links share the traversing state with climbs. Match the
+            // public position to a level doorway for cosmetic grounded gait.
+            V.bDoorWalk=false;V.bRouteJump=false;
+            if(B.bVisible&&B.Motion==TEXT("traversing"))
+                for(const auto& L:VerticalLinks)
+                {
+                    const auto Near=[&B](const FVector& A,const FVector& E)
+                    {
+                        return MaskyrPresentationMath::PointSegmentDistanceSquared(
+                            B.Position.X,B.Position.Y,B.Position.Z,A.X,A.Y,A.Z,E.X,E.Y,E.Z)<=.55*.55;
+                    };
+                    if(L.bDoor&&FMath::Abs(B.Position.Z-L.Entry.Z)<=.20&&Near(L.Entry,L.Exit))V.bDoorWalk=true;
+                    for(int32 I=1;I<L.JumpPath.Num();++I)
+                        if(Near(L.JumpPath[I-1],L.JumpPath[I])){V.bRouteJump=true;break;}
+                }
+            if(V.bRouteJump)V.bDoorWalk=false;
             V.MotionAge=0;
             V.MotionSampleSpeed=Snap?0:MaskyrPresentationMath::HorizontalSampleSpeed(
                 B.Position.X-Previous->Position.X,B.Position.Y-Previous->Position.Y,V.Duration);
@@ -293,8 +328,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
                 {
-                    if(NearbyClimbLink){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyClimbLink;}
-                    else VerticalAction=TEXT("jump");
+                    // The server selects a directional grab or an ordinary jump.
+                    // Explicit traversal remains available on R.
+                    VerticalAction=TEXT("jump");
                 }
                 else if(NearbyDropLink&&(PC->WasInputKeyJustPressed(EKeys::C)||PC->WasInputKeyJustPressed(EKeys::S))){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
@@ -384,7 +420,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
                     SwingRequests.Add({B.Id,V->Position});
             }
-            const bool Walking=Running&&B.Motion==TEXT("grounded")&&V->RenderedSpeed>.08f;
+            const bool Walking=Running&&(B.Motion==TEXT("grounded")||V->bDoorWalk)&&V->RenderedSpeed>.08f;
             V->Gait.Advance(Walking?V->RenderedSpeed:0,Dt);
             if(Walking&&V->Cadence.Advance(V->RenderedSpeed*100.*FMath::Clamp(Dt,0.f,.1f))&&
                 FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
@@ -476,7 +512,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else V->bPeakShaken=false;
             // A body climbing a wall faces it: the authored link next to the body says where the wall is.
             bool bFacingWall=false;
-            if(B.Motion==TEXT("traversing")&&V->FallSpeed>=-150.f)
+            if(B.Motion==TEXT("traversing")&&!V->bRouteJump&&V->FallSpeed>=-150.f)
             {
                 const FVerticalLink* Wall=nullptr;double Nearest=2.2;
                 for(const auto& L:VerticalLinks)
@@ -505,10 +541,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     {bOnStairs=true;break;}
                 }
             const FTransform BodyTransform(BodyRotation*Lean,Lunged);
-            const FString Motion=bOnStairs?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
+            const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(bOnStairs||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,B.Motion==TEXT("grounded")?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
         }

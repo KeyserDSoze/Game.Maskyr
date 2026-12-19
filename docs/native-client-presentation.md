@@ -72,3 +72,26 @@ interpolation.
 Review approaches from both sides of a facade, stop/start movement and delayed
 updates in the native client. Check the gait and sprint field of view at 30,
 60 and 120 FPS. See ADR 0101 and issues #183 and #184.
+
+## Perimeter, interiors and traversal review
+
+The district's existing collision walls now receive stone piers, arched blind
+panels, cornices and coping. Distant buildings extend the view beyond the
+playable boundary. Interior trim follows the room and loft walls and leaves
+passages open. All new dressing is collision-free.
+
+Plaza troughs use original leaf and flower meshes. Flush grates mark the
+square edges. The fountain's replacement sculpture hides its underlying
+collision column from rendering.
+
+Space sends jump intent for the server to resolve. Door crossings use grounded
+gait and authored rooftop jumps use an airborne pose when their public
+positions match the layout. Route matching is cosmetic and may be ambiguous
+where paths overlap.
+
+For native review, walk through doors in both directions, run toward and
+past a wall, jump between roofs, release a grip and land while moving. Check
+hand and foot contact at 30, 60 and 120 FPS. Inspect the plaza and interiors
+at eye level, then approach each boundary and view it from a roof. Record
+frame time, clipping, camera obstruction and any visible gaps with the build
+SHA. See ADR 0102.

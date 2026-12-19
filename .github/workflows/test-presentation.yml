@@ -26,6 +26,7 @@ jobs:
           python3 scripts/test-district-market.py
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
+          python3 scripts/test-district-boundaries.py
           python3 scripts/test-district-meshes.py
           python3 scripts/test-district-mesh-import.py
           python3 scripts/test-renaissance-map.py
