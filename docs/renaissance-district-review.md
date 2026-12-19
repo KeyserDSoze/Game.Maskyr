@@ -89,3 +89,15 @@ The target is the responsive silhouette and continuity of an
 Assassin's Creed-style traversal game with Maskyr's own visual design.
 The source still uses authored routes. A controller playtest and native
 captures are needed to judge how close the movement feels.
+
+## Grounded foot height and covered galleries
+
+Grounded skinned figures sample nearby static surfaces under each ankle.
+A bounded two-bone correction adjusts height while preserving leg lengths
+and foot orientation. The correction fades as the foot lifts. Horizontal
+foot locking, slope alignment and hand contacts remain open.
+
+Covered street galleries now have stone arches and keystones on both faces,
+with plaster spandrels above the openings. The decorative parts preserve
+the authoritative passage layout. Native review still needs to check
+stair contact, trace cost, gallery seams and frame time.

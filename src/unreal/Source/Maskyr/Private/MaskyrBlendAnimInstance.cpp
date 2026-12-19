@@ -5,6 +5,8 @@
 #include "AnimationRuntime.h"
 #include "MaskyrCombatFx.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrFootPlacement.h"
+#include "BonePose.h"
 
 void UMaskyrBlendAnimInstance::Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds)
 {
@@ -33,6 +35,16 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     if(!Owner)return;
     LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
     TorsoLean=Owner->TorsoLeanRequested;
+    const uint8 NewGroundMask=Owner->FootGroundMask;
+    const float GroundAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,DeltaSeconds));
+    for(int32 Side=0;Side<2;++Side)
+    {
+        const float Goal=static_cast<float>(Side==0?Owner->FootGroundRequested.X:Owner->FootGroundRequested.Y);
+        auto& Current=Side==0?FootGround.X:FootGround.Y;
+        Current=(FootGroundMask&NewGroundMask&(1<<Side))?
+            FMath::Lerp(static_cast<float>(Current),Goal,GroundAlpha):Goal;
+    }
+    FootGroundMask=NewGroundMask;
     LandingWeight=Owner->LandingWeight;
     if(const UAnimSequence* Sequence=Owner->Landing.Get();Sequence&&LandingWeight>0.f)
     {
@@ -113,6 +125,57 @@ void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Outpu
     // Root motion is ignored: the authoritative server owns position.
     const FAnimExtractContext Context(static_cast<double>(Clip.Time),false,FDeltaTimeRecord(),Clip.bLoop);
     Sequence->GetAnimationPose(Data,Context);
+}
+void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output) const
+{
+    using namespace MaskyrPresentationMath::FootPlacement;
+    const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
+    const FReferenceSkeleton& Ref=Bones.GetReferenceSkeleton();
+    FCSPose<FCompactPose> ComponentPose;
+    ComponentPose.InitPose(Output.Pose);
+    const TCHAR* Names[2][3]={{TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l")},
+                              {TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r")}};
+    const auto ToVec=[](const FVector& V){return Vec{V.X,V.Y,V.Z};};
+    const auto ToUE=[](Vec V){return FVector(V.X,V.Y,V.Z);};
+    for(int32 Side=0;Side<2;++Side)
+    {
+        if(!(FootGroundMask&(1<<Side)))continue;
+        FCompactPoseBoneIndex Chain[3];
+        bool Valid=true;
+        for(int32 I=0;I<3;++I)
+        {
+            const int32 Mesh=Ref.FindBoneIndex(Names[Side][I]);
+            if(Mesh==INDEX_NONE){Valid=false;break;}
+            Chain[I]=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+            if(!Chain[I].IsValid()){Valid=false;break;}
+        }
+        if(!Valid||Bones.GetParentBoneIndex(Chain[1]).GetInt()!=Chain[0].GetInt()||
+           Bones.GetParentBoneIndex(Chain[2]).GetInt()!=Chain[1].GetInt())continue;
+        const FCompactPoseBoneIndex Parent=Bones.GetParentBoneIndex(Chain[0]);
+        if(!Parent.IsValid())continue;
+        const FTransform Hip=ComponentPose.GetComponentSpaceTransform(Chain[0]);
+        const FTransform Knee=ComponentPose.GetComponentSpaceTransform(Chain[1]);
+        const FTransform Foot=ComponentPose.GetComponentSpaceTransform(Chain[2]);
+        const FQuat ParentRotation=ComponentPose.GetComponentSpaceTransform(Parent).GetRotation();
+        const int32 FootMesh=Ref.FindBoneIndex(Names[Side][2]);
+        const double Sole=FMath::Clamp(static_cast<double>(
+            FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref,FootMesh).GetLocation().Z),0.,18.);
+        const FVector H=Hip.GetLocation(),K=Knee.GetLocation(),A=Foot.GetLocation();
+        const double Correction=HeightCorrection(A.Z,Side==0?FootGround.X:FootGround.Y,Sole);
+        if(FMath::Abs(Correction)<.01)continue;
+        Solution Result;
+        if(!MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),
+            ToVec(A+FVector(0,0,Correction)),Result))continue;
+        const FVector NewK=ToUE(Result.Knee),NewA=ToUE(Result.Ankle);
+        const FVector OldUpper=(K-H).GetSafeNormal(),OldLower=(A-K).GetSafeNormal();
+        const FVector NewUpper=(NewK-H).GetSafeNormal(),NewLower=(NewA-NewK).GetSafeNormal();
+        const FQuat HipRotation=(FQuat::FindBetweenNormals(OldUpper,NewUpper)*Hip.GetRotation()).GetNormalized();
+        const FQuat KneeRotation=(FQuat::FindBetweenNormals(OldLower,NewLower)*Knee.GetRotation()).GetNormalized();
+        Output.Pose[Chain[0]].SetRotation((ParentRotation.Inverse()*HipRotation).GetNormalized());
+        Output.Pose[Chain[1]].SetRotation((HipRotation.Inverse()*KneeRotation).GetNormalized());
+        // Keep the animated foot orientation in component space.
+        Output.Pose[Chain[2]].SetRotation((KneeRotation.Inverse()*Foot.GetRotation()).GetNormalized());
+    }
 }
 void FMaskyrBlendProxy::ApplyTorsoLean(FPoseContext& Output) const
 {
@@ -231,6 +294,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-LandingWeight);
     }
     if(!TorsoLean.Equals(FQuat::Identity,1e-5f))ApplyTorsoLean(Output);
+    if(FootGroundMask)ApplyFootGround(Output);
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     if(Speaker>.001f)ApplySpeaker(Output);
     return true;

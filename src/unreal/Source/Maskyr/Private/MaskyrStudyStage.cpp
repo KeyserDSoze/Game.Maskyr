@@ -8,6 +8,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "CollisionQueryParams.h"
+#include "HAL/PlatformTime.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
@@ -115,6 +117,42 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
+void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
+    UMaskyrBlendAnimInstance* Blend)
+{
+    UWorld* Scene=GetWorld();
+    if(!Scene||!Component||!Blend){if(Blend)Blend->SetFootGround(0,0,0);return;}
+    auto& Sample=FootSamples.FindOrAdd(Id);
+    const double Now=FPlatformTime::Seconds();
+    const FVector Origin=AtFeet.GetLocation();
+    // Sample at most 12.5 times per second, less often at rest.
+    // A teleport invalidates the previous sample immediately.
+    const double Interval=FMath::IsFinite(Speed)&&Speed<.1f?.25:.08;
+    if(Sample.LastTime<0.||Now-Sample.LastTime>=Interval||FVector::DistSquared(Origin,Sample.Origin)>10000.)
+    {
+        Sample.Mask=0;Sample.LastTime=Now;Sample.Origin=Origin;
+        const FName Feet[2]={TEXT("foot_l"),TEXT("foot_r")};
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(MaskyrFootGround),false,this);
+        const FCollisionObjectQueryParams Objects(ECC_WorldStatic);
+        for(int32 Side=0;Side<2;++Side)
+        {
+            if(Component->GetBoneIndex(Feet[Side])==INDEX_NONE)continue;
+            const FVector Foot=Component->GetSocketTransform(Feet[Side],RTS_World).GetLocation();
+            if(Foot.ContainsNaN())continue;
+            FHitResult Hit;
+            if(Scene->LineTraceSingleByObjectType(Hit,Foot+FVector(0,0,30),Foot-FVector(0,0,50),Objects,Params)&&
+               Hit.ImpactNormal.Z>=.8&&Foot.Z-Hit.ImpactPoint.Z>=-18.&&Foot.Z-Hit.ImpactPoint.Z<=35.)
+            {
+                Sample.WorldZ[Side]=Hit.ImpactPoint.Z;Sample.Mask|=1<<Side;
+            }
+        }
+    }
+    float Ground[2]={0.f,0.f};
+    for(int32 Side=0;Side<2;++Side)if(Sample.Mask&(1<<Side))
+        Ground[Side]=static_cast<float>(AtFeet.InverseTransformPosition(
+            FVector(Origin.X,Origin.Y,Sample.WorldZ[Side])).Z);
+    Blend->SetFootGround(Ground[0],Ground[1],Sample.Mask);
+}
 bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
@@ -185,6 +223,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     else Blend->SetLanding(nullptr,0.f,0.f);
     Blend->SetLookYaw(LookYaw);
     Blend->SetTorsoLean(TorsoLean);
+    if(bLocomotion)UpdateFootGround(Id,C,AtFeet,Speed,Blend);
+    else {FootSamples.Remove(Id);Blend->SetFootGround(0,0,0);}
     Blend->SetSpeakerGesture(Speaker);
     if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}
@@ -193,7 +233,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
 void AMaskyrStudyStage::ResetMatchBodies()
 {
     for(auto& Pair:SkinnedBodies)if(IsValid(Pair.Value.Get()))Pair.Value->DestroyComponent();
-    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirMotion.Reset();
+    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirMotion.Reset();FootSamples.Reset();
     BeginBodies();EndBodies();
 }
 void AMaskyrStudyStage::BeginBodies()
@@ -246,7 +286,7 @@ bool AMaskyrStudyStage::EndBodies()
 {
     for(auto& Pair:SkinnedBodies)if(!SeenBodies.Contains(Pair.Key))
     {
-        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);AirMotion.Remove(Pair.Key);
+        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);AirMotion.Remove(Pair.Key);FootSamples.Remove(Pair.Key);
     }
     for(int32 I=0;I<BatchCount;++I)if(!Fill(BodyBatches,I,Pending[I]))return false;
     return true;

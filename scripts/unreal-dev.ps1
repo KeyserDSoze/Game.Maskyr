@@ -309,6 +309,10 @@ switch($Action){
                $e.upperInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-upper-interiors.py')).Hash){
                 throw 'Invalid upper interior dressing evidence'
             }
+            if($e.galleryArchInstances -lt 100 -or $e.galleryArchInstances -gt 500 -or
+               $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
+                throw 'Invalid gallery arch evidence'
+            }
             if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }

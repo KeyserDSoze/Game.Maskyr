@@ -10,6 +10,14 @@ class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UAnimSequence;
+class UMaskyrBlendAnimInstance;
+
+struct FMaskyrFootGroundSample
+{
+    double LastTime=-1.,WorldZ[2]={0.,0.};
+    FVector Origin=FVector::ZeroVector;
+    uint8 Mask=0;
+};
 
 // One renderer for the scene and all public bodies. No gameplay collision.
 // The review map uses the same component batches and anatomy as live play.
@@ -54,6 +62,9 @@ private:
     TMap<int32,EMaskyrSkeletalClip> Playing;
     // Cosmetic jump state is discarded when a body leaves the visible set.
     TMap<int32,FMaskyrAirMotion> AirMotion;
+    TMap<int32,FMaskyrFootGroundSample> FootSamples;
+    void UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
+        UMaskyrBlendAnimInstance* Blend);
     TMap<int32,int32> SkinAppearance;
     TSet<int32> SeenBodies;
     bool InitMaterials();

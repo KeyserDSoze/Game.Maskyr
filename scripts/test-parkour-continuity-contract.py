@@ -6,6 +6,15 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class ParkourContractTests(unittest.TestCase):
+    def test_grounded_foot_correction_is_cosmetic_and_sampled_on_game_thread(self):
+        stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
+        blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn("LineTraceSingleByObjectType",stage)
+        self.assertIn("ECC_WorldStatic",stage)
+        self.assertIn("SetFootGround",stage)
+        self.assertIn("ApplyFootGround(Output)",blend)
+        self.assertIn("FootPlacement::Solve",blend)
+        self.assertNotIn("LineTraceSingle",blend)
     def test_grounded_lean_keeps_skinned_feet_on_the_ground_plane(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")

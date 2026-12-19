@@ -1,5 +1,6 @@
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrFootPlacement.h"
 #include "MaskyrPoseBlend.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
@@ -7,6 +8,22 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.Skeletal
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
+    {
+        namespace Foot=MaskyrPresentationMath::FootPlacement;
+        const Foot::Vec Hip{0,0,90},Knee{12,0,48},Ankle{0,0,8},Target{0,0,15};
+        Foot::Solution Result;
+        const bool Solved=Foot::Solve(Hip,Knee,Ankle,Target,Result);
+        TestTrue(TEXT("Ground correction solves a reachable leg"),Solved);
+        if(Solved)
+        {
+            TestTrue(TEXT("Upper leg length is retained"),
+                FMath::IsNearlyEqual(Foot::Length(Foot::Sub(Result.Knee,Hip)),Foot::Length(Foot::Sub(Knee,Hip)),1e-5));
+            TestTrue(TEXT("Lower leg length is retained"),
+                FMath::IsNearlyEqual(Foot::Length(Foot::Sub(Result.Ankle,Result.Knee)),Foot::Length(Foot::Sub(Ankle,Knee)),1e-5));
+        }
+        TestFalse(TEXT("Unreachable foot is left alone"),Foot::Solve(Hip,Knee,Ankle,{0,0,-20},Result));
+        TestEqual(TEXT("Lifted foot is not pinned"),Foot::HeightCorrection(24,0,8),0.);
+    }
     {
         MaskyrPresentationMath::PoseBlend Blend;
         const int Ground=Blend.Begin(0.);
