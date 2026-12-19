@@ -163,17 +163,23 @@ def _stalls(parts,data):
         for i in range(3):
             dx=(i-1)*.72
             piece(f"Tray{i}",dx,0,1.05,[.62,.92,.1],"Sandstone",feature="stall-goods")
-            if n==0:
-                for j in range(2):
-                    piece(f"Fruit{i}_{j}",dx,(-.22,.22)[j],1.22,[.36,.36,.26],
-                          ("Ochre","Terracotta","Sage")[i],"Sphere","stall-goods")
+            if n in (0,3):
+                # Six fruits form the bed and a seventh rests between them.
+                # The fourth stall uses woven baskets, the first shallow trays.
+                if n==3:
+                    piece(f"Basket{i}",dx,0,1.22,[.48,.65,.3],"Timber","Cylinder","market-basket")
+                base=1.46 if n==3 else 1.19
+                tone=("Ochre","Terracotta","Sage")[i]
+                for row in range(3):
+                    for col in range(2):
+                        fx=dx+(col-.5)*.23
+                        fy=(row-1)*(.20 if n==3 else .25)
+                        piece(f"Fruit{n}_{i}_{row*2+col}",fx,fy,base,[.20,.20,.20],tone,"Sphere","market-fruit")
+                piece(f"Fruit{n}_{i}_6",dx,0,base+.14,[.18,.18,.18],tone,"Sphere","market-fruit")
             elif n==1:
                 piece(f"Jar{i}",dx,0,1.32,[.38,.38,.48],"Terracotta","Cylinder","stall-goods")
-            elif n==2:
-                piece(f"Cloth{i}",dx,0,1.2,[.54,.72,.2],("Sage","PlasterCream","Ochre")[i],feature="stall-goods")
             else:
-                piece(f"Basket{i}",dx,0,1.22,[.48,.65,.3],"Timber","Cylinder","stall-goods")
-                piece(f"Produce{i}",dx,0,1.4,[.38,.52,.18],"Sage","Sphere","stall-goods")
+                piece(f"Cloth{i}",dx,0,1.2,[.54,.72,.2],("Sage","PlasterCream","Ochre")[i],feature="stall-goods")
 
 def _speaker_platform(parts,data):
     # Reuse the climbable crate's support surface for a small timber platform.

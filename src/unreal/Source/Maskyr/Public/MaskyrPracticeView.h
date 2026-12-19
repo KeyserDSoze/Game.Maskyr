@@ -9,6 +9,7 @@
 #include "MaskyrPresentation.h"
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrPiazzaLife.h"
 #include "MaskyrClientOptions.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
@@ -147,6 +148,7 @@ private:
     void RequestTrainingResult();
     void OnTrainingResult(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void ResetTrainingResult();
+    FMaskyrPiazzaLife PiazzaLife;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;

@@ -42,3 +42,15 @@ occlusion and frame time at several frame rates. Record the engine version,
 GPU, resolution, commit and input latency.
 
 The source checks do not establish native visual quality or movement feel.
+
+## Life in the square
+
+The market now displays grouped fruit on trays and in baskets. A small flock
+walks and pecks across clear patches of paving, taking short flights when
+visible figures approach. The fountain has a restrained cascade and impact
+splashes inside its lower basin.
+
+These effects are local presentation. They preserve the canonical collision
+layout and use the same public observations for every figure. The portable
+checks cover path bounds, placement and deterministic sampling. Native
+inspection is still needed for scale, shading, animation and frame time.

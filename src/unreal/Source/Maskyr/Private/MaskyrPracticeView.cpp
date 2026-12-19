@@ -863,6 +863,7 @@ void AMaskyrPracticeView::Clear()
     Audio=nullptr;
     for(auto& A:Lights)if(A.IsValid())A->Destroy();
     Visuals.Empty();Lights.Empty();
+    PiazzaLife.Reset();
     CameraMotion.Reset();CameraFollow.Reset();CameraShoulder.Reset();bCameraOriginReady=false;
 }
 void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)

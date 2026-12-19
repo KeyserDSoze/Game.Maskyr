@@ -596,6 +596,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         }
     }
     if(Running&&bNativeGame&&Options.Quality>0)Stage->AddDust(Dust.Sample(Now,Origin));
+    if(Running)PiazzaLife.Draw(*Stage,VerticalLatest.GetValue(),Origin,Dt,Now);
+    else PiazzaLife.Reset();
     if(!Stage->EndBodies()){Fail();return;}
     if(IsValid(Audio)){if(Running){Audio->PlaySteps(Origin,StepRequests);Audio->PlayConversations(Origin,TalkRequests);Audio->PlaySwings(Origin,SwingRequests);}else if(bTerminal||bFailed)Audio->Stop();}
     // The native HUD draws the selected visible body's marker, never a hidden role.

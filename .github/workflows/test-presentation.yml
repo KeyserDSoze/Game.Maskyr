@@ -26,6 +26,12 @@ jobs:
           python3 scripts/test-district-market.py
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
+          python3 scripts/test-market-produce.py
+          python3 scripts/test-piazza-bird-clearance.py
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-piazza-birds.cpp -o "${RUNNER_TEMP}/maskyr-piazza-birds"
+          "${RUNNER_TEMP}/maskyr-piazza-birds"
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-fountain-flow.cpp -o "${RUNNER_TEMP}/maskyr-fountain-flow"
+          "${RUNNER_TEMP}/maskyr-fountain-flow"
           python3 scripts/test-district-boundaries.py
           python3 scripts/test-district-floorboards.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-storeys.py
