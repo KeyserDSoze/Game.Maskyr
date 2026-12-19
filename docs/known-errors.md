@@ -1,0 +1,61 @@
+# Known errors
+
+Mistakes already made in this repository, with the cause and the rule that prevents them. Read this before changing build scripts, Unreal Editor Python, the native client, PowerShell tooling or tests. When a new mistake costs time, add an entry in the same commit as its fix: symptom, cause, rule.
+
+## Unreal Editor Python (`src/unreal/Editor/*.py`)
+
+| Symptom | Cause | Rule |
+|---|---|---|
+| `AttributeError: type object 'MathLibrary' has no attribute 'make_transform'` | UE 5.9 does not expose `unreal.MathLibrary.make_transform` to Python. | Build transforms with `unreal.Transform(location=,rotation=,scale=)` through the `make_transform` helper in `dress_vertical.py`. Check the Python API of a new engine call before using it. |
+| Material slots look unchanged after `set_editor_property` | Array elements returned by Unreal Python are temporary copies. | Rebuild `unreal.StaticMaterial` / `SkeletalMaterial` structs and assign the whole array. |
+| `Unmapped Quaternius material slot: ...` during kit import | A new kit mesh uses a material name that has no mapping in `import_renaissance_kit.py` (for example `MI_MetalOrnaments`). | Map the slot when adding a kit module to `ASSETS` in `scripts/renaissance-map.py`, then rerun the import. |
+| Dressing step takes a quarter of an hour | One saved material-instance asset per canonical box (600+ boxes). | Share instances per family and tile bucket. Never save one asset per actor. |
+| Imported bones or sockets are 100x off | FBX armatures carry a unit scale; `GetSocketTransform` scale is not 1. | Draw through batched boxes at the socket world transform instead of attaching static components. |
+
+## Reading Unreal logs
+
+- `Missing cached shadermap ... compiling`, `Failed to find object ... MI_...` and `Failed to load 'aqProf.dll'` are warnings. They are not the failure.
+- The real error is the line `LogPython: Error: Traceback` or `Error:` above the commandlet summary. Search the log for `LogPython: Error`, not for the last lines.
+- `Unreal command failed: -1` only means the commandlet reported an error; open `src/unreal/Saved/Logs/Maskyr.log`.
+- `Engine exit requested (ConsoleCtrl RequestExit)` means the run was interrupted by Ctrl+C. A full graphics rebuild takes about 7 minutes; wait for `Packaged game:`.
+
+## Packaging and launcher scripts
+
+| Symptom | Cause | Rule |
+|---|---|---|
+| `Output already exists: dist\Maskyr-<version>-Win64` | `package-maskyr.ps1` never overwrites a package. | `start-maskyr.ps1 -BuildPackage` now generates a unique version; pass `-Version` only when you need a fixed one. |
+| Package has no Renaissance buildings (`renaissanceDecorations: 0`) | `MASKYR_RENAISSANCE_KIT` was not set, or `Resolve-Path` treated `[Standard]` in `Medieval Village MegaKit[Standard]` as a wildcard. | Build the kit path with `Join-Path` and test it with `Test-Path -LiteralPath`. Run through `start-maskyr.local.ps1`, which sets all environment variables. |
+| `Invalid Renaissance import evidence` or `Incomplete Renaissance kit evidence` | The asset counts in `scripts/package-maskyr.ps1` and `scripts/unreal-dev.ps1` no longer match `len(ASSETS)` in `scripts/renaissance-map.py`. | Change the count in all three places together (currently 30). |
+| `start-maskyr.local.ps1` shows no new graphics | Without options it reuses the last package. | Use `-RebuildGraphics` (or `-BuildPackage`) after any presentation change. |
+| Capture or launch fails on port 8099 | A previous Maskyr process or training host is still running. | Run `scripts/stop-maskyr.ps1` first and stop leftover `Maskyr` processes by id. |
+| `unreal-dev.ps1 build` fails on `MaskyrServer` | Unreal reports "Server targets not supported" by design. | Use `test-native` and the packaging script instead. |
+| `capture-native-home.ps1 ... Native Home capture launcher failed` | Python launcher error that the script hides. | Run `python scripts/unreal-menu.py ...` directly to see the traceback. Console variables for review captures go through `-ExecCmds`. |
+
+## Unreal C++ (`src/unreal/Source/Maskyr`)
+
+- C4458 is an error: a local named `Owner`, `Skeleton` or similar shadows a member. Pick a different name.
+- Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.
+- Cosmetic code (poses, effects, indoor grade, grab hints) must derive only from public data; nothing client-side may tell a player from a civilian.
+
+## C# and tests
+
+| Symptom | Cause | Rule |
+|---|---|---|
+| `CS0104: 'VerticalRoom' is ambiguous` in `Applications.Tests` | `Maskyr.Rules.VerticalRoom` and `Game.Maskyr.MatchHarness.VerticalRoom` share a name. | Add a `using X = Namespace.Type;` alias in tests that import both namespaces. |
+| Analyzer errors `xUnit2013`, `CA2013`, `CS8752` | `Assert.Equal(0, collection.Length)`, `ReferenceEquals` on structs, `new()` as array element. | Use `Assert.Empty`, index comparison, and an explicit factory method. |
+| Domain tests fail after changing the district layout | Fixture and counts are stale. | Regenerate `scripts/fixtures/district-v3.json` with `dotnet run --project src/tools/MatchHarness -c Release --no-launch-profile -- --vertical-layout-v3 <absolute path>` and update the counts in `scripts/test-renaissance-map.py`. |
+| 2 failures in `MatchTransportTests.VerticalReferenceFourSocketsUseExplicitV2AndAbortWithoutScores` | Pre-existing, unrelated to presentation work. | Disclose them; do not claim a fully green suite. |
+| A `build-*` tag fails on CI while the local build passes | Only a full `dotnet build Game.Maskyr.slnx -c Release` compiles every test project. | Run that command before tagging. |
+
+## PowerShell on this repository
+
+- Multi-line `.Replace(...)` on source files silently does nothing when the file uses CRLF. Use the editor tool or a regex that tolerates `\r?\n`.
+- `Resolve-Path` and `Select-String -Path` interpret `[` and `]`. Use `-LiteralPath`.
+- Run Python tests with `PYTHONDONTWRITEBYTECODE=1` and delete `scripts/__pycache__` before committing.
+- Do not judge a Python test run by its last output line (a trailing blank line hides `OK`); check the exit code.
+- Long runs (packaging, rebuild) run detached from the prompt; never start a second Unreal commandlet while one is running.
+
+## Rendering
+
+- The movable sky light floods covered rooms with blue light. Do not fix interiors by raising lantern intensity; the indoor exposure grade in `AMaskyrPracticeView::UpdateIndoorGrade` handles it and is tunable with `maskyr.Indoor*` console variables.
+- The procedural timber material stretches a blue zigzag over scaled boxes. Timber uses the masonry PBR set with a warm colour.

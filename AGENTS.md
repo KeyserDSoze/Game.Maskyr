@@ -9,3 +9,4 @@
 - Modular, versioned game modes, skills and content catalogs. No hardcoded localized strings; en and it coverage from day one. Avoid premature distributed services.
 - Original/licensed art and audio; license inventory and Git LFS policy. Never commit secrets, generated Unity Library/Temp or build outputs. No production defaults or local test identity outside development.
 - Every feature must work in local development without paid/cloud dependencies, with deterministic test data and scripts/. Document any Unity editor/license requirement.
+- Known errors: docs/known-errors.md lists mistakes already made (Unreal Python API gaps, packaging and launcher pitfalls, log reading, C# and PowerShell traps) with the rule that prevents each. Read it before touching build scripts, Unreal Editor Python, the native client or tests. When a new mistake costs time, add an entry (symptom, cause, rule) in the same commit as its fix.
