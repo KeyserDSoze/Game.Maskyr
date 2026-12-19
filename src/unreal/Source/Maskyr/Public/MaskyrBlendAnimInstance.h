@@ -41,6 +41,7 @@ private:
     void ApplyLook(FPoseContext& Output) const;
     void ApplyTorsoLean(FPoseContext& Output) const;
     void ApplyFootGround(FPoseContext& Output) const;
+    void ApplyHandContact(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
     MaskyrPresentationMath::PoseBlend Blend;
     FMaskyrPoseLayer Layers[MaskyrPresentationMath::PoseBlend::Capacity];
@@ -49,6 +50,8 @@ private:
     FQuat TorsoLean=FQuat::Identity;
     FVector2D FootGround=FVector2D::ZeroVector;
     uint8 FootGroundMask=0;
+    FVector HandTarget[2]={FVector::ZeroVector,FVector::ZeroVector};
+    float HandWeight[2]={0.f,0.f};
     uint32 SeenSerial=0;
 };
 
@@ -81,6 +84,12 @@ public:
         if(!FMath::IsFinite(Right))FootGroundMask&=~2;
         FootGroundRequested=FVector2D(Left,Right);
     }
+    void SetHandContact(int32 Side,const FVector& Target,float Weight)
+    {
+        if(Side<0||Side>1)return;
+        HandWeightRequested[Side]=!Target.ContainsNaN()&&FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;
+        if(HandWeightRequested[Side]>0.f)HandTargetRequested[Side]=Target;
+    }
     void SetSpeakerGesture(float Weight){SpeakerRequested=FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;}
     // Pins the current clip at a normalized time (used for the server-timed strike telegraph).
     void Scrub(float Normalized){bHold=true;HoldNormalized=Normalized;}
@@ -97,6 +106,8 @@ private:
     FQuat TorsoLeanRequested=FQuat::Identity;
     FVector2D FootGroundRequested=FVector2D::ZeroVector;
     uint8 FootGroundMask=0;
+    FVector HandTargetRequested[2]={FVector::ZeroVector,FVector::ZeroVector};
+    float HandWeightRequested[2]={0.f,0.f};
     bool bRequestedLoop=true,bHold=false;
     float RequestedStart=0.f,RequestedBlend=0.f,Rate=1.f,HoldNormalized=0.f;
     float MirrorNormalized=0.f;

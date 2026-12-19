@@ -101,3 +101,16 @@ Covered street galleries now have stone arches and keystones on both faces,
 with plaster spandrels above the openings. The decorative parts preserve
 the authoritative passage layout. Native review still needs to check
 stair contact, trace cost, gallery seams and frame time.
+
+## Climbing hand contacts and cadence
+
+Wall climbs can now guide the animated hands toward nearby authored
+handholds. The correction fades in and out, preserves arm lengths and
+leaves distant or unavailable contacts alone. Stairs, doors and jumps
+remain outside this correction.
+
+The Renaissance climb cycle follows observed upward travel and retains a
+small contribution from horizontal motion during the mantle. Contact
+coverage varies by wall. Review alternating hand placement, the final
+mantle, seams in the looping clip and performance in the native client.
+Finger placement and horizontal foot locking remain open.

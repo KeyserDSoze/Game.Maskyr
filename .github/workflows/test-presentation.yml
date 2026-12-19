@@ -55,6 +55,9 @@ jobs:
           "${RUNNER_TEMP}/maskyr-pose-blend"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-placement.cpp -o "${RUNNER_TEMP}/maskyr-foot-placement"
           "${RUNNER_TEMP}/maskyr-foot-placement"
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-contact.cpp -o "${RUNNER_TEMP}/maskyr-hand-contact"
+          "${RUNNER_TEMP}/maskyr-hand-contact"
+          python3 scripts/test-hand-contact-layout.py "${RUNNER_TEMP}/maskyr-hand-contact"
           python3 scripts/test-native-air-motion-contract.py
           python3 scripts/test-native-climb-contract.py
           python3 scripts/test-parkour-continuity-contract.py

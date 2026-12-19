@@ -9,6 +9,7 @@
 #include "MaskyrPresentation.h"
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrHandContact.h"
 #include "MaskyrPiazzaLife.h"
 #include "MaskyrClientOptions.h"
 #include "MaskyrArtStudy.h"
@@ -153,6 +154,7 @@ private:
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;
+    TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;

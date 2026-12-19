@@ -6,6 +6,13 @@
 int main()
 {
     using namespace MaskyrPresentationMath;
+    assert(ClimbRate(0.f,0.f)==0.f);
+    assert(ClimbRate(1.8f,0.f)>.84f&&ClimbRate(1.8f,0.f)<.86f);
+    assert(ClimbRate(0.f,2.f)>0.f); // the final mantle moves horizontally
+    assert(ClimbRate(3.f,0.f)>ClimbRate(1.f,0.f));
+    assert(ClimbRate(100.f,100.f)<=1.5f);
+    assert(ClimbRate(-1.f,2.f)==0.f);
+    assert(ClimbRate(NAN,1.f)==0.f);
     // Stairs and jumps must follow the authored segment in the observed
     // direction. A stationary sample can retain an existing match.
     assert(TraversalSegmentMatches(1.,0.,1.,0.,0.,0.,2.,0.,2.,1.,0.,1.,false,false));

@@ -19,6 +19,12 @@ struct FMaskyrFootGroundSample
     uint8 Mask=0;
 };
 
+struct FMaskyrHandTargets
+{
+    FVector World[2]={FVector::ZeroVector,FVector::ZeroVector};
+    float Weight[2]={0.f,0.f};
+};
+
 // One renderer for the scene and all public bodies. No gameplay collision.
 // The review map uses the same component batches and anatomy as live play.
 UCLASS()
@@ -33,7 +39,7 @@ public:
     bool BuildMap(bool bCourtyard);
     bool EnableSkinned(bool bExpanded=false);
     bool HasSkinned() const{return bSkinned;}
-    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false,float LookYaw=0.f,float Speaker=0.f,const FQuat& TorsoLean=FQuat::Identity);
+    bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false,float LookYaw=0.f,float Speaker=0.f,const FQuat& TorsoLean=FQuat::Identity,const FMaskyrHandTargets& Hands=FMaskyrHandTargets(),float ClimbRate=-1.f);
     void BeginBodies();
     void ResetMatchBodies();
     void AddBody(int32 Appearance,const FMaskyrGaitPose& Pose,bool bDetailed,const FTransform& World);

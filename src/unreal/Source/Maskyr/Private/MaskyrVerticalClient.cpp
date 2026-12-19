@@ -51,6 +51,29 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
        !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
        !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>2048)return false;
     KeeperPosts.Reset();
+    ClimbHolds.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Holds=nullptr;
+    if(Root->TryGetArrayField(TEXT("handholds"),Holds)&&Holds)
+    {
+        if(Holds->Num()>2048)return false;
+        for(const auto& Item:*Holds)
+        {
+            double X=0,Y=0,Z=0;
+            const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||
+               !Item->AsObject()->TryGetNumberField(TEXT("x"),X)||
+               !Item->AsObject()->TryGetNumberField(TEXT("z"),Y)||
+               !Item->AsObject()->TryGetNumberField(TEXT("height"),Z)||
+               !Item->AsObject()->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
+               !(*Normal)[0].IsValid()||!(*Normal)[1].IsValid()||
+               (*Normal)[0]->Type!=EJson::Number||(*Normal)[1]->Type!=EJson::Number)return false;
+            const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber(),Length=NX*NX+NY*NY;
+            if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||!FMath::IsFinite(Z)||!FMath::IsFinite(Length)||
+               FMath::Abs(X)>60||FMath::Abs(Y)>50||Z< -2||Z>20||Length<.9||Length>1.1)return false;
+            const double Scale=1./FMath::Sqrt(Length);
+            ClimbHolds.Add({{X,Y,Z},{NX*Scale,NY*Scale,0}});
+        }
+    }
     const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
     if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
     {
@@ -550,7 +573,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else V->bPeakShaken=false;
             // A body climbing a wall faces it: the authored link next to the body says where the wall is.
             bool bFacingWall=false;
-            if(B.Motion==TEXT("traversing")&&!V->bRouteJump&&V->FallSpeed>=-150.f)
+            FMaskyrHandTargets Hands;
+            if(B.Motion==TEXT("traversing")&&!V->bRouteJump&&!V->bStairWalk&&!V->bDoorWalk&&V->FallSpeed>=-150.f)
             {
                 const FVerticalLink* Wall=nullptr;double Nearest=2.2;
                 for(const auto& L:VerticalLinks)
@@ -564,6 +588,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 {
                     BodyRotation=V->WallFacing.Update(BodyRotation,Wall->Outward,Dt);
                     bFacingWall=true;
+                    const FVector Feet=(Lunged-FVector(0,0,100))*.01;
+                    const FVector Out(Wall->Outward.X,Wall->Outward.Y,0);
+                    for(int32 Side=0;Side<2&&V->FallSpeed>=0.f;++Side)
+                    {
+                        using namespace MaskyrPresentationMath::HandContact;
+                        Contact C;
+                        if(Select(ClimbHolds.GetData(),ClimbHolds.Num(),{Feet.X,Feet.Y,Feet.Z},{Out.X,Out.Y,0},Side,C))
+                        {
+                            Hands.World[Side]=FVector(C.Target.X,C.Target.Y,C.Target.Z)*100.;
+                            Hands.Weight[Side]=static_cast<float>(C.Weight);
+                        }
+                    }
                 }
             }
             if(!bFacingWall)V->WallFacing.Reset();
@@ -573,7 +609,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))),Lean)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))),Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }

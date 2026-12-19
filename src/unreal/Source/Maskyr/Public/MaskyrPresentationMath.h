@@ -6,6 +6,16 @@
 // Platform-independent presentation curves. No simulation state is modified.
 namespace MaskyrPresentationMath
 {
+    // Scale the climb cycle by vertical travel. A smaller horizontal term
+    // keeps the final mantle moving after the body reaches ledge height.
+    inline float ClimbRate(float UpMetresPerSecond,float HorizontalMetresPerSecond)
+    {
+        if(!std::isfinite(UpMetresPerSecond)||!std::isfinite(HorizontalMetresPerSecond)||
+           UpMetresPerSecond<0.f||HorizontalMetresPerSecond<0.f)return 0.f;
+        const float Travel=std::hypot(std::min(UpMetresPerSecond,10.f),
+            .45f*std::min(HorizontalMetresPerSecond,10.f));
+        return std::clamp(.85f*Travel/1.8f,0.f,1.5f);
+    }
     inline float IdleWeight(float Speed)
     {
         if(!std::isfinite(Speed))return 1.f;

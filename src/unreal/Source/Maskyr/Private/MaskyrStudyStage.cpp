@@ -153,7 +153,7 @@ void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Compon
             FVector(Origin.X,Origin.Y,Sample.WorldZ[Side])).Z);
     Blend->SetFootGround(Ground[0],Ground[1],Sample.Mask);
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -223,11 +223,19 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     else Blend->SetLanding(nullptr,0.f,0.f);
     Blend->SetLookYaw(LookYaw);
     Blend->SetTorsoLean(TorsoLean);
+    for(int32 Side=0;Side<2;++Side)
+        Blend->SetHandContact(Side,AtFeet.InverseTransformPosition(Hands.World[Side]),bRunning&&!bDown?Hands.Weight[Side]:0.f);
     if(bLocomotion)UpdateFootGround(Id,C,AtFeet,Speed,Blend);
     else {FootSamples.Remove(Id);Blend->SetFootGround(0,0,0);}
     Blend->SetSpeakerGesture(Speaker);
     if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
-    else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}
+    else
+    {
+        Blend->Release();
+        const float Rate=bRenaissancePack&&Clip==EMaskyrSkeletalClip::Climb&&FMath::IsFinite(ClimbRate)&&ClimbRate>=0.f?
+            ClimbRate:FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack);
+        Blend->SetRate(bRunning?Rate:0.f);
+    }
     return true;
 }
 void AMaskyrStudyStage::ResetMatchBodies()

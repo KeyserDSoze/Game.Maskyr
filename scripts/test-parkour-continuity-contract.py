@@ -6,6 +6,18 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class ParkourContractTests(unittest.TestCase):
+    def test_climb_contacts_use_authored_holds_and_remain_cosmetic(self):
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
+        blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn('TryGetArrayField(TEXT("handholds")',client)
+        self.assertIn("Select(ClimbHolds.GetData()",client)
+        self.assertIn('B.Motion==TEXT("traversing")&&!V->bRouteJump&&!V->bStairWalk&&!V->bDoorWalk',client)
+        self.assertIn("SetHandContact(Side,AtFeet.InverseTransformPosition",stage)
+        self.assertIn("ApplyHandContact(Output)",blend)
+        self.assertIn("BoundedTarget(Metres(A)",blend)
+        self.assertIn("MaskyrPresentationMath::ClimbRate(",client)
+        self.assertNotIn("LineTraceSingle",blend)
     def test_grounded_foot_correction_is_cosmetic_and_sampled_on_game_thread(self):
         stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
         blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
