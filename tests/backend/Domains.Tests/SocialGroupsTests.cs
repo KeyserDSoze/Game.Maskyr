@@ -99,6 +99,21 @@ public sealed class SocialJourneyTests
     }
 
     [Fact]
+    public void AStationaryMemberCannotFreezeTheWalkIndefinitely()
+    {
+        var g=new SocialGroups(5);var bodies=Bodies(3);
+        Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(.7f,0,0),1,true,0,bodies));
+        for(int tick=0;tick<6000&&g.Contains(3);tick++)
+        {
+            g.Advance(tick,bodies);
+            foreach(int id in new[]{1,2})
+                if(g.TryGoal(id,tick,out var goal))bodies[id]=new SocialPresence(id,goal,1,true);
+        }
+        Assert.False(g.Contains(3));
+        Assert.True(g.Contains(1));Assert.True(g.Contains(2));
+    }
+
+    [Fact]
     public void FullGroupSplitsToAdmitWithoutReplacingAnyone()
     {
         var g=new SocialGroups(2);var bodies=Bodies(6);

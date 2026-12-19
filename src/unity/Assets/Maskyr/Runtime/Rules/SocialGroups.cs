@@ -270,7 +270,9 @@ namespace Maskyr.Rules
                     if(!bodies.TryGetValue(id,out var p)||!Usable(id,p)||p.Surface!=g.Surface)
                     {RemoveMember(g,id,tick);if(!groups.Contains(g))break;continue;}
                     int index=g.Members.IndexOf(id);
-                    if(p.Position.Distance(Goal(g,index))<=4){separatedSince.Remove(id);continue;}
+                    // A waiting walker must eventually release a member who stopped following.
+                    float tolerance=g.Phase==SocialPhase.Walking?2.5f:4f;
+                    if(p.Position.Distance(Goal(g,index))<=tolerance){separatedSince.Remove(id);continue;}
                     if(!separatedSince.TryGetValue(id,out int since))separatedSince[id]=tick;
                     else if((long)tick-since>=StallTicks){RemoveMember(g,id,tick);if(!groups.Contains(g))break;}
                 }
