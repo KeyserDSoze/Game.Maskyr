@@ -275,7 +275,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         Controls.UpdateFreeLook(bNativeGame&&(PC->IsInputKeyDown(EKeys::RightMouseButton)||PC->IsInputKeyDown(EKeys::LeftAlt)),Dt);
         if(bNativeGame&&!Controls.bMenu)
         {
-            if(PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton))Controls.SwapShoulder();
+            if(PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton)){Controls.SwapShoulder();CameraShoulder.Reset();}
             float MouseX=0,MouseY=0;PC->GetInputMouseDelta(MouseX,MouseY);
             Controls.MouseOrbit(MouseX*Options.MouseScale(),-MouseY*Options.MouseScale());
             if(PC->WasInputKeyJustPressed(EKeys::MouseScrollUp))Controls.Adjust(0,-1,.18);
@@ -384,20 +384,43 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const bool Snap=!bCameraOriginReady||FVector::DistSquared(Origin,PreviousCameraOrigin)>22500;
             const FVector Follow=CameraFollow.Update(Origin,Dt,Snap);
             const FVector Pivot=Origin+FVector(0,0,45);
-            FVector Aim=Controls.ShoulderFocus(Follow+FVector(0,0,45));
+            const FVector Focus=Follow+FVector(0,0,45);
+            FVector LockAim=FVector::ZeroVector;bool bLocked=false;
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
-            {Controls.AssistYaw(Origin,L->Position,Dt);Aim=Controls.LockFocus(Pivot,L->Position);}
+            {Controls.AssistYaw(Origin,L->Position,Dt);LockAim=Controls.LockFocus(Pivot,L->Position);bLocked=true;}
             const float StrikePhase=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
             const float Cinematic=FMaskyrPresentation::StrikeCameraPulse(StrikePhase);
-            const FVector NaturalDesired=Controls.ShoulderPosition(Controls.Camera(Follow));
-            FVector Desired=FMath::Lerp(NaturalDesired,Aim,.075f*Cinematic);
-            // Include the camera shake in the sweep so it cannot push the view through a wall.
-            Desired+=(Aim-Desired).Rotation().RotateVector(CameraShake.Offset(Now));
-            FHitResult Hit;
-            const double Length=FVector::Dist(Pivot,Desired);
-            double Clear=1.;
-            if(GetWorld()->SweepSingleByChannel(Hit,Pivot,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
-                Clear=Hit.bStartPenetrating?0.:FMath::Max(0.,static_cast<double>(Hit.Time)-5./FMath::Max(Length,1.));
+            const FVector Shake=CameraShake.Offset(Now);
+            const auto AimFor=[&](double Scale){return bLocked?LockAim:Controls.ShoulderFocus(Focus,Scale);};
+            const auto DesiredFor=[&](double Scale)
+            {
+                const FVector Aim=AimFor(Scale);
+                const FVector Natural=Controls.ShoulderPosition(Controls.Camera(Follow),Scale);
+                FVector Desired=FMath::Lerp(Natural,Aim,.075f*Cinematic);
+                Desired+=(Aim-Desired).Rotation().RotateVector(Shake);
+                return Desired;
+            };
+            const auto ClearFor=[&](const FVector& Desired)
+            {
+                FHitResult Hit;
+                const double Length=FVector::Dist(Pivot,Desired);
+                if(GetWorld()->SweepSingleByChannel(Hit,Pivot,Desired,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(18)))
+                    return Hit.bStartPenetrating?0.:FMath::Max(0.,static_cast<double>(Hit.Time)-5./FMath::Max(Length,1.));
+                return 1.;
+            };
+            if(Snap||FMath::Abs(Controls.Shoulder-Controls.ShoulderTarget)>.1)CameraShoulder.Reset();
+            const FVector Preferred=DesiredFor(1.);
+            const double PreferredClear=ClearFor(Preferred);
+            if(!Snap&&FMath::Abs(Controls.Shoulder-Controls.ShoulderTarget)<=.1)
+            {
+                const double OtherClear=CameraShoulder.NeedsAlternate(PreferredClear)?ClearFor(DesiredFor(-1.)):PreferredClear;
+                CameraShoulder.Update(PreferredClear,OtherClear,Dt);
+            }
+            const double Scale=CameraShoulder.Scale;
+            const FVector Aim=AimFor(Scale);
+            const FVector Desired=Scale==1.?Preferred:DesiredFor(Scale);
+            // The final blended position is swept too, including camera shake.
+            const double Clear=Scale==1.?PreferredClear:ClearFor(Desired);
             const FVector Safe=CameraMotion.Resolve(Pivot,Desired,Clear,Dt,Snap);
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;

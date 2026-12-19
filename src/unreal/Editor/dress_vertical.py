@@ -17,6 +17,8 @@ tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.16,.18),"Shut
 tones.update({"FloorOak":(.55,.36,.22),"FloorOakLight":(.61,.41,.26),"FloorOakDark":(.49,.31,.18)})
 floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
+street_source=root/"scripts/district-street-paving.py"
+street_paving=runpy.run_path(str(street_source))
 facade_source=root/"scripts/district-facades.py"
 facades=runpy.run_path(str(facade_source))
 lighting_source=root/"scripts/district-lighting.py"
@@ -37,6 +39,7 @@ boundary_parts=boundary["plan"](data)
 parts=planner["plan"](data)+boundary_parts
 facade_plan=facades["plan"](data)
 floor_parts=floorboards["plan"](data)
+street_parts=street_paving["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -319,6 +322,18 @@ for tone,group in sorted(floor_groups.items()):
         rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes["Cube"],instance(tone,(2,2,.006),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Floorboard batch unexpectedly collides")
+# Flush street flags and edging share a small number of unshadowed batches.
+street_groups={}
+for p in street_parts:street_groups.setdefault(p["tone"],[]).append(p)
+for tone,group in sorted(street_groups.items()):
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("Street paving batch failed")
+    batch.set_actor_label("Maskyr_DressBatch_Street_"+tone)
+    batch.set_actor_enable_collision(False)
+    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+        rotator((0,0,0)),unreal.Vector(*p["size"])) for p in group]
+    batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
+    if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
 primitive_groups=batch_planner["group"](parts)
 for index,group in enumerate(primitive_groups):
@@ -344,11 +359,13 @@ for p in kit_parts:
             if current and current.get_name()=="M_Kit_Plaster":
                 component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
-total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+len(floor_groups)
+total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+len(floor_groups)+len(street_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,
+    "streetPavingSourceSha256":hashlib.sha256(street_source.read_bytes()).hexdigest(),
+    "streetPavingRevision":street_paving["VERSION"],"streetPavingInstances":len(street_parts),"streetPavingBatches":len(street_groups),
     "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),
     "floorboardRevision":floorboards["VERSION"],"floorboardInstances":len(floor_parts),"floorboardBatches":len(floor_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),

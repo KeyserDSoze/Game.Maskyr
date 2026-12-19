@@ -288,6 +288,11 @@ switch($Action){
             }
             if($e.boundarySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-boundaries.py')).Hash -or
                $e.boundaryParts -lt 100 -or $e.boundaryParts -gt 3000){throw 'Invalid district boundary evidence'}
+            if($e.streetPavingRevision -ne 1 -or $e.streetPavingInstances -lt 100 -or $e.streetPavingInstances -gt 3000 -or
+               $e.streetPavingBatches -ne 3 -or
+               $e.streetPavingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-street-paving.py')).Hash){
+                throw 'Invalid street paving evidence'
+            }
             if($e.floorboardRevision -ne 1 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
                $e.floorboardBatches -ne 3 -or
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){

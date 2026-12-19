@@ -25,8 +25,8 @@ struct FMaskyrViewControls
     double Shoulder=1.,ShoulderTarget=1.;
     void SwapShoulder(){ShoulderTarget=-ShoulderTarget;}
     void UpdateShoulder(double Dt);
-    FVector ShoulderPosition(const FVector& Position) const;
-    FVector ShoulderFocus(const FVector& Focus) const;
+    FVector ShoulderPosition(const FVector& Position,double Scale=1.) const;
+    FVector ShoulderFocus(const FVector& Focus,double Scale=1.) const;
     // Angle in degrees from a body heading to the camera heading, limited to the neck and spine range.
     static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
     void Adjust(double OrbitAxis,double Zoom,double Seconds);

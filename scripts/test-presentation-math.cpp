@@ -74,6 +74,23 @@ int main()
         Turn.Step(NAN,0.,.1);Turn.Step(10.,0.,NAN);
         assert(Turn.Yaw==Yaw);
     }
+    {
+        ShoulderRecovery Camera;
+        Camera.Update(.25,.95,.05);
+        assert(!Camera.Alternate&&Camera.Scale==1.);
+        for(int I=0;I<12;++I)Camera.Update(.25,.95,1./60.);
+        assert(Camera.Alternate&&Camera.Scale<1.&&Camera.Scale>=-1.);
+        for(int I=0;I<60;++I)Camera.Update(.25,.95,1./60.);
+        assert(Camera.Scale<-.95);
+        for(int I=0;I<15;++I)Camera.Update(.95,.95,1./60.);
+        assert(Camera.Alternate);
+        for(int I=0;I<60;++I)Camera.Update(.95,.95,1./60.);
+        assert(!Camera.Alternate&&Camera.Scale>.95);
+        const double Scale=Camera.Scale;
+        Camera.Update(NAN,.9,.1);Camera.Update(.1,.9,NAN);
+        assert(Camera.Scale==Scale);
+        Camera.Reset();assert(Camera.Scale==1.&&!Camera.Alternate);
+    }
     const auto Return=[](double Angle,double Target,double Dt)
     {
         const double Delta=std::remainder(Target-Angle,360.);

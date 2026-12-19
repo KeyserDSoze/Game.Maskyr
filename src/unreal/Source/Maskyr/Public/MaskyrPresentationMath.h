@@ -46,6 +46,34 @@ namespace MaskyrPresentationMath
         const float T=std::clamp((Age-Interval-.10f)/.12f,0.f,1.f);
         return std::clamp(Speed,0.f,5.f)*(1.f-T*T*(3.f-2.f*T));
     }
+    // Relative to the user's chosen shoulder. Clearance is a swept fraction.
+    struct ShoulderRecovery
+    {
+        double Scale=1.,BlockedTime=0.,ClearTime=0.;
+        bool Alternate=false;
+        void Reset(){Scale=1.;BlockedTime=ClearTime=0.;Alternate=false;}
+        bool NeedsAlternate(double Preferred)const
+        {return Alternate||Scale!=1.||(std::isfinite(Preferred)&&Preferred<.75);}
+        void Update(double Preferred,double Other,double Seconds)
+        {
+            if(!std::isfinite(Preferred)||!std::isfinite(Other)||!std::isfinite(Seconds)||Seconds<=0.)return;
+            const double Dt=std::min(Seconds,.1);
+            Preferred=std::clamp(Preferred,0.,1.);Other=std::clamp(Other,0.,1.);
+            if(!Alternate)
+            {
+                BlockedTime=Preferred<.75&&Other>Preferred+.18?BlockedTime+Dt:0.;
+                if(BlockedTime>=.18){Alternate=true;BlockedTime=0.;}
+            }
+            else
+            {
+                ClearTime=Preferred>.88||Other<Preferred+.05?ClearTime+Dt:0.;
+                if(ClearTime>=.45){Alternate=false;ClearTime=0.;}
+            }
+            const double Goal=Alternate?-1.:1.;
+            Scale+=(Goal-Scale)*(-std::expm1(-9.*Dt));
+            if(std::abs(Scale-Goal)<.001)Scale=Goal;
+        }
+    };
     // Persistent yaw response for rendered bodies. It never changes simulation facing.
     struct HeadingMotion
     {

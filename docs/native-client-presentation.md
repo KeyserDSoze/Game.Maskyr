@@ -127,3 +127,14 @@ stationary bodies follow public facing. Wall-facing remains separate.
 Review sharp reversals, stops and wall approaches at 30, 60 and 120 FPS.
 The portable C++ checks cover wraparound, braking and frame rates. See
 ADR 0105 for native review requirements.
+
+## Camera shoulder recovery
+
+When the preferred shoulder is persistently obstructed, the camera probes
+the opposite side and eases toward it if clearance improves. It restores
+the selected side after sustained clearance. Manual switching resets the
+automatic adjustment. The final blended position is collision-swept.
+
+Review narrow alleys and corners with both shoulder preferences. Check
+that the view remains clear during transitions and that the camera does
+not oscillate near doorways. See ADR 0106.

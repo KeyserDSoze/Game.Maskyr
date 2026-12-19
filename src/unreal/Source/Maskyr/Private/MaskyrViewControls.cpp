@@ -17,15 +17,15 @@ void FMaskyrViewControls::UpdateShoulder(double Dt)
     const double Alpha=MaskyrPresentationMath::DampingAlpha(12.,Dt);
     Shoulder=FMath::Lerp(Shoulder,ShoulderTarget,Alpha);
 }
-FVector FMaskyrViewControls::ShoulderPosition(const FVector& Position) const
+FVector FMaskyrViewControls::ShoulderPosition(const FVector& Position,double Scale) const
 {
     const double A=FMath::DegreesToRadians(Yaw);
-    return Position+FVector(-FMath::Sin(A),FMath::Cos(A),0)*55.*Shoulder;
+    return Position+FVector(-FMath::Sin(A),FMath::Cos(A),0)*55.*Shoulder*Scale;
 }
-FVector FMaskyrViewControls::ShoulderFocus(const FVector& Focus) const
+FVector FMaskyrViewControls::ShoulderFocus(const FVector& Focus,double Scale) const
 {
     const double A=FMath::DegreesToRadians(Yaw);
-    return Focus+FVector(-FMath::Sin(A),FMath::Cos(A),0)*24.*Shoulder;
+    return Focus+FVector(-FMath::Sin(A),FMath::Cos(A),0)*24.*Shoulder*Scale;
 }
 FVector FMaskyrCameraFollow::Update(const FVector& Target,double Dt,bool bSnap)
 {

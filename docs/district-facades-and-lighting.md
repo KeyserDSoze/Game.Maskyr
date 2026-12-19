@@ -154,3 +154,11 @@ dressing report records the planner hash and instance count.
 
 After rebuilding graphics, inspect the floors at grazing angles and
 check stairs, rug edges and frame time in Unreal. See ADR 0105.
+
+## Outer street paving
+
+Staggered flagstones and narrow edging follow selected street-facing
+frontages outside the plaza. The planner leaves building footprints,
+the plaza and the district boundary clear. Three collision-free batches
+carry the paving. Inspect seams and transitions after rebuilding graphics.
+See ADR 0106.

@@ -117,6 +117,8 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         const FVector Pivot(0,0,100);
         const FVector Right=Rig.ShoulderPosition(Rig.Camera(Pivot));
         TestTrue(TEXT("Right shoulder offsets camera sideways"),Right.Y>40);
+        TestTrue(TEXT("Alternate shoulder mirrors the preferred side"),Rig.ShoulderPosition(Rig.Camera(Pivot),-1.).Y<-40);
+        TestTrue(TEXT("Centered shoulder has no lateral offset"),Rig.ShoulderFocus(Pivot,0.).Equals(Pivot,.01));
         Rig.SwapShoulder();
         Rig.UpdateShoulder(.016);
         TestTrue(TEXT("Shoulder changes smoothly"),Rig.Shoulder<1&&Rig.Shoulder>0);
