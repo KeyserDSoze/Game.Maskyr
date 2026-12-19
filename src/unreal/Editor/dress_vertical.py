@@ -263,6 +263,9 @@ for p in parts:
     light.set_actor_enable_collision(False)
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
+    component.set_editor_property("use_inverse_squared_falloff",True)
+    component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
     component.set_editor_property("attenuation_radius",preset["radius"])
     component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
@@ -279,6 +282,9 @@ for p in parts:
     light.set_actor_enable_collision(False)
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
+    component.set_editor_property("use_inverse_squared_falloff",True)
+    component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
     component.set_editor_property("attenuation_radius",preset["radius"])
     component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
@@ -330,6 +336,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),
     "boundaryParts":len(boundary_parts),"facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
+    "shopfronts":sum(p["feature"]=="shop-fascia" for p in facade_plan["parts"]),
+    "lightingRevision":lighting["VERSION"],"localLightUnits":"Lumens",
     "facadeGripCount":facade_plan["gripCount"],
     "facadeGripCourses":sum(p["feature"]=="grip-course" for p in facade_plan["parts"]),
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),

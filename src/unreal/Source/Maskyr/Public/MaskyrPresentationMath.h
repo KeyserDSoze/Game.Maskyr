@@ -46,6 +46,28 @@ namespace MaskyrPresentationMath
         const float T=std::clamp((Age-Interval-.10f)/.12f,0.f,1.f);
         return std::clamp(Speed,0.f,5.f)*(1.f-T*T*(3.f-2.f*T));
     }
+    // Tracks manual orbit ownership independently of the camera transform.
+    struct OrbitIntent
+    {
+        bool FreeLook=false,Held=false;
+        double ManualRemaining=0.;
+        bool BeginFrame(bool bHeld,double Seconds)
+        {
+            if(std::isfinite(Seconds)&&Seconds>0.)ManualRemaining=std::max(0.,ManualRemaining-Seconds);
+            const bool Started=bHeld&&!Held;
+            Held=bHeld;
+            if(Started)FreeLook=true;
+            return Started;
+        }
+        void MouseInput(double X,double Y)
+        {
+            if(!std::isfinite(X)||!std::isfinite(Y)||(X==0.&&Y==0.))return;
+            ManualRemaining=.65;
+            if(X!=0.&&FreeLook&&!Held)FreeLook=false;
+        }
+        bool CanAssist() const{return !FreeLook&&ManualRemaining<=0.;}
+        void Reset(){FreeLook=Held=false;ManualRemaining=0.;}
+    };
     inline double DampingAlpha(double Rate,double Seconds)
     {
         if(!std::isfinite(Rate)||!std::isfinite(Seconds)||Rate<=0.||Seconds<=0.)return 0.;

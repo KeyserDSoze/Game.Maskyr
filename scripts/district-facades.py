@@ -5,7 +5,7 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=4
+VERSION=5
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -157,6 +157,32 @@ def plan(data):
                 trim([a-.22,a,bottom+.04,top],.13,.22,"Limestone","door-frame")
                 trim([c,c+.22,bottom+.04,top],.13,.22,"Limestone","door-frame")
                 trim([a-.26,c+.26,top,top+.22],.14,.24,"Limestone","door-frame")
+            # Compose a timber shop surround around the actual street entrance.
+            # Reserve the whole surround before laying out adjacent windows.
+            shop_reservations=[]
+            if index in rooms and b["street"]==STREET[si]:
+                r=rooms[index];u=r["door"][0 if along_x else 1]
+                surround=[u-1.74,u+1.74,.42,4.08]
+                grip_areas=[[gu-.5,gu+.5,gh-.22,gh+.10] for gu,gh in wall_grips]
+                if (surround[0]>lo+.85 and surround[1]<hi-.85 and surround[3]<height-.35
+                    and not any(intersects(surround,g) for g in grip_areas)
+                    and not any(intersects(surround,hole) for hole in holes
+                        if abs(hole[0]-(u-1.2))>.001 or hole[2]>0)):
+                    shop_reservations.append(surround)
+                    timber="ShutterBrown" if index%2 else "ShutterGreen"
+                    for sign in (-1,1):
+                        a,c=sorted((u+sign*1.28,u+sign*1.55))
+                        add([a,c,.44,3.46],.22,.25,timber,"shop-pilaster")
+                        a,c=sorted((u+sign*1.27,u+sign*1.57))
+                        add([a,c,3.05,3.43],.32,.23,"Sandstone","shop-corbel")
+                    add([u-1.60,u+1.60,3.49,3.90],.22,.25,timber,"shop-fascia")
+                    add([u-1.74,u+1.74,3.92,4.08],.27,.33,"Limestone","shop-cornice")
+                    panel="ShutterGreen" if timber=="ShutterBrown" else "ShutterBrown"
+                    for sign in (-1,1):
+                        a,c=sorted((u+sign*.25,u+sign*1.43))
+                        add([a,c,3.55,3.84],.36,.06,panel,"shop-panel")
+                        add([a+.15,c-.15,3.675,3.71],.405,.035,"Sandstone","shop-inlay")
+                    add([u-.13,u+.13,3.53,3.86],.38,.10,"Sandstone","shop-medallion","Sphere")
             count=max(1,int((hi-lo)/3.3))
             step=(hi-lo)/count
             for floor,z in enumerate(levels):
@@ -168,7 +194,7 @@ def plan(data):
                     shutters=floor>0 and (bay+index+floor)%3!=0 and step>2.65
                     extent=1.13 if shutters else .77
                     area=[u-extent,u+extent,bottom-.18,top+.30]
-                    if area[0]<lo+.85 or area[1]>hi-.85 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes):continue
+                    if area[0]<lo+.85 or area[1]>hi-.85 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes+shop_reservations):continue
                     # Keep glazing and shutters away from the stone edges used for traversal.
                     if any(intersects(area,[gu-.5,gu+.5,gh-.22,gh+.10]) for gu,gh in wall_grips):continue
                     window_areas.append(area)
@@ -224,7 +250,7 @@ def plan(data):
             # courses around openings and window surrounds on the same facade.
             for height in sorted({round(h,3) for _,h in wall_grips}):
                 pieces=[[lo+.015,hi-.015,height-.20,height]]
-                for obstacle in holes+window_areas:
+                for obstacle in holes+window_areas+shop_reservations:
                     pieces=[piece for rect in pieces for piece in subtract(rect,obstacle)
                         if piece[1]-piece[0]>1e-5 and piece[3]-piece[2]>1e-5]
                 for piece in pieces:

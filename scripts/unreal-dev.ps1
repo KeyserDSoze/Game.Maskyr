@@ -277,7 +277,7 @@ switch($Action){
             if($e.districtMeshAssets -ne 8 -or
                $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
                $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
-               $e.facadeRevision -ne 4 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
+               $e.facadeRevision -ne 5 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
                $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
@@ -288,6 +288,9 @@ switch($Action){
             }
             if($e.boundarySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-boundaries.py')).Hash -or
                $e.boundaryParts -lt 100 -or $e.boundaryParts -gt 3000){throw 'Invalid district boundary evidence'}
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
+                throw 'Invalid shopfront or local lighting evidence'
+            }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
                 throw 'Invalid architectural grip coverage'
             }

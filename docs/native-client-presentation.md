@@ -106,3 +106,13 @@ Door and rooftop jump pose matching also checks the direction of public
 movement. Matches reset after a snapshot snap. Review close routes and
 stationary samples in the native client. Check the paving at eye level and
 from a roof for seams and excessive color variation. See ADR 0103.
+
+## Manual orbit and landing input
+
+Horizontal mouse input interrupts a released free-look return immediately.
+While the free-look key is held, movement remains latched. Target-lock yaw
+assistance waits for 0.65 seconds of mouse inactivity before resuming.
+The authoritative arena also accepts a short jump buffer during flight.
+A buffered press is consumed once after landing, subject to the normal grab
+and jump checks. Verify rapid consecutive jumps and target-lock camera
+response in the native client.

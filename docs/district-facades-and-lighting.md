@@ -132,3 +132,15 @@ python3 scripts/test-district-facades.py
 Review starts, stops, turns, free-look release and window planting in the
 native client at different frame rates. Portable checks cover the curves and
 source contracts. They do not establish native animation quality.
+
+## Street entrances and local light units
+
+Facade revision 5 adds timber shop surrounds at supported street entrances.
+The planner reserves their footprint before placing windows and stone grip
+courses. The dressing report records the number of shopfronts.
+
+Local point lights explicitly use lumens and inverse-square falloff.
+Loft, room and street presets start at 800, 1,400 and 2,200 lumens
+respectively. Check exposure, near-light hotspots and frame time in the
+native scene after rebuilding graphics. These values remain subject to
+that review.

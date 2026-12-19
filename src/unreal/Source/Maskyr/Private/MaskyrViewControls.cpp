@@ -4,8 +4,10 @@
 void FMaskyrViewControls::MouseOrbit(double X,double Y)
 {
     if(bMenu||!FMath::IsFinite(X)||!FMath::IsFinite(Y))return;
-    // Mouse deltas apply immediately; free look uses a slightly faster orbit.
-    const double Speed=bFreeLook?1.35:1.;
+    if(X==0.&&Y==0.)return;
+    // A new horizontal input takes ownership of a returning camera.
+    Orbit.MouseInput(X,Y);
+    const double Speed=Orbit.FreeLook?1.35:1.;
     Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-4000.,4000.)*1.15*Speed);
     Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-4000.,4000.)*.45,15.,65.);
 }
@@ -39,12 +41,12 @@ FVector FMaskyrCameraFollow::Update(const FVector& Target,double Dt,bool bSnap)
 }
 void FMaskyrViewControls::UpdateFreeLook(bool bHeld,double Dt)
 {
-    if(bMenu){bFreeLook=false;return;}
-    if(bHeld&&!bFreeLook){bFreeLook=true;MoveYaw=Yaw;return;}
-    if(bHeld||!bFreeLook)return;
+    if(bMenu){Orbit.Reset();return;}
+    if(Orbit.BeginFrame(bHeld,Dt)){MoveYaw=Yaw;return;}
+    if(bHeld||!Orbit.FreeLook)return;
     if(!FMath::IsFinite(Dt)||Dt<=0.)return;
     const double Delta=FMath::FindDeltaAngleDegrees(Yaw,MoveYaw);
-    if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;bFreeLook=false;return;}
+    if(FMath::Abs(Delta)<1.){Yaw=MoveYaw;Orbit.FreeLook=false;return;}
     Yaw=FMath::UnwindDegrees(Yaw+Delta*MaskyrPresentationMath::DampingAlpha(18.,Dt));
 }
 double FMaskyrViewControls::LookOffset(double BodyYaw,double CameraYaw,double Limit)
@@ -61,11 +63,11 @@ FVector FMaskyrCameraMotion::Resolve(const FVector& Focus,const FVector& Desired
     bReady=true;
     return FMath::Lerp(Focus,Desired,Fraction);
 }
-void FMaskyrViewControls::Adjust(double Orbit,double Zoom,double Seconds)
+void FMaskyrViewControls::Adjust(double OrbitAxis,double Zoom,double Seconds)
 {
-    if(!FMath::IsFinite(Orbit)||!FMath::IsFinite(Zoom)||!FMath::IsFinite(Seconds)||Seconds<0||bMenu)return;
+    if(!FMath::IsFinite(OrbitAxis)||!FMath::IsFinite(Zoom)||!FMath::IsFinite(Seconds)||Seconds<0||bMenu)return;
     const double Dt=FMath::Min(Seconds,1000.0);
-    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(Orbit,-1.0,1.0)*100.0*Dt);
+    Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(OrbitAxis,-1.0,1.0)*100.0*Dt);
     Distance=FMath::Clamp(Distance+FMath::Clamp(Zoom,-1.0,1.0)*500.0*Dt,450.0,1400.0);
 }
 FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bool bRun) const
@@ -124,7 +126,7 @@ FVector FMaskyrViewControls::LockFocus(const FVector& Own,const FVector& Target)
 }
 void FMaskyrViewControls::AssistYaw(const FVector& Own,const FVector& Target,double Dt)
 {
-    if(bMenu||Own.ContainsNaN()||Target.ContainsNaN()||!FMath::IsFinite(Dt)||Dt<=0)return;
+    if(bMenu||!Orbit.CanAssist()||Own.ContainsNaN()||Target.ContainsNaN()||!FMath::IsFinite(Dt)||Dt<=0)return;
     const FVector Delta=Target-Own;
     if(Delta.SizeSquared2D()<1)return;
     const double Desired=FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X));

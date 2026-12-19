@@ -246,6 +246,36 @@ public sealed class VerticalTraversalTests
         Assert.InRange(Math.Abs(entry.Distance(moving.Position)-entry.Distance(standing.Position)),0f,.0001f);
     }
 
+    [Theory]
+    [InlineData(25,true)]
+    [InlineData(18,false)]
+    public void JumpPressedNearLandingIsConsumedOnceAndOlderPressesExpire(int airborneTicks,bool expectRepeat)
+    {
+        var district=VerticalDistrict.Create();
+        var arena=new VerticalPracticeArena(district,new SpatialBlockoutWorld(district),"deathmatch",19,
+            new[]{new SpatialSpawn(1,new(0,-12,0)),new SpatialSpawn(2,new(8,-12,0)),
+                  new SpatialSpawn(3,new(12,-12,0)),new SpatialSpawn(4,new(16,-12,0))},
+            Array.Empty<SpatialPoint>(),movingCrowd:false);
+        int id=arena.PrivateFor(1).EntityId;
+        TraversalState Motion()=>arena.PublicSnapshot().Single(b=>b.EntityId==id).Motion;
+        Assert.True(arena.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Jump)));
+        arena.Step();Assert.Equal(TraversalState.Airborne,Motion());
+        for(int i=0;i<airborneTicks;i++)arena.Step();
+        Assert.Equal(TraversalState.Airborne,Motion());
+        Assert.True(arena.Submit(1,new VerticalIntent(2,0,0,false,VerticalAction.Jump)));
+        bool landed=false,repeated=false;
+        for(int i=0;i<40;i++)
+        {
+            arena.Step();
+            if(Motion()==TraversalState.Grounded)landed=true;
+            else if(landed&&Motion()==TraversalState.Airborne)repeated=true;
+        }
+        Assert.True(landed);
+        Assert.Equal(expectRepeat,repeated);
+        Assert.Equal(TraversalState.Grounded,Motion());
+        for(int i=0;i<10;i++){arena.Step();Assert.Equal(TraversalState.Grounded,Motion());}
+    }
+
     [Fact]
     public void JumpKeepsForwardMomentumWhenInputReverses()
     {

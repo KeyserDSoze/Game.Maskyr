@@ -35,6 +35,24 @@ int main()
     assert(DirectionAlignment(1.,0.,0.,-2.,0.,0.)<-.99);
     assert(DirectionAlignment(0.,0.,0.,2.,0.,0.)==0.);
     assert(DirectionAlignment(NAN,0.,0.,2.,0.,0.)==0.);
+    {
+        OrbitIntent Orbit;
+        assert(Orbit.BeginFrame(true,.016));
+        Orbit.MouseInput(30.,0.);
+        assert(Orbit.FreeLook&&Orbit.Held&&!Orbit.CanAssist());
+        assert(!Orbit.BeginFrame(false,.016));
+        Orbit.MouseInput(10.,0.);
+        assert(!Orbit.FreeLook&&!Orbit.CanAssist());
+        Orbit.BeginFrame(false,.7);
+        assert(Orbit.CanAssist());
+        Orbit.BeginFrame(true,.016);
+        Orbit.BeginFrame(false,.016);
+        Orbit.MouseInput(0.,2.);
+        assert(Orbit.FreeLook&&!Orbit.CanAssist());
+        Orbit.MouseInput(NAN,0.);
+        Orbit.BeginFrame(false,NAN);
+        assert(!Orbit.CanAssist());
+    }
     const auto Return=[](double Angle,double Target,double Dt)
     {
         const double Delta=std::remainder(Target-Angle,360.);

@@ -57,6 +57,29 @@ class FacadeTests(unittest.TestCase):
             self.assertTrue(matches,h)
         self.assertTrue(all(not p["collision"] for p in courses))
 
+    def test_shopfronts_frame_real_street_entrances_without_covering_routes(self):
+        parts=self.plan["parts"]
+        fronts=[p for p in parts if p["feature"]=="shop-fascia"]
+        self.assertGreaterEqual(len(fronts),6)
+        for p in fronts:
+            self.assertEqual(p["tone"],"ShutterBrown" if p["building"]%2 else "ShutterGreen")
+            self.assertFalse(p["collision"])
+            self.assertTrue(any(o["building"]==p["building"] and o["side"]==p["side"] and
+                0==o["rect"][2] and p["rect"][2]>=o["rect"][3]
+                for o in self.plan["openings"]))
+        for feature in ("shop-pilaster","shop-cornice","shop-corbel","shop-medallion"):
+            self.assertEqual(len([p for p in parts if p["feature"]==feature]),
+                len(fronts)*(2 if feature in ("shop-pilaster","shop-corbel") else 1))
+        for feature in ("shop-panel","shop-inlay"):
+            self.assertEqual(len([p for p in parts if p["feature"]==feature]),2*len(fronts))
+        for p in fronts:
+            a,b,c,d=p["rect"]
+            for other in parts:
+                if (other["building"],other["side"])!=(p["building"],p["side"]):continue
+                if other["feature"] not in ("glass","grip-course"):continue
+                x,y,z,w=other["rect"]
+                self.assertFalse(min(b,y)-max(a,x)>1e-5 and min(d,w)-max(c,z)>1e-5,other["name"])
+
     def test_corner_stones_and_ground_floor_grilles(self):
         parts=self.plan["parts"]
         corners=[p for p in parts if p["feature"]=="corner-stone"]

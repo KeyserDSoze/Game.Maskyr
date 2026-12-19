@@ -56,6 +56,16 @@ class ContractTests(unittest.TestCase):
         self.assertIn("batch.configure(",dress)
         self.assertIn("Instances->AddInstances(",batch)
         self.assertIn("ECollisionEnabled::NoCollision",batch)
+    def test_lantern_units_and_shopfront_revision_are_wired_to_native_evidence(self):
+        dress=read("src/unreal/Editor/dress_vertical.py")
+        dev=read("scripts/unreal-dev.ps1")
+        self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),2)
+        self.assertIn("$e.facadeRevision -ne 5",dev)
+        self.assertIn('"shopfronts":',dress)
+        self.assertIn("$e.lightingRevision -ne 3",dev)
+        self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),2)
+        self.assertIn('"lightingSourceSha256"',dress)
+
     def test_graphics_rebuild_clears_only_generated_art_and_regenerates_a_new_package(self):
         launcher=read("scripts/start-maskyr.ps1")
         prepare=read("scripts/prepare-maskyr-graphics.ps1").replace("\\","/")

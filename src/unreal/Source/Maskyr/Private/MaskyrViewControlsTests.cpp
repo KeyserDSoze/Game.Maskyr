@@ -59,12 +59,33 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         Look.UpdateFreeLook(false,.016);
         TestTrue(TEXT("Release keeps movement latched while the camera swings back"),Look.Axes(1,0,true).Equals(FVector2D(1,0),.001));
         for(int32 I=0;I<120;++I)Look.UpdateFreeLook(false,.016);
-        TestFalse(TEXT("Free look ends"),Look.bFreeLook);
+        TestFalse(TEXT("Free look ends"),Look.Orbit.FreeLook);
         TestTrue(TEXT("Camera returned to the latched heading"),FMath::Abs(Look.Yaw)<1.);
         TestTrue(TEXT("Look offset is bounded"),FMath::IsNearlyEqual(FMaskyrViewControls::LookOffset(0,170),100.));
         TestTrue(TEXT("Look offset is signed"),FMaskyrViewControls::LookOffset(10,-30)<0);
         TestTrue(TEXT("Look offset wraps"),FMath::IsNearlyEqual(FMaskyrViewControls::LookOffset(170,-170),20.));
         TestEqual(TEXT("Non-finite look offset is zero"),FMaskyrViewControls::LookOffset(NAN,0),0.);
+    }
+    {
+        FMaskyrViewControls Look;Look.Yaw=0;
+        Look.UpdateFreeLook(true,.016);
+        Look.MouseOrbit(60,0);
+        Look.UpdateFreeLook(false,.016);
+        Look.MouseOrbit(10,0);
+        const double ManualYaw=Look.Yaw;
+        TestFalse(TEXT("Mouse cancels a released free-look return"),Look.Orbit.FreeLook);
+        Look.UpdateFreeLook(false,.016);
+        TestEqual(TEXT("Return no longer pulls against the mouse"),Look.Yaw,ManualYaw);
+        TestTrue(TEXT("Movement follows the new heading"),FMath::IsNearlyEqual(Look.EffectiveMoveYaw(),ManualYaw));
+        Look.AssistYaw(FVector::ZeroVector,FVector(100,0,0),.016);
+        TestEqual(TEXT("Lock yields to manual orbit"),Look.Yaw,ManualYaw);
+        for(int32 I=0;I<60;++I)Look.UpdateFreeLook(false,.016);
+        Look.AssistYaw(FVector::ZeroVector,FVector(100,0,0),.016);
+        TestTrue(TEXT("Lock resumes after manual input settles"),Look.Yaw<ManualYaw);
+        Look.UpdateFreeLook(true,.016);
+        const double HeldHeading=Look.EffectiveMoveYaw();
+        Look.MouseOrbit(30,0);
+        TestTrue(TEXT("Held free look still latches movement"),Look.Orbit.FreeLook&&Look.EffectiveMoveYaw()==HeldHeading);
     }
     {
         FMaskyrViewControls Fast,Split;Fast.Yaw=Split.Yaw=0;Fast.Pitch=Split.Pitch=35;

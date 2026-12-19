@@ -13,7 +13,7 @@ class LightingTests(unittest.TestCase):
             self.assertGreater(r,g)
             self.assertGreater(g,b)
             self.assertTrue(0<light["radius"]<=450)
-            self.assertTrue(0<light["intensity"]<=200)
+            self.assertTrue(0<light["intensity"]<=1500)
 
     def test_loft_lights_have_tighter_falloff(self):
         room=S["lantern"]("interior-light")
@@ -26,8 +26,16 @@ class LightingTests(unittest.TestCase):
         r,g,b=light["color"]
         self.assertTrue(r>g>b)
         self.assertTrue(0<light["radius"]<=600)
-        self.assertTrue(0<light["intensity"]<=250)
+        self.assertTrue(0<light["intensity"]<=2500)
         self.assertFalse(light["shadows"])
+
+    def test_presets_use_explicit_lumens_and_scale_with_coverage(self):
+        lights=[S["lantern"](kind) for kind in ("loft-light","interior-light","street-light")]
+        self.assertTrue(all(light["units"]=="Lumens" for light in lights))
+        self.assertTrue(500<lights[0]["intensity"]<lights[1]["intensity"]<lights[2]["intensity"])
+        for light in lights:
+            self.assertTrue(0<light["intensity"]<=2500)
+            self.assertTrue(0<light["radius"]<=600)
 
     def test_unknown_light_is_rejected(self):
         with self.assertRaises(ValueError):S["lantern"]("sun")

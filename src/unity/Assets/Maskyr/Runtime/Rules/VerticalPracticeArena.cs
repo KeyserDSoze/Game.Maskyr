@@ -69,7 +69,9 @@ namespace Maskyr.Rules
             public bool Run;
             public VerticalAction Action;
             public int Target,Link;
-            public void Clear(){X=Z=0;Run=false;Action=VerticalAction.None;Target=Link=0;}
+            // A press in the last three airborne ticks can be used once on the next grounded tick.
+            public int BufferedJumpUntil=-1;
+            public void Clear(){X=Z=0;Run=false;Action=VerticalAction.None;Target=Link=0;BufferedJumpUntil=-1;}
         }
         private readonly VerticalDistrict district;
         private readonly ISpatialArenaWorld world;
@@ -231,7 +233,11 @@ namespace Maskyr.Rules
                intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
             input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;
             if((input.Action==VerticalAction.None||intent.Action==VerticalAction.Parry)&&intent.Action!=VerticalAction.None)
-            {input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;}
+            {
+                input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;
+                input.BufferedJumpUntil=intent.Action==VerticalAction.Jump&&players[slot].Motion.State==TraversalState.Airborne
+                    ?Tick+4:-1;
+            }
             return true;
         }
         public void Detach(int slot)
@@ -322,6 +328,11 @@ namespace Maskyr.Rules
                     if(Tick-input.ActionReceived>8){input.Action=VerticalAction.None;input.Target=input.Link=0;}
                     if(!combat.IsWindingUp(b.Id))
                     {
+                        if(input.Action==VerticalAction.None&&input.BufferedJumpUntil>=Tick)
+                        {
+                            input.Action=VerticalAction.Jump;input.ActionReceived=Tick;
+                            input.BufferedJumpUntil=-1;
+                        }
                         bool carrying=movables?.Carrying(b.Id)==true;
                         b.Motion.SpeedScale=movables?.SpeedScale(b.Id)??1f;
                         if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}

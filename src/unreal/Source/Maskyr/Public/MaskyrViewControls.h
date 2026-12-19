@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "MaskyrPresentationMath.h"
 
 struct FMaskyrLockCandidate
 {
@@ -14,11 +15,11 @@ struct FMaskyrViewControls
     double Yaw=45.0,Distance=620.0,Pitch=22.0;
     bool bMenu=false,bDiagnostics=false;
     // Free look: the camera orbits freely while movement stays latched to the heading held when it began.
-    bool bFreeLook=false;
+    MaskyrPresentationMath::OrbitIntent Orbit;
     double MoveYaw=45.0;
     // Held = look around; released = the camera swings back to the latched heading and movement resumes relative to it.
     void UpdateFreeLook(bool bHeld,double Dt);
-    double EffectiveMoveYaw()const{return bFreeLook?MoveYaw:Yaw;}
+    double EffectiveMoveYaw()const{return Orbit.FreeLook?MoveYaw:Yaw;}
     void MouseOrbit(double X,double Y);
     // Shoulder changes are local to the camera and never change movement axes.
     double Shoulder=1.,ShoulderTarget=1.;
@@ -28,7 +29,7 @@ struct FMaskyrViewControls
     FVector ShoulderFocus(const FVector& Focus) const;
     // Angle in degrees from a body heading to the camera heading, limited to the neck and spine range.
     static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
-    void Adjust(double Orbit,double Zoom,double Seconds);
+    void Adjust(double OrbitAxis,double Zoom,double Seconds);
     FVector2D Axes(double Forward,double Right,bool bFocused,bool bRun=true) const;
     static int32 ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates);
     static int32 ChooseSocial(int32 Own,const FVector2D& Position,double Yaw,int32 Locked,TArrayView<const FMaskyrLockCandidate> Candidates);
