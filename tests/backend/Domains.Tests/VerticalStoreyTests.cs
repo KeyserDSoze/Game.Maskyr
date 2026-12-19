@@ -20,8 +20,8 @@ public sealed class VerticalStoreyTests
             {
                 Assert.InRange(floor.Floor-previousHeight,3.5f,3.7f);
                 Assert.True(floor.Ceiling-floor.Floor>=2.7f);
-                var up=Assert.Single(d.Links.Where(l=>l.From==previous&&l.To==floor.Surface));
-                var down=Assert.Single(d.Links.Where(l=>l.From==floor.Surface&&l.To==previous));
+                var up=Assert.Single(d.Links,l=>l.From==previous&&l.To==floor.Surface);
+                var down=Assert.Single(d.Links,l=>l.From==floor.Surface&&l.To==previous);
                 Assert.Equal(TraversalKind.Climb,up.Kind);
                 Assert.Equal(TraversalKind.Drop,down.Kind);
                 var world=new SpatialBlockoutWorld(d);

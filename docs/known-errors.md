@@ -47,6 +47,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | 2 failures in `MatchTransportTests.VerticalReferenceFourSocketsUseExplicitV2AndAbortWithoutScores` | Pre-existing, unrelated to presentation work. | Disclose them; do not claim a fully green suite. |
 | A `build-*` tag fails on CI while the local build passes | Only a full `dotnet build Game.Maskyr.slnx -c Release` compiles every test project. | Run that command before tagging. |
 | A new floor makes the traversal map reject duplicate IDs | Existing facade ledges already occupy surface IDs above 300. | Reserve a separate range and check uniqueness against the exported layout. |
+| xUnit2031 rejects a new test during the build | Assert.Single was called on a Where result. | Use Assert.Single(collection, predicate). |
 
 ## PowerShell on this repository
 
