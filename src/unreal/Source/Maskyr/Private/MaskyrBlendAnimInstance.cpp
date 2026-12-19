@@ -44,6 +44,9 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
         auto& Current=Side==0?FootGround.X:FootGround.Y;
         Current=(FootGroundMask&NewGroundMask&(1<<Side))?
             FMath::Lerp(static_cast<float>(Current),Goal,GroundAlpha):Goal;
+        const FVector GoalNormal=Owner->FootNormalRequested[Side];
+        FootNormal[Side]=(FootGroundMask&NewGroundMask&(1<<Side))?
+            FMath::Lerp(FootNormal[Side],GoalNormal,GroundAlpha).GetSafeNormal():GoalNormal;
     }
     FootGroundMask=NewGroundMask;
     const float HandAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,DeltaSeconds));
@@ -169,20 +172,25 @@ void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output) const
         const double Sole=FMath::Clamp(static_cast<double>(
             FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref,FootMesh).GetLocation().Z),0.,18.);
         const FVector H=Hip.GetLocation(),K=Knee.GetLocation(),A=Foot.GetLocation();
-        const double Correction=HeightCorrection(A.Z,Side==0?FootGround.X:FootGround.Y,Sole);
-        if(FMath::Abs(Correction)<.01)continue;
+        const double Ground=Side==0?FootGround.X:FootGround.Y;
+        const double Correction=HeightCorrection(A.Z,Ground,Sole);
+        const SoleTilt Tilt=SoleAlignment(ToVec(FootNormal[Side]),A.Z,Ground,Sole);
+        FQuat KneeRotation=Knee.GetRotation();
         Solution Result;
-        if(!MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),
-            ToVec(A+FVector(0,0,Correction)),Result))continue;
-        const FVector NewK=ToUE(Result.Knee),NewA=ToUE(Result.Ankle);
-        const FVector OldUpper=(K-H).GetSafeNormal(),OldLower=(A-K).GetSafeNormal();
-        const FVector NewUpper=(NewK-H).GetSafeNormal(),NewLower=(NewA-NewK).GetSafeNormal();
-        const FQuat HipRotation=(FQuat::FindBetweenNormals(OldUpper,NewUpper)*Hip.GetRotation()).GetNormalized();
-        const FQuat KneeRotation=(FQuat::FindBetweenNormals(OldLower,NewLower)*Knee.GetRotation()).GetNormalized();
-        Output.Pose[Chain[0]].SetRotation((ParentRotation.Inverse()*HipRotation).GetNormalized());
-        Output.Pose[Chain[1]].SetRotation((HipRotation.Inverse()*KneeRotation).GetNormalized());
-        // Keep the animated foot orientation in component space.
-        Output.Pose[Chain[2]].SetRotation((KneeRotation.Inverse()*Foot.GetRotation()).GetNormalized());
+        if(FMath::Abs(Correction)>=.01&&MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),
+            ToVec(A+FVector(0,0,Correction)),Result))
+        {
+            const FVector NewK=ToUE(Result.Knee),NewA=ToUE(Result.Ankle);
+            const FVector OldUpper=(K-H).GetSafeNormal(),OldLower=(A-K).GetSafeNormal();
+            const FVector NewUpper=(NewK-H).GetSafeNormal(),NewLower=(NewA-NewK).GetSafeNormal();
+            const FQuat HipRotation=(FQuat::FindBetweenNormals(OldUpper,NewUpper)*Hip.GetRotation()).GetNormalized();
+            KneeRotation=(FQuat::FindBetweenNormals(OldLower,NewLower)*Knee.GetRotation()).GetNormalized();
+            Output.Pose[Chain[0]].SetRotation((ParentRotation.Inverse()*HipRotation).GetNormalized());
+            Output.Pose[Chain[1]].SetRotation((HipRotation.Inverse()*KneeRotation).GetNormalized());
+        }
+        const FQuat Slope(ToUE(Tilt.Axis),Tilt.Radians);
+        const FQuat FootRotation=(Slope*Foot.GetRotation()).GetNormalized();
+        Output.Pose[Chain[2]].SetRotation((KneeRotation.Inverse()*FootRotation).GetNormalized());
     }
 }
 void FMaskyrBlendProxy::ApplyHandContact(FPoseContext& Output) const

@@ -24,10 +24,12 @@ def _fountain(parts):
     _part(parts,"FountainWater",[0,0,.80],[2.98,2.98,.04],"Water","Cylinder",feature="fountain-water")
     _part(parts,"FountainUpperWater",[0,0,2.38],[1.42,1.42,.035],"Water","Cylinder",feature="fountain-water")
 
+PLANTER_SITES=((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),
+               (-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))
+
 def _planters(parts):
     # Stone troughs beside the arcade use the same original leaf meshes as the windows.
-    for n,(x,z) in enumerate(((-13.5,16.5),(-4.5,16.5),(4.5,16.5),(13.5,16.5),
-                              (-13.5,-16.5),(-4.5,-16.5),(4.5,-16.5),(13.5,-16.5))):
+    for n,(x,z) in enumerate(PLANTER_SITES):
         _part(parts,f"PlanterBase_{n}",[x,z,.12],[1.84,.76,.24],"Sandstone",feature="planter")
         for side in (-1,1):
             _part(parts,f"PlanterLong_{n}_{side}",[x,z+side*.33,.40],[1.84,.10,.38],"Limestone",feature="planter")
@@ -35,6 +37,21 @@ def _planters(parts):
         _part(parts,f"PlanterSoil_{n}",[x,z,.55],[1.64,.55,.06],"Timber",feature="plaza-soil")
         _part(parts,f"PlanterLeaves_{n}",[x,z,.59],[1,1,1],"Sage","WindowFoliage",feature="plaza-leaves")
         _part(parts,f"PlanterFlowers_{n}",[x,z,.59],[1,1,1],"PlasterRose","WindowFlowers",feature="plaza-flowers")
+
+def planter_reliefs():
+    # Batched separately from the main piazza meshes.
+    parts=[]
+    for n,(x,z) in enumerate(PLANTER_SITES):
+        for side in (-1,1):
+            _part(parts,f"PlanterPanel_{n}_{side}",[x,z+side*.391,.40],[1.50,.022,.20],
+                  "Sandstone",feature="planter-relief")
+            for edge in (-1,1):
+                _part(parts,f"PlanterMoulding_{n}_{side}_{edge}",[x,z+side*.401,.40+edge*.095],
+                      [1.54,.028,.025],"Limestone",feature="planter-relief")
+            for j in (-1,0,1):
+                _part(parts,f"PlanterDiamond_{n}_{side}_{j}",[x+j*.46,z+side*.414,.40],
+                      [.10,.026,.10],"Limestone",rotation=(45,0,0),feature="planter-relief")
+    return parts
 
 def _drainage(parts):
     # Narrow iron gratings sit almost flush with the paving along the square.

@@ -24,6 +24,19 @@ int main()
     assert(HeightCorrection(-100,0,8)==0);
     assert(HeightCorrection(std::numeric_limits<double>::infinity(),0,8)==0);
     assert(HeightCorrection(0,0,18)<=12);
+    const auto Flat=SoleAlignment({0,0,1},8,0,8);
+    assert(Flat.Radians==0.);
+    const auto Slope=SoleAlignment({.3,0,1},8,0,8);
+    assert(Slope.Radians>0.&&Slope.Radians<=.20944&&Slope.Axis.Y>0.);
+    assert(SoleAlignment({.3,0,1},24,0,8).Radians==0.);
+    assert(SoleAlignment({0,0,-1},8,0,8).Radians==0.);
+    assert(SoleAlignment({NAN,0,1},8,0,8).Radians==0.);
+    assert(SoleAlignment({1,0,1},8,0,8).Radians<=.20944);
+    assert(SoleAlignment({1,0,1},8,0,8).Radians==0.); // too steep
+    assert(SoleAlignment({.2,0,1},14,0,8).Radians<SoleAlignment({.2,0,1},8,0,8).Radians);
+    assert(SoleAlignment({.2,0,1},-16,0,8).Radians<SoleAlignment({.2,0,1},8,0,8).Radians);
+    assert(std::abs(SoleAlignment({.2,0,1},8,0,8).Radians-
+        SoleAlignment({.4,0,2},8,0,8).Radians)<1e-8);
     for(int I=1;I<=1000;++I)
     {
         const double Bend=2.+(I%27)*.5;

@@ -6,6 +6,14 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class ParkourContractTests(unittest.TestCase):
+    def test_soles_follow_sampled_normals_only_in_the_pose_proxy(self):
+        stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
+        blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn("Sample.WorldNormal[Side]=Hit.ImpactNormal",stage)
+        self.assertIn("AtFeet.InverseTransformVectorNoScale",stage)
+        self.assertIn("SoleAlignment(ToVec(FootNormal[Side])",blend)
+        self.assertIn("FMath::Lerp(FootNormal[Side],GoalNormal,GroundAlpha)",blend)
+        self.assertNotIn("LineTraceSingle",blend)
     def test_climb_contacts_use_authored_holds_and_remain_cosmetic(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")

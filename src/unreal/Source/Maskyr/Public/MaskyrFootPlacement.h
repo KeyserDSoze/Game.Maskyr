@@ -13,6 +13,30 @@ namespace MaskyrPresentationMath::FootPlacement
     inline double Length(Vec A){return std::hypot(A.X,A.Y,A.Z);}
     inline bool Finite(Vec A){return std::isfinite(A.X)&&std::isfinite(A.Y)&&std::isfinite(A.Z);}
     struct Solution { Vec Knee,Ankle; };
+    struct SoleTilt { Vec Axis{0,0,1}; double Radians=0.; };
+
+    // Rotate the animated sole toward a supported surface only while near it.
+    // The limit keeps the ankle from twisting sharply on stair edges.
+    inline SoleTilt SoleAlignment(Vec Normal,double AnkleZ,double GroundZ,double SoleOffset)
+    {
+        SoleTilt Result;
+        if(!Finite(Normal)||!std::isfinite(AnkleZ)||!std::isfinite(GroundZ)||
+           !std::isfinite(SoleOffset)||SoleOffset<0.||SoleOffset>18.)return Result;
+        const double N=Length(Normal);
+        if(!std::isfinite(N)||N<1e-4)return Result;
+        Normal=Scale(Normal,1./N);
+        if(Normal.Z<.8)return Result;
+        const double Gap=AnkleZ-GroundZ-SoleOffset;
+        if(Gap<=-25.||Gap>=12.)return Result;
+        const double Lift=std::clamp((Gap-3.)/9.,0.,1.);
+        const double Sink=std::clamp((-Gap-12.)/13.,0.,1.);
+        const double Weight=(1.-Lift*Lift*(3.-2.*Lift))*(1.-Sink*Sink*(3.-2.*Sink));
+        const double Horizontal=std::hypot(Normal.X,Normal.Y);
+        if(Horizontal<1e-6)return Result;
+        Result.Axis={-Normal.Y/Horizontal,Normal.X/Horizontal,0};
+        Result.Radians=std::min(std::atan2(Horizontal,Normal.Z),.2094395102)*Weight;
+        return Result;
+    }
 
     // Preserve both bone lengths and the animated knee's bend plane. Reject
     // unreachable and nearly straight chains rather than stretching the leg.

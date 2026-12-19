@@ -114,3 +114,22 @@ small contribution from horizontal motion during the mantle. Contact
 coverage varies by wall. Review alternating hand placement, the final
 mantle, seams in the looping clip and performance in the native client.
 Finger placement and horizontal foot locking remain open.
+
+## Sole alignment and stair rails
+
+Grounded feet now use the sampled surface normal for a small, smoothed
+sole tilt. The correction fades during swing and rejects steep surfaces.
+The existing height solver continues to preserve leg lengths. Horizontal
+foot locking remains open.
+
+Upper-storey flights now have batched iron rails, midrails and posts on
+stone bases. Their placement follows the visible treads and leaves the
+walking centre clear. The rails are cosmetic and need native inspection
+for scale, clipping and contact at landings.
+
+## Piazza planter carving
+
+Both long faces of each stone planter now carry a recessed-tone panel,
+mouldings and three diamond reliefs. These pieces share the architectural
+detail batches. Review their contrast from street level and check the
+combined scene's frame time in Unreal.

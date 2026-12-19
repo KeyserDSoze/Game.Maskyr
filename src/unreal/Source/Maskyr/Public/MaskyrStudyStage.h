@@ -15,6 +15,7 @@ class UMaskyrBlendAnimInstance;
 struct FMaskyrFootGroundSample
 {
     double LastTime=-1.,WorldZ[2]={0.,0.};
+    FVector WorldNormal[2]={FVector::UpVector,FVector::UpVector};
     FVector Origin=FVector::ZeroVector;
     uint8 Mask=0;
 };

@@ -62,3 +62,9 @@ Mistakes already made in this repository, with the cause and the rule that preve
 - The movable sky light floods covered rooms with blue light. Do not fix interiors by raising lantern intensity; the indoor exposure grade in `AMaskyrPracticeView::UpdateIndoorGrade` handles it and is tunable with `maskyr.Indoor*` console variables.
 - The procedural timber material stretches a blue zigzag over scaled boxes. Timber uses the masonry PBR set with a warm colour.
 
+
+## Presentation budgets
+
+- Adding planter reliefs to the main piazza mesh plan exceeded its
+  5,000-piece limit. Keep small repeated reliefs in the architectural
+  detail batches and retain a separate count in dressing evidence.

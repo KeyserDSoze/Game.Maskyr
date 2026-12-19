@@ -304,6 +304,14 @@ switch($Action){
                $e.classicalSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-renaissance-detail.py')).Hash){
                 throw 'Invalid upper-storey or classical detail evidence'
             }
+            if($e.planterReliefInstances -ne 96 -or
+               $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash){
+                throw 'Invalid planter relief evidence'
+            }
+            if($e.stairRailInstances -ne @($district.storeys).Count * 46 -or
+               $e.stairRailSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-rails.py')).Hash){
+                throw 'Invalid stair rail evidence'
+            }
             if($e.upperInteriorInstances -lt 1000 -or $e.upperInteriorInstances -gt 10000 -or
                $e.upperInteriorLights -ne @($district.storeys).Count * 2 -or
                $e.upperInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-upper-interiors.py')).Hash){

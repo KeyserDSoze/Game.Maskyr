@@ -49,6 +49,7 @@ private:
     float LandingWeight=0.f,LookYaw=0.f,Speaker=0.f;
     FQuat TorsoLean=FQuat::Identity;
     FVector2D FootGround=FVector2D::ZeroVector;
+    FVector FootNormal[2]={FVector::UpVector,FVector::UpVector};
     uint8 FootGroundMask=0;
     FVector HandTarget[2]={FVector::ZeroVector,FVector::ZeroVector};
     float HandWeight[2]={0.f,0.f};
@@ -77,12 +78,18 @@ public:
     void SetLookYaw(float Degrees){LookYawRequested=FMath::IsFinite(Degrees)?FMath::Clamp(Degrees,-100.f,100.f):0.f;}
     void SetTorsoLean(const FQuat& Lean)
     {TorsoLeanRequested=!Lean.ContainsNaN()&&Lean.SizeSquared()>SMALL_NUMBER?Lean.GetNormalized():FQuat::Identity;}
-    void SetFootGround(float Left,float Right,uint8 Mask)
+    void SetFootGround(float Left,float Right,uint8 Mask,const FVector& LeftNormal=FVector::UpVector,const FVector& RightNormal=FVector::UpVector)
     {
         FootGroundMask=Mask&3;
         if(!FMath::IsFinite(Left))FootGroundMask&=~1;
         if(!FMath::IsFinite(Right))FootGroundMask&=~2;
         FootGroundRequested=FVector2D(Left,Right);
+        const FVector Normals[2]={LeftNormal,RightNormal};
+        for(int32 Side=0;Side<2;++Side)
+        {
+            if(Normals[Side].ContainsNaN()||Normals[Side].IsNearlyZero())FootGroundMask&=~(1<<Side);
+            else FootNormalRequested[Side]=Normals[Side].GetSafeNormal();
+        }
     }
     void SetHandContact(int32 Side,const FVector& Target,float Weight)
     {
@@ -105,6 +112,7 @@ private:
     float LocoSpeed=-1.f,LookYawRequested=0.f,SpeakerRequested=0.f;
     FQuat TorsoLeanRequested=FQuat::Identity;
     FVector2D FootGroundRequested=FVector2D::ZeroVector;
+    FVector FootNormalRequested[2]={FVector::UpVector,FVector::UpVector};
     uint8 FootGroundMask=0;
     FVector HandTargetRequested[2]={FVector::ZeroVector,FVector::ZeroVector};
     float HandWeightRequested[2]={0.f,0.f};

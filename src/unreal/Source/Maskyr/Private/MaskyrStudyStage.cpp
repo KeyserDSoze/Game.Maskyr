@@ -143,15 +143,21 @@ void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Compon
             if(Scene->LineTraceSingleByObjectType(Hit,Foot+FVector(0,0,30),Foot-FVector(0,0,50),Objects,Params)&&
                Hit.ImpactNormal.Z>=.8&&Foot.Z-Hit.ImpactPoint.Z>=-18.&&Foot.Z-Hit.ImpactPoint.Z<=35.)
             {
-                Sample.WorldZ[Side]=Hit.ImpactPoint.Z;Sample.Mask|=1<<Side;
+                Sample.WorldZ[Side]=Hit.ImpactPoint.Z;
+                Sample.WorldNormal[Side]=Hit.ImpactNormal;
+                Sample.Mask|=1<<Side;
             }
         }
     }
     float Ground[2]={0.f,0.f};
+    FVector Normals[2]={FVector::UpVector,FVector::UpVector};
     for(int32 Side=0;Side<2;++Side)if(Sample.Mask&(1<<Side))
+    {
         Ground[Side]=static_cast<float>(AtFeet.InverseTransformPosition(
             FVector(Origin.X,Origin.Y,Sample.WorldZ[Side])).Z);
-    Blend->SetFootGround(Ground[0],Ground[1],Sample.Mask);
+        Normals[Side]=AtFeet.InverseTransformVectorNoScale(Sample.WorldNormal[Side]).GetSafeNormal();
+    }
+    Blend->SetFootGround(Ground[0],Ground[1],Sample.Mask,Normals[0],Normals[1]);
 }
 bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate)
 {
