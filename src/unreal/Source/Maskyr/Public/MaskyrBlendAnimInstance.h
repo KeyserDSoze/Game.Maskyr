@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "MaskyrPoseBlend.h"
 #include "MaskyrBlendAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -14,7 +15,14 @@ struct FMaskyrClipState
     bool bLoop=true;
 };
 
-// Evaluates two sequences and cross-fades between them, so a gait, jump or strike change never pops.
+struct FMaskyrPoseLayer
+{
+    FMaskyrClipState Base,Fast,Idle;
+    float Speed=-1.f,Rate=1.f,HoldNormalized=0.f;
+    bool bHold=false;
+};
+
+// Retargets from the visible mixture when a transition is interrupted.
 class FMaskyrBlendProxy : public FAnimInstanceProxy
 {
 public:
@@ -26,18 +34,16 @@ public:
     virtual void PostUpdate(UAnimInstance* Instance) const override;
 private:
     static void Advance(FMaskyrClipState& Clip,float Delta,bool bHold);
+    static void SetLoop(FMaskyrClipState& Clip,const UAnimSequence* Sequence);
     static void Extract(const FMaskyrClipState& Clip,FPoseContext& Output);
     static void ExtractLocomotion(const FMaskyrClipState& Base,const FMaskyrClipState& Jog,
         const FMaskyrClipState& Rest,float Speed,FPoseContext& Output);
     void ApplyLook(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
-    FMaskyrClipState Current,Previous,Fast,Idle,Landing,PreviousFast,PreviousIdle;
-    float PreviousLocoSpeed=-1.f;
-    float LandingWeight=0.f;
-    // Locomotion mode: Current is the walk cycle, Fast the jog cycle, both phase-locked and blended by ground speed.
-    float LocoSpeed=-1.f,LookYaw=0.f,Speaker=0.f;
-    float Rate=1.f,BlendDuration=0.f,BlendElapsed=0.f,HoldNormalized=0.f;
-    bool bHold=false;
+    MaskyrPresentationMath::PoseBlend Blend;
+    FMaskyrPoseLayer Layers[MaskyrPresentationMath::PoseBlend::Capacity];
+    FMaskyrClipState Landing;
+    float LandingWeight=0.f,LookYaw=0.f,Speaker=0.f;
     uint32 SeenSerial=0;
 };
 

@@ -65,5 +65,15 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("struct FMaskyrWallFacing",pose)
         self.assertNotIn("V->Rotation=BodyRotation",client)
 
+    def test_interrupted_pose_blends_keep_independent_clocks(self):
+        header=read("src/unreal/Source/Maskyr/Public/MaskyrBlendAnimInstance.h")
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn("FMaskyrPoseLayer Layers[MaskyrPresentationMath::PoseBlend::Capacity]",header)
+        self.assertIn("Blend.Begin(Owner->RequestedBlend)",client)
+        self.assertIn("if(Slot>=0)",client)
+        self.assertIn("if(Matching>=0)Fresh.Base.Time=MatchingLayer.Base.Time",client)
+        self.assertIn("Blend.Step(DeltaSeconds)",client)
+        self.assertIn("static_cast<float>(Total/(Total+Weight))",client)
+
 if __name__=="__main__":unittest.main()
 

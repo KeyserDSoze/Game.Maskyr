@@ -1,11 +1,25 @@
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrPoseBlend.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.SkeletalPose",
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
+    {
+        MaskyrPresentationMath::PoseBlend Blend;
+        const int Ground=Blend.Begin(0.);
+        const int Traversal=Blend.Begin(.2);
+        Blend.Step(.1);
+        const int Air=Blend.Begin(.2);
+        TestTrue(TEXT("Interrupted fade retains outgoing poses"),
+            FMath::IsNearlyEqual(Blend.Weight(Ground),.5,1e-6)&&
+            FMath::IsNearlyEqual(Blend.Weight(Traversal),.5,1e-6)&&Blend.Weight(Air)==0.);
+        Blend.Step(.2);
+        TestEqual(TEXT("Final pose receives full weight"),Blend.Weight(Air),1.);
+        TestFalse(TEXT("Outgoing pose is released"),Blend.Active(Ground));
+    }
     TestEqual(TEXT("Rest has full idle weight"),MaskyrPresentationMath::IdleWeight(0.f),1.f);
     TestEqual(TEXT("Walking has no idle weight"),MaskyrPresentationMath::IdleWeight(1.2f),0.f);
     TestTrue(TEXT("Idle fades smoothly"),MaskyrPresentationMath::IdleWeight(.3f)>MaskyrPresentationMath::IdleWeight(.8f));

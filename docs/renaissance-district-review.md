@@ -54,3 +54,18 @@ These effects are local presentation. They preserve the canonical collision
 layout and use the same public observations for every figure. The portable
 checks cover path bounds, placement and deterministic sampling. Native
 inspection is still needed for scale, shading, animation and frame time.
+
+## Interrupted movement transitions
+
+The native presentation now retains the visible pose contributions when a
+movement transition is interrupted. Returning loops continue their visible
+phase where possible. Each layer advances its own clip and idle clocks.
+This targets pops when switching quickly between ground movement, climbing
+and airborne poses. Four contributing layers are supported. If the budget
+is full, the latest request waits for the current fade to free a slot.
+
+The portable checks cover weight continuity and timing. A controller review
+should chain short climbs, reversals and landings while watching the feet,
+hands and silhouette. The cost of multiple pose extractions and the final
+visual result remain unmeasured in Unreal. Contact-aware placement and
+free-form route selection remain open.
