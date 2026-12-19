@@ -95,3 +95,14 @@ hand and foot contact at 30, 60 and 120 FPS. Inspect the plaza and interiors
 at eye level, then approach each boundary and view it from a roof. Record
 frame time, clipping, camera obstruction and any visible gaps with the build
 SHA. See ADR 0102.
+
+## Wall sliding and cut-stone paving
+
+Grounded diagonal movement can slide along an axis-aligned wall after a
+blocked sweep. Each candidate still needs support and collision clearance.
+The plaza has staggered cut stones around the radial fountain inlays.
+
+Door and rooftop jump pose matching also checks the direction of public
+movement. Matches reset after a snapshot snap. Review close routes and
+stationary samples in the native client. Check the paving at eye level and
+from a roof for seams and excessive color variation. See ADR 0103.

@@ -164,19 +164,30 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             // Door links share the traversing state with climbs. Match the
             // public position to a level doorway for cosmetic grounded gait.
+            const bool WasDoor=V.bDoorWalk,WasJump=V.bRouteJump;
             V.bDoorWalk=false;V.bRouteJump=false;
-            if(B.bVisible&&B.Motion==TEXT("traversing"))
+            if(!Snap&&B.bVisible&&B.Motion==TEXT("traversing")&&Previous)
+            {
+                const FVector Delta=B.Position-Previous->Position;
+                const bool Holding=Delta.SizeSquared()<1e-8&&Previous->Motion==TEXT("traversing");
+                const auto Matches=[&B,&Delta,Holding](const FVector& A,const FVector& E,bool bDoor,bool WasMatched)
+                {
+                    if(MaskyrPresentationMath::PointSegmentDistanceSquared(
+                        B.Position.X,B.Position.Y,B.Position.Z,A.X,A.Y,A.Z,E.X,E.Y,E.Z)>.55*.55)return false;
+                    if(Holding)return WasMatched;
+                    const FVector Along=E-A;
+                    const double Alignment=MaskyrPresentationMath::DirectionAlignment(
+                        Delta.X,Delta.Y,Delta.Z,Along.X,Along.Y,Along.Z);
+                    return (bDoor?FMath::Abs(Alignment):Alignment)>=.55;
+                };
                 for(const auto& L:VerticalLinks)
                 {
-                    const auto Near=[&B](const FVector& A,const FVector& E)
-                    {
-                        return MaskyrPresentationMath::PointSegmentDistanceSquared(
-                            B.Position.X,B.Position.Y,B.Position.Z,A.X,A.Y,A.Z,E.X,E.Y,E.Z)<=.55*.55;
-                    };
-                    if(L.bDoor&&FMath::Abs(B.Position.Z-L.Entry.Z)<=.20&&Near(L.Entry,L.Exit))V.bDoorWalk=true;
+                    if(L.bDoor&&FMath::Abs(B.Position.Z-L.Entry.Z)<=.20&&Matches(L.Entry,L.Exit,true,WasDoor))
+                        V.bDoorWalk=true;
                     for(int32 I=1;I<L.JumpPath.Num();++I)
-                        if(Near(L.JumpPath[I-1],L.JumpPath[I])){V.bRouteJump=true;break;}
+                        if(Matches(L.JumpPath[I-1],L.JumpPath[I],false,WasJump)){V.bRouteJump=true;break;}
                 }
+            }
             if(V.bRouteJump)V.bDoorWalk=false;
             V.MotionAge=0;
             V.MotionSampleSpeed=Snap?0:MaskyrPresentationMath::HorizontalSampleSpeed(

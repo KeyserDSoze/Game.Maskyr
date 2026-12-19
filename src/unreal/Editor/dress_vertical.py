@@ -114,7 +114,7 @@ if kit_source:
 caps=kit_planner["roof_caps"](data)
 tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
-pbr_tones={"Limestone","Sandstone","Mortar","Paving","RoofTile","Timber"}
+pbr_tones={"Limestone","Sandstone","Mortar","Paving","RoofTile","Timber","PiazzaWarm","PiazzaPale","PiazzaShade"}
 # The procedural timber family stretched a blue zigzag over every scaled box; planks read better as warm brown on the masonry PBR set.
 WOOD_COLOR=(.55,.36,.22)
 def tone_color(name):return WOOD_COLOR if name=="Timber" else tones[name]
@@ -133,7 +133,7 @@ for name,color in tones.items():
     elif name.startswith("Plaster"):
         parent=district_materials["Plaster"]
     elif name in pbr_tones:
-        parent=district_materials["Roofing" if name=="RoofTile" else "Paving" if name=="Paving" else "Masonry"]
+        parent=district_materials["Roofing" if name=="RoofTile" else "Paving" if name in ("Paving","PiazzaWarm","PiazzaPale","PiazzaShade") else "Masonry"]
     else:
         parent=base if name in ("Iron","Water","WindowRecess","WindowGlass","ShutterGreen","ShutterBrown") or name.startswith("Plaster") else families[family]
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
@@ -217,7 +217,7 @@ def tinted_kit_material(base_name,palette):
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Kit tint save failed: "+name)
     tinted_cache[key]=m;return m
 tile_bucket=batch_planner["tile_bucket"]
-FLOOR_TINT={"Limestone":(.98,.95,.88),"Sandstone":(.88,.80,.68),"Mortar":(.52,.50,.46),"Paving":(.8,.78,.72)}
+FLOOR_TINT={"Limestone":(.98,.95,.88),"Sandstone":(.88,.80,.68),"Mortar":(.52,.50,.46),"Paving":(.8,.78,.72),"PiazzaWarm":(.80,.72,.60),"PiazzaPale":(.85,.77,.65),"PiazzaShade":(.76,.69,.59)}
 instances={}
 def instance(tone,size,floor):
     tile=tile_bucket(size);key=(tone,floor,tile)
@@ -347,6 +347,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
         "plazaLeaves":sum(p.get("feature")=="plaza-leaves" for p in parts),
         "plazaFlowers":sum(p.get("feature")=="plaza-flowers" for p in parts),
         "plazaDrainPieces":sum(p.get("feature")=="piazza-drain" for p in parts),
+        "plazaCutStone":sum(p.get("feature")=="piazza-cut-stone" for p in parts),
         "stallCanvas":sum(p.get("feature")=="stall-canvas" for p in parts),
 
         "speakerPlatforms":sum(p.get("feature")=="speaker-platform" for p in parts),

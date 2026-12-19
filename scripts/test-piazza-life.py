@@ -55,6 +55,21 @@ class PiazzaLifeTests(unittest.TestCase):
         unrelated={**column,"center":[column["center"][0]+5,*column["center"][1:]]}
         self.assertFalse(DRESS["hidden_canonical_box"](unrelated,LAYOUT,False))
 
+    def test_cut_stone_paving_is_staggered_and_clears_the_inlays(self):
+        parts=DRESS["plan"](LAYOUT)
+        stones=[p for p in parts if p["feature"]=="piazza-cut-stone"]
+        self.assertGreater(len(stones),400)
+        self.assertEqual(len({p["tone"] for p in stones}),3)
+        rows={}
+        for p in stones:
+            x,z,h=p["center"];w,d,t=p["size"]
+            self.assertGreaterEqual(math.hypot(abs(x)+w/2,abs(z)+d/2),2.6)
+            self.assertLess(h+t/2,.035)
+            self.assertFalse(p["collision"])
+            rows.setdefault(round(z,3),[]).append(round(x,3))
+        self.assertGreater(len({round(min(xs),1) for xs in rows.values()}),1)
+        self.assertLessEqual(len(parts),5000)
+
     def test_plaza_planters_use_leaves_and_flowers(self):
         parts=DRESS["plan"](LAYOUT)
         leaves=[p for p in parts if p["feature"]=="plaza-leaves"]

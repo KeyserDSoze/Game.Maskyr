@@ -117,6 +117,37 @@ public sealed class VerticalTraversalTests
         Assert.True(body.TryDrive(-1,0,true));
         Assert.True(Math.Abs(body.Position.X-before.X)<TraversalBody.RunSpeed/30f*.5f);
     }
+    private sealed class CornerWorld:ISpatialTraversalWorld
+    {
+        public bool Corner,Support=true;
+        public bool HasSupport(int entity,SpatialPoint point)=>Support;
+        public bool TrySweep(int entity,SpatialPoint from,SpatialPoint to)=>to.X<=0&&(!Corner||to.Z<=0);
+    }
+    [Fact]
+    public void DiagonalDriveSlidesAlongAWallAndStopsAtACorner()
+    {
+        var world=new CornerWorld();
+        var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-.1f,0,0));
+        for(int i=0;i<30;i++)body.TryDrive(1,1,true);
+        Assert.True(body.Position.X<=0);
+        Assert.True(body.Position.Z>2,"continue along the wall");
+        var before=body.Position;world.Corner=true;
+        for(int i=0;i<5;i++)body.TryDrive(1,1,true);
+        Assert.Equal(before,body.Position);
+        Assert.Equal(0f,body.HorizontalSpeed);
+    }
+    [Fact]
+    public void SlidingNeverEntersUnsupportedSpace()
+    {
+        var world=new CornerWorld{Support=false};
+        // Spawn needs support, then remove it before the attempted step.
+        world.Support=true;
+        var body=new TraversalBody(7,Map(),world,1,new SpatialPoint(-.1f,0,0));
+        world.Support=false;var before=body.Position;
+        Assert.False(body.TryDrive(1,1,true));
+        Assert.Equal(before,body.Position);
+        Assert.Equal(0f,body.HorizontalSpeed);
+    }
     [Fact]
     public void DriveRejectsInvalidInputAndSpecialMotionClearsMomentum()
     {

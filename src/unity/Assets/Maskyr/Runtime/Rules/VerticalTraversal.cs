@@ -170,9 +170,27 @@ namespace Maskyr.Rules
             if(targetSpeed==0&&HorizontalSpeed<.02f)Halt();
             var next=new SpatialPoint(Position.X+velocityX*dt,Position.Z+velocityZ*dt,Position.Height);
             if(next.Equals(Position))return false;
-            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))
-            {Halt();return false;}
-            Position=next;return true;
+            if(CanDriveTo(next)){Position=next;return true;}
+            // A blocked diagonal step can still move along a wall. Sweep one
+            // axis at a time, preferring the larger component and breaking ties
+            // consistently. Never bypass support or collision for a slide.
+            if(Math.Abs(velocityX)>.00001f&&Math.Abs(velocityZ)>.00001f)
+            {
+                bool xFirst=Math.Abs(velocityX)>=Math.Abs(velocityZ);
+                if(TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst))return true;
+            }
+            Halt();return false;
+        }
+        private bool CanDriveTo(SpatialPoint next)=>!next.Equals(Position)&&map.Contains(SurfaceId,next)&&
+            world.HasSupport(entity,next)&&world.TrySweep(entity,Position,next);
+        private bool TryDriveAxis(float dt,bool alongX)
+        {
+            var next=new SpatialPoint(Position.X+(alongX?velocityX*dt:0),
+                Position.Z+(alongX?0:velocityZ*dt),Position.Height);
+            if(!CanDriveTo(next))return false;
+            Position=next;
+            if(alongX)velocityZ=0;else velocityX=0;
+            return true;
         }
         public bool TryStart(int linkId)
         {

@@ -34,6 +34,17 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("SnapshotSpeedAtAge(V.MotionSampleSpeed,V.MotionAge,V.Duration)",client)
         self.assertNotIn("MovementSpeed(Before,V.Position,Dt)",client)
 
+    def test_grounded_sliding_and_route_matching_are_bounded(self):
+        domain=read("src/unity/Assets/Maskyr/Runtime/Rules/VerticalTraversal.cs")
+        drive=domain.split("public bool TryDrive(",1)[1].split("public bool TryStart(",1)[0]
+        self.assertIn("world.HasSupport(entity,next)",drive)
+        self.assertIn("world.TrySweep(entity,Position,next)",drive)
+        self.assertIn("TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst)",drive)
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        self.assertIn("DirectionAlignment(",client)
+        self.assertIn("if(Holding)return WasMatched",client)
+        self.assertIn("if(!Snap&&B.bVisible",client)
+
     def test_wall_turn_has_separate_persistent_state(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         state=read("src/unreal/Source/Maskyr/Public/MaskyrPracticeView.h")

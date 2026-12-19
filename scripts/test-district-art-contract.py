@@ -12,7 +12,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn("MASKYR_DISTRICT_CC0_MANIFEST",dress)
         self.assertIn('district_folder="/Game/Generated/DistrictSurfaces"',dress)
         self.assertIn('MI_District3_%s_%d',dress)
-        self.assertIn('district_materials["Roofing" if name=="RoofTile" else "Paving" if name=="Paving" else "Masonry"]',dress)
+        self.assertIn('district_materials["Roofing" if name=="RoofTile" else "Paving" if name in ("Paving","PiazzaWarm","PiazzaPale","PiazzaShade") else "Masonry"]',dress)
         self.assertIn('"Normal"',read("scripts/district-surfaces.py"))
         self.assertIn('"artRevision":8',dress)
         self.assertIn("cast_shadow",dress)

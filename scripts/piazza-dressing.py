@@ -52,8 +52,27 @@ def _drainage(parts):
         for bar in range(7):
             piece(f"Bar{bar}",-.60+bar*.20,0,.045,.36,.055,.02,"Iron")
 
+def _cut_stone(parts):
+    # Staggered cut stones lie above the slab and below the existing inlays.
+    # The radial inlays and perimeter bands remain above this layer.
+    width,depth=1.6,.82
+    for row in range(44):
+        z=-17.63+row*depth
+        for col in range(21):
+            x=-16.0+col*width+(width/2 if row%2 else 0)
+            lo=max(-15.7,x-width/2);hi=min(15.7,x+width/2)
+            if hi-lo<.25:continue
+            cx=(lo+hi)/2;w=hi-lo-.024;d=depth-.024
+            # Skip only stones fully concealed by the fountain base. The
+            # radial inlays sit above this layer, so their circle stays smooth.
+            if math.hypot(abs(cx)+w/2,abs(z)+d/2)<2.6:continue
+            shade=(row*37+col*17+row*col*3)%17
+            tone="PiazzaPale" if shade==0 else "PiazzaShade" if shade in (3,9) else "PiazzaWarm"
+            _part(parts,f"CutStone_{row:02d}_{col:02d}",[cx,z,.0285],[w,d,.009],tone,feature="piazza-cut-stone")
+
 def _floor(parts):
     _part(parts,"PiazzaSlab",[0,0,.012],[2*HALF_X-.2,2*HALF_Z-.2,.024],"Sandstone")
+    _cut_stone(parts)
     for sign in (-1,1):
         _part(parts,f"PiazzaBorderX_{sign}",[sign*(HALF_X-.5),0,.03],[.8,2*HALF_Z-.2,.012],"Limestone")
         _part(parts,f"PiazzaBorderZ_{sign}",[0,sign*(HALF_Z-.5),.03],[2*HALF_X-.2,.8,.012],"Limestone")

@@ -30,6 +30,11 @@ int main()
     assert(PointSegmentDistanceSquared(1.,0.,3.,0.,0.,0.,2.,0.,0.)==9.);
     assert(PointSegmentDistanceSquared(1.,0.,0.,0.,0.,0.,0.,0.,0.)==1.);
     assert(!std::isfinite(PointSegmentDistanceSquared(NAN,0.,0.,0.,0.,0.,1.,0.,0.)));
+    assert(DirectionAlignment(1.,0.,0.,2.,0.,0.)>.99);
+    assert(DirectionAlignment(0.,0.,1.,2.,0.,0.)==0.);
+    assert(DirectionAlignment(1.,0.,0.,-2.,0.,0.)<-.99);
+    assert(DirectionAlignment(0.,0.,0.,2.,0.,0.)==0.);
+    assert(DirectionAlignment(NAN,0.,0.,2.,0.,0.)==0.);
     const auto Return=[](double Angle,double Target,double Dt)
     {
         const double Delta=std::remainder(Target-Angle,360.);

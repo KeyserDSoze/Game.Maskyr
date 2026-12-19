@@ -296,7 +296,7 @@ switch($Action){
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or
-               $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
+               $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
                $e.streetLights -ne 4 -or
                $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count)){

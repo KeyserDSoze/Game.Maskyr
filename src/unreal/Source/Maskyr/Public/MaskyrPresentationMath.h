@@ -12,6 +12,13 @@ namespace MaskyrPresentationMath
         const float T=std::clamp(Speed/1.15f,0.f,1.f);
         return 1.f-T*T*(3.f-2.f*T);
     }
+    inline double DirectionAlignment(double X,double Y,double Z,double EX,double EY,double EZ)
+    {
+        if(!std::isfinite(X)||!std::isfinite(Y)||!std::isfinite(Z)||
+           !std::isfinite(EX)||!std::isfinite(EY)||!std::isfinite(EZ))return 0.;
+        const double A=std::sqrt(X*X+Y*Y+Z*Z),B=std::sqrt(EX*EX+EY*EY+EZ*EZ);
+        return A>1e-6&&B>1e-6?std::clamp((X*EX+Y*EY+Z*EZ)/(A*B),-1.,1.):0.;
+    }
     inline double PointSegmentDistanceSquared(double X,double Y,double Z,
         double AX,double AY,double AZ,double BX,double BY,double BZ)
     {
