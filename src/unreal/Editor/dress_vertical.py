@@ -21,6 +21,8 @@ street_source=root/"scripts/district-street-paving.py"
 street_paving=runpy.run_path(str(street_source))
 storey_source=root/"scripts/district-storeys.py"
 storeys=runpy.run_path(str(storey_source))
+upper_source=root/"scripts/district-upper-interiors.py"
+upper=runpy.run_path(str(upper_source))
 classical_source=root/"scripts/district-renaissance-detail.py"
 classical=runpy.run_path(str(classical_source))
 facade_source=root/"scripts/district-facades.py"
@@ -45,6 +47,8 @@ facade_plan=facades["plan"](data)
 floor_parts=floorboards["plan"](data)
 street_parts=street_paving["plan"](data)
 storey_parts=storeys["plan"](data)
+upper_parts=upper["plan"](data)+upper["fixtures"](data)
+upper_lamps=upper["lanterns"](data)
 classical_parts=classical["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
@@ -270,7 +274,9 @@ def roof_instance(tint,size):
     roof_instances[key]=m;return m
 # Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
 interior_lights=0
-for p in parts:
+light_parts=parts+[{"feature":"loft-light","center":[p["center"][0],p["center"][1],p["center"][2]-.43]}
+                   for p in upper_lamps]
+for p in light_parts:
     if p.get("feature") not in ("interior-light","loft-light"):continue
     preset=lighting["lantern"](p["feature"])
     light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
@@ -344,7 +350,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+classical_parts)
+detail_groups=batch_planner["group"](storey_parts+classical_parts+upper_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -390,6 +396,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),
     "floorboardRevision":floorboards["VERSION"],"floorboardInstances":len(floor_parts),"floorboardBatches":len(floor_groups),
     "storeySourceSha256":hashlib.sha256(storey_source.read_bytes()).hexdigest(),"storeyInstances":len(storey_parts),
+    "upperInteriorSourceSha256":hashlib.sha256(upper_source.read_bytes()).hexdigest(),
+    "upperInteriorInstances":len(upper_parts),"upperInteriorLights":len(upper_lamps),
     "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),
     "classicalBatches":len(detail_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),

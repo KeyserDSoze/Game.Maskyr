@@ -6,6 +6,20 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class ParkourContractTests(unittest.TestCase):
+    def test_grounded_lean_keeps_skinned_feet_on_the_ground_plane(self):
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
+        blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn("FTransform BodyTransform(BodyRotation,Lunged)",client)
+        self.assertIn("SetTorsoLean(TorsoLean)",stage)
+        self.assertIn("ApplyTorsoLean(Output)",blend)
+        self.assertIn('TEXT("spine_02")',blend)
+        self.assertIn('TEXT("spine_03")',blend)
+        self.assertIn("Rest.Inverse()*Delta*Rest",blend)
+        state=read("src/unreal/Source/Maskyr/Public/MaskyrPracticeView.h")
+        self.assertIn("FQuat TorsoLean",state)
+        self.assertIn("FQuat::Slerp(V->TorsoLean,TargetLean",client)
+        self.assertIn("V.TorsoLean=FQuat::Identity",client)
     def test_jump_carries_velocity_and_load_scale(self):
         domain=read("src/unity/Assets/Maskyr/Runtime/Rules/VerticalTraversal.cs")
         takeoff=domain.split("public bool TryJump(",1)[1].split("public TraversalState StepAirborne(",1)[0]

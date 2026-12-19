@@ -115,7 +115,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
     }
     SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -184,6 +184,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         Blend->SetLanding(SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Land)].Get(),Air.LandingPhase,Air.LandingWeight);
     else Blend->SetLanding(nullptr,0.f,0.f);
     Blend->SetLookYaw(LookYaw);
+    Blend->SetTorsoLean(TorsoLean);
     Blend->SetSpeakerGesture(Speaker);
     if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else {Blend->Release();Blend->SetRate(bRunning?FMaskyrSkeletalPose::Rate(Clip,Speed,bRenaissancePack):0.f);}

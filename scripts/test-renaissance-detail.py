@@ -18,7 +18,18 @@ class RenaissanceDetailTests(unittest.TestCase):
         self.assertEqual(len(self.parts),len({p['name'] for p in self.parts}))
         self.assertTrue(all(not p['collision'] and min(p['size'])>0 for p in self.parts))
         self.assertEqual({p['feature'] for p in self.parts},
-            {'column-base','column-flute','column-capital','frieze','stair-tread','stair-riser','ceiling-beam','wall-cornice'})
+            {'column-base','column-flute','column-capital','frieze','frieze-rosette','frieze-boss',
+             'stair-tread','stair-riser','ceiling-beam','wall-cornice'})
+
+    def test_piazza_rosettes_are_attached_to_the_architraves(self):
+        bands=[p for p in self.parts if p['feature']=='frieze']
+        motifs=[p for p in self.parts if p['feature'] in ('frieze-rosette','frieze-boss')]
+        self.assertGreater(len(motifs),40)
+        for p in motifs:
+            x,y,z=p['center'];sx,sy,sz=p['size']
+            self.assertTrue(any(abs(x-b['center'][0])+sx*.71<=b['size'][0]/2 and
+                abs(abs(y)-17.5)<.47 and abs(y-b['center'][1])<.06 and
+                abs(z-b['center'][2])+sz*.71<=b['size'][2]/2+.001 for b in bands),p['name'])
 
     def test_stair_treads_match_each_storey_rise(self):
         for floor in self.data['storeys']:

@@ -69,3 +69,23 @@ should chain short climbs, reversals and landings while watching the feet,
 hands and silhouette. The cost of multiple pose extractions and the final
 visual result remain unmeasured in Unreal. Contact-aware placement and
 free-form route selection remain open.
+
+## Upper interiors and grounded lean
+
+Upper-storey walls now have timber panels and painted geometric fields.
+Ceiling ribs join the existing beams, and lanterns light the rooms from
+supported ceiling slabs. The planner preserves stairwell openings and the
+authoritative collision layout. The result still needs native inspection
+for material balance, light coverage and frame time.
+The piazza arcade now has a repeating carved frieze on both sides of each
+architrave, with stone lozenges and small central bosses.
+
+Skinned figures keep an upright ground reference. The existing bounded lean
+is spread across two spine bones and damped through changes of motion.
+The primitive fallback retains whole-body lean. This improves the basis for
+turning without adding foot placement or contact solving.
+
+The target is the responsive silhouette and continuity of an
+Assassin's Creed-style traversal game with Maskyr's own visual design.
+The source still uses authored routes. A controller playtest and native
+captures are needed to judge how close the movement feels.

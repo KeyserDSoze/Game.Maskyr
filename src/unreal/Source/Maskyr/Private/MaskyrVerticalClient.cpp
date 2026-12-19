@@ -162,7 +162,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             bool Snap=New||!Previous||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.TargetRotation=Rotation;
-            if(Snap){V.Rotation=Rotation;V.BodyHeading.Reset(Rotation.Rotator().Yaw);V.YawRate=0.;}
+            if(Snap){V.Rotation=Rotation;V.BodyHeading.Reset(Rotation.Rotator().Yaw);V.YawRate=0.;V.TorsoLean=FQuat::Identity;}
             V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             // Door links share the traversing state with climbs. Match the
             // public position to a level doorway for cosmetic grounded gait.
@@ -537,7 +537,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 V->HeadYaw=FMath::FInterpTo(V->HeadYaw,Wanted,FMath::Clamp(Dt,0.f,.25f),14.f);
             }
             const bool bGrounded=Running&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
-            const FQuat Lean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
+            const FQuat TargetLean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
+            V->TorsoLean=FQuat::Slerp(V->TorsoLean,TargetLean,
+                static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt))).GetNormalized();
+            const FQuat Lean=V->TorsoLean;
             if(Strike>=0)
             {
                 TArray<FTransform> Arc;
@@ -566,13 +569,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(!bFacingWall)V->WallFacing.Reset();
             // Stairs keep the ground gait and foot cadence while following
             // the observed authored path, including descending flights.
-            const FTransform BodyTransform(BodyRotation*Lean,Lunged);
+            const FTransform BodyTransform(BodyRotation,Lunged);
             const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))))){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))),Lean)){Fail();return;}
             }
-            else Stage->AddBody(B.Appearance,Pose,V->bDetailed,BodyTransform);
+            else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }
     Dust.Prune(Now);
     if(Running&&bNativeGame)RenderLoose(Now);

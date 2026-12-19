@@ -34,6 +34,7 @@ jobs:
           "${RUNNER_TEMP}/maskyr-fountain-flow"
           python3 scripts/test-district-boundaries.py
           python3 scripts/test-district-floorboards.py
+          python3 scripts/test-district-upper-interiors.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-storeys.py
           python3 scripts/test-renaissance-detail.py
           python3 scripts/test-district-street-paving.py

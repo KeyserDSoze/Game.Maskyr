@@ -304,6 +304,11 @@ switch($Action){
                $e.classicalSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-renaissance-detail.py')).Hash){
                 throw 'Invalid upper-storey or classical detail evidence'
             }
+            if($e.upperInteriorInstances -lt 1000 -or $e.upperInteriorInstances -gt 10000 -or
+               $e.upperInteriorLights -ne @($district.storeys).Count * 2 -or
+               $e.upperInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-upper-interiors.py')).Hash){
+                throw 'Invalid upper interior dressing evidence'
+            }
             if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
@@ -318,7 +323,7 @@ switch($Action){
                $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
                $e.streetLights -ne 4 -or
-               $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count)){
+               $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count+$e.upperInteriorLights)){
                 throw 'Invalid piazza dressing evidence'
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 30 -or

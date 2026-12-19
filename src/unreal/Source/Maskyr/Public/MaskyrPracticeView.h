@@ -78,6 +78,7 @@ private:
     {
         FVector Position=FVector::ZeroVector;
         FQuat Rotation=FQuat::Identity;
+        FQuat TorsoLean=FQuat::Identity;
         FMaskyrGait Gait;
         FMaskyrWallFacing WallFacing;
         MaskyrPresentationMath::HeadingMotion BodyHeading;

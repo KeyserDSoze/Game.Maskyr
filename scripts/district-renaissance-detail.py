@@ -1,7 +1,7 @@
 """Original classical stonework for the piazza's sixteen arcade columns."""
 import math
 
-VERSION=1
+VERSION=2
 
 def plan(data):
     if (data.get("version"),data.get("map"))!=(3,"hollow-district-v3"):
@@ -10,9 +10,9 @@ def plan(data):
         if all(abs(a-v)<.01 for a,v in zip(b["size"],(.8,.8,4.5)))),key=lambda p:(p[1],p[0]))
     if len(columns)!=16:raise ValueError("Expected sixteen arcade columns")
     parts=[]
-    def add(name,center,size,tone,feature,shape="Cube",yaw=0):
+    def add(name,center,size,tone,feature,shape="Cube",yaw=0,pitch=0):
         parts.append({"name":name,"center":center,"size":size,"tone":tone,"feature":feature,
-            "shape":shape,"rotation":[0,yaw,0],"collision":False})
+            "shape":shape,"rotation":[pitch,yaw,0],"collision":False})
     for n,(x,z,_) in enumerate(columns):
         # Moulded bases and necking articulate the existing shaft silhouette.
         for j,(height,width,thick) in enumerate(((.32,.90,.08),(.44,.77,.10),(.56,.69,.07),
@@ -30,8 +30,15 @@ def plan(data):
             if b-a>6.5:continue
             # Narrow mouldings sit on the architrave faces, leaving the street open.
             for side in (-1,1):
-                add(f"Frieze_{row}_{n}_{side}",[(a+b)/2,row+side*.41,4.52],
-                    [b-a-.5,.06,.12],"Sandstone","frieze")
+                add(f"Frieze_{row}_{n}_{side}",[(a+b)/2,row+side*.405,4.55],
+                    [b-a-.5,.05,.26],"Sandstone","frieze")
+                count=max(1,int((b-a-.7)/.7))
+                for j in range(count):
+                    x=a+.35+(j+.5)*(b-a-.7)/count
+                    add(f"Rosette_{row}_{n}_{side}_{j}",[x,row+side*.444,4.55],
+                        [.14,.026,.14],"Limestone","frieze-rosette",pitch=45)
+                    add(f"Boss_{row}_{n}_{side}_{j}",[x,row+side*.46,4.55],
+                        [.06,.024,.06],"Sandstone","frieze-boss","Sphere")
     for floor in data.get("storeys",[]):
         x0,z0=floor["min"];x1,z1=floor["max"]
         ceiling=floor["ceiling"];sid=floor["surface"]

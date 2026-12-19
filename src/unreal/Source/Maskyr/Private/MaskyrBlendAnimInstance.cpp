@@ -32,6 +32,7 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
     LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
+    TorsoLean=Owner->TorsoLeanRequested;
     LandingWeight=Owner->LandingWeight;
     if(const UAnimSequence* Sequence=Owner->Landing.Get();Sequence&&LandingWeight>0.f)
     {
@@ -112,6 +113,24 @@ void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Outpu
     // Root motion is ignored: the authoritative server owns position.
     const FAnimExtractContext Context(static_cast<double>(Clip.Time),false,FDeltaTimeRecord(),Clip.bLoop);
     Sequence->GetAnimationPose(Data,Context);
+}
+void FMaskyrBlendProxy::ApplyTorsoLean(FPoseContext& Output) const
+{
+    const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
+    const FReferenceSkeleton& Ref=Bones.GetReferenceSkeleton();
+    struct FLink{const TCHAR* Name;float Share;};
+    const FLink Chain[]={{TEXT("spine_02"),.6f},{TEXT("spine_03"),.4f}};
+    for(const FLink& Link:Chain)
+    {
+        const int32 Mesh=Ref.FindBoneIndex(Link.Name);
+        if(Mesh==INDEX_NONE)continue;
+        const FCompactPoseBoneIndex Compact=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+        if(!Compact.IsValid())continue;
+        const FQuat Rest=FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref,Mesh).GetRotation();
+        const FQuat Delta=FQuat::Slerp(FQuat::Identity,TorsoLean,Link.Share).GetNormalized();
+        const FQuat Local=Rest.Inverse()*Delta*Rest;
+        Output.Pose[Compact].SetRotation((Output.Pose[Compact].GetRotation()*Local).GetNormalized());
+    }
 }
 void FMaskyrBlendProxy::ApplyLook(FPoseContext& Output) const
 {
@@ -211,6 +230,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
         const FAnimationPoseData Theirs(Other);
         FAnimationRuntime::BlendTwoPosesTogetherInPlace(Mine,Theirs,1.f-LandingWeight);
     }
+    if(!TorsoLean.Equals(FQuat::Identity,1e-5f))ApplyTorsoLean(Output);
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     if(Speaker>.001f)ApplySpeaker(Output);
     return true;
