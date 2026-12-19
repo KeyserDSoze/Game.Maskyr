@@ -146,3 +146,9 @@ Ground-floor rooms now have supported ceiling coffers and painted wall
 friezes. The planner leaves transverse beams and lanterns clear and uses the
 existing architectural batches. The native scene still needs inspection
 for material balance, clipping and frame time.
+
+## Furnishings and everyday life
+
+Ground-floor tables, benches, containers and workshop equipment now have collision matching their main volumes. House furniture also occupies space on upper floors. Tables expose climb and drop links, and neutral baskets can be pushed along clear ground. Residents visit rooms, take stairs and cross covered passages on staggered circuits.
+
+Review table climbs, basket contact and wall stops, doorway congestion, stair landings and passage crossings in the native client. Check the density of residents and whether the procedural furniture still leaves sufficient room to move. The managed build alone cannot verify the visual result.

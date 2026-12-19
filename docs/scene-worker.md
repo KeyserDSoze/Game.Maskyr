@@ -54,3 +54,11 @@ The explicit vertical provider now starts the separate native worker with the co
 
 ## Appearance and social initialization
 The vertical admission client requests a trusted local-only saved character selection; each slot freezes at admission. Once four are present, reference/native factory receives the ordered choices and configured cap (4/6/8). Native worker reads private initialization values, returns selected appearances and private social membership in its internal frame; the room verifies selected appearances and matching civilian doubles at tick zero. No client-supplied appearance or public roster. #121 #122.
+
+## Furnished rooms and residents
+
+The district adds solid tables, benches, crates, barrels, workshop equipment and house furniture to its authoritative boxes. Table tops have authored climb and drop links. Ground-level baskets are neutral objects that can be pushed by a short horizontal body sweep. The basket moves only if both sweeps succeed, with walls, furniture, other baskets and visible bodies blocking it. Baskets cannot be chained or pushed in the air. Their positions use the existing public movable projection in every mode.
+
+Residents visit shops and houses on deterministic circuits. Ground routes use a conservative grid derived from the same collision boxes. Authored links connect inhabited floors and covered passages. Residents pause inside, return on foot and vary their destinations between cycles. Designated social scenes and keepers retain their existing behavior. Congestion can delay or cancel a visit without teleporting the resident.
+
+The managed build compiles the new regression tests. Running the test suite and reviewing native visuals remain separate checks. The Unreal client suppresses the pickup hint for neutral baskets.

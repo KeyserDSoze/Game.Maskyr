@@ -276,7 +276,7 @@ void AMaskyrPracticeView::RenderLoose(double Now)
         }
         for(const auto& P:Parts)Stage->AddPart(P);
         if(Own&&Own->Id==M.Holder)bCarryingLoose=true;
-        else if(Own&&M.State==TEXT("resting")&&FMath::Abs(M.Position.Z-Own->Position.Z)<.8&&
+        else if(M.Id<10000&&Own&&M.State==TEXT("resting")&&FMath::Abs(M.Position.Z-Own->Position.Z)<.8&&
             FVector2D::Distance(FVector2D(M.Position.X,M.Position.Y),FVector2D(Own->Position.X,Own->Position.Y))<=1.5)bLooseNearby=true;
     }
 }

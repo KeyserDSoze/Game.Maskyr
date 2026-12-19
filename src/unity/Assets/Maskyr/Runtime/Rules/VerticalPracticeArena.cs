@@ -96,7 +96,8 @@ namespace Maskyr.Rules
             IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false,TrainingDifficulty trainingDifficulty=TrainingDifficulty.Standard)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
-            this.world=world??throw new ArgumentNullException(nameof(world));this.mode=mode;
+            if(world==null)throw new ArgumentNullException(nameof(world));
+            this.world=district.Rooms.Count>0?new VerticalFurnishingWorld(district,world):world;this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
@@ -119,9 +120,9 @@ namespace Maskyr.Rules
                 int ordinal=i-roster.Length;
                 var scene=canonicalRoster&&ordinal>=0?district.Roster.SceneMembers.FirstOrDefault(m=>m.Ordinal==ordinal):default;
                 var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],scene.Surface>0?scene.Surface:1);
-                if(!district.Map.Contains(spawn.Surface,spawn.Position)||!world.Register(ids[i],spawn.Position))
+                if(!district.Map.Contains(spawn.Surface,spawn.Position)||!this.world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
-                var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,world,spawn.Surface,spawn.Position));
+                var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,this.world,spawn.Surface,spawn.Position));
                 if(body.Slot==0&&scene.Surface>0)
                 {
                     body.Scene=true;
@@ -400,7 +401,11 @@ namespace Maskyr.Rules
             if(result==StrikeResult.Hit||result==StrikeResult.Civilian)Hide(b);
             return result!=StrikeResult.Rejected;
         }
-        public VerticalMovable[] PublicMovables()=>movables==null?Array.Empty<VerticalMovable>():movables.Snapshot().ToArray();
+        public VerticalMovable[] PublicMovables()
+        {
+            var loose=movables?.Snapshot()??Array.Empty<VerticalMovable>();
+            return world is VerticalFurnishingWorld furnishings?loose.Concat(furnishings.Snapshot()).ToArray():loose.ToArray();
+        }
         public MovableBreak[] DrainMovableBreaks()=>movables?.DrainBreaks()??Array.Empty<MovableBreak>();
         // A loose object is a point against the authoritative boxes; the ground slab is a box too, so it counts as support.
         private bool SegmentClear(SpatialPoint a,SpatialPoint b)

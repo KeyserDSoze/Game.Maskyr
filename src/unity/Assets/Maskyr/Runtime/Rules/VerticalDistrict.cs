@@ -254,6 +254,7 @@ namespace Maskyr.Rules
             Loose(MovableKind.Barrel,(-5f,-3.6f),(5f,3.6f),(-16f,10f),(16f,-10f),(-2.5f,-13f),(2.5f,13f));
             Loose(MovableKind.Crate,(-10f,-12f),(10f,12f),(-16f,-8f),(16f,8f));
             var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
+            VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links);
             return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys);
         }
     }
@@ -274,7 +275,7 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,SpatialPoint> bodies=new();
         private readonly HashSet<int> hidden=new();
         public SpatialBlockoutWorld(VerticalDistrict district){this.district=district??throw new ArgumentNullException(nameof(district));}
-        private static bool Segment(SpatialPoint a,SpatialPoint b,SpatialBox box,float radius,float height)
+        internal static bool Segment(SpatialPoint a,SpatialPoint b,SpatialBox box,float radius,float height)
         {
             // Minkowski expansion in foot coordinates; shrink a tiny epsilon to permit touching support.
             const double epsilon=.0001;
