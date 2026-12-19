@@ -60,6 +60,7 @@ namespace Maskyr.Rules
             public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
             public SpatialPoint SocialDestination;
             public int SocialWaypoint,SocialPlannedAt;
+            public bool SocialMotion;
             public bool Keeper,Scene;
             public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
@@ -205,46 +206,67 @@ namespace Maskyr.Rules
                 if(accepted)break;
             }
         }
+        private static void TurnSocial(Body b,float x,float z)
+        {
+            var facing=SocialLocomotion.Turn(b.FacingX,b.FacingZ,x,z,1f/AuthoritativeArena.TickRate);
+            b.FacingX=facing.X;b.FacingZ=facing.Z;
+        }
         private bool FollowGroup(Body b)
         {
-            if(!social.TryGoal(b.Id,Tick,out var goal))return false;
+            if(!social.TryGoal(b.Id,Tick,out var goal))
+            {
+                if(b.SocialMotion){b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();}
+                return false;
+            }
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
             // Players retain full control and may walk with the group or leave it.
             if(b.Slot>0)
             {
                 var input=inputs[b.Slot];
-                if(Math.Abs(input.X)+Math.Abs(input.Z)<.1f&&social.TryFace(b.Id,Tick,out var face))Face(b,face);
+                if(Math.Abs(input.X)+Math.Abs(input.Z)<.1f&&social.TryFace(b.Id,Tick,out var face))
+                    TurnSocial(b,face.X-b.Motion.Position.X,face.Z-b.Motion.Position.Z);
                 return false;
             }
+            b.SocialMotion=true;
+            var profile=SocialLocomotion.Profile(b.Id);
             float distance=b.Motion.Position.Distance(goal);
-            if(distance>.06f)
+            var target=goal;
+            if(b.Motion.SurfaceId==1&&distance>.5f)
             {
-                var target=goal;
-                if(b.Motion.SurfaceId==1&&distance>.5f)
+                var grid=VerticalGroundGrid.For(district);
+                if(!grid.Clear(b.Motion.Position,goal))
                 {
-                    var grid=VerticalGroundGrid.For(district);
-                    if(!grid.Clear(b.Motion.Position,goal))
+                    if(b.SocialPath.Length==0||
+                       (b.SocialDestination.Distance(goal)>.75f&&Tick-b.SocialPlannedAt>=30))
                     {
-                        if(b.SocialPath.Length==0||
-                           (b.SocialDestination.Distance(goal)>.75f&&Tick-b.SocialPlannedAt>=30))
-                        {
-                            b.SocialPath=grid.Path(b.Motion.Position,goal);b.SocialWaypoint=0;
-                            b.SocialDestination=goal;b.SocialPlannedAt=Tick;
-                        }
-                        while(b.SocialWaypoint<b.SocialPath.Length-1&&
-                              b.Motion.Position.Distance(b.SocialPath[b.SocialWaypoint])<=.1f)b.SocialWaypoint++;
-                        if(b.SocialPath.Length>0)target=b.SocialPath[b.SocialWaypoint];
+                        b.SocialPath=grid.Path(b.Motion.Position,goal);b.SocialWaypoint=0;
+                        b.SocialDestination=goal;b.SocialPlannedAt=Tick;
                     }
-                    else b.SocialPath=Array.Empty<SpatialPoint>();
+                    while(b.SocialWaypoint<b.SocialPath.Length-1&&
+                          b.Motion.Position.Distance(b.SocialPath[b.SocialWaypoint])<=.1f)b.SocialWaypoint++;
+                    if(b.SocialPath.Length>0)target=b.SocialPath[b.SocialWaypoint];
                 }
-                bool moved=SocialSteering.TryStep(b.Motion.Position,target,b.Id,(x,z)=>b.Motion.TryWalk(x,z,false));
-                social.ReportSteering(b.Id,Tick,!moved);
+                else b.SocialPath=Array.Empty<SpatialPoint>();
+            }
+            float vx=0,vz=0;
+            if(target.Equals(goal))social.TryVelocity(b.Id,out vx,out vz);
+            float dx=target.X-b.Motion.Position.X,dz=target.Z-b.Motion.Position.Z;
+            // Small stationary errors should settle without repeated steps.
+            if(dx*dx+dz*dz<.04f*.04f&&vx*vx+vz*vz<.01f){dx=dz=vx=vz=0;}
+            var desired=SocialLocomotion.Desired(dx,dz,vx,vz,profile.Speed);
+            bool moving;
+            if(desired.X*desired.X+desired.Z*desired.Z<.000001f)
+            {
+                moving=b.Motion.TryStroll(0,0,profile.Speed,profile.Acceleration,profile.Deceleration);
+                social.ReportSteering(b.Id,Tick,false);
+                if(!moving&&social.TryFace(b.Id,Tick,out var center))
+                    TurnSocial(b,center.X-b.Motion.Position.X,center.Z-b.Motion.Position.Z);
             }
             else
             {
-                b.SocialPath=Array.Empty<SpatialPoint>();
-                social.ReportSteering(b.Id,Tick,false);
-                if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
+                moving=SocialSteering.TryVelocity(desired.X,desired.Z,b.Id,
+                    (x,z)=>b.Motion.TryStroll(x,z,profile.Speed,profile.Acceleration,profile.Deceleration));
+                social.ReportSteering(b.Id,Tick,!moving);
             }
             return true;
         }
@@ -372,7 +394,11 @@ namespace Maskyr.Rules
                 float dx=after.X-before.X,dz=after.Z-before.Z;
                 b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
                 float length=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(length>.00001f){b.FacingX=dx/length;b.FacingZ=dz/length;}
+                if(length>.00001f)
+                {
+                    if(social.Contains(b.Id))TurnSocial(b,dx,dz);
+                    else {b.FacingX=dx/length;b.FacingZ=dz/length;}
+                }
             }
             // Defense first; attack selection then runs on current authoritative geometry.
             foreach(int slot in OrderedSlots())

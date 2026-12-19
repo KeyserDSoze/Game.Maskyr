@@ -157,14 +157,24 @@ namespace Maskyr.Rules
         }
         public void Halt(){velocityX=velocityZ=0;}
         // Player locomotion: bounded acceleration gives starts, stops and turns weight; collision removes momentum.
-        public bool TryDrive(float x,float z,bool running)
+        public bool TryDrive(float x,float z,bool running)=>
+            Drive(x,z,running?RunSpeed:WalkSpeed,Acceleration,Deceleration);
+        // Social walking uses the same swept movement with a slower, bounded response.
+        public bool TryStroll(float x,float z,float speed,float acceleration,float deceleration)
+        {
+            if(!float.IsFinite(speed)||!float.IsFinite(acceleration)||!float.IsFinite(deceleration)||
+               speed<=0||speed>WalkSpeed||acceleration<=0||acceleration>Acceleration||
+               deceleration<=0||deceleration>Deceleration)return false;
+            return Drive(x,z,speed,acceleration,deceleration);
+        }
+        private bool Drive(float x,float z,float speed,float acceleration,float deceleration)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
             float length=(float)Math.Sqrt(x*x+z*z);
             if(length>1){x/=length;z/=length;length=1;}
-            float top=(running?RunSpeed:WalkSpeed)*speedScale,targetSpeed=top*length,tx=x*top,tz=z*top;
+            float top=speed*speedScale,targetSpeed=top*length,tx=x*top,tz=z*top;
             float dt=1f/AuthoritativeArena.TickRate,dx=tx-velocityX,dz=tz-velocityZ;
-            float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=(targetSpeed>=HorizontalSpeed?Acceleration:Deceleration)*dt;
+            float delta=(float)Math.Sqrt(dx*dx+dz*dz),limit=(targetSpeed>=HorizontalSpeed?acceleration:deceleration)*dt;
             if(delta<=limit){velocityX=tx;velocityZ=tz;}
             else{velocityX+=dx/delta*limit;velocityZ+=dz/delta*limit;}
             if(targetSpeed==0&&HorizontalSpeed<.02f)Halt();

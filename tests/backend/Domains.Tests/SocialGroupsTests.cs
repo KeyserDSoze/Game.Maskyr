@@ -162,4 +162,83 @@ public sealed class SocialJourneyTests
         Assert.Contains(groups,g=>g.Select(i=>values[i]).Distinct().Count()>1);
         Assert.Contains(groups,g=>g.Select(i=>values[i]).Distinct().Count()<g.Length);
     }
+
+    [Fact]
+    public void OpenStreetsUseTwoLanesAndNarrowPassagesUseSingleFile()
+    {
+        var left=SocialFormation.Offset(1,5,1);
+        var right=SocialFormation.Offset(2,5,1);
+        Assert.True(Math.Abs(left.Side-right.Side)>1);
+        var previous=SocialFormation.Offset(0,5,0);
+        for(int i=1;i<5;i++)
+        {
+            var next=SocialFormation.Offset(i,5,0);
+            Assert.Equal(0f,next.Side);
+            Assert.InRange(next.Lag-previous.Lag,.9f,1.1f);
+            previous=next;
+        }
+    }
+
+    [Fact]
+    public void StrollingAcceleratesAndBrakesWithinTheRequestedLimits()
+    {
+        var district=VerticalDistrict.Create();var world=new SpatialBlockoutWorld(district);
+        var start=new SpatialPoint(0,-10,0);
+        Assert.True(world.Register(1,start));
+        var body=new TraversalBody(1,district.Map,world,1,start);
+        body.TryStroll(1,0,1.5f,3,6);
+        Assert.InRange(body.HorizontalSpeed,.099f,.101f);
+        for(int i=0;i<20;i++)body.TryStroll(1,0,1.5f,3,6);
+        Assert.InRange(body.HorizontalSpeed,1.49f,1.51f);
+        body.TryStroll(0,0,1.5f,3,6);
+        Assert.InRange(body.HorizontalSpeed,1.29f,1.31f);
+        for(int i=0;i<15;i++)body.TryStroll(0,0,1.5f,3,6);
+        Assert.InRange(body.HorizontalSpeed,0f,.001f);
+    }
+
+    [Fact]
+    public void TurningIsBoundedAndUsesTheShortArc()
+    {
+        var turned=SocialLocomotion.Turn(0,1,1,0,1f/30);
+        Assert.True(turned.X>0);
+        Assert.InRange((float)Math.Atan2(turned.X,turned.Z),0f,.094f);
+        var wrap=SocialLocomotion.Turn(.01f,-1,-.01f,-1,1f/30);
+        Assert.True(wrap.Z<0);
+        Assert.InRange(Math.Abs(wrap.X),0f,.011f);
+    }
+
+    [Fact]
+    public void StrollingCannotPassThroughTheDistrictBoundary()
+    {
+        var district=VerticalDistrict.Create();var world=new SpatialBlockoutWorld(district);
+        var start=new SpatialPoint(0,-28.8f,0);
+        Assert.True(world.Register(1,start));
+        var body=new TraversalBody(1,district.Map,world,1,start);
+        for(int i=0;i<100;i++)body.TryStroll(0,-1,1.6f,3,6);
+        Assert.InRange(body.Position.Z,-29.41f,-29f);
+        Assert.InRange(body.HorizontalSpeed,0f,.001f);
+    }
+
+    [Fact]
+    public void SocialProfilesStayWithinWalkingLimits()
+    {
+        for(int id=1;id<=100;id++)
+        {
+            var p=SocialLocomotion.Profile(id);
+            Assert.InRange(p.Speed,1.45f,1.65f);
+            Assert.InRange(p.Acceleration,2.8f,3.6f);
+            Assert.InRange(p.Deceleration,5f,6f);
+            Assert.Equal(p,SocialLocomotion.Profile(id));
+        }
+    }
+
+    [Fact]
+    public void TrackingAMovingSlotRetainsItsVelocityAtZeroPositionError()
+    {
+        var input=SocialLocomotion.Desired(0,0,1.3f,0,1.6f);
+        Assert.InRange(input.X,.811f,.814f);
+        Assert.Equal(0f,input.Z);
+        var capped=SocialLocomotion.Desired(20,20,1.3f,0,1.6f);
+        Assert.InRange(capped.X*capped.X+capped.Z*capped.Z,.9999f,1.0001f);
+    }
 }

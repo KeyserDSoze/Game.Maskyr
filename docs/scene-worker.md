@@ -70,3 +70,11 @@ Piazza formations start with two, three, four or five people. The authoritative 
 Groups can split into independent journeys. Five members divide into two and three. Joining adds a member, and a full group may split to make room. Leaving frees the place without a replacement reservation. Players keep manual movement control and can follow, leave or drift away. Stalled members disengage without teleportation. Social membership is independent of appearance and role.
 
 The match palette remains balanced within the configured four, six or eight looks. Formations include mixed appearances and recurring matching pairs. Native animation, audio and multi-client acceptance remain open.
+
+## Social walking and formation width
+
+On clear ground, social journeys use staggered pairs and a central leader for odd-sized groups. The route samples lateral clearance and narrows the formation ahead of doors and corners. The rear remains narrow until it clears the opening. Slot assignment minimizes crossings at formation changes.
+
+Each resident follows the moving slot with a bounded speed, acceleration and braking profile. A velocity estimate keeps walkers moving through their target positions. Facing turns along the shorter arc at a bounded rate. Sweeps and support checks remain authoritative, and players retain manual movement control.
+
+Regression tests cover formation width, movement limits, collision, turning and moving-slot tracking. Visual review in Unreal should include narrow doors, sharp turns, starts and stops, and walking conversations at several frame rates.

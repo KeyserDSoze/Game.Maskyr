@@ -27,11 +27,12 @@ namespace Maskyr.Rules
             public readonly List<int> Members=new();
             public SpatialPoint Anchor;
             public SpatialPoint[] Slots=Array.Empty<SpatialPoint>(),EndSlots=Array.Empty<SpatialPoint>();
+            public int[] WalkOrder=Array.Empty<int>();
             public SocialPhase Phase,AfterGather;
             public SocialJourney? Journey;
             public float Distance;
             public SpatialPoint Focus,Exit;
-            public bool NeedsExit;
+            public bool NeedsExit,Advancing;
         }
         private readonly List<Group> groups=new();
         private readonly Dictionary<int,int> readyAt=new(),blockedSince=new(),separatedSince=new();
@@ -82,24 +83,26 @@ namespace Maskyr.Rules
             return Array.Empty<SpatialPoint>();
         }
         // Match slots to nearby people at phase changes to avoid crossing the circle.
-        private static SpatialPoint[] Align(SpatialPoint[] slots,SpatialPoint[] reference)
+        private static int[] MatchSlots(SpatialPoint[] slots,SpatialPoint[] reference)
         {
-            if(slots.Length!=reference.Length||slots.Length>MaximumSize)return slots;
-            var best=(SpatialPoint[])slots.Clone();var candidate=new SpatialPoint[slots.Length];
-            var used=new bool[slots.Length];float least=float.MaxValue;
+            var order=Enumerable.Range(0,slots.Length).ToArray();
+            if(slots.Length!=reference.Length||slots.Length>MaximumSize)return order;
+            var candidate=new int[slots.Length];var used=new bool[slots.Length];float least=float.MaxValue;
             void Search(int index,float cost)
             {
                 if(cost>=least)return;
-                if(index==slots.Length){least=cost;Array.Copy(candidate,best,slots.Length);return;}
+                if(index==slots.Length){least=cost;Array.Copy(candidate,order,slots.Length);return;}
                 for(int i=0;i<slots.Length;i++)
                 {
                     if(used[i])continue;
                     float d=reference[index].Distance(slots[i]);
-                    used[i]=true;candidate[index]=slots[i];Search(index+1,cost+d*d);used[i]=false;
+                    used[i]=true;candidate[index]=i;Search(index+1,cost+d*d);used[i]=false;
                 }
             }
-            Search(0,0);return best;
+            Search(0,0);return order;
         }
+        private static SpatialPoint[] Align(SpatialPoint[] slots,SpatialPoint[] reference)=>
+            MatchSlots(slots,reference).Select(i=>slots[i]).ToArray();
         private static SpatialPoint[] Positions(IEnumerable<int> members,IReadOnlyDictionary<int,SocialPresence> bodies,SpatialPoint fallback)=>
             members.Select(id=>bodies.TryGetValue(id,out var p)?p.Position:fallback).ToArray();
         private void Gather(Group g,SpatialPoint center,int tick,SpatialPoint[]? reference=null,SocialPhase after=SocialPhase.Talking)
@@ -113,7 +116,7 @@ namespace Maskyr.Rules
                 center=new SpatialPoint(slots.Average(p=>p.X),slots.Average(p=>p.Z),center.Height);
             }
             if(reference!=null)slots=Align(slots,reference);
-            g.Anchor=center;g.Slots=slots;g.Journey=null;g.Distance=0;
+            g.Anchor=center;g.Slots=slots;g.Journey=null;g.Distance=0;g.Advancing=false;
             g.Phase=SocialPhase.Gathering;g.AfterGather=after;g.Until=tick+60;
         }
         public bool Create(int[] members,SpatialPoint center,int surface,bool walking,int tick=0,
@@ -241,24 +244,25 @@ namespace Maskyr.Rules
                 if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);
             }
             if(journey==null){g.Phase=SocialPhase.Talking;g.Until=tick+120;return;}
-            var route=journey;g.Journey=route;
-            var arrival=Enumerable.Range(0,g.Members.Count).Select(i=>route.At(Math.Max(0,route.Length-i*.95f))).ToArray();
+            var route=journey;g.Journey=route;g.Advancing=false;
+            var probes=Enumerable.Range(0,g.Members.Count)
+                .Select(i=>route.FormationAt(Math.Min(2,route.Length),i,g.Members.Count)).ToArray();
+            g.WalkOrder=MatchSlots(probes,g.Slots);
+            var arrival=g.WalkOrder.Select(i=>route.FormationAt(route.Length,i,g.Members.Count)).ToArray();
             g.EndSlots=Align(slots,arrival);g.Distance=0;
             g.Phase=SocialPhase.Walking;g.AfterGather=browse?SocialPhase.Browsing:SocialPhase.Talking;
             g.Focus=focus;
         }
-        private SpatialPoint Goal(Group g,int index)
+        private SpatialPoint Goal(Group g,int index)=>GoalAt(g,index,g.Distance);
+        private SpatialPoint GoalAt(Group g,int index,float distance)
         {
             if(g.Phase!=SocialPhase.Walking||g.Journey==null)return g.Slots[index];
-            float lag=index*.95f;
-            if(g.Distance<lag)
-            {
-                var start=g.Journey.Start;
-                float t=lag<=0?1:g.Distance/lag;
-                var candidate=g.Slots[index].Toward(start,t);
-                return Clear(candidate,g.Surface)?candidate:g.Slots[index];
-            }
-            return g.Journey.At(g.Distance-lag);
+            int slot=g.WalkOrder[index];
+            var target=g.Journey.FormationAt(distance,slot,g.Members.Count);
+            // Ease out of the conversation circle over the first metre.
+            float blend=Math.Min(1,distance/1.1f);
+            var candidate=g.Slots[index].Toward(target,blend);
+            return Clear(candidate,g.Surface)?candidate:g.Slots[index];
         }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
@@ -282,12 +286,13 @@ namespace Maskyr.Rules
                     bool together=true;
                     for(int i=0;i<g.Members.Count;i++)
                         if(!bodies.TryGetValue(g.Members[i],out var p)||p.Position.Distance(Goal(g,i))>2.5f){together=false;break;}
-                    if(together)g.Distance=Math.Min(g.Journey.Length,g.Distance+1.15f/AuthoritativeArena.TickRate);
+                    g.Advancing=together;
+                    if(together)g.Distance=Math.Min(g.Journey.Length,g.Distance+1.30f/AuthoritativeArena.TickRate);
                     g.Anchor=g.Journey.At(g.Distance);
                     if(g.Distance>=g.Journey.Length)
                     {
                         if(g.AfterGather==SocialPhase.Browsing)g.NeedsExit=true;
-                        g.Anchor=g.Journey.End;g.Slots=g.EndSlots;g.Journey=null;
+                        g.Anchor=g.Journey.End;g.Slots=g.EndSlots;g.Journey=null;g.Advancing=false;
                         g.Phase=SocialPhase.Gathering;g.Until=tick+75;
                     }
                     continue;
@@ -311,6 +316,15 @@ namespace Maskyr.Rules
             if(g==null){goal=default;return false;}
             goal=Goal(g,g.Members.IndexOf(id));return true;
         }
+        public bool TryVelocity(int id,out float x,out float z)
+        {
+            x=z=0;var g=Find(id);
+            if(g==null||g.Phase!=SocialPhase.Walking||!g.Advancing)return false;
+            int index=g.Members.IndexOf(id);
+            float dt=1f/AuthoritativeArena.TickRate;
+            var now=Goal(g,index);var before=GoalAt(g,index,Math.Max(0,g.Distance-1.30f*dt));
+            x=(now.X-before.X)/dt;z=(now.Z-before.Z)/dt;return true;
+        }
         public bool TryFace(int id,int tick,out SpatialPoint goal)
         {
             var g=Find(id);
@@ -325,22 +339,90 @@ namespace Maskyr.Rules
         public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();separatedSince.Clear();next=1;}
     }
 
+    public static class SocialFormation
+    {
+        // Side is measured across the path and Lag backwards along it, in metres.
+        public static (float Side,float Lag) Offset(int slot,int count,float width)
+        {
+            if(count<2||count>SocialGroups.MaximumSize||slot<0||slot>=count||!float.IsFinite(width))
+                throw new ArgumentOutOfRangeException(nameof(slot));
+            width=Math.Max(0,Math.Min(1,width));
+            float side=0,lag=0;
+            if(count%2==0||slot>0)
+            {
+                int pair=count%2==0?slot:slot-1;
+                int row=pair/2+(count%2);
+                side=(pair%2==0?-.68f:.68f);
+                lag=row*1.08f+(pair%2==0?0:.18f);
+            }
+            return (side*width,slot*.98f+(lag-slot*.98f)*width);
+        }
+    }
+
+    #nullable enable
     internal sealed class SocialJourney
     {
         private readonly SpatialPoint[] points;
-        private readonly float[] distances;
+        private readonly float[] distances,widths;
+        private readonly VerticalGroundGrid? grid;
         public SpatialPoint Start=>points[0];
         public SpatialPoint End=>points[points.Length-1];
         public float Length=>distances[distances.Length-1];
-        private SocialJourney(SpatialPoint[] points)
+        private SocialJourney(SpatialPoint[] points,VerticalDistrict? district)
         {
             this.points=points;distances=new float[points.Length];
             for(int i=1;i<points.Length;i++)distances[i]=distances[i-1]+points[i-1].Distance(points[i]);
+            grid=district==null?null:VerticalGroundGrid.For(district);
+            int samples=Math.Max(1,(int)Math.Ceiling(Length/.5f));
+            widths=new float[samples+1];
+            for(int i=0;i<=samples;i++)
+            {
+                float at=Length*i/samples;
+                var center=At(at);var dir=Direction(at);
+                var left=new SpatialPoint(center.X-dir.Z*.8f,center.Z+dir.X*.8f,center.Height);
+                var right=new SpatialPoint(center.X+dir.Z*.8f,center.Z-dir.X*.8f,center.Height);
+                widths[i]=grid==null||(grid.Clear(center,left)&&grid.Clear(center,right))?1:0;
+            }
+            // Anticipate narrow doors and ease back into two lanes after them.
+            float ramp=Length/samples/1.5f;
+            for(int i=1;i<=samples;i++)widths[i]=Math.Min(widths[i],widths[i-1]+ramp);
+            for(int i=samples-1;i>=0;i--)widths[i]=Math.Min(widths[i],widths[i+1]+ramp);
+        }
+        private (float X,float Z) Direction(float at)
+        {
+            var a=At(Math.Max(0,at-.75f));var b=At(Math.Min(Length,at+.75f));
+            float x=b.X-a.X,z=b.Z-a.Z,len=(float)Math.Sqrt(x*x+z*z);
+            if(len<.15f)
+            {
+                a=At(at);b=At(Math.Min(Length,at+.5f));
+                x=b.X-a.X;z=b.Z-a.Z;len=(float)Math.Sqrt(x*x+z*z);
+                if(len<.00001f)return (1f,0f);
+            }
+            return (x/len,z/len);
+        }
+        private float WidthAt(float at)
+        {
+            float sample=Length<=.00001f?0:Math.Max(0,Math.Min(Length,at))/Length*(widths.Length-1);
+            int index=Math.Min(widths.Length-2,(int)sample);
+            return widths[index]+(widths[index+1]-widths[index])*(sample-index);
+        }
+        public SpatialPoint FormationAt(float distance,int slot,int count)
+        {
+            float at=Math.Max(0,Math.Min(Length,distance));
+            float width=WidthAt(at);
+            // Keep the rear of the group narrow until it has cleared the opening.
+            for(float back=.5f;back<=(count-1)*.98f;back+=.5f)
+                width=Math.Min(width,WidthAt(Math.Max(0,at-back)));
+            var offset=SocialFormation.Offset(slot,count,width);
+            float along=Math.Max(0,at-offset.Lag);
+            var center=At(along);var dir=Direction(along);
+            var goal=new SpatialPoint(center.X-dir.Z*offset.Side,center.Z+dir.X*offset.Side,center.Height);
+            return grid==null||grid.Clear(center,goal)?goal:center;
         }
         public static SocialJourney? TryCreate(VerticalDistrict? district,SpatialPoint from,SpatialPoint to)
         {
             if(!from.Finite||!to.Finite||from.Distance(to)<.1f)return null;
-            if(district==null)return new SocialJourney(new[]{from,to});
+            if(district==null)return new SocialJourney(new[]{from,to},null);
             var grid=VerticalGroundGrid.For(district);
             var path=grid.Path(from,to);
             if(path.Length==0)return null;
@@ -353,7 +435,7 @@ namespace Maskyr.Rules
                 while(far>next&&!grid.Clear(smooth[smooth.Count-1],path[far]))far--;
                 smooth.Add(path[far]);next=far+1;
             }
-            return new SocialJourney(smooth.ToArray());
+            return new SocialJourney(smooth.ToArray(),district);
         }
         public SpatialPoint At(float distance)
         {
@@ -368,9 +450,53 @@ namespace Maskyr.Rules
         }
     }
 
+    public static class SocialLocomotion
+    {
+        public static (float Speed,float Acceleration,float Deceleration) Profile(int id)
+        {
+            uint h=unchecked((uint)id*2654435761u);h^=h>>16;
+            return (1.45f+(h%101)/500f,2.8f+((h>>8)%101)/125f,5f+((h>>16)%101)/100f);
+        }
+        // Combine the formation velocity with a bounded correction toward the slot.
+        // Inputs to TryStroll are normalized against the member's walking speed.
+        public static (float X,float Z) Desired(float dx,float dz,float vx,float vz,float speed)
+        {
+            if(!float.IsFinite(dx)||!float.IsFinite(dz)||!float.IsFinite(vx)||!float.IsFinite(vz)||
+               !float.IsFinite(speed)||speed<=0)return (0,0);
+            float x=vx+2.2f*dx,z=vz+2.2f*dz;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            float scale=1/Math.Max(speed,length);
+            return (x*scale,z*scale);
+        }
+        public static (float X,float Z) Turn(float x,float z,float towardX,float towardZ,float seconds)
+        {
+            if(!float.IsFinite(x)||!float.IsFinite(z)||!float.IsFinite(towardX)||!float.IsFinite(towardZ)||
+               !float.IsFinite(seconds)||seconds<=0)return (x,z);
+            float length=(float)Math.Sqrt(x*x+z*z),target=(float)Math.Sqrt(towardX*towardX+towardZ*towardZ);
+            if(target<.00001f)return (x,z);
+            if(length<.00001f)return (towardX/target,towardZ/target);
+            double angle=Math.Atan2(z*towardX-x*towardZ,x*towardX+z*towardZ);
+            double turn=Math.Max(-2.8*seconds,Math.Min(2.8*seconds,angle));
+            return ((float)((x*Math.Cos(turn)+z*Math.Sin(turn))/length),
+                    (float)((z*Math.Cos(turn)-x*Math.Sin(turn))/length));
+        }
+    }
+
     // The adapter must sweep each proposed displacement and commit at most one.
     public static class SocialSteering
     {
+        public static bool TryVelocity(float x,float z,int id,Func<float,float,bool> tryWalk)
+        {
+            if(id<=0||!float.IsFinite(x)||!float.IsFinite(z))return false;
+            if(tryWalk(x,z))return true;
+            float sign=(id&1)==0?1:-1;
+            foreach(float angle in new[]{35f*sign,-35f*sign,65f*sign,-65f*sign})
+            {
+                double rad=angle*Math.PI/180,cos=Math.Cos(rad),sin=Math.Sin(rad);
+                if(tryWalk((float)(x*cos-z*sin),(float)(x*sin+z*cos)))return true;
+            }
+            return false;
+        }
         public static bool TryStep(SpatialPoint from,SpatialPoint goal,int id,Func<float,float,bool> tryWalk)
         {
             if(id<=0||!from.Finite||!goal.Finite||Math.Abs(from.Height-goal.Height)>.01f)return false;
