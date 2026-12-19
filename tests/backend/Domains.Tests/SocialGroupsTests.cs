@@ -241,4 +241,48 @@ public sealed class SocialJourneyTests
         var capped=SocialLocomotion.Desired(20,20,1.3f,0,1.6f);
         Assert.InRange(capped.X*capped.X+capped.Z*capped.Z,.9999f,1.0001f);
     }
+
+    [Fact]
+    public void ClearWalkKeepsItsVelocity()
+    {
+        var result=SocialAvoidance.Choose(1,new SpatialPoint(0,0,0),1,1,0,1.6f,
+            new[]{new SocialNeighbor(2,1,new SpatialPoint(0,3,0),0,0)},0);
+        Assert.InRange(result.X,.999f,1.001f);
+        Assert.InRange(Math.Abs(result.Z),0f,.001f);
+        Assert.Equal(0,result.Side);
+    }
+
+    [Theory]
+    [InlineData(-1.6f,0f)]
+    [InlineData(0f,0f)]
+    public void WalkerYieldsBeforeContactWithAnOncomingOrStationaryBody(float vx,float vz)
+    {
+        var neighbors=new[]{new SocialNeighbor(2,1,new SpatialPoint(1.7f,0,0),vx,vz)};
+        var result=SocialAvoidance.Choose(1,new SpatialPoint(0,0,0),1,1,0,1.6f,neighbors,0);
+        Assert.True(Math.Abs(result.Z)>.05f||result.X<.9f);
+        Assert.InRange(result.X*result.X+result.Z*result.Z,0f,1.001f);
+        Assert.Equal(result,SocialAvoidance.Choose(1,new SpatialPoint(0,0,0),1,1,0,1.6f,neighbors,0));
+    }
+
+    [Fact]
+    public void CrossingTrafficIsConsideredOnlyOnTheSameSurface()
+    {
+        var p=new SpatialPoint(0,0,0);
+        var crossing=new SocialNeighbor(2,1,new SpatialPoint(.8f,-.8f,0),0,1.6f);
+        var above=new SocialNeighbor(3,2,new SpatialPoint(.8f,-.8f,3),0,1.6f);
+        var a=SocialAvoidance.Choose(1,p,1,1,0,1.6f,new[]{crossing},1);
+        var b=SocialAvoidance.Choose(1,p,1,1,0,1.6f,new[]{above},1);
+        Assert.True(Math.Abs(a.Z)>.05f||a.X<.9f);
+        Assert.InRange(b.X,.999f,1.001f);
+        Assert.InRange(Math.Abs(b.Z),0f,.001f);
+    }
+
+    [Fact]
+    public void MovingApartDoesNotForceAnUnnecessaryDetour()
+    {
+        var result=SocialAvoidance.Choose(1,new SpatialPoint(0,0,0),1,1,0,1.6f,
+            new[]{new SocialNeighbor(2,1,new SpatialPoint(-.9f,0,0),-1.6f,0)},0);
+        Assert.InRange(result.X,.999f,1.001f);
+        Assert.InRange(Math.Abs(result.Z),0f,.001f);
+    }
 }

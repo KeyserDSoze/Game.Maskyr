@@ -78,3 +78,9 @@ On clear ground, social journeys use staggered pairs and a central leader for od
 Each resident follows the moving slot with a bounded speed, acceleration and braking profile. A velocity estimate keeps walkers moving through their target positions. Facing turns along the shorter arc at a bounded rate. Sweeps and support checks remain authoritative, and players retain manual movement control.
 
 Regression tests cover formation width, movement limits, collision, turning and moving-slot tracking. Visual review in Unreal should include narrow doors, sharp turns, starts and stops, and walking conversations at several frame rates.
+
+## Anticipating pedestrian traffic
+
+Social walkers predict nearby bodies over a short horizon using a tick-start snapshot of positions and velocities. They may slow down or choose a lateral detour before contact. A short passing-side preference reduces repeated direction changes. The same geometry applies to every body on the same surface. Physical sweeps remain the final authority and player input stays manual.
+
+Review opposing and crossing traffic, stationary crowds and narrow doors in Unreal. The prediction is a local approximation and can still wait when passages are congested.

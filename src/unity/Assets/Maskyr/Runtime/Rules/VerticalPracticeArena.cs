@@ -53,7 +53,8 @@ namespace Maskyr.Rules
             public readonly int Id,Slot,Appearance;
             public readonly SpatialSpawn Spawn;
             public TraversalBody Motion;
-            public float FacingX,FacingZ=1,Speed;
+            public float FacingX,FacingZ=1,Speed,VelocityX,VelocityZ;
+            public int SocialAvoidSide,SocialAvoidUntil;
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
@@ -66,6 +67,7 @@ namespace Maskyr.Rules
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
+        private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
         private sealed class Input
         {
             public int Ack,Received,ActionReceived;
@@ -254,17 +256,19 @@ namespace Maskyr.Rules
             // Small stationary errors should settle without repeated steps.
             if(dx*dx+dz*dz<.04f*.04f&&vx*vx+vz*vz<.01f){dx=dz=vx=vz=0;}
             var desired=SocialLocomotion.Desired(dx,dz,vx,vz,profile.Speed);
-            bool moving;
-            if(desired.X*desired.X+desired.Z*desired.Z<.000001f)
+            var adjusted=SocialAvoidance.Choose(b.Id,b.Motion.Position,b.Motion.SurfaceId,desired.X,desired.Z,
+                profile.Speed,walkingNeighbors,Tick<b.SocialAvoidUntil?b.SocialAvoidSide:0);
+            if(adjusted.Side!=0){b.SocialAvoidSide=adjusted.Side;b.SocialAvoidUntil=Tick+18;}
+            if(adjusted.X*adjusted.X+adjusted.Z*adjusted.Z<.000001f)
             {
-                moving=b.Motion.TryStroll(0,0,profile.Speed,profile.Acceleration,profile.Deceleration);
+                b.Motion.TryStroll(0,0,profile.Speed,profile.Acceleration,profile.Deceleration);
                 social.ReportSteering(b.Id,Tick,false);
-                if(!moving&&social.TryFace(b.Id,Tick,out var center))
+                if(!social.TryVelocity(b.Id,out _,out _)&&social.TryFace(b.Id,Tick,out var center))
                     TurnSocial(b,center.X-b.Motion.Position.X,center.Z-b.Motion.Position.Z);
             }
             else
             {
-                moving=SocialSteering.TryVelocity(desired.X,desired.Z,b.Id,
+                bool moving=SocialSteering.TryVelocity(adjusted.X,adjusted.Z,b.Id,
                     (x,z)=>b.Motion.TryStroll(x,z,profile.Speed,profile.Acceleration,profile.Deceleration));
                 social.ReportSteering(b.Id,Tick,!moving);
             }
@@ -338,12 +342,15 @@ namespace Maskyr.Rules
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
             SocialStep();
+            // Freeze observations for this tick so avoidance is independent of update order.
+            walkingNeighbors=bodies.Values.Where(b=>Live(b)&&b.Motion.State==TraversalState.Grounded)
+                .OrderBy(b=>b.Id).Select(b=>new SocialNeighbor(b.Id,b.Motion.SurfaceId,b.Motion.Position,b.VelocityX,b.VelocityZ)).ToArray();
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id);
-                var before=b.Motion.Position;
+                var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Route!=null)b.Route.Step(b.Motion);
@@ -394,6 +401,10 @@ namespace Maskyr.Rules
                 float dx=after.X-before.X,dz=after.Z-before.Z;
                 b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
                 float length=(float)Math.Sqrt(dx*dx+dz*dz);
+                bool continuous=b.Motion.State==TraversalState.Grounded&&b.Motion.SurfaceId==beforeSurface&&
+                    length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
+                b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
+                b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
                 if(length>.00001f)
                 {
                     if(social.Contains(b.Id))TurnSocial(b,dx,dz);

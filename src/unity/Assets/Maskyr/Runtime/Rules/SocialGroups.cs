@@ -450,6 +450,67 @@ namespace Maskyr.Rules
         }
     }
 
+    public readonly struct SocialNeighbor
+    {
+        public readonly int Id,Surface;
+        public readonly SpatialPoint Position;
+        public readonly float VelocityX,VelocityZ;
+        public SocialNeighbor(int id,int surface,SpatialPoint position,float x,float z)
+        {Id=id;Surface=surface;Position=position;VelocityX=x;VelocityZ=z;}
+    }
+
+    // Predict short encounters before the physical sweep. Inputs and outputs are
+    // normalized walking controls. The caller retains the last passing side.
+    public static class SocialAvoidance
+    {
+        private static float Risk(int id,SpatialPoint at,int surface,float x,float z,float speed,
+            IReadOnlyList<SocialNeighbor> neighbors)
+        {
+            float risk=0;
+            foreach(var n in neighbors)
+            {
+                if(n.Id==id||n.Id<=0||n.Surface!=surface||!n.Position.Finite||
+                   !float.IsFinite(n.VelocityX)||!float.IsFinite(n.VelocityZ)||
+                   Math.Abs(n.Position.Height-at.Height)>.75f)continue;
+                float px=n.Position.X-at.X,pz=n.Position.Z-at.Z;
+                if(px*px+pz*pz>20.25f)continue;
+                float vx=n.VelocityX-x*speed,vz=n.VelocityZ-z*speed;
+                float vv=vx*vx+vz*vz;
+                float t=vv<.00001f ? .15f : Math.Max(.15f,Math.Min(.9f,-(px*vx+pz*vz)/vv));
+                float dx=px+vx*t,dz=pz+vz*t,dist=(float)Math.Sqrt(dx*dx+dz*dz);
+                float close=Math.Max(0,1.02f-dist),contact=Math.Max(0,.82f-dist);
+                risk+=45*close*close+180*contact*contact;
+            }
+            return risk;
+        }
+        public static (float X,float Z,int Side) Choose(int id,SpatialPoint at,int surface,float x,float z,float speed,
+            IReadOnlyList<SocialNeighbor> neighbors,int preferredSide)
+        {
+            if(id<=0||surface<=0||!at.Finite||!float.IsFinite(x)||!float.IsFinite(z)||
+               !float.IsFinite(speed)||speed<=0||neighbors==null)return (0,0,0);
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(length<.00001f)return (0,0,0);
+            if(length>1){x/=length;z/=length;}
+            float bestRisk=Risk(id,at,surface,x,z,speed,neighbors);
+            if(bestRisk<.00001f)return (x,z,0);
+            float bx=x,bz=z,best=bestRisk;int side=0;
+            foreach(float scale in new[]{1f,.75f,.5f,.25f,0f})
+            foreach(float angle in new[]{0f,25f,-25f,45f,-45f,65f,-65f,90f,-90f})
+            {
+                double rad=angle*Math.PI/180,c=Math.Cos(rad),s=Math.Sin(rad);
+                float cx=(float)(x*c-z*s)*scale,cz=(float)(x*s+z*c)*scale;
+                int turn=scale==0?0:Math.Sign(angle);
+                float dx=(cx-x)*speed,dz=(cz-z)*speed;
+                float score=Risk(id,at,surface,cx,cz,speed,neighbors)+dx*dx+dz*dz;
+                if(turn!=0&&preferredSide!=0&&turn!=preferredSide)score+=.18f;
+                if(turn<0)score+=.0001f;
+                if(score>=best)continue;
+                best=score;bx=cx;bz=cz;side=turn;
+            }
+            return (bx,bz,side);
+        }
+    }
+
     public static class SocialLocomotion
     {
         public static (float Speed,float Acceleration,float Deceleration) Profile(int id)
