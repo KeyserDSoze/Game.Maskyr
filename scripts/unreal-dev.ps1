@@ -312,6 +312,10 @@ switch($Action){
                $e.stairRailSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-rails.py')).Hash){
                 throw 'Invalid stair rail evidence'
             }
+            if($e.groundInteriorInstances -lt 500 -or $e.groundInteriorInstances -gt 4000 -or
+               $e.groundInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-ground-interiors.py')).Hash){
+                throw 'Invalid ground interior evidence'
+            }
             if($e.upperInteriorInstances -lt 1000 -or $e.upperInteriorInstances -gt 10000 -or
                $e.upperInteriorLights -ne @($district.storeys).Count * 2 -or
                $e.upperInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-upper-interiors.py')).Hash){

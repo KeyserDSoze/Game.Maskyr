@@ -25,6 +25,8 @@ rail_source=root/"scripts/district-stair-rails.py"
 rails=runpy.run_path(str(rail_source))
 upper_source=root/"scripts/district-upper-interiors.py"
 upper=runpy.run_path(str(upper_source))
+ground_source=root/"scripts/district-ground-interiors.py"
+ground=runpy.run_path(str(ground_source))
 gallery_source=root/"scripts/district-gallery-arches.py"
 gallery=runpy.run_path(str(gallery_source))
 classical_source=root/"scripts/district-renaissance-detail.py"
@@ -54,6 +56,7 @@ street_parts=street_paving["plan"](data)
 storey_parts=storeys["plan"](data)
 rail_parts=rails["plan"](data)
 upper_parts=upper["plan"](data)+upper["fixtures"](data)
+ground_parts=ground["plan"](data)
 upper_lamps=upper["lanterns"](data)
 gallery_parts=gallery["plan"](data)
 classical_parts=classical["plan"](data)
@@ -357,7 +360,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+gallery_parts)
+detail_groups=batch_planner["group"](storey_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -407,6 +410,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "planterReliefInstances":len(planter_relief_parts),
     "upperInteriorSourceSha256":hashlib.sha256(upper_source.read_bytes()).hexdigest(),
     "upperInteriorInstances":len(upper_parts),"upperInteriorLights":len(upper_lamps),
+    "groundInteriorSourceSha256":hashlib.sha256(ground_source.read_bytes()).hexdigest(),"groundInteriorInstances":len(ground_parts),
     "galleryArchSourceSha256":hashlib.sha256(gallery_source.read_bytes()).hexdigest(),
     "galleryArchInstances":len(gallery_parts),
     "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),

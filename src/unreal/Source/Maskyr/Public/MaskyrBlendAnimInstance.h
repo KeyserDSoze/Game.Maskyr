@@ -3,6 +3,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
 #include "MaskyrPoseBlend.h"
+#include "MaskyrFootLock.h"
 #include "MaskyrBlendAnimInstance.generated.h"
 
 class UAnimSequence;
@@ -40,7 +41,9 @@ private:
         const FMaskyrClipState& Rest,float Speed,FPoseContext& Output);
     void ApplyLook(FPoseContext& Output) const;
     void ApplyTorsoLean(FPoseContext& Output) const;
-    void ApplyFootGround(FPoseContext& Output) const;
+    void ApplyFootGround(FPoseContext& Output);
+    void ResetFootLocks();
+    FVector FootOffsetForPose(int32 Side,const FVector& Animated,double Ground,double Sole);
     void ApplyHandContact(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
     MaskyrPresentationMath::PoseBlend Blend;
@@ -50,6 +53,12 @@ private:
     FQuat TorsoLean=FQuat::Identity;
     FVector2D FootGround=FVector2D::ZeroVector;
     FVector FootNormal[2]={FVector::UpVector,FVector::UpVector};
+    MaskyrPresentationMath::FootPlacement::FootLock FootLocks[2];
+    FTransform FootComponentToWorld=FTransform::Identity;
+    FVector FootOffsets[2]={FVector::ZeroVector,FVector::ZeroVector};
+    uint32 FootLockFrame=0,LastFootLockFrame[2]={~0u,~0u};
+    float FootLockDelta=0.f;
+    bool bFootTransformValid=false;
     uint8 FootGroundMask=0;
     FVector HandTarget[2]={FVector::ZeroVector,FVector::ZeroVector};
     float HandWeight[2]={0.f,0.f};

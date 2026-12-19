@@ -133,3 +133,16 @@ Both long faces of each stone planter now carry a recessed-tone panel,
 mouldings and three diamond reliefs. These pieces share the architectural
 detail batches. Review their contrast from street level and check the
 combined scene's frame time in Unreal.
+
+## Grounded stance and ground-floor finishes
+
+The skinned locomotion pose now attempts a bounded horizontal ankle lock
+during stable support. It measures the uncorrected pose, fades the correction
+during swing and resets after discontinuities. The existing height and slope
+corrections remain available when the combined target is unreachable.
+Review turns, stairs and network corrections at several frame rates.
+
+Ground-floor rooms now have supported ceiling coffers and painted wall
+friezes. The planner leaves transverse beams and lanterns clear and uses the
+existing architectural batches. The native scene still needs inspection
+for material balance, clipping and frame time.

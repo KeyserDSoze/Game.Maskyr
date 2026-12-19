@@ -7,6 +7,7 @@
 #include "MaskyrPresentationMath.h"
 #include "MaskyrFootPlacement.h"
 #include "MaskyrHandContact.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "BonePose.h"
 
 void UMaskyrBlendAnimInstance::Play(const UAnimSequence* Sequence,bool bLoop,float StartNormalized,float BlendSeconds)
@@ -34,6 +35,9 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
     FAnimInstanceProxy::PreUpdate(Instance,DeltaSeconds);
     auto* Owner=Cast<UMaskyrBlendAnimInstance>(Instance);
     if(!Owner)return;
+    const USkeletalMeshComponent* MeshComponent=Owner->GetSkelMeshComponent();
+    bFootTransformValid=MeshComponent&&!MeshComponent->GetComponentTransform().ContainsNaN();
+    if(bFootTransformValid)FootComponentToWorld=MeshComponent->GetComponentTransform();
     LookYaw=Owner->LookYawRequested;Speaker=Owner->SpeakerRequested;
     TorsoLean=Owner->TorsoLeanRequested;
     const uint8 NewGroundMask=Owner->FootGroundMask;
@@ -111,6 +115,8 @@ void FMaskyrBlendProxy::Advance(FMaskyrClipState& Clip,float Delta,bool bPinned)
 void FMaskyrBlendProxy::Update(float DeltaSeconds)
 {
     FAnimInstanceProxy::Update(DeltaSeconds);
+    FootLockDelta=DeltaSeconds;
+    ++FootLockFrame;
     if(!FMath::IsFinite(DeltaSeconds)||DeltaSeconds<=0.f)return;
     for(int I=0;I<MaskyrPresentationMath::PoseBlend::Capacity;++I)
     {
@@ -137,7 +143,28 @@ void FMaskyrBlendProxy::Extract(const FMaskyrClipState& Clip,FPoseContext& Outpu
     const FAnimExtractContext Context(static_cast<double>(Clip.Time),false,FDeltaTimeRecord(),Clip.bLoop);
     Sequence->GetAnimationPose(Data,Context);
 }
-void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output) const
+void FMaskyrBlendProxy::ResetFootLocks()
+{
+    for(int32 Side=0;Side<2;++Side)
+    {
+        FootLocks[Side].Reset();FootOffsets[Side]=FVector::ZeroVector;LastFootLockFrame[Side]=~0u;
+    }
+}
+FVector FMaskyrBlendProxy::FootOffsetForPose(int32 Side,const FVector& Animated,double Ground,double Sole)
+{
+    using namespace MaskyrPresentationMath::FootPlacement;
+    if(!bFootTransformValid){FootLocks[Side].Reset();return FVector::ZeroVector;}
+    if(LastFootLockFrame[Side]!=FootLockFrame)
+    {
+        if(LastFootLockFrame[Side]!=~0u&&LastFootLockFrame[Side]+1u!=FootLockFrame)FootLocks[Side].Reset();
+        const FVector Raw=FootComponentToWorld.TransformPosition(Animated);
+        const Vec Offset=FootLocks[Side].Step({Raw.X,Raw.Y,Raw.Z},Animated.Z-Ground-Sole,FootLockDelta,true);
+        FootOffsets[Side]=FootComponentToWorld.InverseTransformVectorNoScale(FVector(Offset.X,Offset.Y,Offset.Z));
+        LastFootLockFrame[Side]=FootLockFrame;
+    }
+    return FootOffsets[Side];
+}
+void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output)
 {
     using namespace MaskyrPresentationMath::FootPlacement;
     const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
@@ -150,7 +177,10 @@ void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output) const
     const auto ToUE=[](Vec V){return FVector(V.X,V.Y,V.Z);};
     for(int32 Side=0;Side<2;++Side)
     {
-        if(!(FootGroundMask&(1<<Side)))continue;
+        if(!(FootGroundMask&(1<<Side)))
+        {
+            FootLocks[Side].Reset();LastFootLockFrame[Side]=~0u;continue;
+        }
         FCompactPoseBoneIndex Chain[3];
         bool Valid=true;
         for(int32 I=0;I<3;++I)
@@ -174,11 +204,18 @@ void FMaskyrBlendProxy::ApplyFootGround(FPoseContext& Output) const
         const FVector H=Hip.GetLocation(),K=Knee.GetLocation(),A=Foot.GetLocation();
         const double Ground=Side==0?FootGround.X:FootGround.Y;
         const double Correction=HeightCorrection(A.Z,Ground,Sole);
+        const FVector Horizontal=FootOffsetForPose(Side,A,Ground,Sole);
         const SoleTilt Tilt=SoleAlignment(ToVec(FootNormal[Side]),A.Z,Ground,Sole);
         FQuat KneeRotation=Knee.GetRotation();
         Solution Result;
-        if(FMath::Abs(Correction)>=.01&&MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),
-            ToVec(A+FVector(0,0,Correction)),Result))
+        const FVector HeightTarget=A+FVector(0,0,Correction);
+        bool Solved=false;
+        if(!Horizontal.IsNearlyZero(.01))
+            Solved=MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),ToVec(HeightTarget+Horizontal),Result);
+        // Keep the existing vertical correction if the combined target is out of reach.
+        if(!Solved&&FMath::Abs(Correction)>=.01)
+            Solved=MaskyrPresentationMath::FootPlacement::Solve(ToVec(H),ToVec(K),ToVec(A),ToVec(HeightTarget),Result);
+        if(Solved)
         {
             const FVector NewK=ToUE(Result.Knee),NewA=ToUE(Result.Ankle);
             const FVector OldUpper=(K-H).GetSafeNormal(),OldLower=(A-K).GetSafeNormal();
@@ -356,6 +393,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
     }
     if(!TorsoLean.Equals(FQuat::Identity,1e-5f))ApplyTorsoLean(Output);
     if(FootGroundMask)ApplyFootGround(Output);
+    else ResetFootLocks();
     if(HandWeight[0]>=.001f||HandWeight[1]>=.001f)ApplyHandContact(Output);
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     if(Speaker>.001f)ApplySpeaker(Output);

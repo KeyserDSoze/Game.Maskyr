@@ -6,6 +6,14 @@ ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
 
 class ParkourContractTests(unittest.TestCase):
+    def test_horizontal_lock_uses_uncorrected_pose_and_resets_outside_grounded_motion(self):
+        blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")
+        self.assertIn("FootComponentToWorld.TransformPosition(Animated)",blend)
+        self.assertIn("FootLocks[Side].Step(",blend)
+        self.assertIn("ToVec(HeightTarget+Horizontal)",blend)
+        self.assertIn("if(!Solved&&FMath::Abs(Correction)>=.01)",blend)
+        self.assertIn("else ResetFootLocks()",blend)
+        self.assertIn("LastFootLockFrame[Side]+1u!=FootLockFrame",blend)
     def test_soles_follow_sampled_normals_only_in_the_pose_proxy(self):
         stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")
         blend=read("src/unreal/Source/Maskyr/Private/MaskyrBlendAnimInstance.cpp")

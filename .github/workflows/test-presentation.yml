@@ -35,6 +35,7 @@ jobs:
           python3 scripts/test-district-boundaries.py
           python3 scripts/test-district-floorboards.py
           python3 scripts/test-district-upper-interiors.py
+          python3 scripts/test-district-ground-interiors.py
           python3 scripts/test-district-stair-rails.py
           python3 scripts/test-piazza-planter-reliefs.py
           python3 scripts/test-district-gallery-arches.py
@@ -57,6 +58,8 @@ jobs:
           "${RUNNER_TEMP}/maskyr-pose-blend"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-placement.cpp -o "${RUNNER_TEMP}/maskyr-foot-placement"
           "${RUNNER_TEMP}/maskyr-foot-placement"
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-lock.cpp -o "${RUNNER_TEMP}/maskyr-foot-lock"
+          "${RUNNER_TEMP}/maskyr-foot-lock"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-contact.cpp -o "${RUNNER_TEMP}/maskyr-hand-contact"
           "${RUNNER_TEMP}/maskyr-hand-contact"
           python3 scripts/test-hand-contact-layout.py "${RUNNER_TEMP}/maskyr-hand-contact"
