@@ -46,6 +46,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | Domain tests fail after changing the district layout | Fixture and counts are stale. | Regenerate `scripts/fixtures/district-v3.json` with `dotnet run --project src/tools/MatchHarness -c Release --no-launch-profile -- --vertical-layout-v3 <absolute path>` and update the counts in `scripts/test-renaissance-map.py`. |
 | 2 failures in `MatchTransportTests.VerticalReferenceFourSocketsUseExplicitV2AndAbortWithoutScores` | Pre-existing, unrelated to presentation work. | Disclose them; do not claim a fully green suite. |
 | A `build-*` tag fails on CI while the local build passes | Only a full `dotnet build Game.Maskyr.slnx -c Release` compiles every test project. | Run that command before tagging. |
+| A new floor makes the traversal map reject duplicate IDs | Existing facade ledges already occupy surface IDs above 300. | Reserve a separate range and check uniqueness against the exported layout. |
 
 ## PowerShell on this repository
 
@@ -59,3 +60,4 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 - The movable sky light floods covered rooms with blue light. Do not fix interiors by raising lantern intensity; the indoor exposure grade in `AMaskyrPracticeView::UpdateIndoorGrade` handles it and is tunable with `maskyr.Indoor*` console variables.
 - The procedural timber material stretches a blue zigzag over scaled boxes. Timber uses the masonry PBR set with a warm colour.
+

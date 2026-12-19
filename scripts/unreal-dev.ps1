@@ -293,10 +293,16 @@ switch($Action){
                $e.streetPavingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-street-paving.py')).Hash){
                 throw 'Invalid street paving evidence'
             }
-            if($e.floorboardRevision -ne 1 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
+            if($e.floorboardRevision -ne 2 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
                $e.floorboardBatches -ne 3 -or
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
                 throw 'Invalid interior floorboard evidence'
+            }
+            if($e.storeyInstances -ne @($district.storeys).Count * 36 -or $e.classicalInstances -lt 250 -or
+               $e.classicalBatches -lt 1 -or
+               $e.storeySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-storeys.py')).Hash -or
+               $e.classicalSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-renaissance-detail.py')).Hash){
+                throw 'Invalid upper-storey or classical detail evidence'
             }
             if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
@@ -393,3 +399,4 @@ switch($Action){
         Run-Tests 'visual' 'MaskyrReview_' @('-RenderOffscreen','-ResX=1280','-ResY=720','-windowed')
     }
 }
+

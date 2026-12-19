@@ -28,6 +28,9 @@ internal static class VerticalStudyExport
             handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
             lofts=d.Lofts.Select(l=>new{block=l.Block,surface=l.Surface,kind=l.Kind,min=new[]{l.MinX,l.MinZ},max=new[]{l.MaxX,l.MaxZ},floor=l.Floor,ceiling=l.Ceiling,
                 stairFrom=new[]{l.StairX0,l.StairZ0},stairTo=new[]{l.StairX1,l.StairZ1},normal=new[]{l.NormalX,l.NormalZ}}),
+            storeys=d.Storeys.Select(s=>new{block=s.Block,surface=s.Surface,min=new[]{s.MinX,s.MinZ},max=new[]{s.MaxX,s.MaxZ},
+                floor=s.Floor,ceiling=s.Ceiling,stairFrom=new[]{s.StairFrom.X,s.StairFrom.Z},
+                stairTo=new[]{s.StairTo.X,s.StairTo.Z},normal=new[]{s.NormalX,s.NormalZ}}),
             passages=d.Passages.Select(p=>new{id=p.Id,surface=p.Surface,from=p.FromLoft,to=p.ToLoft,alongX=p.AlongX,height=p.Height,min=new[]{p.MinX,p.MinZ},max=new[]{p.MaxX,p.MaxZ}}),
             towers=d.Towers.Select(t=>new{block=t.Block,style=t.Style,x=t.X,z=t.Z,size=new[]{t.SizeX,t.SizeZ},baseHeight=t.BaseHeight,height=t.Height}),
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
@@ -104,3 +107,4 @@ internal static class VerticalStudyExport
             counterHit=evidence.CounterHit,jumpLanded=evidence.JumpLanded,jumpPeak=evidence.JumpPeak,world="managed-reference"}));
     }
 }
+

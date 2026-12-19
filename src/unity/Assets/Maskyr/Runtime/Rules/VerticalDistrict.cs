@@ -44,6 +44,7 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalRoom> Rooms {get;}
         public IReadOnlyList<VerticalHandhold> Handholds {get;}
         public IReadOnlyList<VerticalLoft> Lofts {get;}
+        public IReadOnlyList<VerticalStorey> Storeys {get;}
         public IReadOnlyList<VerticalPassage> Passages {get;}
         public IReadOnlyList<VerticalTower> Towers {get;}
         public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
@@ -51,13 +52,14 @@ namespace Maskyr.Rules
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null)
         {
             Ledges=(city?.Ledges??new List<VerticalLedge>()).AsReadOnly();
             Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
             Rooms=(city?.Rooms??new List<VerticalRoom>()).AsReadOnly();
             Handholds=(city?.Handholds??new List<VerticalHandhold>()).AsReadOnly();
             Lofts=(city?.Lofts??new List<VerticalLoft>()).AsReadOnly();
+            Storeys=(storeys??new List<VerticalStorey>()).AsReadOnly();
             Passages=(city?.Passages??new List<VerticalPassage>()).AsReadOnly();
             Towers=(city?.Towers??new List<VerticalTower>()).AsReadOnly();
             Movables=(movables??new List<VerticalMovableSpawn>()).AsReadOnly();
@@ -251,7 +253,8 @@ namespace Maskyr.Rules
             Loose(MovableKind.Basket,(-9.5f,9f),(9.5f,-9f),(-4.5f,-8.5f),(4.5f,8.5f),(-15f,12f),(15f,-12f));
             Loose(MovableKind.Barrel,(-5f,-3.6f),(5f,3.6f),(-16f,10f),(16f,-10f),(-2.5f,-13f),(2.5f,13f));
             Loose(MovableKind.Crate,(-10f,-12f),(10f,12f),(-16f,-8f),(16f,8f));
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables);
+            var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys);
         }
     }
 
@@ -343,3 +346,4 @@ namespace Maskyr.Rules
         }
     }
 }
+

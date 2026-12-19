@@ -31,6 +31,18 @@ namespace MaskyrPresentationMath
         const double RX=X-AX-T*DX,RY=Y-AY-T*DY,RZ=Z-AZ-T*DZ;
         return RX*RX+RY*RY+RZ*RZ;
     }
+    // Match public motion to a route segment. Holding samples retain a
+    // previous match only while they remain close to the segment.
+    inline bool TraversalSegmentMatches(double X,double Y,double Z,
+        double AX,double AY,double AZ,double BX,double BY,double BZ,
+        double DX,double DY,double DZ,bool Holding,bool WasMatched,bool Bidirectional=false)
+    {
+        if(!std::isfinite(DX)||!std::isfinite(DY)||!std::isfinite(DZ)||
+           PointSegmentDistanceSquared(X,Y,Z,AX,AY,AZ,BX,BY,BZ)>.55*.55)return false;
+        if(Holding)return WasMatched;
+        const double Alignment=DirectionAlignment(DX,DY,DZ,BX-AX,BY-AY,BZ-AZ);
+        return (Bidirectional?std::abs(Alignment):Alignment)>=.55;
+    }
     // Horizontal metres per second from two authoritative samples.
     inline float HorizontalSampleSpeed(double Dx,double Dy,double Seconds)
     {
@@ -133,3 +145,4 @@ namespace MaskyrPresentationMath
         return -std::expm1(-Rate*Seconds);
     }
 }
+

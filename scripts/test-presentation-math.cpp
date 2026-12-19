@@ -6,6 +6,14 @@
 int main()
 {
     using namespace MaskyrPresentationMath;
+    // Stairs and jumps must follow the authored segment in the observed
+    // direction. A stationary sample can retain an existing match.
+    assert(TraversalSegmentMatches(1.,0.,1.,0.,0.,0.,2.,0.,2.,1.,0.,1.,false,false));
+    assert(!TraversalSegmentMatches(1.,0.,1.,0.,0.,0.,2.,0.,2.,-1.,0.,-1.,false,false));
+    assert(!TraversalSegmentMatches(1.,1.,1.,0.,0.,0.,2.,0.,2.,1.,0.,1.,false,false));
+    assert(TraversalSegmentMatches(1.,0.,1.,0.,0.,0.,2.,0.,2.,0.,0.,0.,true,true));
+    assert(!TraversalSegmentMatches(1.,0.,1.,0.,0.,0.,2.,0.,2.,0.,0.,0.,true,false));
+    assert(!TraversalSegmentMatches(NAN,0.,1.,0.,0.,0.,2.,0.,2.,1.,0.,1.,false,false));
     assert(IdleWeight(0.f)==1.f);
     assert(IdleWeight(1.2f)==0.f);
     assert(IdleWeight(.3f)>IdleWeight(.8f));

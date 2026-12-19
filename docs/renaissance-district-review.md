@@ -1,0 +1,44 @@
+# Renaissance district and movement review
+
+## Buildings and square
+
+Every district block has a ground room and first loft. Taller blocks now
+have one or two additional walkable storeys. Interior stairs connect the
+floors in both directions. Covered passages connect selected first lofts;
+roof bridges connect selected roofs. The two small piazza houses retain
+their existing layouts. The upper floors do not have direct bridges to
+neighbouring upper floors.
+
+The square's arcade uses original stone bases, fluting, capitals and
+friezes. New upper interiors use timber stairs and beams, stone cornices
+and oak boards with open stairwells. Existing paving, shutters, plaster,
+terracotta roofs and the fountain remain part of the presentation.
+
+## Movement assessment
+
+The current implementation is a promising foundation for the continuous
+movement seen in Assassin's Creed, with a substantial gap in finish.
+The simulation supports assisted wall grabs, run-up momentum, short
+authored climbs, jumps, drops and stair routes. The client interpolates
+snapshots, turns bodies with bounded acceleration and blends skeletal clips.
+Stair routes now preserve ground gait and foot cadence during travel.
+
+The largest remaining gaps are free-form route selection, contact-aware
+hand and foot placement, motion warping at varying ledge heights, and
+animation transitions across consecutive vaults, mantles and landings.
+Traversal still follows authored paths and fixed-duration actions. Camera
+and input feel depend on latency and frame rate. This assessment is based
+on source review and portable checks. A visual comparison and controller
+playtest have not been performed.
+
+## Native review
+
+Rebuild graphics and the native package using the project launcher.
+Inspect the piazza at eye level, the arcade silhouettes, stairwell edges,
+upper rooms, covered passages and roof bridges. Walk both directions on
+each stair, approach doorways obliquely, and chain run-ups, wall grabs,
+roof jumps and drops. Check hand contact, foot sliding, clipping, camera
+occlusion and frame time at several frame rates. Record the engine version,
+GPU, resolution, commit and input latency.
+
+The source checks do not establish native visual quality or movement feel.

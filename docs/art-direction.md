@@ -29,3 +29,11 @@ The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial p
 The Hollow District presentation now has a named Piazza del Mercato, four surrounding street bands, four differently colored townhouse facades, doors, shutters, roof trim, balconies, a fountain and four lamps. Stone, plaster, paving and roof trim use original procedural masonry/paving base-color, normal and roughness maps tinted by the facade palette; fabric, iron and water use project material instances. Geometry uses Unreal BasicShapes. The 33 canonical collision boxes, 16 traversal links, crowd routes and character presentation remain unchanged. The deterministic plan contains 640 visual-only static details, including 48 projecting stone window-frame pieces; batching and frame-time claims await measurement. See [native art revision 5](native-art-revision-5.md). Unreal screenshots, in-game character review and cook validation remain pending.
 
 The current district facade pass uses original procedural plaster and architectural trim, with neutral daylight and localized warm lanterns. See [District facades and lighting](district-facades-and-lighting.md) for regeneration and visual review.
+
+## Inhabited Renaissance district
+
+The piazza adds original classical column mouldings and friezes. Taller
+buildings have additional walkable storeys, timber stairs and oak floors.
+The [district review](renaissance-district-review.md) records the current
+movement assessment and the native visual acceptance work.
+

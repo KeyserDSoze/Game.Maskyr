@@ -19,6 +19,10 @@ floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
 street_source=root/"scripts/district-street-paving.py"
 street_paving=runpy.run_path(str(street_source))
+storey_source=root/"scripts/district-storeys.py"
+storeys=runpy.run_path(str(storey_source))
+classical_source=root/"scripts/district-renaissance-detail.py"
+classical=runpy.run_path(str(classical_source))
 facade_source=root/"scripts/district-facades.py"
 facades=runpy.run_path(str(facade_source))
 lighting_source=root/"scripts/district-lighting.py"
@@ -40,6 +44,8 @@ parts=planner["plan"](data)+boundary_parts
 facade_plan=facades["plan"](data)
 floor_parts=floorboards["plan"](data)
 street_parts=street_paving["plan"](data)
+storey_parts=storeys["plan"](data)
+classical_parts=classical["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -338,6 +344,18 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
+detail_groups=batch_planner["group"](storey_parts+classical_parts)
+for index,group in enumerate(detail_groups):
+    shape,tone,tile,floor,shadow=group["key"]
+    members=group["parts"]
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("Classical detail batch failed")
+    batch.set_actor_label("Maskyr_DressBatch_Classical_%03d_%s"%(index,tone))
+    batch.set_actor_enable_collision(False)
+    transforms=[make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+        rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in members]
+    batch.configure(meshes[shape],instance(tone,members[0]["size"],floor),transforms,shadow)
+    if batch.get_actor_enable_collision():raise RuntimeError("Classical detail unexpectedly collides")
 primitive_groups=batch_planner["group"](parts)
 for index,group in enumerate(primitive_groups):
     shape,tone,tile,floor,shadow=group["key"]
@@ -362,7 +380,7 @@ for p in kit_parts:
             if current and current.get_name()=="M_Kit_Plaster":
                 component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
-total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+len(floor_groups)+len(street_groups)
+total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+len(floor_groups)+len(street_groups)+len(detail_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
@@ -371,6 +389,9 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "streetPavingRevision":street_paving["VERSION"],"streetPavingInstances":len(street_parts),"streetPavingBatches":len(street_groups),
     "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),
     "floorboardRevision":floorboards["VERSION"],"floorboardInstances":len(floor_parts),"floorboardBatches":len(floor_groups),
+    "storeySourceSha256":hashlib.sha256(storey_source.read_bytes()).hexdigest(),"storeyInstances":len(storey_parts),
+    "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),
+    "classicalBatches":len(detail_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),
     "boundaryParts":len(boundary_parts),"facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),
@@ -407,3 +428,4 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "surfaceSourceSha256":hashlib.sha256(surface_source.read_bytes()).hexdigest(),"surfaces":surface_evidence}),encoding="utf-8")
 unreal.log("MASKYR_DISTRICT_DRESSING_GENERATED artRevision=8 parts=%d renaissance=%d batching_deferred=true nativeReview=pending"%
     (total_parts,len(kit_parts)))
+

@@ -39,6 +39,15 @@ class FloorboardTests(unittest.TestCase):
         self.assertGreater(len({round(p["rect"][0],2) for p in boards}),5)
         self.assertTrue(all(min(p["size"][:2])<=.41 for p in boards))
 
+    def test_upper_floors_leave_their_stairwells_open(self):
+        regions=F["regions"](LAYOUT)
+        for floor in LAYOUT["storeys"]:
+            key=("storey",floor["surface"])
+            self.assertIn(key,regions)
+            boards=[p for p in self.parts if (p["level"],p["room"])==key]
+            self.assertTrue(boards)
+            self.assertTrue(all(not F["overlaps"](p["rect"],regions[key]["hole"]) for p in boards))
+
     def test_boards_have_varied_tones_and_are_separated(self):
         boards=[p for p in self.parts if p["level"]=="room" and p["room"]==0]
         self.assertEqual(len({p["tone"] for p in boards}),3)
@@ -56,3 +65,4 @@ class FloorboardTests(unittest.TestCase):
         self.assertIn("floorboardSourceSha256",launcher)
 
 if __name__=="__main__":unittest.main()
+

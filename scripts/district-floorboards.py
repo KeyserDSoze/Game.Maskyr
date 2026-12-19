@@ -1,6 +1,6 @@
 """Original cosmetic oak boards for the district's room and loft floors."""
 
-VERSION=1
+VERSION=2
 WIDTH=.38
 LENGTH=2.65
 GAP=.008
@@ -34,6 +34,14 @@ def regions(data):
               min(a[1],b[1])-(.7 if abs(tz)>.5 else 0),max(a[1],b[1])+(.7 if abs(tz)>.5 else 0))
         result[("loft",i)]={"rect":(x0,x1,z0,z1),"hole":well,"top":l["floor"]+.038,
                             "axis":0 if x1-x0>=z1-z0 else 1}
+    for floor in data.get("storeys",[]):
+        x0,z0=floor["min"];x1,z1=floor["max"];nx,nz=floor["normal"]
+        tx,tz=-nz,nx;x,z=floor["stairFrom"];ex,ez=floor["stairTo"]
+        a=(x+nx*.5,z+nz*.5);b=(ex-nx*.7,ez-nz*.7)
+        well=(min(a[0],b[0])-abs(tx)*.7,max(a[0],b[0])+abs(tx)*.7,
+              min(a[1],b[1])-abs(tz)*.7,max(a[1],b[1])+abs(tz)*.7)
+        result[("storey",floor["surface"])]={"rect":(x0,x1,z0,z1),"hole":well,"top":floor["floor"]+.038,
+            "axis":0 if x1-x0>=z1-z0 else 1}
     return result
 
 def board_tone(index,row,col):
@@ -66,3 +74,4 @@ def plan(data):
             cross=end;row+=1
     if len(parts)>20000:raise ValueError("Floorboard budget exceeded")
     return parts
+

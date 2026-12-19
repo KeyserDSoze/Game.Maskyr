@@ -41,8 +41,10 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("world.TrySweep(entity,Position,next)",drive)
         self.assertIn("TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst)",drive)
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
-        self.assertIn("DirectionAlignment(",client)
-        self.assertIn("if(Holding)return WasMatched",client)
+        math=read("src/unreal/Source/Maskyr/Public/MaskyrPresentationMath.h")
+        self.assertIn("TraversalSegmentMatches(",client)
+        self.assertIn("DirectionAlignment(",math)
+        self.assertIn("if(Holding)return WasMatched",math)
         self.assertIn("if(!Snap&&B.bVisible",client)
 
     def test_body_heading_is_persistent_and_resets_on_snap(self):
@@ -64,3 +66,4 @@ class ParkourContractTests(unittest.TestCase):
         self.assertNotIn("V->Rotation=BodyRotation",client)
 
 if __name__=="__main__":unittest.main()
+

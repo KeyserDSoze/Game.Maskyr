@@ -55,10 +55,10 @@ class BoundaryTests(unittest.TestCase):
 
     def test_doorways_use_grounded_presentation(self):
         client=(ROOT/"src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp").read_text()
-        self.assertIn("PointSegmentDistanceSquared(",client)
+        self.assertIn("TraversalSegmentMatches(",client)
         self.assertIn("V.bDoorWalk=true",client)
-        self.assertIn('bOnStairs||V->bDoorWalk',client)
-        self.assertIn('B.Motion==TEXT("grounded")||V->bDoorWalk',client)
+        self.assertIn('V->bStairWalk||V->bDoorWalk',client)
+        self.assertIn('B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk',client)
 
     def test_rooftop_jump_presentation_uses_authored_paths(self):
         client=(ROOT/"src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp").read_text()

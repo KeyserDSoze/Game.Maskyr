@@ -28,6 +28,8 @@ jobs:
           python3 scripts/test-piazza-life.py
           python3 scripts/test-district-boundaries.py
           python3 scripts/test-district-floorboards.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-storeys.py
+          python3 scripts/test-renaissance-detail.py
           python3 scripts/test-district-street-paving.py
           python3 scripts/test-district-meshes.py
           python3 scripts/test-district-mesh-import.py
@@ -53,7 +55,7 @@ jobs:
           data=json.loads(raw)
           before=json.dumps(data,sort_keys=True)
           assert data["version"]==3 and data["map"]=="hollow-district-v3"
-          assert len(data["boxes"])==611 and len(data["links"])==609
+          assert len(data["boxes"])==699 and len(data["links"])==633
           plan=facade["plan"](data)
           parts=piazza["plan"](data)
           assert all(p["collision"] is False for p in plan["parts"]+parts)

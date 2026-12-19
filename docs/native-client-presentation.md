@@ -138,3 +138,11 @@ automatic adjustment. The final blended position is collision-swept.
 Review narrow alleys and corners with both shoulder preferences. Check
 that the view remains clear during transitions and that the camera does
 not oscillate near doorways. See ADR 0106.
+
+## Inhabited storeys and stair cadence
+
+The district includes additional playable floors in taller blocks. Stair
+motion follows the authored public path and retains the ground gait on
+ascending and descending flights. See the [district review](renaissance-district-review.md)
+for the remaining movement and visual checks.
+
