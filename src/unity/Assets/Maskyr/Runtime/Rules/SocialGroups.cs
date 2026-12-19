@@ -81,7 +81,28 @@ namespace Maskyr.Rules
             }
             return Array.Empty<SpatialPoint>();
         }
-        private void Gather(Group g,SpatialPoint center,int tick,SocialPhase after=SocialPhase.Talking)
+        // Match slots to nearby people at phase changes to avoid crossing the circle.
+        private static SpatialPoint[] Align(SpatialPoint[] slots,SpatialPoint[] reference)
+        {
+            if(slots.Length!=reference.Length||slots.Length>MaximumSize)return slots;
+            var best=(SpatialPoint[])slots.Clone();var candidate=new SpatialPoint[slots.Length];
+            var used=new bool[slots.Length];float least=float.MaxValue;
+            void Search(int index,float cost)
+            {
+                if(cost>=least)return;
+                if(index==slots.Length){least=cost;Array.Copy(candidate,best,slots.Length);return;}
+                for(int i=0;i<slots.Length;i++)
+                {
+                    if(used[i])continue;
+                    float d=reference[index].Distance(slots[i]);
+                    used[i]=true;candidate[index]=slots[i];Search(index+1,cost+d*d);used[i]=false;
+                }
+            }
+            Search(0,0);return best;
+        }
+        private static SpatialPoint[] Positions(IEnumerable<int> members,IReadOnlyDictionary<int,SocialPresence> bodies,SpatialPoint fallback)=>
+            members.Select(id=>bodies.TryGetValue(id,out var p)?p.Position:fallback).ToArray();
+        private void Gather(Group g,SpatialPoint center,int tick,SpatialPoint[]? reference=null,SocialPhase after=SocialPhase.Talking)
         {
             var slots=Slots(center,g.Members.Count,g.Surface,g.Id);
             if(slots.Length==0)
@@ -91,15 +112,18 @@ namespace Maskyr.Rules
                 if(slots.Length!=g.Members.Count)return;
                 center=new SpatialPoint(slots.Average(p=>p.X),slots.Average(p=>p.Z),center.Height);
             }
+            if(reference!=null)slots=Align(slots,reference);
             g.Anchor=center;g.Slots=slots;g.Journey=null;g.Distance=0;
             g.Phase=SocialPhase.Gathering;g.AfterGather=after;g.Until=tick+60;
         }
-        public bool Create(int[] members,SpatialPoint center,int surface,bool walking,int tick=0)
+        public bool Create(int[] members,SpatialPoint center,int surface,bool walking,int tick=0,
+            IReadOnlyDictionary<int,SocialPresence>? bodies=null)
         {
             if(groups.Count>=128||members==null||members.Length<2||members.Length>MaximumSize||!center.Finite||surface<=0||
                members.Any(id=>id<=0||Contains(id))||members.Distinct().Count()!=members.Length)return false;
             var slots=Slots(center,members.Length,surface,next);
             if(slots.Length==0)return false;
+            if(bodies!=null)slots=Align(slots,Positions(members,bodies,center));
             var g=new Group{Id=next++,Surface=surface,Anchor=center,Slots=slots};
             g.Members.AddRange(members);
             g.Phase=walking?SocialPhase.Gathering:SocialPhase.Talking;
@@ -123,15 +147,16 @@ namespace Maskyr.Rules
             var child=new Group{Id=next++,Surface=g.Surface,Anchor=center,Slots=slots};
             child.Members.AddRange(second);child.Cycle=g.Cycle;
             g.Members.RemoveRange(cut,second.Length);
-            Gather(g,Center(g.Members,bodies,g.Anchor),tick);
-            Gather(child,center,tick);
+            Gather(g,Center(g.Members,bodies,g.Anchor),tick,Positions(g.Members,bodies,g.Anchor));
+            Gather(child,center,tick,Positions(child.Members,bodies,center));
             groups.Add(child);return child;
         }
         private void RemoveMember(Group g,int id,int tick)
         {
+            var reference=Enumerable.Range(0,g.Members.Count).Where(i=>g.Members[i]!=id).Select(i=>Goal(g,i)).ToArray();
             g.Members.Remove(id);blockedSince.Remove(id);separatedSince.Remove(id);
             if(g.Members.Count<2){groups.Remove(g);return;}
-            Gather(g,g.Anchor,tick);
+            Gather(g,g.Anchor,tick,reference);
         }
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
@@ -142,7 +167,7 @@ namespace Maskyr.Rules
                a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target)||
                (readyAt.TryGetValue(target,out int targetReady)&&tick<targetReady))return false;
             var g=Find(target);
-            if(g==null)return Create(new[]{actor,target},a.Position.Toward(b.Position,.5f),a.Surface,false,tick);
+            if(g==null)return Create(new[]{actor,target},a.Position.Toward(b.Position,.5f),a.Surface,false,tick,bodies);
             if(g.Members.Count==MaximumSize)
             {
                 if(Split(g,bodies,tick)==null)return false;
@@ -153,7 +178,7 @@ namespace Maskyr.Rules
             var slots=Slots(center,g.Members.Count+1,g.Surface,g.Id);
             if(slots.Length==0)return false;
             g.Members.Add(actor);g.Anchor=center;g.Slots=slots;
-            Gather(g,center,tick);return true;
+            Gather(g,center,tick,Positions(g.Members,bodies,center));return true;
         }
         public void Disengage(int id,int tick)
         {
@@ -216,7 +241,9 @@ namespace Maskyr.Rules
                 if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);
             }
             if(journey==null){g.Phase=SocialPhase.Talking;g.Until=tick+120;return;}
-            g.Journey=journey;g.EndSlots=slots;g.Distance=0;
+            var route=journey;g.Journey=route;
+            var arrival=Enumerable.Range(0,g.Members.Count).Select(i=>route.At(Math.Max(0,route.Length-i*.95f))).ToArray();
+            g.EndSlots=Align(slots,arrival);g.Distance=0;
             g.Phase=SocialPhase.Walking;g.AfterGather=browse?SocialPhase.Browsing:SocialPhase.Talking;
             g.Focus=focus;
         }

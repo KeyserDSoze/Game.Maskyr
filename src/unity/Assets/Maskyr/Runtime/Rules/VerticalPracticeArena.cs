@@ -157,7 +157,7 @@ namespace Maskyr.Rules
                 {
                     var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
                     if(members.All(b=>b.Motion.Position.Distance(center)<4))
-                        social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0,Tick);
+                        social.Create(members.Select(b=>b.Id).ToArray(),center,1,group%2==0,Tick,SocialBodies());
                 }
                 group++;
             }

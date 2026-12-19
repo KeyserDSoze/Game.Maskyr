@@ -31,6 +31,27 @@ public sealed class SocialJourneyTests
     }
 
     [Fact]
+    public void ExistingPositionsAreUsedToAvoidCrossingTheFormation()
+    {
+        var layout=new SocialGroups(9);
+        var center=new SpatialPoint(0,0,0);
+        Assert.True(layout.Create(new[]{1,2,3,4},center,1,false));
+        var bodies=new Dictionary<int,SocialPresence>();
+        for(int id=1;id<=4;id++)
+        {
+            Assert.True(layout.TryGoal(5-id,0,out var position));
+            bodies[id]=new SocialPresence(id,position,1,true);
+        }
+        var actual=new SocialGroups(9);
+        Assert.True(actual.Create(new[]{1,2,3,4},center,1,false,0,bodies));
+        for(int id=1;id<=4;id++)
+        {
+            Assert.True(actual.TryGoal(id,0,out var goal));
+            Assert.InRange(goal.Distance(bodies[id].Position),0f,.001f);
+        }
+    }
+
+    [Fact]
     public void FiveSplitIntoTwoAndThreeWithoutLosingMembers()
     {
         var g=new SocialGroups(17);
