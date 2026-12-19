@@ -27,27 +27,37 @@ namespace Maskyr.Rules
             Shuffle(result,random);
             return result;
         }
-        // Rearrange only civilians, preserving the balanced palette and its counts.
-        internal static void ArrangeFormations(int[] values,int[][] groups)
+        // Preserve the balanced pool while allowing both shared and mixed appearances.
+        public static void ArrangeFormations(int[] values,int[][] groups,int seed=0)
         {
+            if(values==null||groups==null||groups.Any(g=>g==null||g.Length<2||g.Length>5)||
+               groups.SelectMany(g=>g).Any(i=>i<0||i>=values.Length)||
+               groups.SelectMany(g=>g).Distinct().Count()!=groups.Sum(g=>g.Length))
+                throw new ArgumentException("Invalid formation indices.");
             if(groups.Length<2)return;
-            // At eight looks and 24 civilians, a balanced quartet is impossible; use a homogeneous pair instead.
-            var first=groups.FirstOrDefault(g=>values.GroupBy(x=>x).Any(v=>v.Count()>=g.Length))??groups[0];
-            var reserved=new HashSet<int>(first);
-            var same=values.GroupBy(x=>x).Where(g=>g.Count()>=first.Length).OrderBy(g=>Array.IndexOf(values,g.Key)).FirstOrDefault();
-            if(same!=null)
-                foreach(int seat in first)
+            var random=new Random(seed);
+            var order=Enumerable.Range(0,groups.Length).ToArray();Shuffle(order,random);
+            var first=groups[order[0]];
+            // Choose a repeated appearance without consulting player selections.
+            var repeated=values.GroupBy(x=>x).Where(g=>g.Count()>=2).Select(g=>g.Key).OrderBy(x=>x).ToArray();
+            if(repeated.Length>0)
+            {
+                int look=repeated[random.Next(repeated.Length)];
+                for(int seat=0;seat<2;seat++)
                 {
-                    if(values[seat]==same.Key)continue;
-                    int other=Array.FindIndex(values,x=>x==same.Key); // locate an unreserved copy below
-                    for(int i=0;i<values.Length;i++)if(!reserved.Contains(i)&&values[i]==same.Key){other=i;break;}
-                    if(reserved.Contains(other))throw new InvalidOperationException("Palette arrangement failed.");
-                    int swap=values[seat];values[seat]=values[other];values[other]=swap;
+                    if(values[first[seat]]==look)continue;
+                    int other=Array.FindIndex(values,x=>x==look);
+                    for(int i=0;i<values.Length;i++)
+                        if(values[i]==look&&i!=first[0]&&i!=first[1]){other=i;break;}
+                    if(other<0||other==first[0]||other==first[1])break;
+                    (values[first[seat]],values[other])=(values[other],values[first[seat]]);
                 }
-            var second=groups.First(g=>!ReferenceEquals(g,first));
-            if(second.All(i=>values[i]==values[second[0]]))
-                for(int i=0;i<values.Length;i++)if(!reserved.Contains(i)&&!second.Contains(i)&&values[i]!=values[second[0]])
-                {int seat=second[1],swap=values[seat];values[seat]=values[i];values[i]=swap;break;}
+            }
+            var mixed=groups[order[1]];
+            if(mixed.All(i=>values[i]==values[mixed[0]]))
+                for(int i=0;i<values.Length;i++)
+                    if(!first.Contains(i)&&!mixed.Contains(i)&&values[i]!=values[mixed[0]])
+                    {int seat=mixed[0];(values[seat],values[i])=(values[i],values[seat]);break;}
         }
         private static void Shuffle(int[] values,Random random)
         {

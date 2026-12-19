@@ -1,9 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+
 namespace Maskyr.Rules
 {
-    // Physical availability only: no player/NPC classification.
+    // Public physical availability only. Membership never depends on a role or appearance.
     public readonly struct SocialPresence
     {
         public readonly int Id,Surface;
@@ -12,157 +13,332 @@ namespace Maskyr.Rules
         public SocialPresence(int id,SpatialPoint position,int surface,bool available)
         {Id=id;Position=position;Surface=surface;Available=available;}
     }
+
+    public enum SocialPhase {Gathering,Walking,Talking,Browsing}
+
     #nullable enable
     public sealed class SocialGroups
     {
-        public const float InteractionRange=2.4f,ReturnRange=.25f;
-        public const int StallTicks=90;
+        public const float InteractionRange=2.4f;
+        public const int StallTicks=90,MaximumSize=5;
         private sealed class Group
         {
-            public readonly int Id,Surface;
-            public readonly SpatialPoint Origin;
-            public readonly int[] Members,Displaced,ReturnUntil;
-            public readonly int Started,InitialPause,WalkTicks,PauseTicks;
-            public readonly float AxisX,AxisZ;
-            public Group(int id,int[] members,SpatialPoint origin,int surface,bool walking,int tick,int seed)
-            {
-                Id=id;Members=(int[])members.Clone();Displaced=new int[members.Length];ReturnUntil=new int[members.Length];Origin=origin;Surface=surface;Started=tick;
-                uint hash=unchecked((uint)seed*2246822519u+(uint)id*2654435761u);
-                hash^=hash>>16;hash=unchecked(hash*3266489917u);hash^=hash>>15;
-                InitialPause=walking?0:240+(int)(hash%121);WalkTicks=120+(int)((hash>>8)%61);PauseTicks=90+(int)((hash>>16)%121);
-                // Keep street formations side-by-side along the original authored axis; vary direction per group.
-                AxisX=0;AxisZ=(hash&1)==0?1:-1;
-            }
+            public int Id,Surface,Cycle,Until;
+            public readonly List<int> Members=new();
+            public SpatialPoint Anchor;
+            public SpatialPoint[] Slots=Array.Empty<SpatialPoint>(),EndSlots=Array.Empty<SpatialPoint>();
+            public SocialPhase Phase,AfterGather;
+            public SocialJourney? Journey;
+            public float Distance;
+            public SpatialPoint Focus,Exit;
+            public bool NeedsExit;
         }
         private readonly List<Group> groups=new();
-        private int next=1;
+        private readonly Dictionary<int,int> readyAt=new(),blockedSince=new(),separatedSince=new();
         private readonly int seed;
-        public SocialGroups(int seed=0){this.seed=seed;}
-        private readonly Dictionary<int,int> readyAt=new(),blockedSince=new();
+        private readonly VerticalDistrict? district;
+        private int next=1;
+        public SocialGroups(int seed=0,VerticalDistrict? district=null){this.seed=seed;this.district=district;}
         private static bool Usable(int id,SocialPresence p)=>id>0&&p.Id==id&&p.Available&&p.Surface>0&&p.Position.Finite;
-        public bool Contains(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Members,id)>=0);
-        public bool Returning(int id)=>id>0&&groups.Any(g=>Array.IndexOf(g.Displaced,id)>=0);
-        public bool IsBorrower(int id)=>id>0&&groups.Any(g=>Enumerable.Range(0,g.Members.Length).Any(i=>g.Members[i]==id&&g.Displaced[i]!=0));
+        private Group? Find(int id)=>groups.FirstOrDefault(g=>g.Members.Contains(id));
+        public bool Contains(int id)=>id>0&&Find(id)!=null;
+        public bool TryDescribe(int id,out int group,out int size,out SocialPhase phase)
+        {
+            var g=Find(id);
+            if(g==null){group=size=0;phase=default;return false;}
+            group=g.Id;size=g.Members.Count;phase=g.Phase;return true;
+        }
+        private uint Hash(int id,int cycle)
+        {
+            uint h=unchecked((uint)seed*2246822519u+(uint)id*2654435761u+(uint)cycle*3266489917u);
+            h^=h>>16;h=unchecked(h*2246822519u);return h^(h>>13);
+        }
+        private bool Clear(SpatialPoint p,int surface)
+        {
+            if(!p.Finite)return false;
+            if(district==null)return true;
+            if(!district.Map.Contains(surface,p))return false;
+            foreach(var box in district.Boxes)
+                if(SpatialBlockoutWorld.Segment(p,p,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))return false;
+            return true;
+        }
+        private SpatialPoint[] Slots(SpatialPoint center,int count,int surface,int id)
+        {
+            // Search rotations and radii at phase changes. Slots remain fixed during a conversation.
+            for(int ring=0;ring<4;ring++)
+            for(int turn=0;turn<12;turn++)
+            {
+                float radius=1.05f+ring*.35f;
+                double angle=(Hash(id,0)%360+turn*30)*Math.PI/180;
+                var result=new SpatialPoint[count];bool valid=true;
+                for(int i=0;i<count;i++)
+                {
+                    double a=angle+2*Math.PI*i/count;
+                    result[i]=new SpatialPoint(center.X+radius*(float)Math.Cos(a),center.Z+radius*(float)Math.Sin(a),center.Height);
+                    if(!Clear(result[i],surface)){valid=false;break;}
+                }
+                if(valid)return result;
+            }
+            return Array.Empty<SpatialPoint>();
+        }
+        private void Gather(Group g,SpatialPoint center,int tick,SocialPhase after=SocialPhase.Talking)
+        {
+            var slots=Slots(center,g.Members.Count,g.Surface,g.Id);
+            if(slots.Length==0)
+            {
+                // A reduced group can reuse its previous safe positions.
+                slots=g.Slots.Take(g.Members.Count).ToArray();
+                if(slots.Length!=g.Members.Count)return;
+                center=new SpatialPoint(slots.Average(p=>p.X),slots.Average(p=>p.Z),center.Height);
+            }
+            g.Anchor=center;g.Slots=slots;g.Journey=null;g.Distance=0;
+            g.Phase=SocialPhase.Gathering;g.AfterGather=after;g.Until=tick+60;
+        }
         public bool Create(int[] members,SpatialPoint center,int surface,bool walking,int tick=0)
         {
-            if(groups.Count>=128||members==null||(members.Length!=2&&members.Length!=4)||!center.Finite||surface<=0||
-               members.Any(id=>id<=0||Contains(id)||Returning(id))||members.Distinct().Count()!=members.Length)return false;
-            groups.Add(new Group(next++,members,center,surface,walking,tick,seed));return true;
+            if(groups.Count>=128||members==null||members.Length<2||members.Length>MaximumSize||!center.Finite||surface<=0||
+               members.Any(id=>id<=0||Contains(id))||members.Distinct().Count()!=members.Length)return false;
+            var slots=Slots(center,members.Length,surface,next);
+            if(slots.Length==0)return false;
+            var g=new Group{Id=next++,Surface=surface,Anchor=center,Slots=slots};
+            g.Members.AddRange(members);
+            g.Phase=walking?SocialPhase.Gathering:SocialPhase.Talking;
+            g.AfterGather=SocialPhase.Talking;
+            g.Until=tick+(walking?60:120+(int)(Hash(g.Id,0)%121));
+            groups.Add(g);return true;
         }
-        private static float Offset(Group g,int tick)
+        private SpatialPoint Center(IEnumerable<int> members,IReadOnlyDictionary<int,SocialPresence> bodies,SpatialPoint fallback)
         {
-            if(g.Surface!=1)return 0; // elevated supports have no authored group circuit
-            long elapsed=Math.Max(0L,(long)tick-g.Started-g.InitialPause);
-            int phase=(int)(elapsed%(2*g.WalkTicks+2*g.PauseTicks));
-            int travel=phase<g.WalkTicks?phase:phase<g.WalkTicks+g.PauseTicks?g.WalkTicks:
-                phase<2*g.WalkTicks+g.PauseTicks?2*g.WalkTicks+g.PauseTicks-phase:0;
-            return travel/30f*.65f;
+            var points=members.Where(bodies.ContainsKey).Select(id=>bodies[id].Position).ToArray();
+            return points.Length==0?fallback:new SpatialPoint(points.Average(p=>p.X),points.Average(p=>p.Z),fallback.Height);
         }
-        private static SpatialPoint Seat(Group g,int seat,int tick)
+        private Group? Split(Group g,IReadOnlyDictionary<int,SocialPresence> bodies,int tick)
         {
-            float offset=Offset(g,tick),x=g.Origin.X+g.AxisX*offset,z=g.Origin.Z+g.AxisZ*offset;
-            if(g.Members.Length==2)return new SpatialPoint(x+(seat==0?-.8f:.8f),z,g.Origin.Height);
-            return new SpatialPoint(x+(seat%2==0?-.8f:.8f),z+(seat<2?-.8f:.8f),g.Origin.Height);
+            if(g.Members.Count<4||groups.Count>=128)return null;
+            int cut=g.Members.Count/2;
+            var second=g.Members.Skip(cut).ToArray();
+            var center=Center(second,bodies,g.Anchor);
+            var slots=Slots(center,second.Length,g.Surface,next);
+            if(slots.Length==0)return null;
+            var child=new Group{Id=next++,Surface=g.Surface,Anchor=center,Slots=slots};
+            child.Members.AddRange(second);child.Cycle=g.Cycle;
+            g.Members.RemoveRange(cut,second.Length);
+            Gather(g,Center(g.Members,bodies,g.Anchor),tick);
+            Gather(child,center,tick);
+            groups.Add(child);return child;
         }
-        private static int ActiveSeats(Group g)=>Enumerable.Range(0,g.Members.Length).Count(i=>g.Members[i]!=0||g.Displaced[i]!=0);
-        private Group? Find(int id)=>groups.FirstOrDefault(g=>Array.IndexOf(g.Members,id)>=0);
+        private void RemoveMember(Group g,int id,int tick)
+        {
+            g.Members.Remove(id);blockedSince.Remove(id);separatedSince.Remove(id);
+            if(g.Members.Count<2){groups.Remove(g);return;}
+            Gather(g,g.Anchor,tick);
+        }
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
             if(!bodies.TryGetValue(actor,out var a)||!Usable(actor,a))return false;
             if(Contains(actor)){Disengage(actor,tick);return true;}
-            if(Returning(actor)){Disengage(actor,tick);return true;}
             if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
             if(actor==target||target<=0||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
-               a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target))return false;
-            var group=Find(target);
-            if(group==null)
+               a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target)||
+               (readyAt.TryGetValue(target,out int targetReady)&&tick<targetReady))return false;
+            var g=Find(target);
+            if(g==null)return Create(new[]{actor,target},a.Position.Toward(b.Position,.5f),a.Surface,false,tick);
+            if(g.Members.Count==MaximumSize)
             {
-                if(Returning(target)||(readyAt.TryGetValue(target,out int targetReady)&&tick<targetReady))return false;
-                var center=a.Position.Toward(b.Position,.5f);
-                int[] ordered=a.Position.X<=b.Position.X?new[]{actor,target}:new[]{target,actor};
-                if(!Create(ordered,center,a.Surface,a.Surface==1,tick))return false;
-                readyAt[actor]=tick+60;return true;
+                if(Split(g,bodies,tick)==null)return false;
+                g=Find(target);
+                if(g==null)return false;
             }
-            int empty=-1;
-            for(int i=0;i<group.Members.Length;i++)if(group.Members[i]==0&&group.Displaced[i]==0){empty=i;break;}
-            if(empty>=0){group.Members[empty]=actor;readyAt[actor]=tick+60;return true;}
-            int seat=Array.IndexOf(group.Members,target);
-            if(group.Displaced[seat]!=0)return false; // identical eligibility regardless of role
-            group.Displaced[seat]=target;group.Members[seat]=actor;group.ReturnUntil[seat]=0;readyAt[actor]=tick+60;return true;
-        }
-        public void Leave(int id)
-        {
-            var g=Find(id);if(g==null)return;
-            int index=Array.IndexOf(g.Members,id);g.Members[index]=0;blockedSince.Remove(id);
-            // Keep an empty borrowed seat until its original physically comes back.
-            if(ActiveSeats(g)<2)groups.Remove(g);
+            var center=Center(g.Members.Append(actor),bodies,g.Anchor);
+            var slots=Slots(center,g.Members.Count+1,g.Surface,g.Id);
+            if(slots.Length==0)return false;
+            g.Members.Add(actor);g.Anchor=center;g.Slots=slots;
+            Gather(g,center,tick);return true;
         }
         public void Disengage(int id,int tick)
         {
-            Remove(id);if(id>0)readyAt[id]=tick+60;
+            var g=Find(id);if(g!=null)RemoveMember(g,id,tick);
+            if(id>0)readyAt[id]=tick+60;
         }
         public void Remove(int id)
         {
-            Leave(id);blockedSince.Remove(id);
-            foreach(var g in groups)
-                for(int i=0;i<g.Displaced.Length;i++)if(g.Displaced[i]==id){g.Displaced[i]=0;g.ReturnUntil[i]=0;}
-            groups.RemoveAll(g=>ActiveSeats(g)<2);
+            var g=Find(id);if(g!=null)RemoveMember(g,id,0);
+            blockedSince.Remove(id);separatedSince.Remove(id);
         }
-        // A blocked member leaves through the normal seat lifecycle, never snaps to its goal.
         public void ReportSteering(int id,int tick,bool blocked)
         {
-            if(!blocked||!Contains(id)){blockedSince.Remove(id);return;}
+            var g=Find(id);
+            if(g==null||!blocked){blockedSince.Remove(id);return;}
             if(!blockedSince.TryGetValue(id,out int since)){blockedSince[id]=tick;return;}
-            if((long)tick-since>=StallTicks){Leave(id);readyAt[id]=tick+60;}
+            if((long)tick-since>=StallTicks)Disengage(id,tick);
+        }
+        private void Walk(Group g,int tick)
+        {
+            if(g.Surface!=1){g.Phase=SocialPhase.Talking;g.Until=tick+150;return;}
+            uint hash=Hash(g.Id,++g.Cycle);
+            SpatialPoint destination=default,focus=default;
+            bool browse=false;SocialJourney? journey=null;SpatialPoint[] slots=Array.Empty<SpatialPoint>();
+            // Leave through the same doorway after browsing.
+            if(g.NeedsExit)
+            {
+                destination=g.Exit;
+                slots=Slots(destination,g.Members.Count,1,g.Id);
+                if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);
+                if(journey!=null)g.NeedsExit=false;
+            }
+            // Every third outing prefers a shop. Other outings choose a short local walk.
+            if(journey==null&&district!=null&&district.Rooms.Count>0&&g.Cycle%3==1)
+            {
+                var rooms=district.Rooms.Where(r=>
+                {
+                    float d=g.Anchor.Distance(new SpatialPoint(r.DoorX,r.DoorZ,0));
+                    return d>=3&&d<=22;
+                }).OrderBy(r=>r.Block).ToArray();
+                for(int i=0;i<rooms.Length;i++)
+                {
+                    var r=rooms[(int)((hash+(uint)i)%(uint)rooms.Length)];
+                    destination=new SpatialPoint(r.DoorX-r.NormalX*2.7f,r.DoorZ-r.NormalZ*2.7f,0);
+                    slots=Slots(destination,g.Members.Count,1,g.Id);
+                    if(slots.Length==0)continue;
+                    journey=SocialJourney.TryCreate(district,g.Anchor,destination);
+                    if(journey==null)continue;
+                    focus=new SpatialPoint(r.DoorX-r.NormalX*6.8f,r.DoorZ-r.NormalZ*6.8f,1);
+                    g.Exit=new SpatialPoint(r.DoorX+r.NormalX*3.5f,r.DoorZ+r.NormalZ*3.5f,0);
+                    browse=true;break;
+                }
+            }
+            for(int i=0;journey==null&&i<12;i++)
+            {
+                double a=(hash%360+i*30)*Math.PI/180;
+                float length=3+(int)((hash>>9)%5);
+                destination=new SpatialPoint(g.Anchor.X+length*(float)Math.Cos(a),g.Anchor.Z+length*(float)Math.Sin(a),g.Anchor.Height);
+                slots=Slots(destination,g.Members.Count,g.Surface,g.Id);
+                if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);
+            }
+            if(journey==null){g.Phase=SocialPhase.Talking;g.Until=tick+120;return;}
+            g.Journey=journey;g.EndSlots=slots;g.Distance=0;
+            g.Phase=SocialPhase.Walking;g.AfterGather=browse?SocialPhase.Browsing:SocialPhase.Talking;
+            g.Focus=focus;
+        }
+        private SpatialPoint Goal(Group g,int index)
+        {
+            if(g.Phase!=SocialPhase.Walking||g.Journey==null)return g.Slots[index];
+            float lag=index*.95f;
+            if(g.Distance<lag)
+            {
+                var start=g.Journey.Start;
+                float t=lag<=0?1:g.Distance/lag;
+                var candidate=g.Slots[index].Toward(start,t);
+                return Clear(candidate,g.Surface)?candidate:g.Slots[index];
+            }
+            return g.Journey.At(g.Distance-lag);
         }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
-            // Collect first: removing a member may dissolve its group.
-            var invalid=groups.SelectMany(g=>g.Members.Concat(g.Displaced).Where(id=>id>0&&
-                (!bodies.TryGetValue(id,out var p)||!Usable(id,p)||p.Surface!=g.Surface))).Distinct().ToArray();
-            foreach(int id in invalid)Remove(id);
-            foreach(int id in blockedSince.Keys.Where(id=>!Contains(id)).ToArray())blockedSince.Remove(id);
-            foreach(var id in readyAt.Where(p=>p.Value<=tick).Select(p=>p.Key).ToArray())readyAt.Remove(id);
-            foreach(var g in groups)
-                for(int i=0;i<g.Members.Length;i++)
+            foreach(var g in groups.ToArray())
+            {
+                if(!groups.Contains(g))continue;
+                foreach(int id in g.Members.ToArray())
                 {
-                    if(g.Members[i]!=0||g.Displaced[i]==0)continue;
-                    if(g.ReturnUntil[i]==0)g.ReturnUntil[i]=tick+600;
-                    if(tick>=g.ReturnUntil[i]){g.Displaced[i]=0;g.ReturnUntil[i]=0;continue;}
-                    int id=g.Displaced[i];
-                    if(bodies.TryGetValue(id,out var b)&&Usable(id,b)&&b.Surface==g.Surface&&b.Position.Distance(Seat(g,i,tick))<=ReturnRange)
-                    {g.Members[i]=id;g.Displaced[i]=0;g.ReturnUntil[i]=0;}
+                    if(!bodies.TryGetValue(id,out var p)||!Usable(id,p)||p.Surface!=g.Surface)
+                    {RemoveMember(g,id,tick);if(!groups.Contains(g))break;continue;}
+                    int index=g.Members.IndexOf(id);
+                    if(p.Position.Distance(Goal(g,index))<=4){separatedSince.Remove(id);continue;}
+                    if(!separatedSince.TryGetValue(id,out int since))separatedSince[id]=tick;
+                    else if((long)tick-since>=StallTicks){RemoveMember(g,id,tick);if(!groups.Contains(g))break;}
                 }
-            groups.RemoveAll(g=>ActiveSeats(g)<2);
+                if(!groups.Contains(g))continue;
+                if(g.Phase==SocialPhase.Walking&&g.Journey!=null)
+                {
+                    bool together=true;
+                    for(int i=0;i<g.Members.Count;i++)
+                        if(!bodies.TryGetValue(g.Members[i],out var p)||p.Position.Distance(Goal(g,i))>2.5f){together=false;break;}
+                    if(together)g.Distance=Math.Min(g.Journey.Length,g.Distance+1.15f/AuthoritativeArena.TickRate);
+                    g.Anchor=g.Journey.At(g.Distance);
+                    if(g.Distance>=g.Journey.Length)
+                    {
+                        if(g.AfterGather==SocialPhase.Browsing)g.NeedsExit=true;
+                        g.Anchor=g.Journey.End;g.Slots=g.EndSlots;g.Journey=null;
+                        g.Phase=SocialPhase.Gathering;g.Until=tick+75;
+                    }
+                    continue;
+                }
+                if(tick<g.Until)continue;
+                if(g.Phase==SocialPhase.Gathering)
+                {
+                    g.Phase=g.AfterGather;g.Until=tick+(g.Phase==SocialPhase.Browsing?180:120)+(int)(Hash(g.Id,g.Cycle)%121);
+                }
+                else
+                {
+                    if(g.Members.Count>=4&&g.Cycle>=(g.Members.Count==5?2:3)&&Split(g,bodies,tick)!=null)continue;
+                    Walk(g,tick);
+                }
+            }
+            foreach(int id in readyAt.Where(p=>p.Value<=tick).Select(p=>p.Key).ToArray())readyAt.Remove(id);
         }
         public bool TryGoal(int id,int tick,out SpatialPoint goal)
         {
-            foreach(var g in groups)
-                for(int i=0;i<g.Members.Length;i++)
-                    if(g.Members[i]==id||(g.Members[i]==0&&g.Displaced[i]==id))
-                    {goal=Seat(g,i,tick);return true;}
-            goal=default;return false;
+            var g=Find(id);
+            if(g==null){goal=default;return false;}
+            goal=Goal(g,g.Members.IndexOf(id));return true;
         }
         public bool TryFace(int id,int tick,out SpatialPoint goal)
         {
             var g=Find(id);
-            if(g!=null)
-            {
-                // Face the walking direction during travel, the conversation centre during pauses.
-                float delta=Offset(g,tick)-Offset(g,tick-1);
-                if(Math.Abs(delta)>.0001f)
-                {
-                    var seat=Seat(g,Array.IndexOf(g.Members,id),tick);float sign=Math.Sign(delta);
-                    goal=new SpatialPoint(seat.X+g.AxisX*sign,seat.Z+g.AxisZ*sign,seat.Height);return true;
-                }
-                var a=Seat(g,0,tick);var b=Seat(g,g.Members.Length-1,tick);goal=a.Toward(b,.5f);return true;
-            }
-            goal=default;return false;
+            if(g==null){goal=default;return false;}
+            if(g.Phase==SocialPhase.Walking&&g.Journey!=null)
+            {goal=g.Journey.At(Math.Min(g.Journey.Length,g.Distance+1));return true;}
+            int speaker=(int)((tick/75+g.Id)%g.Members.Count);
+            if(g.Phase==SocialPhase.Browsing&&tick/90%3!=0)
+            {goal=g.Focus;return true;}
+            goal=g.Members.IndexOf(id)==speaker?g.Anchor:g.Slots[speaker];return true;
         }
-        public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();}
+        public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();separatedSince.Clear();next=1;}
     }
 
-    // Pure role-neutral steering: try straight motion first, then bounded forward angles.
+    internal sealed class SocialJourney
+    {
+        private readonly SpatialPoint[] points;
+        private readonly float[] distances;
+        public SpatialPoint Start=>points[0];
+        public SpatialPoint End=>points[points.Length-1];
+        public float Length=>distances[distances.Length-1];
+        private SocialJourney(SpatialPoint[] points)
+        {
+            this.points=points;distances=new float[points.Length];
+            for(int i=1;i<points.Length;i++)distances[i]=distances[i-1]+points[i-1].Distance(points[i]);
+        }
+        public static SocialJourney? TryCreate(VerticalDistrict? district,SpatialPoint from,SpatialPoint to)
+        {
+            if(!from.Finite||!to.Finite||from.Distance(to)<.1f)return null;
+            if(district==null)return new SocialJourney(new[]{from,to});
+            var grid=VerticalGroundGrid.For(district);
+            var path=grid.Path(from,to);
+            if(path.Length==0)return null;
+            // Keep the longest clear segments to avoid a stair-step walk on the grid.
+            var smooth=new List<SpatialPoint>{from};
+            int next=0;
+            while(next<path.Length)
+            {
+                int far=path.Length-1;
+                while(far>next&&!grid.Clear(smooth[smooth.Count-1],path[far]))far--;
+                smooth.Add(path[far]);next=far+1;
+            }
+            return new SocialJourney(smooth.ToArray());
+        }
+        public SpatialPoint At(float distance)
+        {
+            if(distance<=0)return Start;
+            for(int i=1;i<distances.Length;i++)
+            {
+                if(distance>distances[i])continue;
+                float length=distances[i]-distances[i-1];
+                return length<.00001f?points[i]:points[i-1].Toward(points[i],(distance-distances[i-1])/length);
+            }
+            return End;
+        }
+    }
+
     // The adapter must sweep each proposed displacement and commit at most one.
     public static class SocialSteering
     {

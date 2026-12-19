@@ -76,3 +76,7 @@ Native role-neutral presentation infers possible conversations from nearby publi
 
 ## Standalone solo training (#127)
 The same v2 arena supports one human and three seeded bot participant controllers. Bots receive their own state and public physical figures filtered by range and sight, choose by appearance, issue normal intents, and share combat/social/score/respawn rules. They can be fooled by civilian doubles. The isolated local host does not need accounts, multiplayer services or persistence. Browser overhead proof and a single Unreal client both connect to it. Training is Deathmatch only and uses the managed reference world for now; no XP. See [solo training](solo-training.md) and ADR 0090.
+
+## Variable social formations
+
+The current social lifecycle supports two to five members, staggered walking, conversations, shop visits and independent splits. Joining never replaces an existing participant. Manual movement stays available while a player is in a group. See [ADR 0119](../adr/0119-variable-social-journeys.md) for the updated lifecycle, which supersedes the seat replacement behavior in ADR 0088.

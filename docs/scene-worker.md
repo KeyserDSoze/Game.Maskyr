@@ -62,3 +62,11 @@ The district adds solid tables, benches, crates, barrels, workshop equipment and
 Residents visit shops and houses on deterministic circuits. Ground routes use a conservative grid derived from the same collision boxes. Authored links connect inhabited floors and covered passages. Residents pause inside, return on foot and vary their destinations between cycles. Designated social scenes and keepers retain their existing behavior. Congestion can delay or cancel a visit without teleporting the resident.
 
 The managed build compiles the new regression tests. Running the test suite and reviewing native visuals remain separate checks. The Unreal client suppresses the pickup hint for neutral baskets.
+
+## Social journeys
+
+Piazza formations start with two, three, four or five people. The authoritative social aggregate alternates gathering, walking, conversation and shop browsing. Ground routes use the district clearance grid and are simplified into clear segments. Members follow a staggered trail and pause in supported positions. After browsing, a group returns through the shop entrance.
+
+Groups can split into independent journeys. Five members divide into two and three. Joining adds a member, and a full group may split to make room. Leaving frees the place without a replacement reservation. Players keep manual movement control and can follow, leave or drift away. Stalled members disengage without teleportation. Social membership is independent of appearance and role.
+
+The match palette remains balanced within the configured four, six or eight looks. Formations include mixed appearances and recurring matching pairs. Native animation, audio and multi-client acceptance remain open.

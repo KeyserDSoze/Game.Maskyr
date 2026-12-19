@@ -83,7 +83,7 @@ namespace Maskyr.Rules
             }
         }
         private SpatialPoint Point(int cell)=>new(x0+cell%width,z0+cell/width,0);
-        private bool Clear(SpatialPoint a,SpatialPoint b)
+        public bool Clear(SpatialPoint a,SpatialPoint b)
         {
             foreach(var box in district.Boxes)
                 if(SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))return false;

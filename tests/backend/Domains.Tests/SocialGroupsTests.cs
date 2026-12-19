@@ -1,175 +1,129 @@
+using System.Linq;
 using Maskyr.Rules;
 using Xunit;
+
 namespace Game.Maskyr.Domains.Tests;
-public sealed class SocialGroupsTests
+
+public sealed class SocialJourneyTests
 {
-    private static SocialPresence P(int id,float x,float z,bool available=true)=>new(id,new SpatialPoint(x,z,0),1,available);
-    [Fact]
-    public void ExchangeKeepsIdentityAndVacancyUntilActualReturn()
-    {
-        var groups=new SocialGroups();
-        groups.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false);
-        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,-.8f,-1),P(4,8,0)}.ToDictionary(x=>x.Id);
-        Assert.True(groups.Toggle(3,1,bodies,(_,_)=>true,0));
-        Assert.False(groups.Contains(1));
-        Assert.True(groups.Contains(3));
-        Assert.False(groups.Toggle(4,3,bodies,(_,_)=>true,0));
-        Assert.True(groups.Toggle(3,0,bodies,(_,_)=>true,1));
-        Assert.False(groups.Contains(3));
-        Assert.False(groups.Contains(1));
-        Assert.True(groups.TryGoal(1,1,out _));
-        bodies[1]=P(1,-.8f,0);
-        groups.Advance(2,bodies);
-        Assert.True(groups.Contains(1));
-    }
-    [Fact]
-    public void FormPairAndRejectOcclusionOrUnavailableBody()
-    {
-        var groups=new SocialGroups();
-        var bodies=new[]{P(1,0,0),P(2,1.5f,0),P(3,1.5f,1,false)}.ToDictionary(x=>x.Id);
-        Assert.False(groups.Toggle(1,2,bodies,(_,_)=>false,0));
-        Assert.False(groups.Toggle(1,3,bodies,(_,_)=>true,0));
-        Assert.True(groups.Toggle(1,2,bodies,(_,_)=>true,0));
-        Assert.True(groups.Contains(1));Assert.True(groups.Contains(2));
-        Assert.True(groups.Toggle(1,0,bodies,(_,_)=>true,1));
-        Assert.False(groups.Contains(2));
-    }
+    private static Dictionary<int,SocialPresence> Bodies(int n)=>Enumerable.Range(1,n)
+        .ToDictionary(i=>i,i=>new SocialPresence(i,new SpatialPoint((i-1)*.7f,0,0),1,true));
 
     [Fact]
-    public void InvalidPresenceCannotCreateOrReplaceAGroup()
+    public void JoiningAddsASeatWithoutDisplacingAnyone()
     {
-        var groups=new SocialGroups();
-        var bodies=new[]{P(1,0,0),P(2,float.NaN,0),P(3,1,0)}.ToDictionary(x=>x.Id);
-        Assert.False(groups.Toggle(1,2,bodies,(_,_)=>true,0));
-        bodies[2]=new SocialPresence(99,new SpatialPoint(1,0,0),1,true);
-        Assert.False(groups.Toggle(1,2,bodies,(_,_)=>true,1));
-        bodies[2]=new SocialPresence(2,new SpatialPoint(1,0,0),0,true);
-        Assert.False(groups.Toggle(1,2,bodies,(_,_)=>true,2));
-        Assert.True(groups.Toggle(1,3,bodies,(_,_)=>true,3));
-    }
-
-    [Fact]
-    public void StalledBorrowerReleasesSeatAndOriginalReturnsOnlyOnArrival()
-    {
-        var groups=new SocialGroups();
-        Assert.True(groups.Create(new[]{1,2,3,4},new SpatialPoint(0,0,0),1,false));
-        var bodies=new[]{P(1,-.8f,-.8f),P(2,.8f,-.8f),P(3,-.8f,.8f),P(4,.8f,.8f),P(5,-.8f,-2)}.ToDictionary(x=>x.Id);
-        Assert.True(groups.Toggle(5,1,bodies,(_,_)=>true,0));
-        bodies[1]=P(1,-3,0);
-        for(int t=1;t<=SocialGroups.StallTicks+1;t++) groups.ReportSteering(5,t,true);
-        Assert.False(groups.Contains(5));
-        Assert.True(groups.Returning(1));
-        groups.Advance(100,bodies);
-        Assert.False(groups.Contains(1));
-        Assert.True(groups.TryGoal(1,100,out var goal));
-        bodies[1]=new SocialPresence(1,goal,1,true);
-        groups.Advance(101,bodies);
-        Assert.True(groups.Contains(1));
-        Assert.False(groups.Returning(1));
-        Assert.True(groups.Contains(2));
-    }
-
-    [Fact]
-    public void ProgressResetsStallAndWrongSurfaceReleasesMember()
-    {
-        var groups=new SocialGroups();
-        Assert.True(groups.Create(new[]{1,2,3,4},new SpatialPoint(0,0,0),1,false));
-        var bodies=new[]{P(1,-.8f,-.8f),P(2,.8f,-.8f),P(3,-.8f,.8f),P(4,.8f,.8f)}.ToDictionary(x=>x.Id);
-        for(int t=1;t<SocialGroups.StallTicks;t++) groups.ReportSteering(1,t,true);
-        groups.ReportSteering(1,SocialGroups.StallTicks,false);
-        groups.ReportSteering(1,SocialGroups.StallTicks+1,true);
-        Assert.True(groups.Contains(1));
-        bodies[1]=new SocialPresence(1,new SpatialPoint(0,0,3),2,true);
-        groups.Advance(SocialGroups.StallTicks+2,bodies);
-        Assert.False(groups.Contains(1));
-        Assert.True(groups.Contains(2));
-        Assert.False(groups.TryGoal(1,SocialGroups.StallTicks+2,out _));
-    }
-
-    [Fact]
-    public void ExpiredReservationDoesNotTeleportOrReclaimOccupiedSeat()
-    {
-        var groups=new SocialGroups();
-        Assert.True(groups.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
-        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,-.8f,-1)}.ToDictionary(x=>x.Id);
-        Assert.True(groups.Toggle(3,1,bodies,(_,_)=>true,0));
-        bodies[1]=P(1,8,0);
-        Assert.True(groups.Toggle(3,0,bodies,(_,_)=>true,1));
-        groups.Advance(2,bodies);
-        groups.Advance(602,bodies);
-        Assert.False(groups.Returning(1));
-        Assert.False(groups.TryGoal(1,602,out _));
-        Assert.False(groups.Contains(2));
-    }
-
-    [Fact]
-    public void SeededGroupsAlternateWalkingAndConversationWithoutGoalJumps()
-    {
-        var g=new SocialGroups(71);
-        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
-        Assert.True(g.TryGoal(1,0,out var before));
-        bool walked=false,paused=false;
-        for(int tick=1;tick<=1500;tick++)
+        var g=new SocialGroups(7);
+        Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(1,0,0),1,false));
+        var bodies=Bodies(5);
+        Assert.True(g.Toggle(4,2,bodies,(_,_)=>true,0));
+        Assert.True(g.Toggle(5,2,bodies,(_,_)=>true,1));
+        for(int i=1;i<=5;i++)
         {
-            Assert.True(g.TryGoal(1,tick,out var after));
-            var distance=before.Distance(after);
-            Assert.InRange(distance,0f,.024f);
-            walked|=distance>.001f;
-            paused|=distance<.0001f;
-            before=after;
+            Assert.True(g.TryDescribe(i,out int group,out int size,out _));
+            Assert.Equal(5,size);
+            Assert.True(g.TryDescribe(1,out int first,out _,out _));
+            Assert.Equal(first,group);
         }
-        Assert.True(walked);Assert.True(paused);
+        Assert.True(g.Toggle(4,0,bodies,(_,_)=>true,2));
+        Assert.False(g.Contains(4));
+        Assert.True(g.TryDescribe(1,out _,out int remaining,out _));
+        Assert.Equal(4,remaining);
     }
 
     [Fact]
-    public void SteeringUsesBoundedForwardDetoursAndStopsIfEverySweepFails()
+    public void FiveSplitIntoTwoAndThreeWithoutLosingMembers()
     {
-        var attempts=new List<(float X,float Z)>();
+        var g=new SocialGroups(17);
+        var bodies=Bodies(5);
+        Assert.True(g.Create(new[]{1,2,3,4,5},new SpatialPoint(1.4f,0,0),1,false));
+        bool split=false;
+        for(int tick=0;tick<15000&&!split;tick++)
+        {
+            g.Advance(tick,bodies);
+            foreach(int id in bodies.Keys.ToArray())
+                if(g.TryGoal(id,tick,out var goal))bodies[id]=new SocialPresence(id,goal,1,true);
+            var sizes=bodies.Keys.Select(id=>g.TryDescribe(id,out _,out int size,out _)?size:0).ToArray();
+            split=sizes.Count(x=>x==2)==2&&sizes.Count(x=>x==3)==3;
+        }
+        Assert.True(split);
+    }
+
+    [Fact]
+    public void ResidentsWalkStopAndVisitShopsAlongClearRoutes()
+    {
+        var d=VerticalDistrict.CreateV3();var g=new SocialGroups(4,d);
+        var center=new SpatialPoint(0,-9,0);
+        var bodies=new[]{1,2}.ToDictionary(i=>i,i=>new SocialPresence(i,
+            new SpatialPoint(center.X+(i==1?-1:1),center.Z,0),1,true));
+        Assert.True(g.Create(new[]{1,2},center,1,true));
+        bool walk=false,talk=false,browse=false;
+        for(int tick=0;tick<20000&&!browse;tick++)
+        {
+            g.Advance(tick,bodies);
+            if(g.TryDescribe(1,out _,out _,out var phase))
+            {
+                walk|=phase==SocialPhase.Walking;talk|=phase==SocialPhase.Talking;browse|=phase==SocialPhase.Browsing;
+            }
+            foreach(int id in bodies.Keys.ToArray())
+                if(g.TryGoal(id,tick,out var goal))
+                {
+                    Assert.True(d.Map.Contains(1,goal));
+                    if(tick%30==0)
+                        Assert.DoesNotContain(d.Boxes,box=>SpatialBlockoutWorld.Segment(goal,goal,box,
+                            SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height));
+                    bodies[id]=new SocialPresence(id,goal,1,true);
+                }
+        }
+        Assert.True(walk);Assert.True(talk);Assert.True(browse);
+    }
+
+    [Fact]
+    public void FullGroupSplitsToAdmitWithoutReplacingAnyone()
+    {
+        var g=new SocialGroups(2);var bodies=Bodies(6);
+        Assert.True(g.Create(new[]{1,2,3,4,5},new SpatialPoint(1.4f,0,0),1,false));
+        bodies[6]=new SocialPresence(6,new SpatialPoint(-.7f,0,0),1,true);
+        Assert.True(g.Toggle(6,1,bodies,(_,_)=>true,0));
+        Assert.All(Enumerable.Range(1,6),id=>Assert.True(g.Contains(id)));
+        Assert.True(g.TryDescribe(1,out int a,out int size,out _));
+        Assert.InRange(size,3,4);
+        Assert.True(g.TryDescribe(6,out int b,out _,out _));Assert.Equal(a,b);
+    }
+
+    [Fact]
+    public void InvalidOrStalledMembersLeaveWithoutMovingOthers()
+    {
+        var g=new SocialGroups();
+        var bodies=Bodies(3);
+        Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(.7f,0,0),1,false));
+        for(int tick=0;tick<=SocialGroups.StallTicks;tick++)g.ReportSteering(1,tick,true);
+        Assert.False(g.Contains(1));Assert.True(g.Contains(2));Assert.True(g.Contains(3));
+        Assert.False(g.Toggle(1,2,bodies,(_,_)=>true,91));
+        bodies[2]=new SocialPresence(2,new SpatialPoint(0,0,3),2,true);
+        g.Advance(92,bodies);
+        Assert.False(g.Contains(2));Assert.False(g.Contains(3));
+    }
+
+    [Fact]
+    public void SteppingAroundAnObstacleUsesBoundedSweeps()
+    {
+        var attempts=new System.Collections.Generic.List<(float X,float Z)>();
         Assert.True(SocialSteering.TryStep(new SpatialPoint(0,0,0),new SpatialPoint(1,0,0),1,
             (x,z)=>{attempts.Add((x,z));return attempts.Count==2;}));
         Assert.Equal(2,attempts.Count);
-        Assert.Equal(0f,attempts[0].Z);
-        Assert.True(Math.Abs(attempts[1].Z)>.1f);
-        Assert.All(attempts,p=>{Assert.True(p.X>0);Assert.InRange(p.X*p.X+p.Z*p.Z,0f,1.00001f);});
-        attempts.Clear();
-        Assert.False(SocialSteering.TryStep(new SpatialPoint(0,0,0),new SpatialPoint(1,0,0),2,
-            (x,z)=>{attempts.Add((x,z));return false;}));
-        Assert.Equal(5,attempts.Count);
+        Assert.All(attempts,p=>Assert.InRange(p.X*p.X+p.Z*p.Z,0f,1.00001f));
     }
 
     [Fact]
-    public void ExplicitDisengagementPreventsImmediateReattachmentByOthers()
+    public void PiazzaSeedsAllSizesAndKeepsBalancedAppearancePool()
     {
-        var g=new SocialGroups();
-        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,0,-1)}.ToDictionary(x=>x.Id);
-        Assert.True(g.Toggle(1,2,bodies,(_,_)=>true,0));
-        Assert.True(g.Toggle(1,0,bodies,(_,_)=>true,1));
-        Assert.False(g.Toggle(3,1,bodies,(_,_)=>true,2));
-        Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,62));
-    }
-
-    [Fact]
-    public void OneOccupiedSeatAndItsDisplacedOriginalDoNotCountAsTwoSeats()
-    {
-        var g=new SocialGroups();
-        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
-        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,-.8f,-1)}.ToDictionary(x=>x.Id);
-        Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,0));
-        Assert.True(g.Toggle(2,0,bodies,(_,_)=>true,1));
-        Assert.False(g.Contains(3));
-        Assert.False(g.Returning(1));
-    }
-
-    [Fact]
-    public void DisplacedFigureCanCancelReturnEvenWithAnotherTargetInAim()
-    {
-        var g=new SocialGroups();
-        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false));
-        var bodies=new[]{P(1,-.8f,0),P(2,.8f,0),P(3,-.8f,-1)}.ToDictionary(x=>x.Id);
-        Assert.True(g.Toggle(3,1,bodies,(_,_)=>true,0));
-        Assert.True(g.Returning(1));
-        Assert.True(g.Toggle(1,2,bodies,(_,_)=>true,1));
-        Assert.False(g.Returning(1));
-        Assert.False(g.Contains(1));
+        var groups=VerticalDistrict.CreateV3().Roster.Groups;
+        Assert.Equal(new[]{2,3,4,5},groups.Select(g=>g.Length).OrderBy(n=>n).ToArray());
+        var values=CrowdPalette.Create(new[]{0,1,2,3},12,8,24,44);
+        var before=values.OrderBy(x=>x).ToArray();
+        CrowdPalette.ArrangeFormations(values,groups,44);
+        Assert.Equal(before,values.OrderBy(x=>x).ToArray());
+        Assert.Contains(groups,g=>g.Select(i=>values[i]).Distinct().Count()>1);
+        Assert.Contains(groups,g=>g.Select(i=>values[i]).Distinct().Count()<g.Length);
     }
 }

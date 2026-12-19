@@ -57,6 +57,9 @@ namespace Maskyr.Rules
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
+            public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
+            public SpatialPoint SocialDestination;
+            public int SocialWaypoint,SocialPlannedAt;
             public bool Keeper,Scene;
             public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
@@ -105,14 +108,14 @@ namespace Maskyr.Rules
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
-            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));social=new SocialGroups(seed);nextSocialTick=120;
+            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));social=new SocialGroups(seed,district);nextSocialTick=120;
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
             if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
             var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
                 ?Enumerable.Range(0,crowd.Length).Select(i=>i%catalogSize).ToArray()
                 :CrowdPalette.Create(selected,catalogSize,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
-            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,district.Roster.Groups);
+            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,district.Roster.Groups,unchecked(seed^0x73251));
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)
@@ -179,26 +182,20 @@ namespace Maskyr.Rules
             // Ambient exchanges use exactly the same range, support and occlusion policy.
             if(Tick<nextSocialTick)return;
             nextSocialTick=Tick+socialRandom.Next(75,166);
-            var borrowers=civilianBodies.Where(b=>Available(b)&&social.IsBorrower(b.Id)).ToArray();
-            if(borrowers.Length>0&&socialRandom.Next(2)==0)
-            {
-                social.Toggle(borrowers[socialRandom.Next(borrowers.Length)].Id,0,presence,SocialLine,Tick);
-                return;
-            }
-            // Original members can also end conversations; groups are not permanent fixtures.
-            var members=civilianBodies.Where(b=>Available(b)&&social.Contains(b.Id)).ToArray();
-            if(members.Length>0&&socialRandom.Next(4)==0)
+            // A conversation can lose a member naturally without reserving or replacing a seat.
+            var members=civilianBodies.Where(b=>Available(b)&&social.TryDescribe(b.Id,out _,out int size,out _)&&size>=3).ToArray();
+            if(members.Length>0&&socialRandom.Next(12)==0)
             {
                 social.Toggle(members[socialRandom.Next(members.Length)].Id,0,presence,SocialLine,Tick);
                 return;
             }
-            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!social.Contains(b.Id)&&!social.Returning(b.Id)).ToArray();
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!social.Contains(b.Id)).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length);
             for(int i=0;i<actors.Length;i++)
             {
                 var actor=actors[(first+i)%actors.Length];
-                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!social.Returning(b.Id)&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
                 if(candidates.Length==0)continue;
                 int start=socialRandom.Next(candidates.Length);
                 bool accepted=false;
@@ -210,18 +207,42 @@ namespace Maskyr.Rules
         }
         private bool FollowGroup(Body b)
         {
-            // A displaced original resumes its independent authored route until its seat is free.
             if(!social.TryGoal(b.Id,Tick,out var goal))return false;
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
-            float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
-            float length=(float)Math.Sqrt(dx*dx+dz*dz);
-            if(length>.06f)
+            // Players retain full control and may walk with the group or leave it.
+            if(b.Slot>0)
             {
-                bool moved=SocialSteering.TryStep(b.Motion.Position,goal,b.Id,(x,z)=>b.Motion.TryWalk(x,z,false));
+                var input=inputs[b.Slot];
+                if(Math.Abs(input.X)+Math.Abs(input.Z)<.1f&&social.TryFace(b.Id,Tick,out var face))Face(b,face);
+                return false;
+            }
+            float distance=b.Motion.Position.Distance(goal);
+            if(distance>.06f)
+            {
+                var target=goal;
+                if(b.Motion.SurfaceId==1&&distance>.5f)
+                {
+                    var grid=VerticalGroundGrid.For(district);
+                    if(!grid.Clear(b.Motion.Position,goal))
+                    {
+                        if(b.SocialPath.Length==0||
+                           (b.SocialDestination.Distance(goal)>.75f&&Tick-b.SocialPlannedAt>=30))
+                        {
+                            b.SocialPath=grid.Path(b.Motion.Position,goal);b.SocialWaypoint=0;
+                            b.SocialDestination=goal;b.SocialPlannedAt=Tick;
+                        }
+                        while(b.SocialWaypoint<b.SocialPath.Length-1&&
+                              b.Motion.Position.Distance(b.SocialPath[b.SocialWaypoint])<=.1f)b.SocialWaypoint++;
+                        if(b.SocialPath.Length>0)target=b.SocialPath[b.SocialWaypoint];
+                    }
+                    else b.SocialPath=Array.Empty<SpatialPoint>();
+                }
+                bool moved=SocialSteering.TryStep(b.Motion.Position,target,b.Id,(x,z)=>b.Motion.TryWalk(x,z,false));
                 social.ReportSteering(b.Id,Tick,!moved);
             }
             else
             {
+                b.SocialPath=Array.Empty<SpatialPoint>();
                 social.ReportSteering(b.Id,Tick,false);
                 if(social.TryFace(b.Id,Tick,out var center))Face(b,center);
             }
@@ -299,11 +320,6 @@ namespace Maskyr.Rules
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
-                if(b.Slot>0)
-                {
-                    var input=inputs[b.Slot];
-                    if((social.Contains(b.Id)||social.Returning(b.Id))&&Tick-input.Received<=8&&input.Action!=VerticalAction.Social&&(input.Run||Math.Abs(input.X)+Math.Abs(input.Z)>.1f||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Strike||input.Action==VerticalAction.Parry))social.Disengage(b.Id,Tick);
-                }
                 if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;
                 if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();

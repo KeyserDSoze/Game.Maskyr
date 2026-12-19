@@ -72,16 +72,19 @@ namespace Maskyr.Rules
         // Piazza district: crowd gathers around the fountain and in the four access streets.
         public static VerticalRoster Piazza(IReadOnlyList<VerticalProp> props)
         {
-            var groups=GroupOrdinals().Skip(1).ToArray();
+            var groups=new[]{new[]{5,6,7,8,9},new[]{10,11,13},new[]{14,15},new[]{16,17,18,19}};
             var centers=new[]{new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
                 new SpatialPoint(-4,9,0),new SpatialPoint(6,-9.5f,0)};
             var points=new SpatialPoint[24];
             for(int g=0;g<groups.Length;g++)
                 for(int i=0;i<groups[g].Length;i++)
-                    points[groups[g][i]]=new SpatialPoint(centers[g].X+(i%2==0?-.8f:.8f),
-                        centers[g].Z+(groups[g].Length==2?0:i<2?-.8f:.8f),0);
+                {
+                    double angle=(i*2*Math.PI/groups[g].Length)+(g*.63);
+                    float radius=groups[g].Length==2 ? .85f : groups[g].Length==3 ? 1f : 1.2f;
+                    points[groups[g][i]]=new SpatialPoint(centers[g].X+radius*(float)Math.Cos(angle),
+                        centers[g].Z+radius*(float)Math.Sin(angle),0);
+                }
             points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
-            points[11]=new SpatialPoint(-20,-16,0);points[19]=new SpatialPoint(20,16,0);
             
             // The speaker stands on the existing climbable crate platform.
             // Listeners remain on the street and face the speaker.
