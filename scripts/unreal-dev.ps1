@@ -288,6 +288,11 @@ switch($Action){
             }
             if($e.boundarySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-boundaries.py')).Hash -or
                $e.boundaryParts -lt 100 -or $e.boundaryParts -gt 3000){throw 'Invalid district boundary evidence'}
+            if($e.floorboardRevision -ne 1 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
+               $e.floorboardBatches -ne 3 -or
+               $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
+                throw 'Invalid interior floorboard evidence'
+            }
             if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }

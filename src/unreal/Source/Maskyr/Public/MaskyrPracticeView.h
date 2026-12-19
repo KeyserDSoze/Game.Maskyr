@@ -8,6 +8,7 @@
 #include "MaskyrVerticalWire.h"
 #include "MaskyrPresentation.h"
 #include "MaskyrSkeletalPose.h"
+#include "MaskyrPresentationMath.h"
 #include "MaskyrClientOptions.h"
 #include "MaskyrArtStudy.h"
 #include "MaskyrAudioStudy.h"
@@ -78,6 +79,7 @@ private:
         FQuat Rotation=FQuat::Identity;
         FMaskyrGait Gait;
         FMaskyrWallFacing WallFacing;
+        MaskyrPresentationMath::HeadingMotion BodyHeading;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,SpeakerBlend=0;

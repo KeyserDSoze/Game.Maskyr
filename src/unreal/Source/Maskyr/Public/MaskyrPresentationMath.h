@@ -46,6 +46,37 @@ namespace MaskyrPresentationMath
         const float T=std::clamp((Age-Interval-.10f)/.12f,0.f,1.f);
         return std::clamp(Speed,0.f,5.f)*(1.f-T*T*(3.f-2.f*T));
     }
+    // Persistent yaw response for rendered bodies. It never changes simulation facing.
+    struct HeadingMotion
+    {
+        double Yaw=0.,Rate=0.;
+        void Reset(double Heading)
+        {
+            Yaw=std::isfinite(Heading)?std::remainder(Heading,360.):0.;Rate=0.;
+        }
+        double Step(double Target,double Speed,double Seconds)
+        {
+            if(!std::isfinite(Target)||!std::isfinite(Speed)||!std::isfinite(Seconds)||Seconds<=0.)return Yaw;
+            const double Pace=std::clamp(Speed/5.,0.,1.);
+            const double Limit=620.-220.*Pace,Acceleration=2000.-400.*Pace;
+            // Small integration steps keep braking consistent across render rates.
+            const double Time=std::min(Seconds,.1);
+            const int Steps=static_cast<int>(std::ceil(Time*120.));
+            const double Dt=Time/Steps;
+            for(int I=0;I<Steps;++I)
+            {
+                const double Delta=std::remainder(Target-Yaw,360.);
+                if(std::abs(Delta)<.01){Yaw=std::remainder(Target,360.);Rate=0.;break;}
+                const double Desired=std::copysign(std::min(Limit,std::sqrt(2.*Acceleration*std::abs(Delta))),Delta);
+                Rate+=std::clamp(Desired-Rate,-Acceleration*Dt,Acceleration*Dt);
+                const double Travel=Rate*Dt;
+                if(Travel*Delta>0.&&std::abs(Travel)>=std::abs(Delta))
+                {Yaw=std::remainder(Target,360.);Rate=0.;break;}
+                Yaw=std::remainder(Yaw+Travel,360.);
+            }
+            return Yaw;
+        }
+    };
     // Tracks manual orbit ownership independently of the camera transform.
     struct OrbitIntent
     {

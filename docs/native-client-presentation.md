@@ -116,3 +116,14 @@ The authoritative arena also accepts a short jump buffer during flight.
 A buffered press is consumed once after landing, subject to the normal grab
 and jump checks. Verify rapid consecutive jumps and target-lock camera
 response in the native client.
+
+## Persistent body turns
+
+The vertical client retains body yaw and angular velocity between render
+frames. The turn is bounded by speed and acceleration and resets on
+snapshot snaps. Public travel direction drives moving bodies, while
+stationary bodies follow public facing. Wall-facing remains separate.
+
+Review sharp reversals, stops and wall approaches at 30, 60 and 120 FPS.
+The portable C++ checks cover wraparound, braking and frame rates. See
+ADR 0105 for native review requirements.

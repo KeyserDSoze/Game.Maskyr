@@ -45,6 +45,14 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("if(Holding)return WasMatched",client)
         self.assertIn("if(!Snap&&B.bVisible",client)
 
+    def test_body_heading_is_persistent_and_resets_on_snap(self):
+        client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
+        state=read("src/unreal/Source/Maskyr/Public/MaskyrPracticeView.h")
+        self.assertIn("MaskyrPresentationMath::HeadingMotion BodyHeading",state)
+        self.assertIn("V.BodyHeading.Reset(Rotation.Rotator().Yaw)",client)
+        self.assertIn("V.BodyHeading.Step(Desired.Rotator().Yaw,V.RenderedSpeed,Dt)",client)
+        self.assertNotIn("V.Rotation=FQuat::Slerp(V.StartRotation,V.TargetRotation,T)",client)
+
     def test_wall_turn_has_separate_persistent_state(self):
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         state=read("src/unreal/Source/Maskyr/Public/MaskyrPracticeView.h")

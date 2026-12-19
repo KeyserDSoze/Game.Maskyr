@@ -14,6 +14,9 @@ batch_source=root/"scripts/district-batches.py"
 batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
 tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.16,.18),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
+tones.update({"FloorOak":(.55,.36,.22),"FloorOakLight":(.61,.41,.26),"FloorOakDark":(.49,.31,.18)})
+floorboard_source=root/"scripts/district-floorboards.py"
+floorboards=runpy.run_path(str(floorboard_source))
 facade_source=root/"scripts/district-facades.py"
 facades=runpy.run_path(str(facade_source))
 lighting_source=root/"scripts/district-lighting.py"
@@ -33,6 +36,7 @@ boundary=runpy.run_path(str(boundary_source))
 boundary_parts=boundary["plan"](data)
 parts=planner["plan"](data)+boundary_parts
 facade_plan=facades["plan"](data)
+floor_parts=floorboards["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -125,7 +129,7 @@ for name,color in tones.items():
     if not m:
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
-    family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
+    family="Timber" if name=="Timber" or name.startswith("FloorOak") else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
     if name=="LanternGlass":
         parent=lantern_material
     elif name=="Water":
@@ -303,6 +307,18 @@ for (tone,shape),group in sorted(facade_groups.items()):
         rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes[shape],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms,True)
     if batch.get_actor_enable_collision():raise RuntimeError("Facade batch unexpectedly collides")
+# Interior boards share three timber batches and never affect collision or navigation.
+floor_groups={}
+for p in floor_parts:floor_groups.setdefault(p["tone"],[]).append(p)
+for tone,group in sorted(floor_groups.items()):
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("Floorboard batch failed")
+    batch.set_actor_label("Maskyr_DressBatch_Floor_"+tone)
+    batch.set_actor_enable_collision(False)
+    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+        rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
+    batch.configure(meshes["Cube"],instance(tone,(2,2,.006),True),transforms,False)
+    if batch.get_actor_enable_collision():raise RuntimeError("Floorboard batch unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
 primitive_groups=batch_planner["group"](parts)
 for index,group in enumerate(primitive_groups):
@@ -328,11 +344,13 @@ for p in kit_parts:
             if current and current.get_name()=="M_Kit_Plaster":
                 component.set_material(slot,tinted_kit_material("Plaster",p["palette"]))
 if not level.save_current_level():raise RuntimeError("Dressing save failed")
-total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)
+total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+len(floor_groups)
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,
+    "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),
+    "floorboardRevision":floorboards["VERSION"],"floorboardInstances":len(floor_parts),"floorboardBatches":len(floor_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),
     "boundaryParts":len(boundary_parts),"facadeRevision":facades["VERSION"],"facadeSourceSha256":hashlib.sha256(facade_source.read_bytes()).hexdigest(),
     "facadeFaces":len(facade_plan["faces"]),"facadeInstances":len(facade_plan["parts"]),"facadeBatches":len(facade_groups),

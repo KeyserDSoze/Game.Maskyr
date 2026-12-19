@@ -144,3 +144,13 @@ Loft, room and street presets start at 800, 1,400 and 2,200 lumens
 respectively. Check exposure, near-light hotspots and frame time in the
 native scene after rebuilding graphics. These values remain subject to
 that review.
+
+## Interior floorboards
+
+Room and loft floors have staggered oak boards in three restrained
+timber tones. Boards leave stair wells open and sit below room rugs.
+Three collision-free instance batches carry the floor detail. The
+dressing report records the planner hash and instance count.
+
+After rebuilding graphics, inspect the floors at grazing angles and
+check stairs, rug edges and frame time in Unreal. See ADR 0105.

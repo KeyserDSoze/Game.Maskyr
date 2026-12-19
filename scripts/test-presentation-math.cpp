@@ -53,6 +53,27 @@ int main()
         Orbit.BeginFrame(false,NAN);
         assert(!Orbit.CanAssist());
     }
+    {
+        HeadingMotion Slow,Fast;
+        Slow.Reset(170.);Fast.Reset(170.);
+        for(int I=0;I<30;++I)Slow.Step(-100.,5.,1./30.);
+        for(int I=0;I<120;++I)Fast.Step(-100.,5.,1./120.);
+        assert(std::abs(std::remainder(Slow.Yaw-Fast.Yaw,360.))<1e-6);
+        assert(std::abs(std::remainder(Slow.Yaw+100.,360.))<.1);
+        assert(std::abs(Slow.Rate)<=400.);
+        HeadingMotion Turn;Turn.Reset(0.);
+        Turn.Step(120.,2.,1./60.);
+        assert(Turn.Yaw>0.&&Turn.Rate>0.&&Turn.Rate<=34.);
+        const double Before=Turn.Rate;
+        Turn.Step(-120.,2.,1./60.);
+        assert(Turn.Rate<Before&&Turn.Rate>=0.);
+        for(int I=0;I<120;++I)Turn.Step(-120.,2.,1./60.);
+        assert(std::abs(std::remainder(Turn.Yaw+120.,360.))<.1);
+        assert(std::abs(Turn.Rate)<.1);
+        const double Yaw=Turn.Yaw;
+        Turn.Step(NAN,0.,.1);Turn.Step(10.,0.,NAN);
+        assert(Turn.Yaw==Yaw);
+    }
     const auto Return=[](double Angle,double Target,double Dt)
     {
         const double Delta=std::remainder(Target-Angle,360.);
