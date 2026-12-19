@@ -187,6 +187,9 @@ for a in old:
 def rotator(values):
     # Planner rotations are (pitch, yaw, roll); the Python constructor is (roll, pitch, yaw).
     return unreal.Rotator(roll=values[2],pitch=values[0],yaw=values[1])
+# UE 5.9 no longer exposes MathLibrary.make_transform to Python; the Transform constructor works across versions.
+def make_transform(location,rotation,scale):
+    return unreal.Transform(location=location,rotation=rotation,scale=scale)
 def spawn(name,mesh,location,scale,rotation,material=None,shadow=True):
     a=actors.spawn_actor_from_class(unreal.StaticMeshActor,unreal.Vector(*(n*100 for n in location)))
     if not a:raise RuntimeError("Decoration spawn failed: "+name)
@@ -306,7 +309,7 @@ for (tone,shape),group in sorted(facade_groups.items()):
     if not batch:raise RuntimeError("Facade batch spawn failed: "+tone)
     batch.set_actor_label("Maskyr_FacadeBatch_"+tone+"_"+shape)
     batch.set_actor_enable_collision(False)
-    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+    transforms=[make_transform(unreal.Vector(*(v*100 for v in p["center"])),
         rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes[shape],instance(tone,(12,12,12) if tone.startswith("Plaster") else (1,1,1),False),transforms,True)
     if batch.get_actor_enable_collision():raise RuntimeError("Facade batch unexpectedly collides")
@@ -318,7 +321,7 @@ for tone,group in sorted(floor_groups.items()):
     if not batch:raise RuntimeError("Floorboard batch failed")
     batch.set_actor_label("Maskyr_DressBatch_Floor_"+tone)
     batch.set_actor_enable_collision(False)
-    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+    transforms=[make_transform(unreal.Vector(*(v*100 for v in p["center"])),
         rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes["Cube"],instance(tone,(2,2,.006),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Floorboard batch unexpectedly collides")
@@ -330,7 +333,7 @@ for tone,group in sorted(street_groups.items()):
     if not batch:raise RuntimeError("Street paving batch failed")
     batch.set_actor_label("Maskyr_DressBatch_Street_"+tone)
     batch.set_actor_enable_collision(False)
-    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+    transforms=[make_transform(unreal.Vector(*(v*100 for v in p["center"])),
         rotator((0,0,0)),unreal.Vector(*p["size"])) for p in group]
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
@@ -343,7 +346,7 @@ for index,group in enumerate(primitive_groups):
     if not batch:raise RuntimeError("District batch spawn failed")
     batch.set_actor_label("Maskyr_DressBatch_%03d_%s"%(index,tone))
     batch.set_actor_enable_collision(False)
-    transforms=[unreal.MathLibrary.make_transform(unreal.Vector(*(v*100 for v in p["center"])),
+    transforms=[make_transform(unreal.Vector(*(v*100 for v in p["center"])),
         rotator(p["rotation"]),unreal.Vector(*p["size"])) for p in members]
     batch.configure(meshes[shape],instance(tone,members[0]["size"],floor),transforms,shadow)
     if batch.get_actor_enable_collision():raise RuntimeError("District batch unexpectedly collides")
