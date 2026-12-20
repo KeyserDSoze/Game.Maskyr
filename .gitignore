@@ -50,6 +50,9 @@ __pycache__/
 /src/unreal/Content/Maskyr/Characters/GeneratedSocialV2/
 /src/unreal/Content/Maskyr/Animations/GeneratedSocialV2/
 
+# Per-machine launcher with local tool paths.
+/scripts/*.local.ps1
+
 # User-acquired source art; never commit optional external packs.
 /art/local/
 /src/unreal/Content/Maskyr/Characters/GeneratedRenaissanceV1/
