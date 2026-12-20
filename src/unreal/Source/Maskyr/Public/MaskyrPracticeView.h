@@ -82,6 +82,7 @@ private:
         FQuat TorsoLean=FQuat::Identity;
         FMaskyrGait Gait;
         FMaskyrWallFacing WallFacing;
+        MaskyrPresentationMath::HandContact::Latch HandLatches[2];
         MaskyrPresentationMath::HeadingMotion BodyHeading;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;

@@ -219,7 +219,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
-            if(Snap){V.WallFacing.Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.HandLatches[0].Reset();V.HandLatches[1].Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
@@ -608,6 +608,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // A body climbing a wall faces it: the authored link next to the body says where the wall is.
             bool bFacingWall=false;
             FMaskyrHandTargets Hands;
+            FVector HandOut=FVector::ZeroVector;
             if(B.Motion==TEXT("traversing")&&!V->bRouteJump&&!V->bStairWalk&&!V->bDoorWalk&&V->FallSpeed>=-150.f)
             {
                 const FVerticalLink* Wall=nullptr;double Nearest=2.2;
@@ -622,21 +623,21 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 {
                     BodyRotation=V->WallFacing.Update(BodyRotation,Wall->Outward,Dt);
                     bFacingWall=true;
-                    const FVector Feet=(Lunged-FVector(0,0,100))*.01;
-                    const FVector Out(Wall->Outward.X,Wall->Outward.Y,0);
-                    for(int32 Side=0;Side<2&&V->FallSpeed>=0.f;++Side)
-                    {
-                        using namespace MaskyrPresentationMath::HandContact;
-                        Contact C;
-                        if(Select(ClimbHolds.GetData(),ClimbHolds.Num(),{Feet.X,Feet.Y,Feet.Z},{Out.X,Out.Y,0},Side,C))
-                        {
-                            Hands.World[Side]=FVector(C.Target.X,C.Target.Y,C.Target.Z)*100.;
-                            Hands.Weight[Side]=static_cast<float>(C.Weight);
-                        }
-                    }
+                    HandOut=FVector(Wall->Outward.X,Wall->Outward.Y,0);
                 }
             }
             if(!bFacingWall)V->WallFacing.Reset();
+            const FVector Feet=(Lunged-FVector(0,0,100))*.01;
+            for(int32 Side=0;Side<2;++Side)
+            {
+                const bool Reach=bFacingWall&&V->FallSpeed>=0.f;
+                const auto Contact=V->HandLatches[Side].Update(
+                    Reach?ClimbHolds.GetData():nullptr,Reach?ClimbHolds.Num():0,
+                    {Feet.X,Feet.Y,Feet.Z},{HandOut.X,HandOut.Y,0},Side,Dt);
+                if(Contact.Index<0||Contact.Weight<=0.)continue;
+                Hands.World[Side]=FVector(Contact.Target.X,Contact.Target.Y,Contact.Target.Z)*100.;
+                Hands.Weight[Side]=static_cast<float>(Contact.Weight);
+            }
             // Stairs keep the ground gait and foot cadence while following
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);

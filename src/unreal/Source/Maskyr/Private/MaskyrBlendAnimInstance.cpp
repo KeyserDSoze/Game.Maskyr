@@ -53,12 +53,12 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
             FMath::Lerp(FootNormal[Side],GoalNormal,GroundAlpha).GetSafeNormal():GoalNormal;
     }
     FootGroundMask=NewGroundMask;
-    const float HandAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,DeltaSeconds));
+    // The client latches and fades each contact before changing its target.
+    // Smoothing again here would keep the previous weight on a new hold.
     for(int32 Side=0;Side<2;++Side)
     {
-        const float Goal=Owner->HandWeightRequested[Side];
-        if(Goal>0.f)HandTarget[Side]=Owner->HandTargetRequested[Side];
-        HandWeight[Side]=FMath::Lerp(HandWeight[Side],Goal,HandAlpha);
+        HandWeight[Side]=Owner->HandWeightRequested[Side];
+        if(HandWeight[Side]>0.f)HandTarget[Side]=Owner->HandTargetRequested[Side];
     }
     LandingWeight=Owner->LandingWeight;
     if(const UAnimSequence* Sequence=Owner->Landing.Get();Sequence&&LandingWeight>0.f)

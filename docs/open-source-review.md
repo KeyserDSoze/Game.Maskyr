@@ -28,3 +28,7 @@ geometry contract and deterministic gesture timing.
 
 To compare locomotion visually, review starts, stops, turns, vault approaches and
 group conversations at 30, 60 and 120 FPS. Check both local and remote bodies.
+
+Climbing hand contacts select individual authored holds with a preference for
+the current hold. Each hand releases its previous target before reaching for
+another. Contact remains bounded by the existing two-bone solver.

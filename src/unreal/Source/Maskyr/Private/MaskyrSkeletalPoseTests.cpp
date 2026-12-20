@@ -3,12 +3,24 @@
 #include "MaskyrFootPlacement.h"
 #include "MaskyrPoseBlend.h"
 #include "MaskyrSocialGesture.h"
+#include "MaskyrHandContact.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.SkeletalPose",
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
+    {
+        namespace Hand=MaskyrPresentationMath::HandContact;
+        const Hand::Hold Holds[]={{{-.19,0,1.28},{0,1,0}},{{1.81,0,1.28},{0,1,0}}};
+        Hand::Latch Latch;
+        for(int32 I=0;I<30;++I)Latch.Update(Holds,2,{0,.4,0},{0,1,0},0,1./60.);
+        TestTrue(TEXT("A climbing hand reaches an authored hold"),Latch.Current.Index==0&&Latch.Current.Weight>.99);
+        Latch.Update(Holds,2,{2,.4,0},{0,1,0},0,1./60.);
+        TestTrue(TEXT("A new hold releases the old target first"),Latch.Current.Index==0&&Latch.Current.Weight<.99);
+        for(int32 I=0;I<60;++I)Latch.Update(Holds,2,{2,.4,0},{0,1,0},0,1./60.);
+        TestTrue(TEXT("The next hold is acquired after release"),Latch.Current.Index==1&&Latch.Current.Weight>.99);
+    }
     {
         namespace Gesture=MaskyrPresentationMath::SocialGesture;
         bool Left=false,Right=false,Rest=false;

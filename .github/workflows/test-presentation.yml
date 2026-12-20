@@ -63,6 +63,8 @@ jobs:
           "${RUNNER_TEMP}/maskyr-foot-placement"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-lock.cpp -o "${RUNNER_TEMP}/maskyr-foot-lock"
           "${RUNNER_TEMP}/maskyr-foot-lock"
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-latch.cpp -o "${RUNNER_TEMP}/maskyr-hand-latch"
+          "${RUNNER_TEMP}/maskyr-hand-latch"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-contact.cpp -o "${RUNNER_TEMP}/maskyr-hand-contact"
           "${RUNNER_TEMP}/maskyr-hand-contact"
           python3 scripts/test-hand-contact-layout.py "${RUNNER_TEMP}/maskyr-hand-contact"
