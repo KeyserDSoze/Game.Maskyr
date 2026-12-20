@@ -31,7 +31,9 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | `Invalid Renaissance import evidence` or `Incomplete Renaissance kit evidence` | The asset counts in `scripts/package-maskyr.ps1` and `scripts/unreal-dev.ps1` no longer match `len(ASSETS)` in `scripts/renaissance-map.py`. | Change the count in all three places together (currently 30). |
 | `start-maskyr.local.ps1` shows no new graphics | Without options it reuses the last package. | Use `-RebuildGraphics` (or `-BuildPackage`) after any presentation change. |
 | Capture or launch fails on port 8099 | A previous Maskyr process or training host is still running. | Run `scripts/stop-maskyr.ps1` first and stop leftover `Maskyr` processes by id. |
-| `unreal-dev.ps1 build` fails on `MaskyrServer` | Binary UE 5.9 reports "Server targets not supported". | `build` compiles only MaskyrEditor and Maskyr; the server/library targets are separate actions that need a source engine. |
+| `Invalid facade or lighting evidence` during `-RebuildGraphics` | The PowerShell gate in `unreal-dev.ps1` hardcoded facade revision 5, while `scripts/district-facades.py` declares `VERSION=6`. | Keep the gate equal to the `VERSION` constant of each generator; check `VERSION=` in the script before changing a gate. |
+| `Close the Maskyr Unreal Editor or commandlet before rebuilding graphics.` while nothing is visible | A stalled `UnrealEditor-Cmd.exe` commandlet from an interrupted run still holds the project. | Find it with `Get-CimInstance Win32_Process` (name `UnrealEditor-Cmd.exe`, command line containing `Maskyr.uproject`) and stop only that PID. |
+ Binary UE 5.9 reports "Server targets not supported". | `build` compiles only MaskyrEditor and Maskyr; the server/library targets are separate actions that need a source engine. |
 | `capture-native-home.ps1 ... Native Home capture launcher failed` | Python launcher error that the script hides. | Run `python scripts/unreal-menu.py ...` directly to see the traceback. Console variables for review captures go through `-ExecCmds`. |
 
 ## Unreal C++ (`src/unreal/Source/Maskyr`)
