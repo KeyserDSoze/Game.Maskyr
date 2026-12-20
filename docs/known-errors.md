@@ -71,6 +71,13 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## Plaza stair placement
 
+- Upper flights shared a lane and crates blocked some ground-floor approaches.
+  Keep adjacent flights separate, reserve their approaches, and generate
+  dressing from the exported flight paths. Regenerate the district fixture
+  after changing authoritative geometry.
+- A portable art check still expected facade revision 5 after the generator
+  and launcher moved to revision 6. Read the generator revision in the check.
+
 - An imported stair module can appear outside a facade when its pivot or local
   axis differs from the planner's assumption. Generate interior flights from
   the authored stair coordinates and check their bounds against the building.

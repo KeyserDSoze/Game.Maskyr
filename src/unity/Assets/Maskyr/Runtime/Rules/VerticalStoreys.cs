@@ -55,29 +55,38 @@ namespace Maskyr.Rules
                 Box(x0+wall,x1-wall,z1-wall,z1,6.8f,b.Height-slab);
                 Box(x0,x1,z0,z1,b.Height-slab,b.Height);
                 float nx=loft.NormalX,nz=loft.NormalZ,tx=-nz,tz=nx;
-                // The new stairs rise toward the facade beside the original
-                // flight. The landing starts beyond the lower stairwell.
-                float ax=loft.StairX1-nx*.8f,az=loft.StairZ1-nz*.8f;
-                float cx=loft.StairX0-nx*.7f,cz=loft.StairZ0-nz*.7f;
-                float hx0=Math.Min(ax,cx)-Math.Abs(tx)*.7f,hx1=Math.Max(ax,cx)+Math.Abs(tx)*.7f;
-                float hz0=Math.Min(az,cz)-Math.Abs(tz)*.7f,hz1=Math.Max(az,cz)+Math.Abs(tz)*.7f;
                 int previous=loft.Surface;
                 float lower=loft.Floor;
                 for(int i=0;i<count;i++)
                 {
                     float floor=7.2f+i*3.6f,ceiling=i+1<count?floor+3.6f-slab:b.Height-slab;
+                    // Alternate adjacent lanes. The floor between flights is a
+                    // landing that can be crossed with ordinary movement.
+                    bool towardFront=i%2==0;
+                    float offset=towardFront?1.8f:0f;
+                    var foot=towardFront?
+                        new SpatialPoint(loft.StairX1-nx*.8f+tx*offset,loft.StairZ1-nz*.8f+tz*offset,lower):
+                        new SpatialPoint(loft.StairX0,loft.StairZ0,lower);
+                    var rim=towardFront?
+                        new SpatialPoint(loft.StairX0-nx*.7f+tx*offset,loft.StairZ0-nz*.7f+tz*offset,floor):
+                        new SpatialPoint(loft.StairX1-nx*.7f,loft.StairZ1-nz*.7f,floor);
+                    var exit=towardFront?
+                        new SpatialPoint(loft.StairX0+nx*.3f+tx*offset,loft.StairZ0+nz*.3f+tz*offset,floor):
+                        new SpatialPoint(loft.StairX1-nx*1.6f,loft.StairZ1-nz*1.6f,floor);
+                    float extension=towardFront?.4f:-.4f;
+                    float rx=rim.X+nx*extension,rz=rim.Z+nz*extension;
+                    float hx0=Math.Min(foot.X,rx)-Math.Abs(tx)*.7f,hx1=Math.Max(foot.X,rx)+Math.Abs(tx)*.7f;
+                    float hz0=Math.Min(foot.Z,rz)-Math.Abs(tz)*.7f,hz1=Math.Max(foot.Z,rz)+Math.Abs(tz)*.7f;
                     Box(x0,hx0,z0,z1,floor-slab,floor);
                     Box(hx1,x1,z0,z1,floor-slab,floor);
                     Box(hx0,hx1,z0,hz0,floor-slab,floor);
                     Box(hx0,hx1,hz1,z1,floor-slab,floor);
                     int id=surface++;
                     surfaces.Add(new WalkSurface(id,x0+wall,x1-wall,z0+wall,z1-wall,floor));
-                    var entry=new SpatialPoint(loft.StairX1-nx*1.3f,loft.StairZ1-nz*1.3f,lower);
-                    var foot=new SpatialPoint(ax,az,lower);
-                    var rim=new SpatialPoint(loft.StairX0-nx*1.2f,loft.StairZ0-nz*1.2f,floor);
-                    var exit=new SpatialPoint(loft.StairX0,loft.StairZ0,floor);
-                    links.Add(new TraversalLink(link++,previous,id,TraversalKind.Climb,entry,exit,110,foot,rim));
-                    links.Add(new TraversalLink(link++,id,previous,TraversalKind.Drop,exit,entry,110,rim,foot));
+                    var entry=new SpatialPoint(foot.X+(towardFront?-nx:nx)*.4f,
+                        foot.Z+(towardFront?-nz:nz)*.4f,lower);
+                    links.Add(new TraversalLink(link++,previous,id,TraversalKind.Climb,entry,exit,110,foot,rim){IsStair=true});
+                    links.Add(new TraversalLink(link++,id,previous,TraversalKind.Drop,exit,entry,110,rim,foot){IsStair=true});
                     result.Add(new VerticalStorey(loft.Block,id,x0+wall,x1-wall,z0+wall,z1-wall,
                         floor,ceiling,entry,exit,nx,nz));
                     previous=id;lower=floor;

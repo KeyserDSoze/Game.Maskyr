@@ -63,12 +63,10 @@ def plan(data):
             u=lo+n*2.8
             if u>hi-.5:continue
             if above:
-                nx,nz=above["normal"];a=above["stairFrom"];b=above["stairTo"]
+                link=next(l for l in data["links"] if l["to"]==above["surface"] and l["kind"]=="climb")
+                a,b=link["path"][1:3]
                 axis=1 if along_x else 0
-                normal=nz if along_x else nx
-                v=a[axis]+normal*.5;w=b[axis]-normal*.7
-                pad=.8 if abs(normal)<.5 else .1
-                if min(v,w)-pad-.15<=u<=max(v,w)+pad+.15:continue
+                if min(a[axis],b[axis])-.9<=u<=max(a[axis],b[axis])+.9:continue
             center=[(x0+x1)/2,u,ceiling-.12] if along_x else [u,(z0+z1)/2,ceiling-.12]
             size=[x1-x0,.18,.22] if along_x else [.18,z1-z0,.22]
             interior(f"Beam_{n}",center,size,"Timber","ceiling-beam")

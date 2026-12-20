@@ -1,5 +1,6 @@
 """Portable integration wiring checks; not an Unreal render/build."""
 from pathlib import Path
+import runpy
 import unittest
 ROOT=Path(__file__).resolve().parents[1]
 def read(path):return (ROOT/path).read_text(encoding="utf-8")
@@ -60,7 +61,8 @@ class ContractTests(unittest.TestCase):
         dress=read("src/unreal/Editor/dress_vertical.py")
         dev=read("scripts/unreal-dev.ps1")
         self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),2)
-        self.assertIn("$e.facadeRevision -ne 5",dev)
+        facade=runpy.run_path(str(ROOT/"scripts/district-facades.py"))
+        self.assertIn(f"$e.facadeRevision -ne {facade['VERSION']}",dev)
         self.assertIn('"shopfronts":',dress)
         self.assertIn("$e.lightingRevision -ne 4",dev)
         self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),2)

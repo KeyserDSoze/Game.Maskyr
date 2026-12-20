@@ -265,7 +265,7 @@ def _room(parts,r,k):
         for i,(u,v) in enumerate(((-h2+1.0,8.0),(-h2+1.0,7.0),(h2-1.0,8.0))):
             S(f"Barrel{i}",u-.4,u+.4,v-.4,v+.4,0,.95,"Timber","Cylinder");S(f"BarrelBand{i}",u-.42,u+.42,v-.42,v+.42,.55,.6,"Iron","Cylinder")
     elif kind==1:  # grocer: crates, sacks, baskets
-        for i,(u,v,z) in enumerate(((-h2+1.1,1.1,0),(-h2+1.1,1.1,.8),(h2-1.1,1.1,0),(h2-2.1,1.1,0))):
+        for i,(u,v,z) in enumerate(((-h2+1.1,5.9,0),(-h2+1.1,5.9,.8),(h2-1.1,1.1,0),(h2-2.1,1.1,0))):
             S(f"Crate{i}",u-.4,u+.4,v-.4,v+.4,z,z+.8,"Timber")
         for i,(u,v) in enumerate(((-h2+1.0,8.0),(-h2+1.9,8.1),(h2-1.0,8.0),(h2-1.9,7.9))):
             S(f"Sack{i}",u-.35,u+.35,v-.3,v+.3,0,.7,"PlasterCream","Sphere")
@@ -275,7 +275,7 @@ def _room(parts,r,k):
         S("ForgeGlow",h2-1.3,h2-.5,7.75,7.85,.4,.7,"Terracotta")
         S("Bench",-h2+.6,-h2+2.4,7.4,8.3,0,.9,"Timber")
     else:          # warehouse: crate stacks and barrels
-        for i,(u,v,z) in enumerate(((-h2+1.1,1.1,0),(-h2+1.1,2.0,0),(-h2+1.1,1.5,.8),(h2-1.1,1.1,0),(h2-2.0,1.1,0),(h2-1.5,1.2,.8))):
+        for i,(u,v,z) in enumerate(((-h2+1.1,5.9,0),(-h2+1.1,6.9,0),( -h2+1.1,6.4,.8),(h2-1.1,1.1,0),(h2-2.0,1.1,0),(h2-1.5,1.2,.8))):
             S(f"Crate{i}",u-.4,u+.4,v-.4,v+.4,z,z+.8,"Timber")
         for i,(u,v) in enumerate(((-h2+1.0,8.0),(h2-1.0,8.0),(h2-1.0,7.0))):
             S(f"Barrel{i}",u-.4,u+.4,v-.4,v+.4,0,.95,"Timber","Cylinder")
@@ -415,6 +415,11 @@ def _lofts(parts,data):
         span=(z1-z0) if along_x else (x1-x0);length=(x1-x0) if along_x else (z1-z0)
         for i in range(int(length//3.0)):
             pos=(x0 if along_x else z0)+1.5+i*3.0
+            above=next((s for s in data["storeys"] if s["block"]==l["block"] and abs(s["floor"]-fl-3.6)<.01),None)
+            if above:
+                link=next(v for v in data["links"] if v["to"]==above["surface"] and v["kind"]=="climb")
+                a,b=link["path"][1:3];axis=0 if along_x else 1
+                if min(a[axis],b[axis])-.9<=pos<=max(a[axis],b[axis])+.9:continue
             _part(parts,f"Loft{k:02d}_Beam{i}",[pos,(z0+z1)/2,ce-.17] if along_x else [(x0+x1)/2,pos,ce-.17],
                 [.25,span,.25] if along_x else [span,.25,.25],"Timber",feature="loft")
         # Floor planks with the stair well left open.
@@ -444,6 +449,14 @@ def _lofts(parts,data):
                     _part(parts,f"Loft{k:02d}_PartitionPost{len(partitions)}_{e}",[px,pz,(fl+ce)/2],[.2,.2,ce-fl],"Timber",feature="loft")
         # Furniture along the walls, clear of partitions, doorways, the stair well and each other.
         blocked=[(r[0]-.6,r[1]+.6,r[2]-.6,r[3]+.6) for r in partitions]+[(well[0]-.9,well[1]+.9,well[2]-.9,well[3]+.9)]
+        for link in data["links"]:
+            if l["surface"] not in (link["from"],link["to"]):continue
+            if link["kind"] not in ("climb","drop","door"):continue
+            points=[link["entry"],*link["path"]]
+            for p,q in zip(points,points[1:]):
+                if min(p[2],q[2])-.1<=fl<=max(p[2],q[2])+.1:
+                    blocked.append((min(p[0],q[0])-1,max(p[0],q[0])+1,
+                                    min(p[1],q[1])-1,max(p[1],q[1])+1))
         for side,cs in cuts.items():
             for c in cs:
                 blocked.append((x0,x0+2.6,c-1.9,c+1.9) if side=="W" else (x1-2.6,x1,c-1.9,c+1.9) if side=="E" else
@@ -563,6 +576,10 @@ def _roofs(parts,data):
 def hidden_canonical_box(box,data,kit_active):
     """Hide only collision meshes with an explicit visual replacement."""
     center,size=box["center"],box["size"]
+    # Storey furniture has a detailed replacement with the same collision box.
+    for item in data.get("storeyFurniture",[]):
+        if all(abs(a-b)<.001 for a,b in zip(center,item["center"])) and all(abs(a-b)<.001 for a,b in zip(size,item["size"])):
+            return True
     dims=tuple(round(v,3) for v in size)
     if dims==(.8,.8,4.5) or kit_active and dims==(1,1,3):return True
     for prop in data.get("props",[]):

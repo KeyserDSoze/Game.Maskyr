@@ -293,7 +293,7 @@ switch($Action){
                $e.streetPavingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-street-paving.py')).Hash){
                 throw 'Invalid street paving evidence'
             }
-            if($e.floorboardRevision -ne 2 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
+            if($e.floorboardRevision -ne 3 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
                $e.floorboardBatches -ne 3 -or
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
                 throw 'Invalid interior floorboard evidence'
@@ -307,6 +307,11 @@ switch($Action){
             if($e.interiorStairInstances -ne @($district.lofts).Count * 63 -or
                $e.interiorStairSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-interior-stairs.py')).Hash){
                 throw 'Invalid interior stair evidence'
+            }
+            if($e.storeyFurnitureInstances -lt @($district.storeys).Count * 8 -or
+               $e.storeyFurnitureSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-storey-furniture.py')).Hash -or
+               $e.stairPathSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-paths.py')).Hash){
+                throw 'Invalid storey furniture evidence'
             }
             if($e.planterReliefInstances -ne 96 -or
                $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash){

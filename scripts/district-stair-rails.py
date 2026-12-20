@@ -3,6 +3,9 @@
 All dimensions are metres in district coordinates. Rails are visual only.
 """
 import math
+from pathlib import Path
+import runpy
+flight=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))["flight"]
 
 VERSION=1
 STEPS=18
@@ -14,14 +17,10 @@ def plan(data):
         raise ValueError("District v3 required")
     parts=[]
     for floor in data["storeys"]:
-        nx,nz=floor["normal"]
-        if abs(abs(nx)+abs(nz)-1)>1e-6 or (nx and nz):
-            raise ValueError("Cardinal stair direction required")
-        a=[floor["stairFrom"][i]+floor["normal"][i]*.5 for i in (0,1)]
-        b=[floor["stairTo"][i]-floor["normal"][i]*1.2 for i in (0,1)]
-        run=math.dist(a,b)
-        if run<1 or abs((b[0]-a[0])*nz-(b[1]-a[1])*nx)>1e-5 or (b[0]-a[0])*nx+(b[1]-a[1])*nz<=0:
-            raise ValueError("Invalid stair flight")
+        a,b=flight(data,floor["surface"])
+        run=math.hypot(b[0]-a[0],b[1]-a[1])
+        if run<3:raise ValueError("Invalid stair flight")
+        nx,nz=(b[0]-a[0])/run,(b[1]-a[1])/run
         def emit(side,tag,feature,center,size,tone,rotation=(0,0,0)):
             parts.append({"name":f"StairRail_{floor['surface']}_{side}_{tag}",
                 "surface":floor["surface"],"side":side,"feature":feature,

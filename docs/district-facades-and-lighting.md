@@ -33,6 +33,24 @@ Inspect the plaza in sunlight and shade, and walk from each shop to its loft.
 Native lighting, material appearance and stair alignment still require a play
 review in Unreal.
 
+## Walkable stairs and furnished upper storeys
+
+Walk toward an interior stair to ascend or descend. Movement controls progress
+along the flight and can stop or reverse it. Cross the landing to reach the next
+flight. Upper flights alternate lanes and their floor openings follow the
+authoritative paths. Crates have been moved away from the first stair approaches.
+Upper storeys have collision-backed beds, wardrobes and tables, placed clear
+of routes.
+
+The revised lighting reduces sky fill and bloom and uses warmer, rougher window
+surfaces. Rebuild with `.\scripts\start-maskyr.ps1 -RebuildGraphics` on Windows
+to see the new dressing. Review daylight, shaded entrances and both directions
+of every stair in the native client.
+
+See ADR 0129 and run `python3 scripts/test-district-storey-furniture.py`,
+`python3 scripts/test-district-storeys.py` and
+`python3 scripts/test-district-stair-rails.py` for the portable checks.
+
 ## Verification
 
 Run the portable checks with

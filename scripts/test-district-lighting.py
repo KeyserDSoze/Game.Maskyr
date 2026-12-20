@@ -46,6 +46,14 @@ class LightingTests(unittest.TestCase):
         for value in ('SkyIntensity','SkyRed','SkyGreen','SkyBlue','ShadowBlue','BloomThreshold','ExposureBias'):
             self.assertIn('MaskyrDaylight::'+value,view)
 
+    def test_sky_fill_and_window_surfaces_limit_blue_reflections(self):
+        root=Path(__file__).resolve().parents[1]
+        profile=(root/'src/unreal/Source/Maskyr/Public/MaskyrDaylight.h').read_text()
+        self.assertIn('SkyIntensity=.4f',profile)
+        dressing=(root/'src/unreal/Editor/dress_vertical.py').read_text()
+        self.assertIn('"Roughness",.9 if tone=="WindowGlass"',dressing)
+        self.assertIn('"Metallic",0.',dressing)
+
     def test_interior_sources_are_below_the_fixture(self):
         lamp={'feature':'interior-light','center':[2,3,2.5],'size':[.36,.36,.36]}
         x,z,h=S['source_position'](lamp)

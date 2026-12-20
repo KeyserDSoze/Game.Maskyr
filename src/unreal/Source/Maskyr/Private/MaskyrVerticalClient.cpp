@@ -347,6 +347,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
             {
+                // Interior stairs are driven by ordinary movement on the server.
+                if(L.bStairs)continue;
                 const double D=FVector::Dist(Own->Position,L.Entry);
                 if(D>L.Radius)continue;
                 if(D<Nearest){Nearest=D;NearbyLink=L.Id;}

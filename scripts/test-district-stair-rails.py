@@ -26,15 +26,16 @@ class StairRailTests(unittest.TestCase):
 
     def test_posts_sit_on_treads_and_leave_the_middle_clear(self):
         for floor in LAYOUT["storeys"]:
-            nx,nz=floor["normal"];tx,tz=-nz,nx
-            a=[floor["stairFrom"][i]+floor["normal"][i]*.5 for i in (0,1)]
-            b=[floor["stairTo"][i]-floor["normal"][i]*1.2 for i in (0,1)]
+            link=next(l for l in LAYOUT["links"] if l["to"]==floor["surface"] and l["kind"]=="climb")
+            a,b=link["path"][1:3]
+            nx,nz=((b[i]-a[i])/math.dist(a[:2],b[:2]) for i in (0,1))
+            tx,tz=-nz,nx
             for p in self.parts:
                 if p["surface"]!=floor["surface"] or p["feature"]!="base":continue
                 x,z,h=p["center"]
                 across=(x-a[0])*tx+(z-a[1])*tz
                 self.assertAlmostEqual(abs(across),.56,places=5)
-                along=((x-a[0])*nx+(z-a[1])*nz)/math.dist(a,b)
+                along=((x-a[0])*nx+(z-a[1])*nz)/math.dist(a[:2],b[:2])
                 step=min(17,max(0,int(along*18)))
                 top=floor["floor"]-3.6+3.6*(step+1)/18
                 self.assertAlmostEqual(h-p["size"][2]/2,top,places=5)

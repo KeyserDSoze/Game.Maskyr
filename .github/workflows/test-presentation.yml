@@ -37,6 +37,7 @@ jobs:
           python3 scripts/test-district-upper-interiors.py
           python3 scripts/test-district-ground-interiors.py
           python3 scripts/test-district-stair-rails.py
+          python3 scripts/test-district-storey-furniture.py
           python3 scripts/test-district-interior-stairs.py
           python3 scripts/test-piazza-planter-reliefs.py
           python3 scripts/test-district-gallery-arches.py
@@ -87,7 +88,8 @@ jobs:
           data=json.loads(raw)
           before=json.dumps(data,sort_keys=True)
           assert data["version"]==3 and data["map"]=="hollow-district-v3"
-          assert len(data["boxes"])==699 and len(data["links"])==633
+          assert len(data["boxes"])==890 and len(data["links"])==645
+          assert len(data["storeyFurniture"])==84
           plan=facade["plan"](data)
           parts=piazza["plan"](data)
           assert all(p["collision"] is False for p in plan["parts"]+parts)

@@ -382,10 +382,18 @@ namespace Maskyr.Rules
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {
+                    bool stairWalk=false;
+                    if(b.Slot>0&&b.Motion.State==TraversalState.Traversing)
+                    {
+                        var stairInput=inputs[b.Slot];
+                        if(Tick-stairInput.Received>8)stairInput.Clear();
+                        stairWalk=b.Motion.TryDriveStair(stairInput.X,stairInput.Z,stairInput.Run);
+                    }
                     // Hanging on a ledge: pressing away from the wall lets go.
                     if(b.Slot>0&&b.Motion.State==TraversalState.Traversing&&Tick-inputs[b.Slot].Received<=8)
                         b.Motion.TryReleaseGrip(inputs[b.Slot].X,inputs[b.Slot].Z);
-                    if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
+                    if(stairWalk){}
+                    else if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
                     {
                         var input=inputs[b.Slot];
                         if(Tick-input.Received>8)input.Clear();
@@ -419,6 +427,7 @@ namespace Maskyr.Rules
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
+                        else if(b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
                         else if(!(!carrying&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);

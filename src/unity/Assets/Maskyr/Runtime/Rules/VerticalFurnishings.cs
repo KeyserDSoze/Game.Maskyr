@@ -46,12 +46,13 @@ namespace Maskyr.Rules
                 }
                 else if(r.Kind==1||r.Kind==3)
                 {
-                    Solid(-h+.7f,-h+1.5f,.7f,1.5f,0,r.Kind==1?1.6f:.8f);
+                    // Keep the stair approach clear along the left wall.
+                    Solid(-h+.7f,-h+1.5f,5.5f,6.3f,0,r.Kind==1?1.6f:.8f);
                     Solid(h-1.5f,h-.7f,.7f,1.5f,0,.8f);
                     Solid(h-2.5f,h-1.7f,.7f,1.5f,0,.8f);
                     if(r.Kind==3)
                     {
-                        Solid(-h+.7f,-h+1.5f,1.6f,2.4f,0,.8f);
+                        Solid(-h+.7f,-h+1.5f,6.5f,7.3f,0,.8f);
                         foreach(var (u,v) in new[]{(-h+1,8f),(h-1,8f),(h-1,7f)})
                             Solid(u-.4f,u+.4f,v-.4f,v+.4f,0,.95f);
                     }

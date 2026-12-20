@@ -45,6 +45,7 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalHandhold> Handholds {get;}
         public IReadOnlyList<VerticalLoft> Lofts {get;}
         public IReadOnlyList<VerticalStorey> Storeys {get;}
+        public IReadOnlyList<VerticalFurniture> StoreyFurniture {get;}
         public IReadOnlyList<VerticalPassage> Passages {get;}
         public IReadOnlyList<VerticalTower> Towers {get;}
         public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
@@ -52,8 +53,9 @@ namespace Maskyr.Rules
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null)
         {
+            StoreyFurniture=(storeyFurniture??new List<VerticalFurniture>()).AsReadOnly();
             Ledges=(city?.Ledges??new List<VerticalLedge>()).AsReadOnly();
             Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
             Rooms=(city?.Rooms??new List<VerticalRoom>()).AsReadOnly();
@@ -255,7 +257,8 @@ namespace Maskyr.Rules
             Loose(MovableKind.Crate,(-10f,-12f),(10f,12f),(-16f,-8f),(16f,8f));
             var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
             VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links);
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys);
+            var furniture=VerticalStoreyFurnishings.Build(storeys,boxes,links);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys,furniture);
         }
     }
 
