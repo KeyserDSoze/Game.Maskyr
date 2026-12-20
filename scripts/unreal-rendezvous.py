@@ -35,6 +35,10 @@ class Rendezvous:
         with self._lock:
             return not self._cancelled and len(self._ready)==4
 
+    def ready_count(self):
+        with self._lock:
+            return 0 if self._cancelled else len(self._ready)
+
     def publish(self,payloads):
         with self._lock:
             if self._cancelled or len(self._ready)!=4 or self._pending is not None or len(payloads)!=4:

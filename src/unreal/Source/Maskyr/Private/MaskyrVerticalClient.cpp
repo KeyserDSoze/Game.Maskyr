@@ -93,7 +93,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
         const auto O=Item->AsObject();double Id=0;
         const TArray<TSharedPtr<FJsonValue>>* Entry=nullptr;const TArray<TSharedPtr<FJsonValue>>* Exit=nullptr;FString Kind;
-        if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>5000||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
+        if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>65535||Id!=static_cast<int32>(Id)||Ids.Contains(static_cast<int32>(Id))||
            !O->TryGetStringField(TEXT("kind"),Kind)||!(Kind==TEXT("door")||Kind==TEXT("climb")||Kind==TEXT("jump")||
            Kind==TEXT("hatch")||Kind==TEXT("drop"))||!O->TryGetArrayField(TEXT("entry"),Entry)||!Entry||Entry->Num()!=3||
            !O->TryGetArrayField(TEXT("exit"),Exit)||!Exit||Exit->Num()!=3)return false;
@@ -136,8 +136,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                     V[I]=Values[I]->AsNumber();if(!FMath::IsFinite(V[I]))return false;
                 }
                 if(FMath::Abs(V[0])>60||FMath::Abs(V[1])>50||V[2]<-2||V[2]>20)return false;
-                auto& Path=Kind==TEXT("jump")?VerticalLinks.Last().JumpPath:VerticalLinks.Last().StairPath;
-                Path.Add(FVector(V[0],V[1],V[2]));
+                auto& LinkPath=Kind==TEXT("jump")?VerticalLinks.Last().JumpPath:VerticalLinks.Last().StairPath;
+                LinkPath.Add(FVector(V[0],V[1],V[2]));
             }
         }
     }

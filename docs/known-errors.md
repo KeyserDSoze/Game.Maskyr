@@ -11,6 +11,9 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | `Unmapped Quaternius material slot: ...` during kit import | A new kit mesh uses a material name that has no mapping in `import_renaissance_kit.py` (for example `MI_MetalOrnaments`). | Map the slot when adding a kit module to `ASSETS` in `scripts/renaissance-map.py`, then rerun the import. |
 | Dressing step takes a quarter of an hour | One saved material-instance asset per canonical box (600+ boxes). | Share instances per family and tile bucket. Never save one asset per actor. |
 | Imported bones or sockets are 100x off | FBX armatures carry a unit scale; `GetSocketTransform` scale is not 1. | Draw through batched boxes at the socket world transform instead of attaching static components. |
+| Vertical geometry rejects the authoritative v3 layout | The Unreal Python generator capped canonical boxes at 700, while v3 can contain 806 boxes. | Use one versioned bounded limit (currently 2048 boxes and 2048 links) for both accepted arrays. |
+| Vertical launchers reject generated v3 evidence | `play-training -editor` and `unreal-local.py` used fixed 33-box / 16-link v2 checks. | Validate v3 by positive bounded counts and the layout SHA/map identity; use `play-vertical -Mode deathmatch` for the v3 district. |
+| Vertical client rejects authoritative v3 link IDs | The C++ loader capped link IDs at 5000, while v3 reserves IDs through 10000. | Accept the versioned 16-bit link-ID range 1–65535 and retain duplicate-ID rejection. |
 
 ## Reading Unreal logs
 

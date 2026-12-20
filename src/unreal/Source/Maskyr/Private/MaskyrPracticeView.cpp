@@ -136,7 +136,13 @@ void AMaskyrPracticeView::BeginPlay()
         LoadTrainingPreferences();
         if(Choice!=INDEX_NONE)TrainingChoice=Choice;
     }
-    if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!LoadVerticalLayout())){Fail();return;}
+    const bool bVerticalLayoutValid=!bVertical||LoadVerticalLayout();
+    if(bVertical&&(bMenuMode||!GetWorld()->GetMapName().EndsWith(TEXT("HollowDistrictStudy"))||!bVerticalLayoutValid))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("Maskyr vertical setup failed: menu=%d map=%s layout=%d"),
+            bMenuMode,*GetWorld()->GetMapName(),bVerticalLayoutValid);
+        Fail();return;
+    }
     if((!bMenuMode&&!FMaskyrPracticeWire::Mode(Mode))||MatchPort<1||MatchPort>65535||
        (!PortText.IsEmpty()&&PortText!=FString::FromInt(MatchPort)))
     {Fail();return;}
@@ -181,6 +187,7 @@ void AMaskyrPracticeView::BeginPlay()
         Status=Local(TEXT("Preparing four local clients"),TEXT("Preparazione dei quattro client locali"));
         ReadyStarted=FPlatformTime::Seconds();NextReady=ReadyStarted+2;
         bAwaitingTicket=true;
+        UE_LOG(LogTemp,Display,TEXT("Maskyr local readiness broker configured on port %d"),BrokerPort);
         return;
     }
     if(bVertical&&!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
@@ -403,7 +410,8 @@ void AMaskyrPracticeView::OnReadyResponse(FHttpRequestPtr Request,FHttpResponseP
     check(IsInGameThread());
     if(!bAwaitingTicket||ReadyRequest!=Request)return;
     ReadyRequest.Reset();
-    if(!bSuccess||!Response.IsValid()){Fail();return;}
+    if(!bSuccess||!Response.IsValid()){UE_LOG(LogTemp,Warning,TEXT("Maskyr local readiness request failed"));Fail();return;}
+    UE_LOG(LogTemp,Display,TEXT("Maskyr local readiness response %d"),Response->GetResponseCode());
     if(Response->GetResponseCode()==202)
     {
         NextReady=FPlatformTime::Seconds()+1;return;

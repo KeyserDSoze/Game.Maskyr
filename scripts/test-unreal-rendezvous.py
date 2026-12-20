@@ -20,6 +20,7 @@ class RendezvousTests(unittest.TestCase):
         self.assertFalse(state.ready())
         for key in keys:
             self.assertEqual(state.claim(key),(202,None))
+            self.assertEqual(state.ready_count(),len(set(keys[:keys.index(key)+1])))
         self.assertTrue(state.ready())
         payloads=[{"matchId":"match","token":str(i)*64} for i in range(4)]
         state.publish(payloads)

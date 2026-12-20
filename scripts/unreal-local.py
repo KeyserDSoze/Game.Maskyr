@@ -96,7 +96,7 @@ def vertical_layout(layout, report):
     try:
         evidence=json.loads(report.read_text(encoding="utf-8-sig"))
         digest=hashlib.sha256(layout.read_bytes()).hexdigest()
-        if evidence.get("layoutSha256")!=digest or evidence.get("boxes")!=33 or evidence.get("links")!=16 or evidence.get("map")!="/Game/Maskyr/Maps/HollowDistrictStudy":
+        if evidence.get("layoutSha256")!=digest or evidence.get("boxes")<1 or evidence.get("links")<1 or evidence.get("map")!="/Game/Maskyr/Maps/HollowDistrictStudy":
             raise ValueError("Mismatched geometry")
         return layout.resolve()
     except (OSError,ValueError,TypeError) as error:
@@ -156,10 +156,18 @@ def main():
                     cmd.append("-nosound")
                 children.append(subprocess.Popen(cmd,env=env,cwd=project.parent))
             print("Waiting for four local clients to finish initialization.",flush=True)
-            deadline=time.monotonic()+240
+            deadline=time.monotonic()+600
+            last_ready=-1
+            last_report=time.monotonic()
             while not state.ready():
                 if time.monotonic()>=deadline or any(c.poll() is not None for c in children):
                     raise RuntimeError("A local client failed readiness")
+                ready_count=state.ready_count()
+                now=time.monotonic()
+                if ready_count!=last_ready or now-last_report>=10:
+                    print(f"Unreal readiness: {ready_count}/4 clients.",flush=True)
+                    last_ready=ready_count
+                    last_report=now
                 time.sleep(.25)
             # Authenticate and allocate only after all four clients reached BeginPlay.
             login.wait_provider()

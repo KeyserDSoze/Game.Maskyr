@@ -6,6 +6,8 @@
 *.user
 TestResults/
 coverage/
+__pycache__/
+*.py[cod]
 # Unity generated files
 /src/unity/Library/
 /src/unity/Temp/

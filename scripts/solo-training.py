@@ -39,12 +39,18 @@ def verified_layout():
     directory=ROOT/"TestResults/Unreal/vertical"
     layout=directory/"district.json"
     evidence=json.loads((directory/"geometry.json").read_text(encoding="utf-8-sig"))
-    if (evidence.get("layoutSha256")!=hashlib.sha256(layout.read_bytes()).hexdigest() or
-        evidence.get("boxes")!=33 or evidence.get("links")!=16 or
-        evidence.get("map")!="/Game/Maskyr/Maps/HollowDistrictStudy" or
-        not (ROOT/"src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap").is_file()):
+    if not valid_layout_evidence(layout,evidence,(ROOT/"src/unreal/Content/Maskyr/Maps/HollowDistrictStudy.umap")):
         raise RuntimeError("Run unreal-dev.ps1 generate-vertical first.")
     return layout
+
+def valid_layout_evidence(layout,evidence,map_file):
+    boxes=evidence.get("boxes")
+    links=evidence.get("links")
+    return (isinstance(boxes,int) and 1<=boxes<=2048 and
+            isinstance(links,int) and 1<=links<=2048 and
+            evidence.get("layoutSha256")==hashlib.sha256(layout.read_bytes()).hexdigest() and
+            evidence.get("map")=="/Game/Maskyr/Maps/HollowDistrictStudy" and
+            map_file.is_file())
 
 def stop(process):
     if process and process.poll() is None:
