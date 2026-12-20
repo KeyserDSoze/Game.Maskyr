@@ -87,14 +87,10 @@ class RenaissanceMapTests(unittest.TestCase):
             self.assertAlmostEqual(-math.sin(yaw),normal[0])
             self.assertAlmostEqual(math.cos(yaw),normal[1])
 
-    def test_every_loft_has_a_stair_and_every_tower_a_roof_and_walls(self):
+    def test_imported_stairs_are_not_placed_and_towers_have_roofs_and_walls(self):
         parts=S["plan"](LAYOUT)
         stairs=[p for p in parts if p["name"].endswith("_Stairs")]
-        self.assertEqual(len(stairs),len(LAYOUT["lofts"]))
-        for stair,loft in zip(stairs,LAYOUT["lofts"]):
-            self.assertAlmostEqual(stair["location"][0],loft["stairFrom"][0],places=3)
-            self.assertAlmostEqual(stair["location"][1],loft["stairFrom"][1],places=3)
-            self.assertAlmostEqual(stair["scale"][2]*3.02,loft["floor"],places=2)
+        self.assertFalse(stairs)
         self.assertEqual(len(LAYOUT["towers"]),5)
         for n,t in enumerate(LAYOUT["towers"]):
             walls=[p for p in parts if p["name"].startswith(f"Maskyr_Renaissance_Tower{n}_") and p["asset"] in FACADES]

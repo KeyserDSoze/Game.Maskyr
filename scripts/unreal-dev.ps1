@@ -304,6 +304,10 @@ switch($Action){
                $e.classicalSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-renaissance-detail.py')).Hash){
                 throw 'Invalid upper-storey or classical detail evidence'
             }
+            if($e.interiorStairInstances -ne @($district.lofts).Count * 63 -or
+               $e.interiorStairSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-interior-stairs.py')).Hash){
+                throw 'Invalid interior stair evidence'
+            }
             if($e.planterReliefInstances -ne 96 -or
                $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash){
                 throw 'Invalid planter relief evidence'
@@ -325,7 +329,7 @@ switch($Action){
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 3 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 4 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){

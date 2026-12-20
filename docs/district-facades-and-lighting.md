@@ -14,6 +14,25 @@ Original seamless plaster maps are generated locally. The source and lighting ha
 
 The native scene uses a softer warm sun, neutral sky fill, lighter atmospheric haze and restrained exposure and contrast. Covered spaces adapt gradually. Local lanterns use warm colors and limited attenuation radii. The indoor console variables in MaskyrPracticeView remain available for tuning during capture.
 
+## Plaza lighting and interior stair revision
+
+The plaza uses a lower, warmer sky fill and neutral shadow grading. Bloom is
+reduced and street lanterns have shorter, shadowed falloff. Window glass has a
+smokier tint and higher roughness to reduce blue reflections. These settings
+are starting values for native visual review.
+
+Ground-to-loft stairs now use explicit timber treads, risers, posts, handrails
+and a landing inside each authored stair well. The imported stair modules are
+no longer placed. The visual pieces use the existing traversal coordinates and
+remain collision-free. Upper-storey flights retain their existing dressing.
+
+Run `python3 scripts/test-district-interior-stairs.py` and
+`python3 scripts/test-district-lighting.py` for the portable checks. Rebuild the
+graphics package with `.\scripts\start-maskyr.ps1 -RebuildGraphics` on Windows.
+Inspect the plaza in sunlight and shade, and walk from each shop to its loft.
+Native lighting, material appearance and stair alignment still require a play
+review in Unreal.
+
 ## Verification
 
 Run the portable checks with

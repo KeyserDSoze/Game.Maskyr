@@ -62,7 +62,7 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),2)
         self.assertIn("$e.facadeRevision -ne 5",dev)
         self.assertIn('"shopfronts":',dress)
-        self.assertIn("$e.lightingRevision -ne 3",dev)
+        self.assertIn("$e.lightingRevision -ne 4",dev)
         self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),2)
         self.assertIn('"lightingSourceSha256"',dress)
 

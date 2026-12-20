@@ -114,15 +114,6 @@ def _props(parts,data):
     w=wagons[0]
     _part(parts,"Market_Wagon","Wagon",[w["x"]-WAGON_CENTER_OFFSET,w["z"],.02],rotation=(0,90,0),category="market")
 
-def _stairs(parts,data):
-    """Interior stairs from the ground room to every upper floor, standing on the authoritative stair path."""
-    kinds=("StairRails","StairSimple","StairSolid")
-    for k,loft in enumerate(data.get("lofts",[])):
-        n=loft["normal"];x0,z0=loft["stairFrom"];x1,z1=loft["stairTo"]
-        length=math.hypot(x1-x0,z1-z0);rise=loft["floor"]
-        _part(parts,f"Loft{k:02d}_Stairs",kinds[loft["kind"]%3],[x0,z0,0],(0,facing((-n[0],-n[1])),0),
-            (.78,length/4.55,rise/3.02),"interior")
-
 TOWER_SIDES=(("S",(0,-1)),("N",(0,1)),("W",(-1,0)),("E",(1,0)))
 
 def _towers(parts,data):
@@ -156,7 +147,8 @@ def plan(data):
     parts=[]
     houses=sorted((b for b in data["buildings"] if b["kind"]=="house"),key=lambda b:b["min"][0])
     if len(houses)!=2:raise ValueError("Two enterable houses required")
-    _stairs(parts,data)
+    # Interior flights are generated from the authored stair wells by
+    # district-interior-stairs.py. Imported mesh pivots vary by asset.
     _towers(parts,data)
     for stack in chimneys(data):
         _part(parts,stack["name"].removeprefix("Maskyr_Renaissance_"),"Chimney",stack["location"],category="roof")

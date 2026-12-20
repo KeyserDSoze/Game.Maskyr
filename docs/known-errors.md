@@ -66,6 +66,12 @@ Mistakes already made in this repository, with the cause and the rule that preve
 - The procedural timber material stretches a blue zigzag over scaled boxes. Timber uses the masonry PBR set with a warm colour.
 
 
+## Plaza stair placement
+
+- An imported stair module can appear outside a facade when its pivot or local
+  axis differs from the planner's assumption. Generate interior flights from
+  the authored stair coordinates and check their bounds against the building.
+
 ## Presentation budgets
 
 - Adding planter reliefs to the main piazza mesh plan exceeded its

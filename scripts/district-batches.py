@@ -10,7 +10,9 @@ def key(part):
     if part.get("collision") is not False:raise ValueError("Only visual primitives can be batched")
     size=part["size"]
     floor=size[2]<=.05 or part["center"][2]<=.1 and part["shape"]=="Cylinder" and size[2]<=.2
-    return (part["shape"],part["tone"],tile_bucket(size),floor,size[2]>.1)
+    # Emissive glass must not occlude the light inside the lantern.
+    shadow=size[2]>.1 and part["tone"]!="LanternGlass"
+    return (part["shape"],part["tone"],tile_bucket(size),floor,shadow)
 
 def group(parts):
     groups={}

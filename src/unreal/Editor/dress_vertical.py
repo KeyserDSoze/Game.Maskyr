@@ -13,7 +13,7 @@ planner=runpy.run_path(str(source))
 batch_source=root/"scripts/district-batches.py"
 batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
-tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.16,.18),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
+tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.105,.115,.105),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
 tones.update({"FloorOak":(.55,.36,.22),"FloorOakLight":(.61,.41,.26),"FloorOakDark":(.49,.31,.18)})
 floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
@@ -21,6 +21,8 @@ street_source=root/"scripts/district-street-paving.py"
 street_paving=runpy.run_path(str(street_source))
 storey_source=root/"scripts/district-storeys.py"
 storeys=runpy.run_path(str(storey_source))
+interior_stair_source=root/"scripts/district-interior-stairs.py"
+interior_stairs=runpy.run_path(str(interior_stair_source))
 rail_source=root/"scripts/district-stair-rails.py"
 rails=runpy.run_path(str(rail_source))
 upper_source=root/"scripts/district-upper-interiors.py"
@@ -54,6 +56,7 @@ facade_plan=facades["plan"](data)
 floor_parts=floorboards["plan"](data)
 street_parts=street_paving["plan"](data)
 storey_parts=storeys["plan"](data)
+interior_stair_parts=interior_stairs["plan"](data)
 rail_parts=rails["plan"](data)
 upper_parts=upper["plan"](data)+upper["fixtures"](data)
 ground_parts=ground["plan"](data)
@@ -166,7 +169,7 @@ for name,color in tones.items():
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    roughness=.32 if name=="LanternGlass" else .25 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
+    roughness=.32 if name=="LanternGlass" else .55 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
@@ -263,8 +266,8 @@ def instance(tone,size,floor):
     color=FLOOR_TINT[tone] if floor and tone in FLOOR_TINT else tone_color(tone)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.25 if tone=="WindowGlass" else .9 if floor else .82)
-    if tone=="WindowGlass":unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",.25)
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.55 if tone=="WindowGlass" else .9 if floor else .82)
+    if tone=="WindowGlass":unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",.05)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
     instances[key]=m;return m
 roof_instances={}
@@ -284,12 +287,12 @@ def roof_instance(tint,size):
     roof_instances[key]=m;return m
 # Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
 interior_lights=0
-light_parts=parts+[{"feature":"loft-light","center":[p["center"][0],p["center"][1],p["center"][2]-.43]}
+light_parts=parts+[{"feature":"loft-light","center":[p["center"][0],p["center"][1],p["center"][2]-.43],"size":[.24,.24,.25]}
                    for p in upper_lamps]
 for p in light_parts:
     if p.get("feature") not in ("interior-light","loft-light"):continue
     preset=lighting["lantern"](p["feature"])
-    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
+    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in lighting["source_position"](p))))
     if not light:raise RuntimeError("Interior light spawn failed")
     light.set_actor_label("Maskyr_City_Light_%02d"%interior_lights)
     light.set_actor_enable_collision(False)
@@ -303,12 +306,12 @@ for p in light_parts:
     component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
     component.set_editor_property("cast_shadows",preset["shadows"])
     interior_lights+=1
-# Street lanterns use a small unshadowed fill, while wall glass is emissive only.
+# Street lanterns use a bounded shadowed fill, while wall glass is emissive only.
 street_lights=0
 for p in parts:
     if p.get("feature")!="street-light":continue
     preset=lighting["lantern"]("street-light")
-    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["center"])))
+    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in lighting["source_position"](p))))
     if not light:raise RuntimeError("Street light spawn failed")
     light.set_actor_label("Maskyr_City_StreetLight_%02d"%street_lights)
     light.set_actor_enable_collision(False)
@@ -360,7 +363,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -406,6 +409,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),
     "floorboardRevision":floorboards["VERSION"],"floorboardInstances":len(floor_parts),"floorboardBatches":len(floor_groups),
     "storeySourceSha256":hashlib.sha256(storey_source.read_bytes()).hexdigest(),"storeyInstances":len(storey_parts),
+    "interiorStairSourceSha256":hashlib.sha256(interior_stair_source.read_bytes()).hexdigest(),"interiorStairInstances":len(interior_stair_parts),
     "stairRailSourceSha256":hashlib.sha256(rail_source.read_bytes()).hexdigest(),"stairRailInstances":len(rail_parts),
     "planterReliefInstances":len(planter_relief_parts),
     "upperInteriorSourceSha256":hashlib.sha256(upper_source.read_bytes()).hexdigest(),

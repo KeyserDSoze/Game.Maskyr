@@ -1,6 +1,7 @@
 #include "MaskyrPracticeView.h"
 #include "Camera/CameraComponent.h"
 #include "MaskyrStudyStage.h"
+#include "MaskyrDaylight.h"
 #include "MaskyrPracticeHUD.h"
 #include "MaskyrNavigationAudit.h"
 #include "Components/LightComponent.h"
@@ -529,7 +530,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?5.5f:4.f);
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?MaskyrDaylight::SunIntensity:4.f);
             // Late-afternoon sun: warm key light, long shadows between the facades.
             Light->SetLightColor(bScene?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
             // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
@@ -545,9 +546,9 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         if(Sky)
         {
             auto* Light=Sky->GetLightComponent();
-            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?1.15f:1.0f);
-            // The blue sky dome filled every shadow and room with cyan; a warm bounce keeps interiors lamp-lit.
-            if(bScene)Light->SetLightColor(FLinearColor(.88f,.94f,1.f));
+            Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?MaskyrDaylight::SkyIntensity:1.0f);
+            // Keep sky capture from washing stone and plaster in cyan.
+            if(bScene)Light->SetLightColor(FLinearColor(MaskyrDaylight::SkyRed,MaskyrDaylight::SkyGreen,MaskyrDaylight::SkyBlue));
             Lights.Add(Sky);
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
@@ -567,17 +568,17 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 auto& S=Grade->Settings;
                 S.bOverride_ColorSaturation=true;S.ColorSaturation=FVector4(1.02,1.02,1.02,1);
                 S.bOverride_ColorContrast=true;S.ColorContrast=FVector4(1.02,1.02,1.02,1);
-                // Warm highlights over cool shadows give the filmic late-afternoon grade.
+                // Preserve warm plaster and neutral shadow detail.
                 S.bOverride_ColorGainHighlights=true;S.ColorGainHighlights=FVector4(1.02,1.0,.96,1);
-                S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(1.0,1.01,1.03,1);
+                S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(MaskyrDaylight::ShadowRed,MaskyrDaylight::ShadowGreen,MaskyrDaylight::ShadowBlue,1);
                 S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.12f;
-                S.bOverride_BloomIntensity=true;S.BloomIntensity=.25f;
-                S.bOverride_BloomThreshold=true;S.BloomThreshold=.9f;
+                S.bOverride_BloomIntensity=true;S.BloomIntensity=MaskyrDaylight::Bloom;
+                S.bOverride_BloomThreshold=true;S.BloomThreshold=MaskyrDaylight::BloomThreshold;
                 S.bOverride_AmbientOcclusionIntensity=true;S.AmbientOcclusionIntensity=.35f;
                 S.bOverride_AmbientOcclusionRadius=true;S.AmbientOcclusionRadius=65.f;
-                S.bOverride_AutoExposureBias=true;S.AutoExposureBias=.35f;
-                S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=.85f;
-                S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=1.05f;
+                S.bOverride_AutoExposureBias=true;S.AutoExposureBias=MaskyrDaylight::ExposureBias;
+                S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=MaskyrDaylight::ExposureMin;
+                S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=MaskyrDaylight::ExposureMax;
                 S.bOverride_FilmGrainIntensity=true;S.FilmGrainIntensity=.03f;
                 S.bOverride_MotionBlurAmount=true;S.MotionBlurAmount=0;
                 Lights.Add(Grade);GradeVolume=Grade;
@@ -754,9 +755,9 @@ void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
     const bool bHit=GetWorld()->LineTraceSingleByChannel(Hit,Eye,Eye+FVector(0,0,1200),ECC_Visibility,Params);
     IndoorCover=FMaskyrIndoorGrade::Step(IndoorCover,FMaskyrIndoorGrade::Covered(bHit,bHit?Hit.Distance:0.f),DeltaSeconds);
     auto& S=GradeVolume->Settings;
-    S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(.35f,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(.85f,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(1.05f,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(MaskyrDaylight::ExposureBias,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(MaskyrDaylight::ExposureMin,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
+    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(MaskyrDaylight::ExposureMax,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
     S.bOverride_ColorGain=true;
     S.ColorGain=FVector4(1.0,FMath::Lerp(1.0,static_cast<double>(CVarIndoorGreen.GetValueOnGameThread()),IndoorCover),
         FMath::Lerp(1.0,static_cast<double>(CVarIndoorBlue.GetValueOnGameThread()),IndoorCover),1.0);

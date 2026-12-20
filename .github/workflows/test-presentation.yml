@@ -37,6 +37,7 @@ jobs:
           python3 scripts/test-district-upper-interiors.py
           python3 scripts/test-district-ground-interiors.py
           python3 scripts/test-district-stair-rails.py
+          python3 scripts/test-district-interior-stairs.py
           python3 scripts/test-piazza-planter-reliefs.py
           python3 scripts/test-district-gallery-arches.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-storeys.py
@@ -52,6 +53,8 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-social-gesture.cpp -o "${RUNNER_TEMP}/maskyr-social-gesture"
           "${RUNNER_TEMP}/maskyr-social-gesture"
           python3 scripts/test-district-lighting.py
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-daylight.cpp -o "${RUNNER_TEMP}/maskyr-daylight"
+          "${RUNNER_TEMP}/maskyr-daylight"
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py
           python3 scripts/test-fountain-water.py

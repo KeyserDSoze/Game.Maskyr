@@ -29,5 +29,10 @@ class BatchTests(unittest.TestCase):
     def test_collision_is_rejected(self):
         with self.assertRaises(ValueError):B["group"]([{"collision":True}])
 
+    def test_lantern_glass_does_not_block_its_light(self):
+        glass={'shape':'Sphere','tone':'LanternGlass','size':[.42,.42,.42],
+               'center':[0,0,3.75],'collision':False}
+        self.assertFalse(B['key'](glass)[-1])
+
 if __name__=="__main__":
     unittest.main()
