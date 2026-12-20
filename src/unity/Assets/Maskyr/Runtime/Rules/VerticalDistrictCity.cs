@@ -150,11 +150,6 @@ namespace Maskyr.Rules
             Add(f.Rect(u0,u1,-back,-depth),0,RoomHeight);
             Add(f.Rect(u0,doorU-1.2f,0,-front),0,RoomHeight);
             Add(f.Rect(doorU+1.2f,u1,0,-front),0,RoomHeight);
-            // Counter and shelves are real obstacles; tables, barrels and crates are dressing only. The left wall is the stair.
-            Add(f.Rect(uc-width*.3f,uc+width*.3f,-6.8f,-7.6f),0,1.2f);
-            Add(f.Rect(u1-.5f,u1,-1.5f,-6f),0,2.2f);
-            Add(f.Rect(u1-.9f,u1-.1f,-6.4f,-7.2f),0,.95f);
-            Add(f.Rect(u1-.9f,u1-.1f,-7.4f,-8.2f),0,.95f);
             var room=f.Rect(u0,u1,-front,-back);
             var door=f.At(doorU,0);
             Rooms.Add(new VerticalRoom(blockIndex,blockIndex%4,room.MinX,room.MaxX,room.MinZ,room.MaxZ,RoomHeight,door.X,door.Z,f.NX,f.NZ,doorU,width));

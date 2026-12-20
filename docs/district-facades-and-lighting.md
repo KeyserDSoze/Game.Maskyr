@@ -199,3 +199,17 @@ frontages outside the plaza. The planner leaves building footprints,
 the plaza and the district boundary clear. Three collision-free batches
 carry the paving. Inspect seams and transitions after rebuilding graphics.
 See ADR 0106.
+
+## Ground-floor trade interiors
+
+Taverns contain communal tables and serving shelves. Apothecaries have labelled
+vessels and preparation equipment, textile workshops have looms and cloth
+racks, and pottery workshops have a wheel, kiln and drying shelves. Painted
+friezes and signs identify the trades. The two houses include everyday objects
+around the hearth and table.
+
+The domain exports fixture bounds for both collision and visual dressing.
+Run `python3 scripts/test-district-shop-interiors.py` after regenerating the
+district fixture. Rebuild graphics with
+`.\scripts\start-maskyr.ps1 -RebuildGraphics` to see the changes in Unreal.
+See ADR 0130 for the design and visual review requirements.

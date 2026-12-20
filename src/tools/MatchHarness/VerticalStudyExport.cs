@@ -31,6 +31,8 @@ internal static class VerticalStudyExport
             storeys=d.Storeys.Select(s=>new{block=s.Block,surface=s.Surface,min=new[]{s.MinX,s.MinZ},max=new[]{s.MaxX,s.MaxZ},
                 floor=s.Floor,ceiling=s.Ceiling,stairFrom=new[]{s.StairFrom.X,s.StairFrom.Z},
                 stairTo=new[]{s.StairTo.X,s.StairTo.Z},normal=new[]{s.NormalX,s.NormalZ}}),
+            houseFurnitureBoxes=d.HouseFurnitureBoxes,
+            shopFixtures=d.ShopFixtures.Select(f=>new{block=f.Block,kind=f.Kind,center=Point(f.Center),size=Point(f.Size),yaw=f.Yaw}),
             storeyFurniture=d.StoreyFurniture.Select(f=>new{surface=f.Surface,kind=f.Kind,center=Point(f.Center),size=Point(f.Size),yaw=f.Yaw}),
             passages=d.Passages.Select(p=>new{id=p.Id,surface=p.Surface,from=p.FromLoft,to=p.ToLoft,alongX=p.AlongX,height=p.Height,min=new[]{p.MinX,p.MinZ},max=new[]{p.MaxX,p.MaxZ}}),
             towers=d.Towers.Select(t=>new{block=t.Block,style=t.Style,x=t.X,z=t.Z,size=new[]{t.SizeX,t.SizeZ},baseHeight=t.BaseHeight,height=t.Height}),

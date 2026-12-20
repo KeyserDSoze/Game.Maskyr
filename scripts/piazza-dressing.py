@@ -245,46 +245,38 @@ def _room(parts,r,k):
     S("WallFL",-h2,-1.2,.5,.56,0,H,"PlasterCream");S("WallFR",1.2,h2,.5,.56,0,H,"PlasterCream")
     S("PanelL",-h2,-h2+.04,.5,8.5,0,1.0,"Timber");S("PanelR",h2-.04,h2,.5,8.5,0,1.0,"Timber");S("PanelB",-h2,h2,8.46,8.5,0,1.0,"Timber")
     for i,v in enumerate((2.0,4.2,6.4)):S(f"Beam{i}",-h2,h2,v-.14,v+.14,H-.28,H-.02,"Timber")
-    S("Rug",-1.3,1.3,2.6,5.4,.04,.06,"Terracotta")
-    S("Counter",-w*.3,w*.3,6.8,7.6,0,1.15,"Timber");S("CounterTop",-w*.3-.1,w*.3+.1,6.7,7.7,1.15,1.2,"Sandstone")
-    for side,(a,b) in (("L",(-h2,-h2+.5)),("R",(h2-.5,h2))):
-        S(f"Shelf{side}Post0",a,b,1.5,1.58,0,2.2,"Timber");S(f"Shelf{side}Post1",a,b,5.92,6.0,0,2.2,"Timber")
-        for i,z in enumerate((.12,.72,1.32,1.92)):
-            S(f"Shelf{side}Board{i}",a,b,1.5,6.0,z,z+.05,"Timber")
-            for j,(v,tone) in enumerate(((2.0,"Terracotta"),(3.2,"Sage"),(4.4,"Ochre"),(5.4,"Terracotta"))):
-                S(f"Shelf{side}Item{i}_{j}",a+.12,b-.12,v,v+.4,z+.05,z+.3,tone)
+    if r["kind"]==0:
+        S("Rug",-1.3,1.3,2.6,5.4,.04,.06,"Terracotta")
+        for edge in (-1,1):
+            S(f"RugBorder{edge}",edge*1.17-.035,edge*1.17+.035,2.7,5.3,.061,.07,"Ochre")
     # A hanging lantern with a real light.
     mid=_aabb(door,n,0,0,4.2,4.2)
     _part(parts,f"{p}_LanternChain",[mid[0],mid[2],H-.35],[.03,.03,.7],"Iron","Cylinder",feature="room")
     _part(parts,f"{p}_Lantern",[mid[0],mid[2],H-.8],[.36,.36,.36],"PlasterCream","Sphere",feature="interior-light")
     kind=r["kind"]
-    if kind==0:    # tavern: long table, benches, barrels
-        S("Table",-1.8,1.8,3.5,4.4,.78,.86,"Timber")
-        for i,(u,v) in enumerate(((-1.6,3.6),(1.6,3.6),(-1.6,4.3),(1.6,4.3))):S(f"TableLeg{i}",u-.05,u+.05,v-.05,v+.05,0,.78,"Timber")
-        S("BenchA",-1.7,1.7,2.9,3.3,.42,.48,"Timber");S("BenchB",-1.7,1.7,4.6,5.0,.42,.48,"Timber")
-        for i,(u,v) in enumerate(((-h2+1.0,8.0),(-h2+1.0,7.0),(h2-1.0,8.0))):
-            S(f"Barrel{i}",u-.4,u+.4,v-.4,v+.4,0,.95,"Timber","Cylinder");S(f"BarrelBand{i}",u-.42,u+.42,v-.42,v+.42,.55,.6,"Iron","Cylinder")
-    elif kind==1:  # grocer: crates, sacks, baskets
-        for i,(u,v,z) in enumerate(((-h2+1.1,5.9,0),(-h2+1.1,5.9,.8),(h2-1.1,1.1,0),(h2-2.1,1.1,0))):
-            S(f"Crate{i}",u-.4,u+.4,v-.4,v+.4,z,z+.8,"Timber")
-        for i,(u,v) in enumerate(((-h2+1.0,8.0),(-h2+1.9,8.1),(h2-1.0,8.0),(h2-1.9,7.9))):
-            S(f"Sack{i}",u-.35,u+.35,v-.3,v+.3,0,.7,"PlasterCream","Sphere")
-    elif kind==2:  # workshop: anvil, forge, workbench
-        S("AnvilBase",-1.9,-1.1,3.8,4.2,0,.5,"Timber","Cylinder");S("Anvil",-2.1,-.9,3.7,4.3,.5,.75,"Iron")
-        S("Forge",h2-1.7,h2-.1,7.7,8.5,0,.9,"Limestone");S("ForgeHood",h2-1.5,h2-.3,7.9,8.5,.9,2.4,"Limestone")
-        S("ForgeGlow",h2-1.3,h2-.5,7.75,7.85,.4,.7,"Terracotta")
-        S("Bench",-h2+.6,-h2+2.4,7.4,8.3,0,.9,"Timber")
-    else:          # warehouse: crate stacks and barrels
-        for i,(u,v,z) in enumerate(((-h2+1.1,5.9,0),(-h2+1.1,6.9,0),( -h2+1.1,6.4,.8),(h2-1.1,1.1,0),(h2-2.0,1.1,0),(h2-1.5,1.2,.8))):
-            S(f"Crate{i}",u-.4,u+.4,v-.4,v+.4,z,z+.8,"Timber")
-        for i,(u,v) in enumerate(((-h2+1.0,8.0),(h2-1.0,8.0),(h2-1.0,7.0))):
-            S(f"Barrel{i}",u-.4,u+.4,v-.4,v+.4,0,.95,"Timber","Cylinder")
+    # Painted plaster friezes vary by trade and by building.
+    ink=("Terracotta","Sage","Ochre","Terracotta")[kind]
+    S("FriezeBase",-h2+.12,h2-.12,8.42,8.48,2.72,3.02,"PlasterCream")
+    S("FriezeLine",-h2+.12,h2-.12,8.40,8.42,2.72,2.76,ink)
+    count=max(3,int(w/.9))
+    for j in range(count):
+        u=-h2+.3+(w-.6)*(j+.5)/count
+        size=.12 if (j+r["block"]//4)%2 else .2
+        S(f"FriezeMotif{j}",u-size/2,u+size/2,8.38,8.40,2.81,2.81+size,ink)
     # Outside: an awning and a signboard over the doorway.
     tone=("Terracotta","Sage","Ochre","Terracotta")[kind]
     _slab(parts,f"{p}_Awning",door,n,-1.5,1.5,-1.1,0,2.55,2.62,tone,feature="room-front")
     _slab(parts,f"{p}_AwningEdge",door,n,-1.5,1.5,-1.12,-1.02,2.38,2.62,tone,feature="room-front")
     _slab(parts,f"{p}_Sign",door,n,-.9,.9,-.1,0,2.75,3.3,"Timber",feature="room-front")
-    _slab(parts,f"{p}_SignEmblem",door,n,-.45,.45,-.14,-.1,2.9,3.15,("Ochre","Sage","Iron","Terracotta")[kind],feature="room-front")
+    # Trade signs use the same symbols as the equipment inside.
+    symbols=(
+        ((-.29,.29,2.92,3.06),(-.12,.12,3.06,3.19)),
+        ((-.19,.19,2.9,3.09),(-.26,.26,3.09,3.14),(-.11,.11,3.14,3.2)),
+        ((-.32,.32,2.93,2.99),(-.32,.32,3.1,3.16),(-.24,.24,2.99,3.1)),
+        ((-.22,.22,2.92,3.08),(-.13,.13,3.08,3.17),(-.28,.28,2.89,2.93)))
+    for i,(u0,u1,z0,z1) in enumerate(symbols[kind]):
+        _slab(parts,f"{p}_SignEmblem{i}",door,n,u0,u1,-.16,-.11,z0,z1,
+              ("Ochre","PlasterCream","Sage","Terracotta")[kind],feature="room-front")
 
 def _rooms(parts,data):
     for k,r in enumerate(data.get("rooms",[])):_room(parts,r,k)
@@ -326,6 +318,19 @@ def _house_interiors(parts,data):
         for i,(x,z) in enumerate(((2.8,2.9),(3.0,2.0),(-3.0,-2.8))):box(f"Barrel{i}",x,z,.8,.8,0,.95,"Timber","Cylinder")
         box("Hearth",3.2,-2.9,1.2,.7,0,1.1,"Limestone")
         box("LanternChain",0,-2.6,.03,.03,2.4,3.0,"Iron","Cylinder");box("Lantern",0,-2.6,.34,.34,2.1,2.44,"PlasterCream","Sphere","interior-light")
+        # Everyday objects rest on the table and hearth. Each household has a different trade.
+        box("TableRunner",-2.4,2.4,1.35,.3,.86,.88,"Sage" if k%2 else "Terracotta")
+        box("TableJug",-2.8,2.4,.22,.22,.88,1.18,"Terracotta","Cylinder")
+        box("TableBowl",-2.05,2.4,.28,.28,.88,.99,"Ochre","Cylinder")
+        box("HearthPot",3.2,-2.9,.38,.38,1.1,1.42,"Iron","Cylinder")
+        if k%2:
+            box("FoldedLinen",-2.35,2.4,.42,.42,.89,1.0,"PlasterCream")
+            box("Spindle",2.8,2.9,.18,.18,.95,1.25,"Timber","Cylinder")
+            box("Thread",2.8,2.9,.25,.25,1.05,1.19,"Ochre","Cylinder")
+        else:
+            box("Ledger",-2.35,2.4,.38,.42,.89,.98,"Timber")
+            box("LedgerPages",-2.35,2.4,.32,.38,.98,1.01,"PlasterCream")
+            box("Cup",3.0,2.0,.2,.2,.95,1.18,"Sage","Cylinder")
         # Upper floor
         box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber");box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,"Sage");box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
         box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,"Ochre");box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"PlasterCream","Sphere","interior-light")
@@ -576,8 +581,11 @@ def _roofs(parts,data):
 def hidden_canonical_box(box,data,kit_active):
     """Hide only collision meshes with an explicit visual replacement."""
     center,size=box["center"],box["size"]
+    for index in data.get("houseFurnitureBoxes",[]):
+        item=data["boxes"][index]
+        if center==item["center"] and size==item["size"]:return True
     # Storey furniture has a detailed replacement with the same collision box.
-    for item in data.get("storeyFurniture",[]):
+    for item in data.get("storeyFurniture",[])+data.get("shopFixtures",[]):
         if all(abs(a-b)<.001 for a,b in zip(center,item["center"])) and all(abs(a-b)<.001 for a,b in zip(size,item["size"])):
             return True
     dims=tuple(round(v,3) for v in size)

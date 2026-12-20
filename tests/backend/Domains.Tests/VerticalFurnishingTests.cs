@@ -11,7 +11,8 @@ public sealed class VerticalFurnishingTests
     {
         var district=VerticalDistrict.CreateV3();
         var room=district.Rooms.First(r=>r.Kind==0);
-        var center=new SpatialPoint(room.DoorX-room.NormalX*3.95f,room.DoorZ-room.NormalZ*3.95f,0);
+        var table=district.ShopFixtures.Single(f=>f.Block==room.Block&&f.Kind=="communal_table");
+        var center=new SpatialPoint(table.Center.X,table.Center.Z,0);
         var world=new SpatialBlockoutWorld(district);
         Assert.False(world.Register(1,center));
         Assert.Contains(district.Links,l=>l.From==1&&l.Kind==TraversalKind.Climb&&

@@ -14,7 +14,7 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),890)
+        self.assertEqual(len(LAYOUT["boxes"]),798)
         self.assertEqual(len(LAYOUT["links"]),645)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
@@ -55,7 +55,7 @@ class RenaissanceMapTests(unittest.TestCase):
         parts=dressing["plan"](LAYOUT)
         names={p["name"] for p in parts}
         for k,_ in enumerate(LAYOUT["rooms"]):
-            for piece in ("Floor","Counter","ShelfLBoard0","ShelfRBoard0","Lantern","Awning","Sign"):
+            for piece in ("Floor","PanelR","PanelB","Lantern","Awning","Sign","SignEmblem0"):
                 self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
         lights=[p for p in parts if p["feature"]=="interior-light"]
         self.assertEqual(len(lights),len(LAYOUT["rooms"])+2*2)

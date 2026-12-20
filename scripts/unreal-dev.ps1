@@ -308,6 +308,10 @@ switch($Action){
                $e.interiorStairSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-interior-stairs.py')).Hash){
                 throw 'Invalid interior stair evidence'
             }
+            if($e.shopInteriorInstances -lt @($district.shopFixtures).Count * 4 -or
+               $e.shopInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-shop-interiors.py')).Hash){
+                throw 'Invalid shop interior evidence'
+            }
             if($e.storeyFurnitureInstances -lt @($district.storeys).Count * 8 -or
                $e.storeyFurnitureSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-storey-furniture.py')).Hash -or
                $e.stairPathSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-paths.py')).Hash){
