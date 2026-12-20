@@ -79,7 +79,7 @@ function Run-Tests([string]$name,[string]$filter,[string[]]$extra){
     if($LASTEXITCODE -ne 0){throw 'Unreal report gate failed'}
 }
 switch($Action){
-    'build' {Build-Target 'MaskyrEditor'; Build-Target 'Maskyr'; Build-Target 'MaskyrServer'; Build-Target 'MaskyrLibrary'}
+    'build' {Build-Target 'MaskyrEditor'; Build-Target 'Maskyr'}
     'play-menu' {
         Build-Target 'MaskyrEditor'
         $arguments=@('--editor',$editor)

@@ -31,12 +31,13 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | `Invalid Renaissance import evidence` or `Incomplete Renaissance kit evidence` | The asset counts in `scripts/package-maskyr.ps1` and `scripts/unreal-dev.ps1` no longer match `len(ASSETS)` in `scripts/renaissance-map.py`. | Change the count in all three places together (currently 30). |
 | `start-maskyr.local.ps1` shows no new graphics | Without options it reuses the last package. | Use `-RebuildGraphics` (or `-BuildPackage`) after any presentation change. |
 | Capture or launch fails on port 8099 | A previous Maskyr process or training host is still running. | Run `scripts/stop-maskyr.ps1` first and stop leftover `Maskyr` processes by id. |
-| `unreal-dev.ps1 build` fails on `MaskyrServer` | Unreal reports "Server targets not supported" by design. | Use `test-native` and the packaging script instead. |
+| `unreal-dev.ps1 build` fails on `MaskyrServer` | Binary UE 5.9 reports "Server targets not supported". | `build` compiles only MaskyrEditor and Maskyr; the server/library targets are separate actions that need a source engine. |
 | `capture-native-home.ps1 ... Native Home capture launcher failed` | Python launcher error that the script hides. | Run `python scripts/unreal-menu.py ...` directly to see the traceback. Console variables for review captures go through `-ExecCmds`. |
 
 ## Unreal C++ (`src/unreal/Source/Maskyr`)
 
 - C4458 is an error: a local named `Owner`, `Skeleton` or similar shadows a member. Pick a different name.
+- `C2872: 'Projection': ambiguous symbol` in `MaskyrWorldABI.cpp`: `Projection` exists in several scopes after `using namespace`. Qualify it as `MaskyrSpatial::SurfaceSupport::Projection`.
 - Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.
 - Cosmetic code (poses, effects, indoor grade, grab hints) must derive only from public data; nothing client-side may tell a player from a civilian.
 

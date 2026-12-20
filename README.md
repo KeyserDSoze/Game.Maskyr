@@ -24,6 +24,52 @@ Read [AGENTS.md](AGENTS.md), [architecture](docs/architecture.md), [game design]
 
 The Win64 Unreal Development package is the intended game, with Docker-hosted one-human/three-AI Deathmatch training, a selectable 4/6/8-look crowd, three AI policies, native menu/graphics options and a terminal-only local scorecard. See [native Windows MVP](docs/native-game-mvp.md), [art revision 2](docs/native-art-revision-2.md) and [training policies and capture](docs/native-training-review.md). The managed reference simulation and transport have targeted CI coverage; actual Unreal compilation, packaging, screenshots, human playtest, integrated authenticated multiplayer and release approval remain gates. The browser overhead view is diagnostic only.
 
+## Play Maskyr on Windows
+
+Requirements: Windows 10/11 x64, Unreal Engine 5.9 (Epic Games Launcher), Visual Studio Build Tools 2026 with C++ and Windows 11 SDK plus .NET Framework 4.8 SDK, .NET 10 SDK, Python 3, Docker Desktop (running), Blender 4.5 LTS (for packaging), and the Pillow Python package (`py -m pip install pillow`).
+
+Set the paths once per PowerShell session (adjust to your installs):
+
+```powershell
+$env:UNREAL_ENGINE_ROOT = 'C:\Users\<you>\Epic Games\UE_5.9'
+$env:MASKYR_BLENDER = 'C:\Program Files\Blender Foundation\Blender 4.5\blender.exe'
+```
+
+Optional CC0 art (Quaternius and ambientCG, downloaded into the git-ignored `art/local/`; without them the project-authored baseline is packaged):
+
+```powershell
+.\scripts\fetch-maskyr-renaissance-assets.ps1
+.\scripts\fetch-maskyr-character-assets.ps1
+$env:MASKYR_RENAISSANCE_KIT = "$PWD\art\local\renaissance\Quaternius\Medieval Village MegaKit[Standard]\FBX"
+$env:MASKYR_DISTRICT_CC0_MANIFEST = "$PWD\art\local\renaissance\textures\manifest.json"
+```
+
+Compile check only (editor and game client; the `MaskyrServer` target is not supported by the binary Unreal 5.9 install):
+
+```powershell
+.\scripts\unreal-dev.ps1 build
+```
+
+Build the package and start the local services, then open the game Home (login or Local Test):
+
+```powershell
+.\scripts\start-maskyr.ps1 -BuildPackage
+```
+
+Rebuild graphics (materials, audio, map, dressing, cooked output) after any presentation change:
+
+```powershell
+.\scripts\start-maskyr.ps1 -RebuildGraphics
+```
+
+Add `-RebuildCharacters` only when the glTF character or animation sources changed. Start with an existing package instead of rebuilding:
+
+```powershell
+.\scripts\start-maskyr.ps1 -GameExe '.\dist\current\Windows\Maskyr.exe'
+```
+
+Stop the services with `.\scripts\stop-maskyr.ps1`. Packages are written under `dist/` with a unique version; an existing package is never overwritten.
+
 ## Foundation history
 
 Engineering foundation in progress: ASP.NET Core health endpoints, PostgreSQL probe, local API/database Docker Compose, xUnit domain, HTTP and PostgreSQL integration tests and backend CI are committed. Build/test evidence is tracked in GitHub Actions and issues #11, #12 and #30. Player UUID persistence, versioned schema migration and JWT bearer validation are implemented; an opt-in local Keycloak OIDC stack and versioned progression rules are implemented; full social OAuth login, a playable Unity build and authoritative match-server integration remain pending. PostgreSQL XP ledger and authenticated progression read API are implemented; verification is tracked in CI.

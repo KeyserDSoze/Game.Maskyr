@@ -164,13 +164,13 @@ namespace
         if(!Scene->LineTraceSingleByObjectType(CenterHit,Foot+FVector(0,0,3),Foot-FVector(0,0,4),Objects,Params)||
            CenterHit.bStartPenetrating)return false;
         const Vec Normal{CenterHit.ImpactNormal.X,CenterHit.ImpactNormal.Y,CenterHit.ImpactNormal.Z};
-        Projection CenterProjection;
+        MaskyrSpatial::SurfaceSupport::Projection CenterProjection;
         if(!Project(Normal,{},CenterProjection)||
            !Accepts(CenterProjection,CenterHit.ImpactPoint.Z-Foot.Z,Normal))return false;
         const FVector Offsets[]={FVector(30,0,0),FVector(-30,0,0),FVector(0,30,0),FVector(0,-30,0)};
         for(const auto& Offset:Offsets)
         {
-            Projection P;
+            MaskyrSpatial::SurfaceSupport::Projection P;
             if(!Project(Normal,{Offset.X,Offset.Y,0},P))return false;
             const FVector Expected=Foot+Offset+FVector(0,0,P.Height);
             FHitResult Hit;
