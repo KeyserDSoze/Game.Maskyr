@@ -67,7 +67,7 @@ The managed build compiles the new regression tests. Running the test suite and 
 
 Piazza formations start with two, three, four or five people. The authoritative social aggregate alternates gathering, walking, conversation and shop browsing. Ground routes use the district clearance grid and are simplified into clear segments. Members follow a staggered trail and pause in supported positions. After browsing, a group returns through the shop entrance.
 
-Groups can split into independent journeys. Five members divide into two and three. Joining adds a member, and a full group may split to make room. Leaving frees the place without a replacement reservation. Players keep manual movement control and can follow, leave or drift away. Stalled members disengage without teleportation. Social membership is independent of appearance and role.
+Groups can split into independent journeys. Five members divide into two and three. Joining adds a member, and a full group may split to make room. Leaving frees the place without a replacement reservation. A joined player follows automatically and can take over movement. Stalled members disengage without teleportation. Social membership is independent of appearance and role.
 
 The match palette remains balanced within the configured four, six or eight looks. Formations include mixed appearances and recurring matching pairs. Native animation, audio and multi-client acceptance remain open.
 
@@ -75,13 +75,13 @@ The match palette remains balanced within the configured four, six or eight look
 
 On clear ground, social journeys use staggered pairs and a central leader for odd-sized groups. The route samples lateral clearance and narrows the formation ahead of doors and corners. The rear remains narrow until it clears the opening. Slot assignment minimizes crossings at formation changes.
 
-Each resident follows the moving slot with a bounded speed, acceleration and braking profile. A velocity estimate keeps walkers moving through their target positions. Facing turns along the shorter arc at a bounded rate. Sweeps and support checks remain authoritative, and players retain manual movement control.
+Each participant follows the moving slot with a bounded speed, acceleration and braking profile. A velocity estimate keeps walkers moving through their target positions. Facing turns along the shorter arc at a bounded rate. Sweeps and support checks remain authoritative.
 
 Regression tests cover formation width, movement limits, collision, turning and moving-slot tracking. Visual review in Unreal should include narrow doors, sharp turns, starts and stops, and walking conversations at several frame rates.
 
 ## Anticipating pedestrian traffic
 
-Social walkers predict nearby bodies over a short horizon using a tick-start snapshot of positions and velocities. They may slow down or choose a lateral detour before contact. A short passing-side preference reduces repeated direction changes. The same geometry applies to every body on the same surface. Physical sweeps remain the final authority and player input stays manual.
+Social walkers predict nearby bodies over a short horizon using a tick-start snapshot of positions and velocities. They may slow down or choose a lateral detour before contact. A short passing-side preference reduces repeated direction changes. The same geometry applies to every body on the same surface. Physical sweeps remain the final authority and manual player movement takes precedence.
 
 Review opposing and crossing traffic, stationary crowds and narrow doors in Unreal. The prediction is a local approximation and can still wait when passages are congested.
 
@@ -99,8 +99,12 @@ only public physical positions and is applied before local avoidance and sweeps.
 
 Conversational turns include quiet intervals and individual glances. Local
 civilian initiatives have independent cooldowns and a per-pulse budget.
-Players retain control of their movement and can join or leave through the
-existing interaction. Shop visits and authored resident routines remain active.
+Players join or leave through the existing interaction. While joined, neutral
+movement input follows the group automatically, including its stops, attention
+and browsing destinations. Fresh movement input takes over immediately and
+following resumes when released. Other deliberate actions disengage first.
+Residents cannot enroll an unjoined player. Shop visits and authored resident
+routines remain active. See [ADR 0127](../adr/0127-player-social-following.md).
 
 Review the square and narrow streets in Unreal. Watch for groups of two through
 five, stragglers, conversations near shops and player joins. Visual acceptance

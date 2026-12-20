@@ -205,6 +205,9 @@ namespace Maskyr.Rules
                 var actor=actors[(first+i)%actors.Length];
                 nextInitiative[actor.Id]=Tick+socialRandom.Next(120,361);
                 var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!b.Keeper&&
+                    // Residents may join a player's existing group, but must
+                    // never opt an unjoined player into automatic movement.
+                    (b.Slot==0||social.Contains(b.Id))&&
                     b.Motion.SurfaceId==actor.Motion.SurfaceId&&
                     b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange)
                     .OrderBy(b=>b.Id).Select(b=>
@@ -234,13 +237,21 @@ namespace Maskyr.Rules
                 return false;
             }
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
-            // Players retain full control and may walk with the group or leave it.
+            // Joining opts into the same physical social locomotion as a resident.
+            // Fresh movement input takes over immediately. Releasing it resumes
+            // following while membership lasts. Other actions disengage first.
             if(b.Slot>0)
             {
                 var input=inputs[b.Slot];
-                if(Math.Abs(input.X)+Math.Abs(input.Z)<.1f&&social.TryFace(b.Id,Tick,out var face))
-                    TurnSocial(b,face.X-b.Motion.Position.X,face.Z-b.Motion.Position.Z);
-                return false;
+                bool fresh=Tick-input.Received<=8;
+                bool action=fresh&&input.Action!=VerticalAction.None&&input.Action!=VerticalAction.Social;
+                if(action||fresh&&input.X*input.X+input.Z*input.Z>.01f)
+                {
+                    if(action)social.Disengage(b.Id,Tick);
+                    b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();
+                    return false;
+                }
+                b.Motion.SpeedScale=movables?.SpeedScale(b.Id)??1f;
             }
             b.SocialMotion=true;
             var profile=SocialLocomotion.Profile(b.Id);

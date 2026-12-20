@@ -3,6 +3,86 @@ using Xunit;
 namespace Game.Maskyr.Domains.Tests;
 public sealed class VerticalSocialArenaTests
 {
+    private static VerticalPracticeArena FollowArena(out int target)
+    {
+        var d=VerticalDistrict.Create();
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,
+            new[]{new SpatialSpawn(1,new(0,-12,0)),new SpatialSpawn(2,new(8,-12,0)),
+                  new SpatialSpawn(3,new(12,-12,0)),new SpatialSpawn(4,new(16,-12,0))},
+            new[]{new SpatialPoint(1.6f,-12,0),new SpatialPoint(-18,-16,0),new SpatialPoint(-20,-16,0),new SpatialPoint(-22,-16,0)},
+            movingCrowd:true,selectedAppearances:new[]{0,0,1,1});
+        target=a.PublicSnapshot().Single(b=>b.Position.Equals(new SpatialPoint(1.6f,-12,0))).EntityId;
+        return a;
+    }
+
+    [Fact]
+    public void JoinedPlayerWalksWithTheGroupWithoutMovementInput()
+    {
+        var a=FollowArena(out int target);
+        var start=a.PrivateFor(1).Position;
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Social,target)));
+        for(int i=0;i<60;i++)a.Step();
+        Assert.True(a.PrivateFor(1).Social);
+        Assert.True(start.Distance(a.PrivateFor(1).Position)>.15f);
+        var gathered=a.PrivateFor(1).Position;
+        float furthest=0;
+        for(int i=0;i<400;i++)
+        {
+            a.Step();Assert.True(a.PrivateFor(1).Social);
+            furthest=Math.Max(furthest,gathered.Distance(a.PrivateFor(1).Position));
+        }
+        Assert.True(furthest>1f);
+    }
+
+    [Fact]
+    public void ManualMovementOverridesFollowingAndReleaseResumesIt()
+    {
+        var a=FollowArena(out int target);
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Social,target)));
+        for(int i=0;i<30;i++)a.Step();
+        var start=a.PrivateFor(1).Position;
+        for(int i=0;i<12;i++)
+        {
+            Assert.True(a.Submit(1,new VerticalIntent(i+2,0,1,false)));
+            a.Step();
+        }
+        var driven=a.PrivateFor(1).Position;
+        Assert.True(driven.Z-start.Z>.35f);
+        Assert.True(a.PrivateFor(1).Social);
+        Assert.True(a.Submit(1,new VerticalIntent(14,0,0,false)));
+        for(int i=0;i<45;i++)a.Step();
+        Assert.True(a.PrivateFor(1).Social);
+        Assert.True(driven.Distance(a.PrivateFor(1).Position)>.1f);
+        Assert.True(a.Submit(1,new VerticalIntent(15,0,0,false,VerticalAction.Social)));
+        a.Step();Assert.False(a.PrivateFor(1).Social);
+    }
+
+    [Fact]
+    public void DeliberateInteractionLeavesTheGroup()
+    {
+        var a=FollowArena(out int target);
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Social,target)));
+        a.Step();Assert.True(a.PrivateFor(1).Social);
+        Assert.True(a.Submit(1,new VerticalIntent(2,0,0,false,VerticalAction.Interact)));
+        a.Step();Assert.False(a.PrivateFor(1).Social);
+        var released=a.PrivateFor(1).Position;
+        for(int i=0;i<30;i++)a.Step();
+        Assert.Equal(released,a.PrivateFor(1).Position);
+    }
+
+    [Fact]
+    public void NearbyResidentsCannotEnrollAnUnjoinedPlayer()
+    {
+        var a=FollowArena(out _);
+        var start=a.PrivateFor(1).Position;
+        for(int i=0;i<900;i++)
+        {
+            a.Step();
+            Assert.False(a.PrivateFor(1).Social);
+        }
+        Assert.Equal(start,a.PrivateFor(1).Position);
+    }
+
     [Fact]
     public void PlayerCanFormPairAndReleaseWithoutChangingBodyIdentity()
     {
