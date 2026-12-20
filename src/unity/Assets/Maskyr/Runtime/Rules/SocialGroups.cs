@@ -30,7 +30,7 @@ namespace Maskyr.Rules
             public int[] WalkOrder=Array.Empty<int>();
             public SocialPhase Phase,AfterGather;
             public SocialJourney? Journey;
-            public float Distance;
+            public float Distance,Step;
             public SpatialPoint Focus,Exit;
             public bool NeedsExit,Advancing;
         }
@@ -74,8 +74,11 @@ namespace Maskyr.Rules
                 var result=new SpatialPoint[count];bool valid=true;
                 for(int i=0;i<count;i++)
                 {
-                    double a=angle+2*Math.PI*i/count;
-                    result[i]=new SpatialPoint(center.X+radius*(float)Math.Cos(a),center.Z+radius*(float)Math.Sin(a),center.Height);
+                    // Preserve personal space without arranging everyone on a perfect circle.
+                    uint variation=Hash(id,i+1);
+                    double a=angle+2*Math.PI*i/count+((variation%101)/100.0-.5)*.30;
+                    float r=radius*(.94f+((variation>>8)%101)*.0012f);
+                    result[i]=new SpatialPoint(center.X+r*(float)Math.Cos(a),center.Z+r*(float)Math.Sin(a),center.Height);
                     if(!Clear(result[i],surface)){valid=false;break;}
                 }
                 if(valid)return result;
@@ -258,7 +261,7 @@ namespace Maskyr.Rules
         {
             if(g.Phase!=SocialPhase.Walking||g.Journey==null)return g.Slots[index];
             int slot=g.WalkOrder[index];
-            var target=g.Journey.FormationAt(distance,slot,g.Members.Count);
+            var target=g.Journey.FormationAt(distance,slot,g.Members.Count,g.Members[index]);
             // Ease out of the conversation circle over the first metre.
             float blend=Math.Min(1,distance/1.1f);
             var candidate=g.Slots[index].Toward(target,blend);
@@ -283,11 +286,13 @@ namespace Maskyr.Rules
                 if(!groups.Contains(g))continue;
                 if(g.Phase==SocialPhase.Walking&&g.Journey!=null)
                 {
-                    bool together=true;
+                    var lag=new float[g.Members.Count];
                     for(int i=0;i<g.Members.Count;i++)
-                        if(!bodies.TryGetValue(g.Members[i],out var p)||p.Position.Distance(Goal(g,i))>2.5f){together=false;break;}
-                    g.Advancing=together;
-                    if(together)g.Distance=Math.Min(g.Journey.Length,g.Distance+1.30f/AuthoritativeArena.TickRate);
+                        lag[i]=bodies.TryGetValue(g.Members[i],out var p)?p.Position.Distance(Goal(g,i)):4f;
+                    float pace=SocialLocomotion.GroupPace(lag);
+                    float before=g.Distance;
+                    g.Distance=Math.Min(g.Journey.Length,g.Distance+1.30f*pace/AuthoritativeArena.TickRate);
+                    g.Step=g.Distance-before;g.Advancing=g.Step>0;
                     g.Anchor=g.Journey.At(g.Distance);
                     if(g.Distance>=g.Journey.Length)
                     {
@@ -322,8 +327,17 @@ namespace Maskyr.Rules
             if(g==null||g.Phase!=SocialPhase.Walking||!g.Advancing)return false;
             int index=g.Members.IndexOf(id);
             float dt=1f/AuthoritativeArena.TickRate;
-            var now=Goal(g,index);var before=GoalAt(g,index,Math.Max(0,g.Distance-1.30f*dt));
+            var now=Goal(g,index);var before=GoalAt(g,index,Math.Max(0,g.Distance-g.Step));
             x=(now.X-before.X)/dt;z=(now.Z-before.Z)/dt;return true;
+        }
+        public bool TryCohesion(int id,IReadOnlyDictionary<int,SocialPresence> bodies,out float x,out float z)
+        {
+            x=z=0;var g=Find(id);
+            if(g==null||g.Phase!=SocialPhase.Walking||!bodies.TryGetValue(id,out var self)||!Usable(id,self))return false;
+            var others=g.Members.Where(m=>m!=id&&bodies.TryGetValue(m,out var p)&&Usable(m,p)&&p.Surface==self.Surface)
+                .Select(m=>bodies[m].Position).ToArray();
+            if(others.Length==0)return false;
+            (x,z)=SocialCohesion.Compute(self.Position,others);return true;
         }
         public bool TryFace(int id,int tick,out SpatialPoint goal)
         {
@@ -331,16 +345,35 @@ namespace Maskyr.Rules
             if(g==null){goal=default;return false;}
             if(g.Phase==SocialPhase.Walking&&g.Journey!=null)
             {goal=g.Journey.At(Math.Min(g.Journey.Length,g.Distance+1));return true;}
-            int speaker=(int)((tick/75+g.Id)%g.Members.Count);
-            if(g.Phase==SocialPhase.Browsing&&tick/90%3!=0)
+            int index=g.Members.IndexOf(id),speaker=SocialConversation.Speaker(g.Id,g.Members.Count,tick);
+            float glance=SocialConversation.LookAngle(id,tick);
+            if(g.Phase==SocialPhase.Browsing&&Math.Abs(glance)<12)
             {goal=g.Focus;return true;}
-            goal=g.Members.IndexOf(id)==speaker?g.Anchor:g.Slots[speaker];return true;
+            goal=speaker<0?g.Anchor:index==speaker
+                ?g.Slots[(speaker+1+(int)(((long)Math.Max(0,tick)/150)%(g.Members.Count-1)))%g.Members.Count]
+                :g.Slots[speaker];
+            // Brief, smooth changes in attention keep listeners from turning in unison.
+            var origin=g.Slots[index];
+            float dx=goal.X-origin.X,dz=goal.Z-origin.Z;
+            double angle=glance*Math.PI/180;
+            goal=new SpatialPoint(origin.X+(float)(dx*Math.Cos(angle)-dz*Math.Sin(angle)),
+                origin.Z+(float)(dx*Math.Sin(angle)+dz*Math.Cos(angle)),goal.Height);
+            return true;
         }
         public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();separatedSince.Clear();next=1;}
     }
 
     public static class SocialFormation
     {
+        public static (float Side,float Lag) Individual(int id,float distance,float width)
+        {
+            if(id<=0||!float.IsFinite(distance)||!float.IsFinite(width))return (0,0);
+            width=Math.Max(0,Math.Min(1,width));
+            uint h=unchecked((uint)id*2654435761u);h^=h>>16;
+            double phase=(h%4096)*(2*Math.PI/4096),travel=distance*(.45+((h>>12)%101)*.0025);
+            return ((float)(.14*width*Math.Sin(phase+travel)),
+                (float)((.07+.15*width)*Math.Sin(phase*.73+travel*.83)));
+        }
         // Side is measured across the path and Lag backwards along it, in metres.
         public static (float Side,float Lag) Offset(int slot,int count,float width)
         {
@@ -406,7 +439,7 @@ namespace Maskyr.Rules
             int index=Math.Min(widths.Length-2,(int)sample);
             return widths[index]+(widths[index+1]-widths[index])*(sample-index);
         }
-        public SpatialPoint FormationAt(float distance,int slot,int count)
+        public SpatialPoint FormationAt(float distance,int slot,int count,int member=0)
         {
             float at=Math.Max(0,Math.Min(Length,distance));
             float width=WidthAt(at);
@@ -414,7 +447,11 @@ namespace Maskyr.Rules
             for(float back=.5f;back<=(count-1)*.98f;back+=.5f)
                 width=Math.Min(width,WidthAt(Math.Max(0,at-back)));
             var offset=SocialFormation.Offset(slot,count,width);
-            float along=Math.Max(0,at-offset.Lag);
+            var individual=SocialFormation.Individual(member,at,width);
+            float fade=Math.Max(0,Math.Min(1,Math.Min(at,Length-at)/1.5f));
+            float lag=Math.Max(0,offset.Lag+individual.Lag*fade);
+            offset.Side+=individual.Side*fade;
+            float along=Math.Max(0,at-lag);
             var center=At(along);var dir=Direction(along);
             var goal=new SpatialPoint(center.X-dir.Z*offset.Side,center.Z+dir.X*offset.Side,center.Height);
             return grid==null||grid.Clear(center,goal)?goal:center;
@@ -511,8 +548,63 @@ namespace Maskyr.Rules
         }
     }
 
+    // Softened group coherence adapted from PySocialForce's GroupCoherenceForceAlt.
+    // MIT notice: docs/third-party/pysocialforce-MIT.txt.
+    public static class SocialCohesion
+    {
+        public static (float X,float Z) Compute(SpatialPoint self,IReadOnlyList<SpatialPoint> others)
+        {
+            if(!self.Finite||others==null||others.Count<1||others.Count>=SocialGroups.MaximumSize)return (0,0);
+            double x=self.X,z=self.Z;
+            foreach(var p in others)
+            {
+                if(!p.Finite||Math.Abs(p.Height-self.Height)>.75f)return (0,0);
+                x+=p.X;z+=p.Z;
+            }
+            int count=others.Count+1;
+            x=x/count-self.X;z=z/count-self.Z;
+            double norm=Math.Sqrt(x*x+z*z);
+            if(norm<.00001)return (0,0);
+            double softened=(Math.Tanh(norm-(count-1)*.5)+1)*.5;
+            double scale=Math.Min(.18*softened,.35/norm);
+            return ((float)(x*scale),(float)(z*scale));
+        }
+    }
+
+    public static class SocialConversation
+    {
+        private static uint Hash(int id)
+        {uint h=unchecked((uint)id*2654435761u);h^=h>>16;return unchecked(h*2246822519u);}
+        public static int Speaker(int group,int count,int tick)
+        {
+            if(group<=0||count<2||count>SocialGroups.MaximumSize||tick<0)return -1;
+            uint h=Hash(group);long clock=(long)tick+h%150;
+            int within=(int)(clock%150),start=8+(int)(h%14),end=108+(int)((h>>8)%28);
+            return within<start||within>=end?-1:(int)((clock/150+group)%count);
+        }
+        public static float LookAngle(int id,int tick)
+        {
+            if(id<=0||tick<0)return 0;
+            uint h=Hash(id);int period=110+(int)(h%61);
+            double phase=((long)tick+(h>>8)%period)%period/(double)period;
+            if(phase>.32)return 0;
+            double wave=Math.Sin(Math.PI*phase/.32);
+            return (float)(22*wave*wave*((h&1)==0?1:-1));
+        }
+    }
+
     public static class SocialLocomotion
     {
+        public static float GroupPace(IReadOnlyList<float> distances)
+        {
+            if(distances==null||distances.Count<2||distances.Count>SocialGroups.MaximumSize||
+               distances.Any(d=>!float.IsFinite(d)||d<0))return 0;
+            var sorted=distances.OrderBy(d=>d).ToArray();
+            // A single straggler can catch up without stopping a larger group.
+            float lag=sorted[sorted.Length-(sorted.Length>=3?2:1)];
+            return Math.Max(0,Math.Min(1,(4f-lag)/3.35f));
+        }
+
         public static (float Speed,float Acceleration,float Deceleration) Profile(int id)
         {
             uint h=unchecked((uint)id*2654435761u);h^=h>>16;

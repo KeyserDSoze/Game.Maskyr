@@ -68,6 +68,8 @@ namespace Maskyr.Rules
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
         private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
+        private IReadOnlyDictionary<int,SocialPresence> socialPresence=new Dictionary<int,SocialPresence>();
+        private readonly Dictionary<int,int> nextInitiative=new();
         private sealed class Input
         {
             public int Ack,Received,ActionReceived;
@@ -175,37 +177,48 @@ namespace Maskyr.Rules
         private void SocialStep()
         {
             if(!movingCrowd)return;
-            var presence=SocialBodies();social.Advance(Tick,presence);
+            var presence=SocialBodies();socialPresence=presence;social.Advance(Tick,presence);
             foreach(int slot in OrderedSlots())
             {
                 var input=inputs[slot];var b=players[slot];
                 if(input.Action==VerticalAction.Social&&Tick-input.ActionReceived<=8&&Available(b))
                     social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
             }
-            // Ambient exchanges use exactly the same range, support and occlusion policy.
-            if(Tick<nextSocialTick)return;
-            nextSocialTick=Tick+socialRandom.Next(75,166);
-            // A conversation can lose a member naturally without reserving or replacing a seat.
-            var members=civilianBodies.Where(b=>Available(b)&&social.TryDescribe(b.Id,out _,out int size,out _)&&size>=3).ToArray();
-            if(members.Length>0&&socialRandom.Next(12)==0)
+            // Local initiatives have independent cooldowns. Bound attempts per
+            // pulse so a busy square cannot create a burst of simultaneous groups.
+            nextSocialTick=Tick+socialRandom.Next(45,91);
+            var leaving=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&
+                social.TryDescribe(b.Id,out _,out _,out var phase)&&
+                (phase==SocialPhase.Talking||phase==SocialPhase.Browsing)).OrderBy(b=>b.Id).ToArray();
+            if(leaving.Length>0&&socialRandom.Next(6)==0)
             {
-                social.Toggle(members[socialRandom.Next(members.Length)].Id,0,presence,SocialLine,Tick);
+                var member=leaving[socialRandom.Next(leaving.Length)];
+                social.Disengage(member.Id,Tick);nextInitiative[member.Id]=Tick+600;
                 return;
             }
-            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!social.Contains(b.Id)).ToArray();
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&!social.Contains(b.Id)&&
+                (!nextInitiative.TryGetValue(b.Id,out int ready)||Tick>=ready)).OrderBy(b=>b.Id).ToArray();
             if(actors.Length==0)return;
-            int first=socialRandom.Next(actors.Length);
-            for(int i=0;i<actors.Length;i++)
+            int first=socialRandom.Next(actors.Length),success=0;
+            for(int i=0;i<Math.Min(6,actors.Length)&&success<2;i++)
             {
                 var actor=actors[(first+i)%actors.Length];
-                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&b.Motion.SurfaceId==actor.Motion.SurfaceId&&b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange).OrderBy(b=>b.Id).ToArray();
-                if(candidates.Length==0)continue;
-                int start=socialRandom.Next(candidates.Length);
-                bool accepted=false;
-                for(int j=0;j<candidates.Length;j++)
-                    if(social.Toggle(actor.Id,candidates[(start+j)%candidates.Length].Id,presence,SocialLine,Tick))
-                    {accepted=true;break;}
-                if(accepted)break;
+                nextInitiative[actor.Id]=Tick+socialRandom.Next(120,361);
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!b.Keeper&&
+                    b.Motion.SurfaceId==actor.Motion.SurfaceId&&
+                    b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange)
+                    .OrderBy(b=>b.Id).Select(b=>
+                    {
+                        bool grouped=social.TryDescribe(b.Id,out _,out int size,out var phase);
+                        float penalty=grouped?(phase==SocialPhase.Walking ? .9f : .35f)+.12f*size:0;
+                        return (Body:b,Score:actor.Motion.Position.Distance(b.Motion.Position)+penalty+socialRandom.NextDouble()*1.8);
+                    }).OrderBy(c=>c.Score).ThenBy(c=>c.Body.Id);
+                foreach(var candidate in candidates)
+                    if(social.Toggle(actor.Id,candidate.Body.Id,presence,SocialLine,Tick))
+                    {
+                        nextInitiative[actor.Id]=Tick+socialRandom.Next(360,721);
+                        success++;break;
+                    }
             }
         }
         private static void TurnSocial(Body b,float x,float z)
@@ -251,7 +264,9 @@ namespace Maskyr.Rules
                 else b.SocialPath=Array.Empty<SpatialPoint>();
             }
             float vx=0,vz=0;
-            if(target.Equals(goal))social.TryVelocity(b.Id,out vx,out vz);
+            if(target.Equals(goal)&&social.TryVelocity(b.Id,out vx,out vz)&&
+               social.TryCohesion(b.Id,socialPresence,out float cx,out float cz))
+            {vx+=cx;vz+=cz;}
             float dx=target.X-b.Motion.Position.X,dz=target.Z-b.Motion.Position.Z;
             // Small stationary errors should settle without repeated steps.
             if(dx*dx+dz*dz<.04f*.04f&&vx*vx+vz*vz<.01f){dx=dz=vx=vz=0;}
@@ -336,7 +351,7 @@ namespace Maskyr.Rules
             if(match.Round!=round||match.Finished)
             {
                 combat.ResetRound();
-                social.Reset();if(movingCrowd&&!match.Finished)SeedGroups();
+                social.Reset();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp

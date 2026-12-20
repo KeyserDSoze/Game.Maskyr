@@ -98,6 +98,10 @@ jobs:
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore
           --filter "FullyQualifiedName~VerticalStoreyTests|FullyQualifiedName~VerticalLoftTests|FullyQualifiedName~EveryAuthoredLinkCompletesPhysicallyOnTheBlockoutWorld|FullyQualifiedName~EveryRoofAndInteriorIsReachableFromTheStreet"
+      - name: Verify social interaction rules
+        run: >-
+          dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore
+          --filter "FullyQualifiedName~SocialJourneyTests|FullyQualifiedName~SocialInteractionTests|FullyQualifiedName~SocialInteractionIntegrationTests|FullyQualifiedName~SocialSpacingTests|FullyQualifiedName~VerticalSocialArenaTests"
       - name: Original model and audio sources
         run: |
           node art/characters/test-model-pack.mjs

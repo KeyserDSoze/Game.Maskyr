@@ -84,3 +84,24 @@ Regression tests cover formation width, movement limits, collision, turning and 
 Social walkers predict nearby bodies over a short horizon using a tick-start snapshot of positions and velocities. They may slow down or choose a lateral detour before contact. A short passing-side preference reduces repeated direction changes. The same geometry applies to every body on the same surface. Physical sweeps remain the final authority and player input stays manual.
 
 Review opposing and crossing traffic, stationary crowds and narrow doors in Unreal. The prediction is a local approximation and can still wait when passages are congested.
+
+## Social walking and conversation
+
+Groups retain physical routes and collision sweeps. Conversation positions
+have stable individual spacing, and walking slots vary smoothly within the
+available corridor width. A single straggler in a larger group can catch up
+without stopping everyone. Groups still slow when several members fall behind.
+
+The bounded cohesion correction adapts the softened center-of-mass calculation
+from [PySocialForce](https://github.com/Bonifatius94/PySocialForce/blob/f9d2005578ae11ff0e13886dc8981c43ad7d7ab0/pysocialforce/forces.py).
+See the [MIT notice](third-party/pysocialforce-MIT.txt). The correction uses
+only public physical positions and is applied before local avoidance and sweeps.
+
+Conversational turns include quiet intervals and individual glances. Local
+civilian initiatives have independent cooldowns and a per-pulse budget.
+Players retain control of their movement and can join or leave through the
+existing interaction. Shop visits and authored resident routines remain active.
+
+Review the square and narrow streets in Unreal. Watch for groups of two through
+five, stragglers, conversations near shops and player joins. Visual acceptance
+requires a native build and play session.

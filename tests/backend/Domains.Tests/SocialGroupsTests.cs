@@ -286,3 +286,100 @@ public sealed class SocialJourneyTests
         Assert.InRange(Math.Abs(result.Z),0f,.001f);
     }
 }
+
+public sealed class SocialInteractionTests
+{
+    [Fact]
+    public void CohesionUsesTheGroupCenterAndBoundsTheCorrection()
+    {
+        var self=new SpatialPoint(0,0,0);
+        var force=SocialCohesion.Compute(self,new[]{new SpatialPoint(4,0,0)});
+        Assert.InRange(force.X,.30f,.35f);
+        Assert.InRange(Math.Abs(force.Z),0f,.0001f);
+        var balanced=SocialCohesion.Compute(self,new[]{new SpatialPoint(-2,0,0),new SpatialPoint(2,0,0)});
+        Assert.InRange(Math.Abs(balanced.X)+Math.Abs(balanced.Z),0f,.0001f);
+        var distant=SocialCohesion.Compute(self,new[]{new SpatialPoint(100,0,0)});
+        Assert.InRange(distant.X,0f,.35001f);
+        Assert.Equal((0f,0f),SocialCohesion.Compute(self,new[]{new SpatialPoint(float.NaN,0,0)}));
+    }
+
+    [Fact]
+    public void OneStragglerDoesNotFreezeEveryone()
+    {
+        Assert.Equal(1f,SocialLocomotion.GroupPace(new[]{.3f,.4f,3.9f}));
+        Assert.InRange(SocialLocomotion.GroupPace(new[]{2f,2.5f,3f}),0f,.99f);
+        Assert.Equal(0f,SocialLocomotion.GroupPace(new[]{4f,4f}));
+    }
+
+    [Fact]
+    public void IndividualOffsetsAreBoundedContinuousAndNarrowInDoorways()
+    {
+        var a=SocialFormation.Individual(7,4f,1f);
+        var b=SocialFormation.Individual(8,4f,1f);
+        var next=SocialFormation.Individual(7,4.01f,1f);
+        Assert.NotEqual(a,b);
+        Assert.InRange(Math.Abs(a.Side),0f,.14f);
+        Assert.InRange(Math.Abs(a.Lag),0f,.22f);
+        Assert.InRange(Math.Abs(a.Side-next.Side)+Math.Abs(a.Lag-next.Lag),0f,.01f);
+        Assert.Equal(0f,SocialFormation.Individual(7,4f,0f).Side);
+    }
+
+    [Fact]
+    public void ConversationHasQuietGapsAndIndividualGlances()
+    {
+        var speakers=Enumerable.Range(0,1500).Select(t=>SocialConversation.Speaker(17,4,t)).ToArray();
+        Assert.Contains(-1,speakers);
+        for(int i=0;i<4;i++)Assert.Contains(i,speakers);
+        var looks=Enumerable.Range(0,500).Select(t=>SocialConversation.LookAngle(7,t)).ToArray();
+        Assert.Contains(looks,x=>Math.Abs(x)>10);
+        Assert.Contains(looks,x=>x==0);
+        Assert.All(looks,x=>Assert.InRange(x,-22f,22f));
+        Assert.NotEqual(SocialConversation.LookAngle(7,50),SocialConversation.LookAngle(8,50));
+    }
+}
+
+public sealed class SocialInteractionIntegrationTests
+{
+    [Fact]
+    public void WalkingGroupExposesBoundedCohesionAndContinuousGoals()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.7f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(0,0,0),1,true,0,bodies));
+        bool walking=false;
+        for(int tick=0;tick<800;tick++)
+        {
+            g.Advance(tick,bodies);
+            foreach(int id in bodies.Keys.ToArray())
+            {
+                if(g.TryVelocity(id,out _,out _))
+                {
+                    walking=true;
+                    Assert.True(g.TryCohesion(id,bodies,out float x,out float z));
+                    Assert.InRange((float)Math.Sqrt(x*x+z*z),0f,.35001f);
+                }
+                if(g.TryGoal(id,tick,out var goal))bodies[id]=new SocialPresence(id,goal,1,true);
+            }
+        }
+        Assert.True(walking);
+    }
+}
+
+public sealed class SocialSpacingTests
+{
+    [Fact]
+    public void ConversationSeatsAreNotAnEvenCircle()
+    {
+        var g=new SocialGroups(14);
+        Assert.True(g.Create(new[]{1,2,3,4},new SpatialPoint(0,0,0),1,false));
+        var radii=new List<float>();
+        for(int id=1;id<=4;id++)
+        {
+            Assert.True(g.TryGoal(id,0,out var p));
+            radii.Add((float)Math.Sqrt(p.X*p.X+p.Z*p.Z));
+        }
+        Assert.True(radii.Max()-radii.Min()>.01f);
+        Assert.All(radii,r=>Assert.InRange(r,.98f,1.14f));
+    }
+}
