@@ -1,17 +1,18 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "MaskyrGeometry.h"
 
 namespace MaskyrPresentationMath::FootPlacement
 {
     // Component-space centimetres. The solver only changes a cosmetic pose.
-    struct Vec { double X=0.,Y=0.,Z=0.; };
-    inline Vec Add(Vec A,Vec B){return {A.X+B.X,A.Y+B.Y,A.Z+B.Z};}
-    inline Vec Sub(Vec A,Vec B){return {A.X-B.X,A.Y-B.Y,A.Z-B.Z};}
-    inline Vec Scale(Vec A,double S){return {A.X*S,A.Y*S,A.Z*S};}
-    inline double Dot(Vec A,Vec B){return A.X*B.X+A.Y*B.Y+A.Z*B.Z;}
-    inline double Length(Vec A){return std::hypot(A.X,A.Y,A.Z);}
-    inline bool Finite(Vec A){return std::isfinite(A.X)&&std::isfinite(A.Y)&&std::isfinite(A.Z);}
+    using MaskyrGeometry::Vec;
+    using MaskyrGeometry::Add;
+    using MaskyrGeometry::Sub;
+    using MaskyrGeometry::Scale;
+    using MaskyrGeometry::Dot;
+    using MaskyrGeometry::Length;
+    using MaskyrGeometry::Finite;
     struct Solution { Vec Knee,Ankle; };
     struct SoleTilt { Vec Axis{0,0,1}; double Radians=0.; };
 
@@ -38,6 +39,25 @@ namespace MaskyrPresentationMath::FootPlacement
         return Result;
     }
 
+    // Adapted from ALS Refactored's TryCalculatePoleVector.
+    // MIT notice: docs/third-party/als-refactored-MIT.txt.
+    inline bool TryPoleVector(Vec A,Vec B,Vec C,Vec& Projection,Vec& Pole)
+    {
+        Projection=A;Pole={};
+        if(!Finite(A)||!Finite(B)||!Finite(C))return false;
+        const Vec AB=Sub(B,A),AC=Sub(C,A);
+        const double ABLength=Length(AB),ACLength=Length(AC);
+        if(!std::isfinite(ABLength)||!std::isfinite(ACLength)||ABLength<1e-4)return false;
+        if(ACLength<1e-4){Pole=Scale(AB,1./ABLength);return true;}
+        const Vec Axis=Scale(AC,1./ACLength);
+        Projection=Add(A,Scale(Axis,Dot(AB,Axis)));
+        const Vec Direction=Sub(B,Projection);
+        const double N=Length(Direction);
+        if(!std::isfinite(N)||N<1e-4)return false;
+        Pole=Scale(Direction,1./N);
+        return true;
+    }
+
     // Preserve both bone lengths and the animated knee's bend plane. Reject
     // unreachable and nearly straight chains rather than stretching the leg.
     inline bool Solve(Vec Hip,Vec Knee,Vec Ankle,Vec Target,Solution& Out)
@@ -48,13 +68,11 @@ namespace MaskyrPresentationMath::FootPlacement
         const double Distance=Length(Reach);
         if(!std::isfinite(Upper+Lower+Distance)||Upper<1e-4||Lower<1e-4||
            Distance<1e-4||Distance>=Upper+Lower-1e-4||Distance<=std::abs(Upper-Lower)+1e-4)return false;
-        const Vec Original=Sub(Ankle,Hip),Bend=Sub(Knee,Hip);
-        const double OriginalLength=Length(Original);
-        if(OriginalLength<1e-4)return false;
-        const Vec OriginalAxis=Scale(Original,1./OriginalLength);
-        if(Length(Sub(Bend,Scale(OriginalAxis,Dot(Bend,OriginalAxis))))<.01*std::min(Upper,Lower))return false;
+        Vec Projection,OriginalPole;
+        if(Length(Sub(Ankle,Hip))<1e-4||!TryPoleVector(Hip,Knee,Ankle,Projection,OriginalPole)||
+           Length(Sub(Knee,Projection))<.01*std::min(Upper,Lower))return false;
         const Vec Axis=Scale(Reach,1./Distance);
-        const Vec Pole=Sub(Bend,Scale(Axis,Dot(Bend,Axis)));
+        const Vec Pole=Sub(OriginalPole,Scale(Axis,Dot(OriginalPole,Axis)));
         const double PoleLength=Length(Pole);
         if(!std::isfinite(PoleLength)||PoleLength<1e-4)return false;
         const double Along=(Upper*Upper-Lower*Lower+Distance*Distance)/(2.*Distance);

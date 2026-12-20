@@ -1,4 +1,6 @@
 #include "MaskyrWorldABI.h"
+#include "MaskyrSurfaceSupport.h"
+#include "MaskyrFootPlacement.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
@@ -31,6 +33,22 @@ bool FMaskyrWorldCollisionTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Hide B"),Maskyr_Visible(2,0),0);
     TestEqual(TEXT("Hidden endpoint"),Maskyr_Line(1,2,-3,3,3,3),1);
     TestEqual(TEXT("Unknown body"),Maskyr_Visible(99,1),-1);
+    return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSurfaceGeometryTest,"Maskyr.Native.SurfaceGeometry",
+    EAutomationTestFlags::ClientContext|EAutomationTestFlags::EngineFilter)
+bool FMaskyrSurfaceGeometryTest::RunTest(const FString& Parameters)
+{
+    namespace Surface=MaskyrSpatial::SurfaceSupport;
+    namespace Foot=MaskyrPresentationMath::FootPlacement;
+    Surface::Projection P;
+    TestTrue(TEXT("Walkable slope projects onto its plane"),Surface::Project({.6,0,.8},{30,0,0},P));
+    TestTrue(TEXT("Projected height follows the slope"),FMath::IsNearlyEqual(P.Height,-22.5,1e-6));
+    TestTrue(TEXT("Continuous slope supports the footprint"),Surface::Accepts(P,-22.5,{.6,0,.8}));
+    TestFalse(TEXT("A discontinuity is rejected"),Surface::Accepts(P,0,{.6,0,.8}));
+    Foot::Vec Projection,Pole;
+    TestTrue(TEXT("Animated chain provides a pole"),Foot::TryPoleVector({0,0,90},{12,0,48},{0,0,8},Projection,Pole));
+    TestFalse(TEXT("Straight chain has no pole"),Foot::TryPoleVector({0,0,90},{0,0,48},{0,0,8},Projection,Pole));
     return true;
 }
 #endif

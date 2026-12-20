@@ -1,4 +1,5 @@
 #include "MaskyrWorldABI.h"
+#include "MaskyrSurfaceSupport.h"
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -158,12 +159,24 @@ namespace
         FCollisionObjectQueryParams Objects;Objects.AddObjectTypesToQuery(ECC_WorldStatic);
         FCollisionQueryParams Params(SCENE_QUERY_STAT(MaskyrSpatialSupport),false,Ignore);
         const FVector Foot=Center-FVector(0,0,HalfHeight);
-        const FVector Offsets[]={FVector::ZeroVector,FVector(30,0,0),FVector(-30,0,0),FVector(0,30,0),FVector(0,-30,0)};
+        using namespace MaskyrSpatial::SurfaceSupport;
+        FHitResult CenterHit;
+        if(!Scene->LineTraceSingleByObjectType(CenterHit,Foot+FVector(0,0,3),Foot-FVector(0,0,4),Objects,Params)||
+           CenterHit.bStartPenetrating)return false;
+        const Vec Normal{CenterHit.ImpactNormal.X,CenterHit.ImpactNormal.Y,CenterHit.ImpactNormal.Z};
+        Projection CenterProjection;
+        if(!Project(Normal,{},CenterProjection)||
+           !Accepts(CenterProjection,CenterHit.ImpactPoint.Z-Foot.Z,Normal))return false;
+        const FVector Offsets[]={FVector(30,0,0),FVector(-30,0,0),FVector(0,30,0),FVector(0,-30,0)};
         for(const auto& Offset:Offsets)
         {
+            Projection P;
+            if(!Project(Normal,{Offset.X,Offset.Y,0},P))return false;
+            const FVector Expected=Foot+Offset+FVector(0,0,P.Height);
             FHitResult Hit;
-            if(!Scene->LineTraceSingleByObjectType(Hit,Foot+Offset+FVector(0,0,3),Foot+Offset-FVector(0,0,4),Objects,Params)||
-               Hit.ImpactNormal.Z<.8||FMath::Abs(Hit.ImpactPoint.Z-Foot.Z)>1.0)return false;
+            if(!Scene->LineTraceSingleByObjectType(Hit,Expected+FVector(0,0,3),Expected-FVector(0,0,4),Objects,Params)||
+               Hit.bStartPenetrating||!Accepts(P,Hit.ImpactPoint.Z-Foot.Z,
+                   {Hit.ImpactNormal.X,Hit.ImpactNormal.Y,Hit.ImpactNormal.Z}))return false;
         }
         return true;
     }
