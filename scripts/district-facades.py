@@ -5,11 +5,18 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=5
+VERSION=6
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
 NORMAL=((0,-1),(0,1),(-1,0),(1,0))
+
+def pediment_height(offset,half_span,pitch):
+    """Height of the lower of two roof planes, adapted from silveray's
+    Town-Medieval-Generator roof.rs (MIT). See third_party notices.
+    """
+    if half_span<=0 or pitch<0 or abs(offset)>half_span:return 0.
+    return min(pitch*(half_span-offset),pitch*(half_span+offset))
 
 def faces(building):
     (x0,z0),(x1,z1)=building["min"],building["max"]
@@ -193,7 +200,9 @@ def plan(data):
                     # Keep frames and shutters clear of entrances and adjacent corners.
                     shutters=floor>0 and (bay+index+floor)%3!=0 and step>2.65
                     extent=1.13 if shutters else .77
-                    area=[u-extent,u+extent,bottom-.18,top+.30]
+                    pediment=(floor>0 and (index+si+floor)%3!=1 and top+.82<height-.35)
+                    if pediment:extent=max(extent,.84)
+                    area=[u-extent,u+extent,bottom-.18,top+(.82 if pediment else .30)]
                     if area[0]<lo+.85 or area[1]>hi-.85 or area[3]>height-.35 or any(intersects(area,hole) for hole in holes+shop_reservations):continue
                     # Keep glazing and shutters away from the stone edges used for traversal.
                     if any(intersects(area,[gu-.5,gu+.5,gh-.22,gh+.10]) for gu,gh in wall_grips):continue
@@ -217,6 +226,23 @@ def plan(data):
                             add([a,c,bottom-.05,top+.03],.15,.18,"Limestone","window-frame")
                         add([u-.77,u+.77,top-.01,top+.13],.15,.19,"Limestone","lintel")
                         add([u-.55,u+.55,top+.13,top+.23],.13,.16,"Sandstone","lintel")
+                    if pediment:
+                        # Two pitched stone cornices form a classical window pediment.
+                        # Bounds include the rotated thickness for opening and route tests.
+                        half,pitch,base=.78,.48,top+.32
+                        for a,c in ((-half,0.),(0.,half)):
+                            za,zc=base+pediment_height(a,half,pitch),base+pediment_height(c,half,pitch)
+                            angle=math.atan2(zc-za,c-a)
+                            length=math.hypot(c-a,zc-za)
+                            du=(length*abs(math.cos(angle))+.085*abs(math.sin(angle)))/2
+                            dz=(length*abs(math.sin(angle))+.085*abs(math.cos(angle)))/2
+                            mid_u=u+(a+c)/2;mid_z=(za+zc)/2
+                            add([mid_u-du,mid_u+du,mid_z-dz,mid_z+dz],.20,.22,"Limestone","pediment-rake")
+                            piece=parts[-1]
+                            piece["size"]=[length,.22,.085] if along_x else [.22,length,.085]
+                            degrees=math.degrees(angle)
+                            piece["rotation"]=[degrees,0,0] if along_x else [0,0,-degrees]
+                        add([u-.085,u+.085,base-.035,base+.14],.24,.25,"Sandstone","pediment-crest")
                     add([u-.81,u+.81,bottom-.16,bottom+.01],.19,.25,"Limestone","sill")
                     add([u-.025,u+.025,bottom+.09,top-.09],.125,.04,"ShutterBrown","mullion")
                     add([u-.51,u+.51,bottom+.75,bottom+.80],.125,.04,"ShutterBrown","mullion")

@@ -48,6 +48,9 @@ jobs:
           node --test scripts/test-solo-snapshot-contract.mjs
           python3 scripts/test-district-batches.py
           python3 scripts/test-district-facades.py
+          python3 scripts/test-renaissance-pediments.py
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-social-gesture.cpp -o "${RUNNER_TEMP}/maskyr-social-gesture"
+          "${RUNNER_TEMP}/maskyr-social-gesture"
           python3 scripts/test-district-lighting.py
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py

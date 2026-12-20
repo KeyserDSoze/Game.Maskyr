@@ -1,5 +1,6 @@
 #include "MaskyrPracticeView.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrSocialGesture.h"
 #include "MaskyrStudyStage.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
@@ -218,7 +219,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
-            if(Snap){V.WallFacing.Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
@@ -453,6 +454,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             Camera->SetFieldOfView(FMath::Lerp(Camera->FieldOfView,75.f-6.f*Cinematic+7.f*Sprint,static_cast<float>(MaskyrPresentationMath::DampingAlpha(FMath::Lerp(10.,4.,static_cast<double>(Sprint)),Dt))));
         }
     TArray<FMaskyrStepRequest> TalkRequests,StepRequests,SwingRequests;
+    // Evaluate audience membership once per frame instead of once per listener.
+    TSet<int32> AudienceSpeakers;
+    if(Running&&VerticalLatest.IsSet())
+        for(const auto& Candidate:VerticalLatest->Bodies)
+            if(FMaskyrAudiencePresentation::Speaker(Candidate,VerticalLatest->Bodies))
+                AudienceSpeakers.Add(Candidate.Id);
     Stage->BeginBodies();
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
@@ -488,22 +495,25 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
-            const bool Speaker=Running&&FMaskyrAudiencePresentation::Speaker(B,VerticalLatest->Bodies);
+            const bool Speaker=AudienceSpeakers.Contains(B.Id);
             bool Listening=false;
             if(Running&&!Speaker)
                 for(const auto& Candidate:VerticalLatest->Bodies)
-                    if(FMaskyrAudiencePresentation::Listens(B,Candidate)&&FMaskyrAudiencePresentation::Speaker(Candidate,VerticalLatest->Bodies))
+                    if(AudienceSpeakers.Contains(Candidate.Id)&&FMaskyrAudiencePresentation::Listens(B,Candidate))
                     {Listening=true;break;}
-            V->SpeakerBlend=FMath::FInterpTo(V->SpeakerBlend,Speaker?1.f:0.f,FMath::Clamp(Dt,0.f,.25f),5.f);
             const bool Social=Running&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
-            V->SocialBlend=FMath::FInterpTo(V->SocialBlend,Social?1.f:0.f,FMath::Max(0.f,Dt),4.f);
-            if(Running&&FMaskyrSocialPresentation::Eligible(B))
+            const float SocialAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(4.,Dt));
+            V->SocialBlend=FMath::Lerp(V->SocialBlend,Social?1.f:0.f,SocialAlpha);
+            const double Activity=Speaker?1.:(V->bConversing&&!V->bWorking?.72:0.);
+            const float Gesture=Social?static_cast<float>(MaskyrPresentationMath::SocialGesture::Sample(
+                static_cast<uint32>(B.Id),FMath::Max(0.,Now-ConnectedAt),Activity*V->SocialBlend,Walking)):0.f;
+            V->GestureBlend=FMath::Lerp(V->GestureBlend,Gesture,
+                static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,Dt)));
+            if(FMath::Abs(V->GestureBlend)>.001f)
             {
-                const double Phase=VerticalLatest->Tick/30.0+V->Elapsed-V->Duration+static_cast<double>(static_cast<uint32>(B.Id)*2654435761u%997u)/113.0;
-                const double Phrase=.5+.5*FMath::Sin(Phase*1.7);
-                const double Gesture=V->SocialBlend*Phrase*Phrase;
-                Pose.GestureSide=(B.Id&1)?1:-1;Pose.GestureArm=-26*Gesture-22*V->SpeakerBlend;Pose.GestureElbow=42*Gesture;
-                Pose.HeadYaw+=7*V->SocialBlend*FMath::Sin(Phase*1.2);
+                Pose.GestureSide=V->GestureBlend>=0.f?1:-1;
+                Pose.GestureArm=-28*FMath::Abs(V->GestureBlend);
+                Pose.GestureElbow=22*FMath::Abs(V->GestureBlend);
             }
             if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump)
             {Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
@@ -559,6 +569,30 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     static_cast<float>(FMaskyrViewControls::LookOffset(V->Rotation.Rotator().Yaw+90.,Controls.Yaw)):0.f;
                 V->HeadYaw=FMath::FInterpTo(V->HeadYaw,Wanted,FMath::Clamp(Dt,0.f,.25f),14.f);
             }
+            else
+            {
+                // Look briefly toward the closest plausible partner, within the neck range.
+                float Wanted=0.f;
+                double Nearest=5.5;
+                const FVector Forward=V->Rotation.RotateVector(FVector(0,1,0));
+                if(Social)
+                    for(const auto& Other:VerticalLatest->Bodies)
+                    {
+                        if(!FMaskyrSocialPresentation::Pair(B,Other)&&
+                           !(Listening&&FMaskyrAudiencePresentation::Listens(B,Other)))continue;
+                        const FVector Delta=Other.Position-B.Position;
+                        const double Distance=FVector2D(Delta.X,Delta.Y).Size();
+                        if(Distance<.1||Distance>=Nearest)continue;
+                        const double Dot=Forward.X*Delta.X+Forward.Y*Delta.Y;
+                        const double Cross=Forward.X*Delta.Y-Forward.Y*Delta.X;
+                        Wanted=FMath::Clamp(static_cast<float>(FMath::RadiansToDegrees(FMath::Atan2(Cross,Dot))),-45.f,45.f);
+                        Nearest=Distance;
+                    }
+                Wanted*=static_cast<float>(MaskyrPresentationMath::SocialGesture::Attention(
+                    static_cast<uint32>(B.Id),FMath::Max(0.,Now-ConnectedAt)));
+                V->HeadYaw=FMath::Lerp(V->HeadYaw,Wanted,static_cast<float>(MaskyrPresentationMath::DampingAlpha(8.,Dt)));
+                Pose.HeadYaw+=V->HeadYaw;
+            }
             const bool bGrounded=Running&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
             const FQuat TargetLean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
             V->TorsoLean=FQuat::Slerp(V->TorsoLean,TargetLean,
@@ -609,7 +643,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->SpeakerBlend*(.72f+.28f*FMath::Sin(static_cast<float>(Now*2.4))),Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->GestureBlend,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }

@@ -2,12 +2,26 @@
 #include "MaskyrPresentationMath.h"
 #include "MaskyrFootPlacement.h"
 #include "MaskyrPoseBlend.h"
+#include "MaskyrSocialGesture.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.SkeletalPose",
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
+    {
+        namespace Gesture=MaskyrPresentationMath::SocialGesture;
+        bool Left=false,Right=false,Rest=false;
+        for(int32 I=0;I<1500;++I)
+        {
+            const double T=I*.01,Still=Gesture::Sample(7,T,1.,false);
+            const double Walk=Gesture::Sample(7,T,1.,true);
+            Left|=Still<-.5;Right|=Still>.5;Rest|=Still==0.;
+            if(FMath::Abs(Walk)>.450001||FMath::Abs(Still)>1.)
+            {AddError(TEXT("Social gesture exceeds its bounds"));break;}
+        }
+        TestTrue(TEXT("Conversational gestures alternate hands with pauses"),Left&&Right&&Rest);
+    }
     {
         namespace Foot=MaskyrPresentationMath::FootPlacement;
         const Foot::Vec Hip{0,0,90},Knee{12,0,48},Ankle{0,0,8},Target{0,0,15};

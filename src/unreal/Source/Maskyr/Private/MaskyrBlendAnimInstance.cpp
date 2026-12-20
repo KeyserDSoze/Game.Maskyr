@@ -315,17 +315,22 @@ void FMaskyrBlendProxy::ApplySpeaker(FPoseContext& Output) const
 {
     const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
     const FReferenceSkeleton& Ref= Bones.GetReferenceSkeleton();
-    // Lift the upper arms gently toward the audience.
-    for(const TCHAR* Name:{TEXT("upperarm_l"),TEXT("upperarm_r")})
+    // Only the gesturing arm moves. Leave a hand with a contact target alone.
+    const int32 Side=Speaker>0.f?1:0;
+    if(HandWeight[Side]>=.001f)return;
+    const TCHAR* Names[2][2]={{TEXT("upperarm_l"),TEXT("lowerarm_l")},
+                              {TEXT("upperarm_r"),TEXT("lowerarm_r")}};
+    const float Angles[2]={-28.f,22.f};
+    for(int32 Link=0;Link<2;++Link)
     {
-        const int32 Mesh=Ref.FindBoneIndex(Name);
+        const int32 Mesh=Ref.FindBoneIndex(Names[Side][Link]);
         if(Mesh==INDEX_NONE)continue;
         const FCompactPoseBoneIndex Compact=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
         if(!Compact.IsValid())continue;
         const FQuat Rest=FAnimationRuntime::GetComponentSpaceTransformRefPose(Ref,Mesh).GetRotation();
         const FVector Axis=Rest.UnrotateVector(FVector::RightVector);
         Output.Pose[Compact].SetRotation((Output.Pose[Compact].GetRotation()*
-            FQuat(Axis,FMath::DegreesToRadians(-28.f*Speaker))).GetNormalized());
+            FQuat(Axis,FMath::DegreesToRadians(Angles[Link]*FMath::Abs(Speaker)))).GetNormalized());
     }
 }
 void FMaskyrBlendProxy::ExtractLocomotion(const FMaskyrClipState& Base,const FMaskyrClipState& Jog,
@@ -394,9 +399,9 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
     if(!TorsoLean.Equals(FQuat::Identity,1e-5f))ApplyTorsoLean(Output);
     if(FootGroundMask)ApplyFootGround(Output);
     else ResetFootLocks();
-    if(HandWeight[0]>=.001f||HandWeight[1]>=.001f)ApplyHandContact(Output);
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
-    if(Speaker>.001f)ApplySpeaker(Output);
+    if(FMath::Abs(Speaker)>.001f)ApplySpeaker(Output);
+    if(HandWeight[0]>=.001f||HandWeight[1]>=.001f)ApplyHandContact(Output);
     return true;
 }
 void FMaskyrBlendProxy::PostUpdate(UAnimInstance* Instance) const

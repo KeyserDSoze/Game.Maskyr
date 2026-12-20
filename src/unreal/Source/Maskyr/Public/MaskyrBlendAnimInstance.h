@@ -106,7 +106,8 @@ public:
         HandWeightRequested[Side]=!Target.ContainsNaN()&&FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;
         if(HandWeightRequested[Side]>0.f)HandTargetRequested[Side]=Target;
     }
-    void SetSpeakerGesture(float Weight){SpeakerRequested=FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;}
+    // Signed weight selects the right or left hand.
+    void SetSpeakerGesture(float Weight){SpeakerRequested=FMath::IsFinite(Weight)?FMath::Clamp(Weight,-1.f,1.f):0.f;}
     // Pins the current clip at a normalized time (used for the server-timed strike telegraph).
     void Scrub(float Normalized){bHold=true;HoldNormalized=Normalized;}
     void Release(){bHold=false;}

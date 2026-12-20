@@ -85,7 +85,7 @@ private:
         MaskyrPresentationMath::HeadingMotion BodyHeading;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
-        float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,SpeakerBlend=0;
+        float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,GestureBlend=0;
         double NextTalk=0;
         bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false,bDoorWalk=false,bStairWalk=false,bRouteJump=false;
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
