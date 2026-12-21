@@ -5,6 +5,8 @@ Everything here is visual only; the authoritative boxes remain the collision con
 import math
 import runpy
 from pathlib import Path
+stairs=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))
+ceiling_faces=runpy.run_path(str(Path(__file__).with_name("district-upper-interiors.py")))["ceiling_faces"]
 
 TONES=runpy.run_path(str(Path(__file__).with_name("district-dressing.py")))["TONES"]
 VERSION=2
@@ -252,7 +254,7 @@ def _room(parts,r,k):
     # A hanging lantern with a real light.
     mid=_aabb(door,n,0,0,4.2,4.2)
     _part(parts,f"{p}_LanternChain",[mid[0],mid[2],H-.35],[.03,.03,.7],"Iron","Cylinder",feature="room")
-    _part(parts,f"{p}_Lantern",[mid[0],mid[2],H-.8],[.36,.36,.36],"PlasterCream","Sphere",feature="interior-light")
+    _part(parts,f"{p}_Lantern",[mid[0],mid[2],H-.8],[.36,.36,.36],"LanternGlass","Sphere",feature="interior-light")
     kind=r["kind"]
     # Painted plaster friezes vary by trade and by building.
     ink=("Terracotta","Sage","Ochre","Terracotta")[kind]
@@ -311,13 +313,14 @@ def _house_interiors(parts,data):
     for k,b in enumerate(x for x in data["buildings"] if x["kind"]=="house"):
         cx=(b["min"][0]+b["max"][0])/2;dz=(b["min"][1]+b["max"][1])/2;p=f"House{k}"
         def box(name,x,z,sx,sz,z0,z1,tone,shape="Cube",feature="house-interior"):
+            if k%2:x=-x
             _part(parts,f"{p}_{name}",[cx+x,dz+z,(z0+z1)/2],[sx,sz,z1-z0],tone,shape,feature=feature)
         # Ground floor
         box("Rug",2.4,-2.4,2.2,1.6,.02,.04,"Terracotta");box("Table",-2.4,2.4,1.6,.9,.78,.86,"Timber")
         for i,(x,z) in enumerate(((-3.0,1.9),(-1.8,1.9),(-3.0,2.9),(-1.8,2.9))):box(f"Stool{i}",x,z,.4,.4,0,.45,"Timber","Cylinder")
         for i,(x,z) in enumerate(((2.8,2.9),(3.0,2.0),(-3.0,-2.8))):box(f"Barrel{i}",x,z,.8,.8,0,.95,"Timber","Cylinder")
         box("Hearth",3.2,-2.9,1.2,.7,0,1.1,"Limestone")
-        box("LanternChain",0,-2.6,.03,.03,2.4,3.0,"Iron","Cylinder");box("Lantern",0,-2.6,.34,.34,2.1,2.44,"PlasterCream","Sphere","interior-light")
+        box("LanternChain",0,-2.6,.03,.03,2.4,3.0,"Iron","Cylinder");box("Lantern",0,-2.6,.34,.34,2.1,2.44,"LanternGlass","Sphere","interior-light")
         # Everyday objects rest on the table and hearth. Each household has a different trade.
         box("TableRunner",-2.4,2.4,1.35,.3,.86,.88,"Sage" if k%2 else "Terracotta")
         box("TableJug",-2.8,2.4,.22,.22,.88,1.18,"Terracotta","Cylinder")
@@ -325,6 +328,8 @@ def _house_interiors(parts,data):
         box("HearthPot",3.2,-2.9,.38,.38,1.1,1.42,"Iron","Cylinder")
         if k%2:
             box("FoldedLinen",-2.35,2.4,.42,.42,.89,1.0,"PlasterCream")
+            box("LinenRoll",-2.75,2.14,.42,.2,.88,1.06,"Sage","Cylinder")
+            box("ThreadSpool",-1.92,2.4,.17,.17,.88,1.1,"Ochre","Cylinder")
             box("Spindle",2.8,2.9,.18,.18,.95,1.25,"Timber","Cylinder")
             box("Thread",2.8,2.9,.25,.25,1.05,1.19,"Ochre","Cylinder")
         else:
@@ -332,8 +337,16 @@ def _house_interiors(parts,data):
             box("LedgerPages",-2.35,2.4,.32,.38,.98,1.01,"PlasterCream")
             box("Cup",3.0,2.0,.2,.2,.95,1.18,"Sage","Cylinder")
         # Upper floor
-        box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber");box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,"Sage");box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
-        box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,"Ochre");box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"PlasterCream","Sphere","interior-light")
+        box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber");box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,"Sage")
+        if k%2:
+            box("Wardrobe",2.7,2.8,1.2,.7,3.04,5.08,"Timber")
+            box("WardrobeCornice",2.7,2.8,1.2,.7,5.08,5.15,"Sandstone")
+            for j,x in enumerate((2.42,2.98)):
+                box(f"WardrobeDoor{j}",x,2.43,.5,.035,3.2,4.98,"Timber")
+                box(f"WardrobeHandle{j}",x,2.40,.07,.045,4.02,4.14,"Iron")
+        else:
+            box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
+        box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,"Ochre");box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"LanternGlass","Sphere","interior-light")
 
 def _rect_minus(rect,hole):
     """Axis-aligned rectangle (x0,x1,z0,z1) minus a hole, as up to four rectangles."""
@@ -415,7 +428,11 @@ def _lofts(parts,data):
         for side,alongx,fixed,lo,hi in (("W",False,x0+.03,z0,z1),("E",False,x1-.03,z0,z1),("S",True,z0+.03,x0,x1),("N",True,z1-.03,x0,x1)):
             _wall_run(parts,f"Loft{k:02d}_Wall{side}",alongx,fixed,lo,hi,cuts[side],fl,ce,.05,"PlasterCream")
             _wall_run(parts,f"Loft{k:02d}_Panel{side}",alongx,fixed+(.03 if side in "WS" else -.03),lo,hi,cuts[side],fl,fl+1.0,.04,"Timber",lintel=False)
-        _part(parts,f"Loft{k:02d}_Ceiling",[(x0+x1)/2,(z0+z1)/2,ce-.02],[x1-x0,z1-z0,.04],"PlasterCream",feature="loft")
+        # Dress only actual slab undersides. A continuous ceiling would close
+        # the stair opening into the next storey.
+        for i,(_,lo,hi) in enumerate(ceiling_faces(l,boxes)):
+            _part(parts,f"Loft{k:02d}_Ceiling{i}",[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,ce-.02],
+                [hi[0]-lo[0],hi[1]-lo[1],.04],"PlasterCream",feature="loft")
         along_x=(x1-x0)>=(z1-z0)
         span=(z1-z0) if along_x else (x1-x0);length=(x1-x0) if along_x else (z1-z0)
         for i in range(int(length//3.0)):
@@ -429,15 +446,14 @@ def _lofts(parts,data):
                 [.25,span,.25] if along_x else [span,.25,.25],"Timber",feature="loft")
         # Floor planks with the stair well left open.
         sx0,sz0=l["stairFrom"];sx1,sz1=l["stairTo"]
-        a=(sx0+n[0]*.9,sz0+n[1]*.9);b=(sx0-n[0]*4.7,sz0-n[1]*4.7)
-        well=(min(a[0],b[0])-(.7 if abs(t[0])>.5 else 0),max(a[0],b[0])+(.7 if abs(t[0])>.5 else 0),
-              min(a[1],b[1])-(.7 if abs(t[1])>.5 else 0),max(a[1],b[1])+(.7 if abs(t[1])>.5 else 0))
+        well=stairs["loft_well"](l)
         for i,r in enumerate(_rect_minus((x0,x1,z0,z1),well)):
             _part(parts,f"Loft{k:02d}_Floor{i}",[(r[0]+r[1])/2,(r[2]+r[3])/2,fl+.015],[r[1]-r[0],r[3]-r[2],.03],"Timber",feature="loft")
         # Rails along the open sides of the well.
         for side,sign in (("A",1),("B",-1)):
-            off=.72*sign
-            p0=(sx0+t[0]*off+n[0]*.9,sz0+t[1]*off+n[1]*.9);p1=(sx1+t[0]*off,sz1+t[1]*off)
+            off=1.30*sign
+            p0=(sx0+t[0]*off+n[0]*.9,sz0+t[1]*off+n[1]*.9)
+            p1=(sx1+t[0]*off-n[0]*.8,sz1+t[1]*off-n[1]*.8)
             mid=((p0[0]+p1[0])/2,(p0[1]+p1[1])/2);ln=math.hypot(p1[0]-p0[0],p1[1]-p0[1])
             _part(parts,f"Loft{k:02d}_Rail{side}",[mid[0],mid[1],fl+.95],[.06 if abs(n[0])<.5 else ln,.06 if abs(n[1])<.5 else ln,.06],"Timber",feature="loft")
             for i in range(int(ln//1.0)+1):
@@ -485,7 +501,7 @@ def _lofts(parts,data):
         for i,f in enumerate((.3,.7)):
             lx=x0+(x1-x0)*(f if along_x else .5);lz=z0+(z1-z0)*(.5 if along_x else f)
             _part(parts,f"Loft{k:02d}_LanternChain{i}",[lx,lz,ce-.35],[.03,.03,.7],"Iron","Cylinder",feature="loft")
-            _part(parts,f"Loft{k:02d}_Lantern{i}",[lx,lz,ce-.8],[.34,.34,.34],"PlasterCream","Sphere",feature="loft-light")
+            _part(parts,f"Loft{k:02d}_Lantern{i}",[lx,lz,ce-.8],[.34,.34,.34],"LanternGlass","Sphere",feature="loft-light")
 
 def _passages(parts,data):
     """Timber-floored, plastered and tiled galleries over the street, with window openings along both sides."""

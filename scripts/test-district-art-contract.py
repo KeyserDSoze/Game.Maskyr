@@ -64,7 +64,7 @@ class ContractTests(unittest.TestCase):
         facade=runpy.run_path(str(ROOT/"scripts/district-facades.py"))
         self.assertIn(f"$e.facadeRevision -ne {facade['VERSION']}",dev)
         self.assertIn('"shopfronts":',dress)
-        self.assertIn("$e.lightingRevision -ne 4",dev)
+        self.assertIn("$e.lightingRevision -ne 5",dev)
         self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),2)
         self.assertIn('"lightingSourceSha256"',dress)
 

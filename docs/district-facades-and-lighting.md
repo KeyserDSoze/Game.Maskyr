@@ -229,3 +229,17 @@ doors identify the different workshops.
 Rebuild graphics with `.\scripts\start-maskyr.ps1 -RebuildGraphics` to see
 the updated stairs, emblems and materials. Review both directions with
 residents and check shaded interiors in the native client. See ADR 0131.
+
+## Local lighting and varied workspaces
+
+Local lanterns now cast shadows on every inhabited floor. Their bounded
+reach and warm glass reduce light spilling through walls. Window recesses
+and fountain water use darker, less reflective finishes.
+
+Repeated trades vary their workstation positions and tools. The two houses
+have different furniture arrangements and upper storage. Floorboards and
+ceiling decoration follow the full stairwell openings.
+
+Rebuild with `.\scripts\start-maskyr.ps1 -RebuildGraphics`. Inspect the
+shaded rooms and plaza in Unreal, and measure frame time with the local
+lights enabled. See ADR 0132.

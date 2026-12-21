@@ -293,7 +293,7 @@ switch($Action){
                $e.streetPavingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-street-paving.py')).Hash){
                 throw 'Invalid street paving evidence'
             }
-            if($e.floorboardRevision -ne 3 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
+            if($e.floorboardRevision -ne 4 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
                $e.floorboardBatches -ne 3 -or
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
                 throw 'Invalid interior floorboard evidence'
@@ -338,7 +338,7 @@ switch($Action){
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 4 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 5 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){

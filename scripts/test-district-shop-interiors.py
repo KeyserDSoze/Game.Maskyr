@@ -46,4 +46,34 @@ class ShopInteriors(unittest.TestCase):
                 self.assertTrue(.45<=v<=.8)
                 self.assertFalse(p["collision"])
 
+    def test_repeated_trades_have_different_working_details(self):
+        signatures={
+            "communal_table":("BreadBoard","WineCarafe"),
+            "preparation_table":("HerbBundle","Alembic"),
+            "cutting_table":("ThreadSpools","Shears"),
+            "pottery_wheel":("ClayBowl","ClayJar"),
+        }
+        parts=PLAN(DATA)
+        seen={kind:set() for kind in signatures}
+        for i,f in enumerate(DATA["shopFixtures"]):
+            kind=f["kind"]
+            if kind not in signatures:continue
+            variant=(f["block"]//4)%2
+            prefix=f"Maskyr_City_ShopFixture{i}_"
+            self.assertTrue(any(p["name"].startswith(prefix) and signatures[kind][variant] in p["name"]
+                                for p in parts),(f["block"],kind))
+            seen[kind].add(variant)
+        self.assertTrue(all(v=={0,1} for v in seen.values()))
+
+    def test_house_workspaces_and_storage_match_collision(self):
+        piazza=runpy.run_path(str(ROOT/"scripts/piazza-dressing.py"))
+        parts=[]
+        piazza["_house_interiors"](parts,DATA)
+        boxes=[DATA["boxes"][i] for i in DATA["houseFurnitureBoxes"]]
+        for name in ("House0_Table","House1_Table","House0_Chest","House1_Wardrobe"):
+            part=next(p for p in parts if p["name"]=="Maskyr_City_"+name)
+            x,z=part["center"][:2];w,d=part["size"][:2]
+            self.assertTrue(any(abs(b["center"][0]-x)<.001 and abs(b["center"][1]-z)<.001 and
+                abs(b["size"][0]-w)<.001 and abs(b["size"][1]-d)<.001 for b in boxes),name)
+
 if __name__=="__main__":unittest.main()

@@ -2,9 +2,9 @@
 
 from pathlib import Path
 import runpy
-flight=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))["flight"]
+stairs=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))
 
-VERSION=3
+VERSION=4
 WIDTH=.38
 LENGTH=2.65
 GAP=.008
@@ -31,22 +31,12 @@ def regions(data):
         rect=(min(p[0] for p in points),max(p[0] for p in points),min(p[1] for p in points),max(p[1] for p in points))
         result[("room",i)]={"rect":rect,"hole":None,"top":.048,"axis":0 if nx else 1}
     for i,l in enumerate(data["lofts"]):
-        x0,z0=l["min"];x1,z1=l["max"];nx,nz=l["normal"];tx,tz=-nz,nx
-        x,z=l["stairFrom"]
-        a=(x+nx*.9,z+nz*.9);b=(x-nx*4.7,z-nz*4.7)
-        well=(min(a[0],b[0])-(.7 if abs(tx)>.5 else 0),max(a[0],b[0])+(.7 if abs(tx)>.5 else 0),
-              min(a[1],b[1])-(.7 if abs(tz)>.5 else 0),max(a[1],b[1])+(.7 if abs(tz)>.5 else 0))
+        x0,z0=l["min"];x1,z1=l["max"];well=stairs["loft_well"](l)
         result[("loft",i)]={"rect":(x0,x1,z0,z1),"hole":well,"top":l["floor"]+.038,
                             "axis":0 if x1-x0>=z1-z0 else 1}
     for floor in data.get("storeys",[]):
-        x0,z0=floor["min"];x1,z1=floor["max"];nx,nz=floor["normal"]
-        tx,tz=-nz,nx
-        a,b=flight(data,floor["surface"])
-        # The slab opening extends 0.4 m beyond the upper end of the ramp.
-        sign=1 if (b[0]-a[0])*nx+(b[1]-a[1])*nz>0 else -1
-        end=(b[0]+nx*sign*.4,b[1]+nz*sign*.4)
-        well=(min(a[0],end[0])-abs(tx)*.7,max(a[0],end[0])+abs(tx)*.7,
-              min(a[1],end[1])-abs(tz)*.7,max(a[1],end[1])+abs(tz)*.7)
+        x0,z0=floor["min"];x1,z1=floor["max"]
+        well=stairs["storey_well"](data,floor)
         result[("storey",floor["surface"])]={"rect":(x0,x1,z0,z1),"hole":well,"top":floor["floor"]+.038,
             "axis":0 if x1-x0>=z1-z0 else 1}
     return result

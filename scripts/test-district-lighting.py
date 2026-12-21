@@ -1,5 +1,6 @@
 """Portable checks for the district lighting presentation."""
 from pathlib import Path
+import ast
 import runpy
 import unittest
 
@@ -32,7 +33,7 @@ class LightingTests(unittest.TestCase):
     def test_presets_use_explicit_lumens_and_scale_with_coverage(self):
         lights=[S["lantern"](kind) for kind in ("loft-light","interior-light","street-light")]
         self.assertTrue(all(light["units"]=="Lumens" for light in lights))
-        self.assertTrue(500<lights[0]["intensity"]<lights[1]["intensity"]<lights[2]["intensity"])
+        self.assertTrue(0<lights[0]["intensity"]<lights[1]["intensity"]<lights[2]["intensity"])
         for light in lights:
             self.assertTrue(0<light["intensity"]<=2500)
             self.assertTrue(0<light["radius"]<=600)
@@ -51,7 +52,7 @@ class LightingTests(unittest.TestCase):
         profile=(root/'src/unreal/Source/Maskyr/Public/MaskyrDaylight.h').read_text()
         self.assertIn('SkyIntensity=.22f',profile)
         dressing=(root/'src/unreal/Editor/dress_vertical.py').read_text()
-        self.assertIn('"Roughness",.9 if tone=="WindowGlass"',dressing)
+        self.assertIn('roughness=.95 if tone=="WindowGlass"',dressing)
         self.assertIn('"Metallic",0.',dressing)
 
     def test_interior_sources_are_below_the_fixture(self):
@@ -61,6 +62,38 @@ class LightingTests(unittest.TestCase):
         self.assertLess(h,2.5-.36/2)
         street=dict(lamp,feature='street-light')
         self.assertEqual(S['source_position'](street),street['center'])
+
+    def test_all_indoor_lights_are_occluded_and_have_limited_reach(self):
+        room=S["lantern"]("interior-light")
+        loft=S["lantern"]("loft-light")
+        self.assertTrue(room["shadows"] and loft["shadows"])
+        self.assertLessEqual(room["radius"],240)
+        self.assertLessEqual(loft["radius"],190)
+        self.assertLessEqual(loft["intensity"],450)
+        self.assertLessEqual(room["intensity"],700)
+
+    def test_window_and_water_finishes_are_muted(self):
+        root=Path(__file__).resolve().parents[1]
+        editor=(root/"src/unreal/Editor/dress_vertical.py").read_text()
+        tones=__import__("runpy").run_path(str(root/"scripts/district-dressing.py"))["TONES"]
+        self.assertLess(tones["Water"][2],.2)
+        self.assertIn('"WindowGlass":(.045,.034,.024)',editor)
+        self.assertIn('GlowStrength",.8',editor)
+
+    def test_timber_and_canonical_surfaces_are_not_pale(self):
+        root=Path(__file__).resolve().parents[1]
+        tree=ast.parse((root/"src/unreal/Editor/dress_vertical.py").read_text())
+        def color(name):
+            return next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign)
+                        and any(isinstance(t,ast.Name) and t.id==name for t in n.targets))
+        wood=color("WOOD_COLOR")
+        self.assertLessEqual(max(wood),.4)
+        self.assertTrue(wood[0]>wood[1]>wood[2])
+        self.assertLess(max(color("CANONICAL_MASONRY")),.65)
+        self.assertLess(max(color("CANONICAL_PAVING")),.65)
+        floor=color("FLOOR_TINT")
+        self.assertLess(max(floor["PiazzaPale"]),.68)
+        self.assertGreater(sum(floor["PiazzaPale"]),sum(floor["PiazzaShade"]))
 
 if __name__=="__main__":
     unittest.main()

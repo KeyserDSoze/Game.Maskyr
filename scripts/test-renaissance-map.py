@@ -102,7 +102,8 @@ class RenaissanceMapTests(unittest.TestCase):
         parts=dressing["plan"](LAYOUT)
         names={p["name"] for p in parts}
         for k,_ in enumerate(LAYOUT["lofts"]):
-            for piece in ("Floor0","Ceiling","WallW_0","Lantern0"):self.assertIn(f"Maskyr_City_Loft{k:02d}_{piece}",names)
+            for piece in ("Floor0","WallW_0","Lantern0"):self.assertIn(f"Maskyr_City_Loft{k:02d}_{piece}",names)
+            self.assertTrue(any(n.startswith(f"Maskyr_City_Loft{k:02d}_Ceiling") for n in names))
             self.assertGreaterEqual(sum(p["name"].startswith(f"Maskyr_City_Loft{k:02d}_F") for p in parts),6,f"furniture in loft {k}")
         self.assertEqual(len([p for p in parts if p["feature"]=="loft-light"]),2*len(LAYOUT["lofts"]))
         for k,_ in enumerate(LAYOUT["passages"]):

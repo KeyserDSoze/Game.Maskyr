@@ -34,21 +34,26 @@ namespace Maskyr.Rules
                     f.Center.Z-f.Size.Z/2,f.Center.Z+f.Size.Z/2,.86f,entry,exit);
             }
             houseFurnitureBoxes=new List<int>();
+            int houseIndex=0;
             foreach(var b in buildings)
             {
                 if(b.Kind!="house")continue;
                 int firstBox=boxes.Count;
                 float x=(b.MinX+b.MaxX)/2,z=(b.MinZ+b.MaxZ)/2;
-                Box(x-3.2f,x-1.6f,z+1.95f,z+2.85f,0,.86f);
-                Top(x-3.2f,x-1.6f,z+1.95f,z+2.85f,.86f,
-                    new SpatialPoint(x-.95f,z+2.4f,0),new SpatialPoint(x-2.2f,z+2.4f,.86f));
+                bool workshop=houseIndex++%2==1;
+                float X(float dx)=>x+(workshop?-dx:dx);
+                void LocalBox(float a,float c,float d,float e,float bottom,float top)=>
+                    Box(Math.Min(X(a),X(c)),Math.Max(X(a),X(c)),z+d,z+e,bottom,top);
+                LocalBox(-3.2f,-1.6f,1.95f,2.85f,0,.86f);
+                Top(Math.Min(X(-3.2f),X(-1.6f)),Math.Max(X(-3.2f),X(-1.6f)),z+1.95f,z+2.85f,.86f,
+                    new SpatialPoint(X(-.95f),z+2.4f,0),new SpatialPoint(X(-2.2f),z+2.4f,.86f));
                 foreach(var (sx,sz) in new[]{(-3f,1.9f),(-1.8f,1.9f),(-3f,2.9f),(-1.8f,2.9f)})
-                    Box(x+sx-.2f,x+sx+.2f,z+sz-.2f,z+sz+.2f,0,.45f);
+                    LocalBox(sx-.2f,sx+.2f,sz-.2f,sz+.2f,0,.45f);
                 foreach(var (sx,sz) in new[]{(2.8f,2.9f),(3f,2f),(-3f,-2.8f)})
-                    Box(x+sx-.4f,x+sx+.4f,z+sz-.4f,z+sz+.4f,0,.95f);
-                Box(x+2.6f,x+3.8f,z-3.25f,z-2.55f,0,1.1f);
-                Box(x-3.05f,x-1.95f,z+1.6f,z+3.6f,3,3.58f);
-                Box(x+2.1f,x+3.3f,z+2.45f,z+3.15f,3,3.55f);
+                    LocalBox(sx-.4f,sx+.4f,sz-.4f,sz+.4f,0,.95f);
+                LocalBox(2.6f,3.8f,-3.25f,-2.55f,0,1.1f);
+                LocalBox(-3.05f,-1.95f,1.6f,3.6f,3,3.58f);
+                LocalBox(2.1f,3.3f,2.45f,3.15f,3,workshop?5.15f:3.55f);
                 for(int i=firstBox;i<boxes.Count;i++)houseFurnitureBoxes.Add(i);
             }
             return fixtures;

@@ -48,6 +48,52 @@ class FloorboardTests(unittest.TestCase):
             self.assertTrue(boards)
             self.assertTrue(all(not F["overlaps"](p["rect"],regions[key]["hole"]) for p in boards))
 
+    def test_floorboards_and_loft_decks_leave_the_full_stair_width_open(self):
+        loft_parts=[]
+        piazza=runpy.run_path(str(ROOT/"scripts/piazza-dressing.py"))
+        piazza["_lofts"](loft_parts,LAYOUT)
+        regions=F["regions"](LAYOUT)
+        for level,items in (("loft",LAYOUT["lofts"]),("storey",LAYOUT["storeys"])):
+            for index,floor in enumerate(items):
+                if level=="loft":
+                    a,b=floor["stairFrom"],floor["stairTo"]
+                else:
+                    link=next(l for l in LAYOUT["links"] if l["to"]==floor["surface"] and l["kind"]=="climb")
+                    a,b=link["path"][1:3]
+                dx,dz=b[0]-a[0],b[1]-a[1]
+                length=(dx*dx+dz*dz)**.5
+                tx,tz=-dz/length,dx/length
+                key=(level,index if level=="loft" else floor["surface"])
+                for fraction in (.2,.5,.8):
+                    for side in (-1.1,0,1.1):
+                        x=a[0]+dx*fraction+tx*side
+                        z=a[1]+dz*fraction+tz*side
+                        probe=(x-.025,x+.025,z-.025,z+.025)
+                        self.assertTrue(F["overlaps"](probe,regions[key]["hole"]),key)
+                        if level=="loft":
+                            for p in loft_parts:
+                                if not p["name"].startswith(f"Maskyr_City_Loft{index:02d}_Floor"):continue
+                                c,s=p["center"],p["size"]
+                                rect=(c[0]-s[0]/2,c[0]+s[0]/2,c[1]-s[1]/2,c[1]+s[1]/2)
+                                self.assertFalse(F["overlaps"](probe,rect),p["name"])
+
+    def test_loft_ceiling_does_not_cover_the_next_stairwell(self):
+        parts=[]
+        runpy.run_path(str(ROOT/"scripts/piazza-dressing.py"))["_lofts"](parts,LAYOUT)
+        regions=F["regions"](LAYOUT)
+        for i,loft in enumerate(LAYOUT["lofts"]):
+            above=next((s for s in LAYOUT["storeys"] if s["block"]==loft["block"]
+                        and abs(s["floor"]-loft["floor"]-3.6)<.01),None)
+            if not above:continue
+            hole=regions[("storey",above["surface"])]["hole"]
+            ceiling=[p for p in parts if p["name"].startswith(f"Maskyr_City_Loft{i:02d}_Ceiling")]
+            self.assertTrue(ceiling)
+            for p in ceiling:
+                c,s=p["center"],p["size"]
+                rect=(c[0]-s[0]/2,c[0]+s[0]/2,c[1]-s[1]/2,c[1]+s[1]/2)
+                inset=(hole[0]+.001,hole[1]-.001,hole[2]+.001,hole[3]-.001)
+                self.assertFalse(F["overlaps"](rect,inset),p["name"])
+
     def test_boards_have_varied_tones_and_are_separated(self):
         boards=[p for p in self.parts if p["level"]=="room" and p["room"]==0]
         self.assertEqual(len({p["tone"] for p in boards}),3)

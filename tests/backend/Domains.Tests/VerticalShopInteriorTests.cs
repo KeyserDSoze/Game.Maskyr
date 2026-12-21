@@ -8,6 +8,22 @@ namespace Game.Maskyr.Domains.Tests;
 public sealed class VerticalShopInteriorTests
 {
     [Fact]
+    public void RepeatedTradesHaveDifferentWorkingLayouts()
+    {
+        var district=VerticalDistrict.CreateV3();
+        string[] primary={"communal_table","preparation_table","loom","pottery_wheel"};
+        foreach(var group in district.Rooms.GroupBy(r=>r.Kind))
+        {
+            var depths=group.Select(room=>
+            {
+                var f=district.ShopFixtures.Single(f=>f.Block==room.Block&&f.Kind==primary[room.Kind]);
+                return -(f.Center.X-room.DoorX)*room.NormalX-(f.Center.Z-room.DoorZ)*room.NormalZ;
+            }).ToArray();
+            Assert.True(depths.Max()-depths.Min()>=.4f);
+        }
+    }
+
+    [Fact]
     public void EveryTradeHasItsOwnFunctionalEquipment()
     {
         var district=VerticalDistrict.CreateV3();

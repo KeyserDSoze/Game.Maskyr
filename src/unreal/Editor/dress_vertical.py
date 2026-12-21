@@ -13,8 +13,8 @@ planner=runpy.run_path(str(source))
 batch_source=root/"scripts/district-batches.py"
 batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
-tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.095,.076,.057),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
-tones.update({"FloorOak":(.55,.36,.22),"FloorOakLight":(.61,.41,.26),"FloorOakDark":(.49,.31,.18)})
+tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.045,.034,.024),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
+tones.update({"FloorOak":(.38,.24,.14),"FloorOakLight":(.44,.29,.17),"FloorOakDark":(.32,.19,.10)})
 floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
 street_source=root/"scripts/district-street-paving.py"
@@ -153,7 +153,9 @@ tools=unreal.AssetToolsHelpers.get_asset_tools()
 materials={}
 pbr_tones={"Limestone","Sandstone","Mortar","Paving","RoofTile","Timber","PiazzaWarm","PiazzaPale","PiazzaShade"}
 # The procedural timber family stretched a blue zigzag over every scaled box; planks read better as warm brown on the masonry PBR set.
-WOOD_COLOR=(.55,.36,.22)
+WOOD_COLOR=(.34,.205,.115)
+CANONICAL_MASONRY=(.60,.49,.37)
+CANONICAL_PAVING=(.57,.54,.47)
 def tone_color(name):return WOOD_COLOR if name=="Timber" else tones[name]
 for name,color in tones.items():
     color=tone_color(name)
@@ -176,8 +178,10 @@ for name,color in tones.items():
     unreal.MaterialEditingLibrary.set_material_instance_parent(m,parent)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",2.)
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    roughness=.32 if name=="LanternGlass" else .9 if name=="WindowGlass" else .22 if name=="Water" else .72 if name=="Iron" else .92 if name=="Timber" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
+    roughness=.38 if name=="LanternGlass" else .95 if name=="WindowGlass" else .38 if name=="Water" else .72 if name=="Iron" else .92 if name=="Timber" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
+    if name=="LanternGlass":
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.8)
     if name not in ("Iron","Water","LanternGlass"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
@@ -200,7 +204,7 @@ for a in canonical:
         if not isinstance(m,unreal.MaterialInstanceConstant):raise RuntimeError("Missing canonical surface instance")
         unreal.MaterialEditingLibrary.set_material_instance_parent(m,district_materials[family])
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
-        tint=(.72,.63,.52) if family=="Masonry" else (.72,.72,.69)
+        tint=CANONICAL_MASONRY if family=="Masonry" else CANONICAL_PAVING
         unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*tint,1))
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.95)
         if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Canonical surface save failed")
@@ -259,7 +263,7 @@ def tinted_kit_material(base_name,palette):
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Kit tint save failed: "+name)
     tinted_cache[key]=m;return m
 tile_bucket=batch_planner["tile_bucket"]
-FLOOR_TINT={"Limestone":(.98,.95,.88),"Sandstone":(.88,.80,.68),"Mortar":(.52,.50,.46),"Paving":(.8,.78,.72),"PiazzaWarm":(.80,.72,.60),"PiazzaPale":(.85,.77,.65),"PiazzaShade":(.76,.69,.59)}
+FLOOR_TINT={"Limestone":(.72,.67,.58),"Sandstone":(.62,.51,.38),"Mortar":(.40,.36,.30),"Paving":(.56,.51,.43),"PiazzaWarm":(.55,.44,.33),"PiazzaPale":(.61,.52,.41),"PiazzaShade":(.47,.39,.30)}
 instances={}
 def instance(tone,size,floor):
     tile=tile_bucket(size);key=(tone,floor,tile)
@@ -275,7 +279,10 @@ def instance(tone,size,floor):
     color=FLOOR_TINT[tone] if floor and tone in FLOOR_TINT else tone_color(tone)
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
     unreal.MaterialEditingLibrary.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(*color,1))
-    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.9 if tone=="WindowGlass" else .9 if floor else .82)
+    roughness=.95 if tone=="WindowGlass" else .38 if tone in ("Water","LanternGlass") else .9 if floor else .82
+    unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
+    if tone=="LanternGlass":
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.8)
     if tone not in ("Iron","Water","LanternGlass"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
