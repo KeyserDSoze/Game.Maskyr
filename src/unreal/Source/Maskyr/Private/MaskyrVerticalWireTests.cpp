@@ -44,6 +44,14 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Opt-in accepts expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
                 TestFalse(TEXT("Expanded rejects ninth look"),FMaskyrVerticalWire::Decode(Expanded.Replace(TEXT("\"appearance\":7"),TEXT("\"appearance\":8")),Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
             }
+            if(Next.State==TEXT("running")&&Next.Bodies.Num()>0)
+            {
+                const FString Clean=Wire.TrimEnd();
+                const FString Cue=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"request\",\"side\":1,\"until\":%d}"),Next.Bodies[0].Id,Next.Tick+30);
+                const FString WithCue=Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT("]}");
+                TestTrue(TEXT("Public stair cue"),FMaskyrVerticalWire::Decode(WithCue,Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestFalse(TEXT("Duplicate stair cue"),FMaskyrVerticalWire::Decode(Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT(",")+Cue+TEXT("]}"),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+            }
             Previous=MoveTemp(Next);First=false;
         }
     }
@@ -64,6 +72,8 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Invalid intent does not increment"),Seq,1);
     TestTrue(TEXT("Social join intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,0,Intent));
     TestTrue(TEXT("Social disengage intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),0,0,Intent));
+    TestTrue(TEXT("Hold stair yield"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("yield"),0,0,Intent));
+    TestFalse(TEXT("Yield cannot target"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("yield"),42,0,Intent));
     TestTrue(TEXT("Interact intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),0,0,Intent));
     TestFalse(TEXT("Interact cannot target"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),42,0,Intent));
     TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));

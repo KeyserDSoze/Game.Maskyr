@@ -55,6 +55,9 @@ internal static class VerticalStudyExport
                 targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
         };
         // Loose objects exist only in solo training; every other room keeps the original eight-field frame.
+        var cues=arena.PublicStairCues();
+        if(cues.Length>0)
+            frame["stairCues"]=cues.Select(c=>new{entityId=c.Entity,kind=c.Kind.ToString().ToLowerInvariant(),side=c.Side,until=c.Until});
         var loose=arena.PublicMovables();
         if(loose.Length>0)
             frame["movables"]=loose.Select(m=>new{id=m.Id,kind=m.Kind.ToString().ToLowerInvariant(),state=m.State.ToString().ToLowerInvariant(),

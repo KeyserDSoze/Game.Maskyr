@@ -3,7 +3,7 @@ import math
 
 VERSION=1
 STEPS=18
-WIDTH=1.28
+WIDTH=2.4
 
 def plan(data):
     if (data.get('version'),data.get('map'))!=(3,'hollow-district-v3'):
@@ -42,8 +42,8 @@ def plan(data):
             posts=[]
             for step in (0,4,8,12,17):
                 t=(step+.5)/STEPS
-                x=a[0]+dx*t+tx*side*.56
-                z=a[1]+dz*t+tz*side*.56
+                x=a[0]+dx*t+tx*side*1.14
+                z=a[1]+dz*t+tz*side*1.14
                 top=rise*(step+1)/STEPS
                 emit(f'{side}_{step}_post','post',(x,z,top+.46),(.065,.065,.92))
                 posts.append((x,z,top))

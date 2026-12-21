@@ -33,7 +33,7 @@ void AMaskyrPracticeView::CancelTraining()
 }
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
+    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();LastStairSpeech.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;

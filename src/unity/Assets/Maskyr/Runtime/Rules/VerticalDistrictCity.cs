@@ -161,7 +161,7 @@ namespace Maskyr.Rules
         private void AddLoft(float x0,float x1,float z0,float z1,float h,FaceFrame f,int blockIndex,float u0)
         {
             float lt=f.Length,depth=f.Depth;
-            const float well0=-.6f,well1=-6.2f,wellWidth=1.4f;
+            const float well0=-.6f,well1=-6.2f,wellWidth=2.5f;
             Add(f.Rect(-lt/2,u0,0,-depth),RoomHeight,LoftFloor);
             Add(f.Rect(u0+wellWidth,lt/2,0,-depth),RoomHeight,LoftFloor);
             Add(f.Rect(u0,u0+wellWidth,0,well0),RoomHeight,LoftFloor);
@@ -216,7 +216,7 @@ namespace Maskyr.Rules
             }
             int surface=loftSurface++;
             surfaces.Add(new WalkSurface(surface,x0+LoftWall,x1-LoftWall,z0+LoftWall,z1-LoftWall,LoftFloor));
-            float su=u0+.7f;
+            float su=u0+1.25f;
             var entry=f.P(su,-1.1f,0);var rise0=f.P(su,-1.5f,0);var rise1=f.P(su,-5.4f,LoftFloor);var exit=f.P(su,-6.6f,LoftFloor);
             var upPath=new[]{entry,rise0,rise1,exit};
             Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.3f,60),null,rise0,rise1);

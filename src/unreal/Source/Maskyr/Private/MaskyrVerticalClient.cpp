@@ -511,12 +511,28 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 static_cast<uint32>(B.Id),FMath::Max(0.,Now-ConnectedAt),Activity*V->SocialBlend,Walking)):0.f;
             V->GestureBlend=FMath::Lerp(V->GestureBlend,Gesture,
                 static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,Dt)));
+            const FMaskyrStairCue* Brush=nullptr;
+            int32 LeanSide=0;
+            if(Running)
+                for(const auto& Cue:VerticalLatest->StairCues)if(Cue.Id==B.Id)
+                {
+                    if(Cue.Kind==TEXT("brush"))Brush=&Cue;
+                    if(Cue.Kind==TEXT("lean"))LeanSide=Cue.Side;
+                    if((Cue.Kind==TEXT("request")||Cue.Kind==TEXT("complaint"))&&
+                       LastStairSpeech.FindRef(Cue.Id)!=Cue.Until&&FVector::DistSquared(Origin,V->Position)<600.*600.)
+                    {
+                        LastStairSpeech.Add(Cue.Id,Cue.Until);
+                        TalkRequests.Add({B.Id,V->Position});
+                    }
+                }
             if(FMath::Abs(V->GestureBlend)>.001f)
             {
                 Pose.GestureSide=V->GestureBlend>=0.f?1:-1;
                 Pose.GestureArm=-28*FMath::Abs(V->GestureBlend);
                 Pose.GestureElbow=22*FMath::Abs(V->GestureBlend);
             }
+            const float HandGesture=Brush?Brush->Side*2.f:V->GestureBlend;
+            if(Brush){Pose.GestureSide=Brush->Side;Pose.GestureArm=-65;Pose.GestureElbow=18;}
             if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump)
             {Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&(B.Motion==TEXT("airborne")||V->bRouteJump)){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
@@ -596,7 +612,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Pose.HeadYaw+=V->HeadYaw;
             }
             const bool bGrounded=Running&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
-            const FQuat TargetLean=bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity;
+            const FQuat TargetLean=(bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity)*
+                FQuat(FVector::ForwardVector,FMath::DegreesToRadians(LeanSide*14.f));
             V->TorsoLean=FQuat::Slerp(V->TorsoLean,TargetLean,
                 static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt))).GetNormalized();
             const FQuat Lean=V->TorsoLean;
@@ -646,7 +663,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,V->GestureBlend,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }
@@ -687,7 +704,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);
     FString Message;
     if(bReviewTraining)Axes=FVector2D(VerticalLatest->Tick<180?1:0,0);
-    const FString Action=Active&&!bReviewTraining?VerticalAction:TEXT("none");
+    const FString Action=Active&&!bReviewTraining?
+        (VerticalAction==TEXT("none")&&PC->IsInputKeyDown(EKeys::LeftControl)?FString(TEXT("yield")):VerticalAction):FString(TEXT("none"));
     const bool Run=bReviewTraining?VerticalLatest->Tick>=90&&VerticalLatest->Tick<180:
         Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
@@ -704,3 +722,19 @@ bool AMaskyrPracticeView::LockedScreenAnchor(FVector& World) const
     return !GetWorld()->LineTraceTestByChannel(GetActorLocation(),World,ECC_Visibility);
 }
 
+
+int32 AMaskyrPracticeView::StairCueHint() const
+{
+    if(!VerticalLatest.IsSet())return 0;
+    const auto& Frame=VerticalLatest.GetValue();
+    const auto* Own=Frame.Bodies.FindByPredicate([&Frame](const auto& B){return B.Id==Frame.OwnId;});
+    if(!Own)return 0;
+    for(const auto& Cue:Frame.StairCues)
+    {
+        if(Cue.Kind!=TEXT("request")&&Cue.Kind!=TEXT("complaint"))continue;
+        const auto* Body=Frame.Bodies.FindByPredicate([&Cue](const auto& B){return B.Id==Cue.Id&&B.bVisible;});
+        if(Body&&FVector::DistSquared(Own->Position,Body->Position)<400.*400.)
+            return Cue.Kind==TEXT("request")?1:2;
+    }
+    return 0;
+}

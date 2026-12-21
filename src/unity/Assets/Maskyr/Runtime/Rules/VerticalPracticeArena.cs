@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -15,7 +15,7 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Interact&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Yield&&
             (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
             (Action==VerticalAction.Traverse?Link>0:Link==0);
     }
@@ -67,6 +67,38 @@ namespace Maskyr.Rules
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
         }
+        private readonly Dictionary<(int,StairCueKind),StairCue> stairCues=new();
+        private readonly Dictionary<(int,StairCueKind),int> lastStairCue=new();
+        public StairCue[] PublicStairCues()=>stairCues.Values.Where(c=>c.Until>Tick&&bodies.TryGetValue(c.Entity,out var b)&&Live(b))
+            .OrderBy(c=>c.Entity).ThenBy(c=>c.Kind).ToArray();
+        private void UpdateStairCues(IReadOnlyList<StairTraveler> traffic)
+        {
+            foreach(var key in stairCues.Where(p=>p.Value.Until<=Tick).Select(p=>p.Key).ToArray())stairCues.Remove(key);
+            void Cue(int id,StairCueKind kind,int side,int duration,int cooldown)
+            {
+                var key=(id,kind);
+                if(cooldown>0&&lastStairCue.TryGetValue(key,out int last)&&Tick-last<cooldown)return;
+                stairCues[key]=new StairCue(id,kind,side,Tick+duration);lastStairCue[key]=Tick;
+            }
+            foreach(var t in traffic)
+            {
+                if(Math.Abs(t.Offset)>.15f)Cue(t.Id,StairCueKind.Lean,Math.Sign(t.Offset)*t.Direction,2,0);
+                if(t.Direction<0)continue;
+                foreach(var d in traffic.Where(d=>d.Flight==t.Flight&&d.Direction<0))
+                {
+                    float distance=d.Progress-t.Progress;
+                    if(distance<-.15f||distance>StairTraffic.RequestDistance)continue;
+                    if(distance<=StairTraffic.BrushDistance&&t.Running)
+                    {
+                        int side=Math.Sign(d.Offset-t.Offset)*t.Direction;
+                        Cue(t.Id,StairCueKind.Brush,side==0?1:side,30,90);
+                        Cue(d.Id,StairCueKind.Complaint,1,55,120);
+                    }
+                    else if(!t.Yielding&&!t.Running&&Math.Abs(t.Offset)<.4f)
+                        Cue(d.Id,StairCueKind.Request,1,55,120);
+                }
+            }
+        }
         private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
         private IReadOnlyDictionary<int,SocialPresence> socialPresence=new Dictionary<int,SocialPresence>();
         private readonly Dictionary<int,int> nextInitiative=new();
@@ -74,12 +106,12 @@ namespace Maskyr.Rules
         {
             public int Ack,Received,ActionReceived;
             public float X,Z;
-            public bool Run;
+            public bool Run,Yield;
             public VerticalAction Action;
             public int Target,Link;
             // A press in the last three airborne ticks can be used once on the next grounded tick.
             public int BufferedJumpUntil=-1;
-            public void Clear(){X=Z=0;Run=false;Action=VerticalAction.None;Target=Link=0;BufferedJumpUntil=-1;}
+            public void Clear(){X=Z=0;Run=Yield=false;Action=VerticalAction.None;Target=Link=0;BufferedJumpUntil=-1;}
         }
         private readonly VerticalDistrict district;
         private readonly ISpatialArenaWorld world;
@@ -305,8 +337,9 @@ namespace Maskyr.Rules
         {
             if(Finished||!intent.Valid||!inputs.TryGetValue(slot,out var input)||!players[slot].Visible||
                intent.Sequence<=input.Ack||(long)intent.Sequence-input.Ack>1024)return false;
-            input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;
-            if((input.Action==VerticalAction.None||intent.Action==VerticalAction.Parry)&&intent.Action!=VerticalAction.None)
+            input.Ack=intent.Sequence;input.Received=Tick;input.X=intent.X;input.Z=intent.Z;input.Run=intent.Run;input.Yield=intent.Action==VerticalAction.Yield;
+            if((input.Action==VerticalAction.None||intent.Action==VerticalAction.Parry)&&
+               intent.Action!=VerticalAction.None&&intent.Action!=VerticalAction.Yield)
             {
                 input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;
                 input.BufferedJumpUntil=intent.Action==VerticalAction.Jump&&players[slot].Motion.State==TraversalState.Airborne
@@ -371,12 +404,26 @@ namespace Maskyr.Rules
             // Freeze observations for this tick so avoidance is independent of update order.
             walkingNeighbors=bodies.Values.Where(b=>Live(b)&&b.Motion.State==TraversalState.Grounded)
                 .OrderBy(b=>b.Id).Select(b=>new SocialNeighbor(b.Id,b.Motion.SurfaceId,b.Motion.Position,b.VelocityX,b.VelocityZ)).ToArray();
+            // Freeze flight traffic before moving anyone. The same side movement
+            // and speed limit apply to residents and players.
+            var stairTraffic=new List<StairTraveler>();
+            foreach(var b in bodies.Values.Where(Live))
+            {
+                bool player=b.Slot>0;
+                bool fresh=player&&Tick-inputs[b.Slot].Received<=8;
+                if(b.Motion.TryStairTraveler(player,fresh&&inputs[b.Slot].Run,fresh&&inputs[b.Slot].Yield,out var traveler))
+                    stairTraffic.Add(traveler);
+            }
+            UpdateStairCues(stairTraffic);
+            var stairDecisions=stairTraffic.ToDictionary(t=>t.Id,t=>StairTraffic.Decide(t,stairTraffic));
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
+                if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
+                    b.Motion.TryShiftStair(stairDecision.Offset);
                 if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Route!=null)b.Route.Step(b.Motion);
@@ -435,12 +482,18 @@ namespace Maskyr.Rules
                 var after=b.Motion.Position;
                 float dx=after.X-before.X,dz=after.Z-before.Z;
                 b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
+                if(b.Motion.OnStair)
+                {
+                    var forward=b.Motion.StairFacing;
+                    b.Speed=Math.Abs(dx*forward.X+dz*forward.Z)*AuthoritativeArena.TickRate;
+                    b.FacingX=forward.X;b.FacingZ=forward.Z;
+                }
                 float length=(float)Math.Sqrt(dx*dx+dz*dz);
                 bool continuous=b.Motion.State==TraversalState.Grounded&&b.Motion.SurfaceId==beforeSurface&&
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
-                if(length>.00001f)
+                if(length>.00001f&&!b.Motion.OnStair)
                 {
                     if(social.Contains(b.Id))TurnSocial(b,dx,dz);
                     else {b.FacingX=dx/length;b.FacingZ=dz/length;}

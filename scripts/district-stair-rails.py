@@ -10,7 +10,7 @@ flight=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))[
 VERSION=1
 STEPS=18
 POSTS=(0,4,8,12,17)
-OFFSET=.56
+OFFSET=1.14
 
 def plan(data):
     if (data.get("version"),data.get("map"))!=(3,"hollow-district-v3"):

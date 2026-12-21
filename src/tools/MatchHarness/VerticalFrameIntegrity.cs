@@ -13,17 +13,20 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
             throw new InvalidDataException("Invalid vertical frame sequence.");
         int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
-        string? common=null;
+        string? common=null,commonCues=null;
         for(int slot=0;slot<4;slot++)
         {
             if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
             using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
             var root=doc.RootElement;
-            if(root.EnumerateObject().Count()!=8||root.GetProperty("version").GetInt32()!=2||
+            if(root.EnumerateObject().Count()!=(root.TryGetProperty("stairCues",out var cues)?9:8)||root.GetProperty("version").GetInt32()!=2||
                 root.GetProperty("map").GetString()!=VerticalDistrict.Id||root.GetProperty("mode").GetString()!=mode||
                 root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
                 root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
                 throw new InvalidDataException("Invalid frame header.");
+            string cueText=cues.ValueKind==JsonValueKind.Undefined?"":cues.GetRawText();
+            if(slot==0)commonCues=cueText;
+            else if(commonCues!=cueText)throw new InvalidDataException("Stair cues differ by recipient.");
             var entities=root.GetProperty("entities");
             var list=entities.EnumerateArray().ToArray();
             if(list.Length!=VerticalStudyRoster.Civilians().Length+4)throw new InvalidDataException("Invalid body count.");
@@ -51,6 +54,21 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 }
             }
             else if(common!=entities.GetRawText())throw new InvalidDataException("Public projection differs by recipient.");
+            if(cues.ValueKind!=JsonValueKind.Undefined)
+            {
+                if(cues.ValueKind!=JsonValueKind.Array||cues.GetArrayLength()>304*4)throw new InvalidDataException("Invalid stair cues.");
+                var seenCues=new HashSet<(int,string?)>();
+                foreach(var cue in cues.EnumerateArray())
+                {
+                    string? kind=cue.GetProperty("kind").GetString();
+                    if(cue.EnumerateObject().Count()!=4||!nextIds.Contains(cue.GetProperty("entityId").GetInt32())||
+                       !seenCues.Add((cue.GetProperty("entityId").GetInt32(),kind))||
+                       kind is not ("request" or "brush" or "complaint" or "lean")||
+                       cue.GetProperty("side").GetInt32() is not (-1 or 1)||
+                       cue.GetProperty("until").GetInt32()<=frame.Tick||cue.GetProperty("until").GetInt32()>frame.Tick+55)
+                        throw new InvalidDataException("Invalid stair cue.");
+                }
+            }
             var self=root.GetProperty("self");
             if(self.EnumerateObject().Count()!=13)throw new InvalidDataException("Invalid private schema.");
             _ = self.GetProperty("social").GetBoolean();

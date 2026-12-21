@@ -49,7 +49,7 @@ class LightingTests(unittest.TestCase):
     def test_sky_fill_and_window_surfaces_limit_blue_reflections(self):
         root=Path(__file__).resolve().parents[1]
         profile=(root/'src/unreal/Source/Maskyr/Public/MaskyrDaylight.h').read_text()
-        self.assertIn('SkyIntensity=.4f',profile)
+        self.assertIn('SkyIntensity=.22f',profile)
         dressing=(root/'src/unreal/Editor/dress_vertical.py').read_text()
         self.assertIn('"Roughness",.9 if tone=="WindowGlass"',dressing)
         self.assertIn('"Metallic",0.',dressing)

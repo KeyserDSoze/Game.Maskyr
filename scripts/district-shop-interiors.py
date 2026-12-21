@@ -97,4 +97,30 @@ def plan(data):
             piece("Flue",0,0,2.15,width*.35,depth*.4,.45,"Sandstone")
         else:
             raise ValueError("Unknown shop fixture: "+kind)
+    # Painted trade emblems sit on the inner entrance wall, beside the door.
+    # Their position follows the room orientation and leaves the stair lane free.
+    for r in data["rooms"]:
+        nx,nz=r["normal"];tx,tz=-nz,nx
+        yaw=90 if nx==1 else 270 if nx==-1 else 180 if nz==1 else 0
+        side=-1 if r["doorU"]>=0 else 1
+        def emblem(tag,u,v,h,w,d,sh,tone,shape="Cube"):
+            u+=side*2.7
+            x=r["door"][0]+tx*u-nx*v
+            z=r["door"][1]+tz*u-nz*v
+            part(parts,f"TradeEmblem{r['block']}_{tag}",[x,z,h],[w,d,sh],tone,shape,
+                 rotation=(0,yaw,0),feature="trade-emblem")
+        emblem("Frame",0,.56,2.1,1.14,.08,1.02,"Timber")
+        emblem("Paint",0,.615,2.1,.98,.035,.86,("Terracotta","Sage","Ochre","Terracotta")[r["kind"]])
+        if r["kind"]==0:
+            emblem("Tankard",0,.65,2.10,.36,.04,.48,"PlasterCream")
+            emblem("TankardHandle",.25,.65,2.13,.14,.04,.24,"PlasterCream")
+        elif r["kind"]==1:
+            emblem("Mortar",0,.65,1.98,.49,.04,.21,"PlasterCream")
+            emblem("MortarPestle",.10,.65,2.25,.09,.04,.32,"PlasterCream")
+        elif r["kind"]==2:
+            emblem("Spindle",0,.65,2.10,.09,.04,.62,"PlasterCream")
+            emblem("SpindleThread",0,.65,2.10,.40,.04,.27,"Terracotta")
+        else:
+            emblem("Vase",0,.65,2.02,.37,.04,.40,"PlasterCream")
+            emblem("VaseNeck",0,.65,2.29,.19,.04,.18,"PlasterCream")
     return parts

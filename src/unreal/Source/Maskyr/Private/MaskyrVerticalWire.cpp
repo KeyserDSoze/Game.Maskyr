@@ -41,8 +41,9 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()<8||O->Values.Num()>9||
-       (O->Values.Num()==9&&!Type(O,TEXT("movables"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))||
+       (O->HasField(TEXT("movables"))&&!Type(O,TEXT("movables"),EJson::Array))||
+       (O->HasField(TEXT("stairCues"))&&!Type(O,TEXT("stairCues"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
        (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3"))||
        !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
        !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
@@ -84,7 +85,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
-    if(O->Values.Num()==9)
+    if(O->HasField(TEXT("movables")))
     {
         const TArray<TSharedPtr<FJsonValue>>* Loose=nullptr;
         if(!O->TryGetArrayField(TEXT("movables"),Loose)||!Loose||Loose->Num()>64)return false;
@@ -98,6 +99,23 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
                !Str(L,TEXT("state"),M.State)||!(M.State==TEXT("resting")||M.State==TEXT("carried")||M.State==TEXT("flying")||M.State==TEXT("broken"))||
                !Pos(L,M.Position)||!Int(L,TEXT("holder"),0,MAX_int32,M.Holder)||(M.State==TEXT("carried")?!Ids.Contains(M.Holder):M.Holder!=0))return false;
             LooseIds.Add(M.Id);F.Movables.Add(MoveTemp(M));
+        }
+    }
+    if(O->HasField(TEXT("stairCues")))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Cues=nullptr;
+        if(!O->TryGetArrayField(TEXT("stairCues"),Cues)||!Cues||Cues->Num()>1216)return false;
+        TSet<FString> Seen;
+        for(const auto& Item:*Cues)
+        {
+            FMaskyrStairCue C;
+            const FObject Obj=Item.IsValid()&&Item->Type==EJson::Object?Item->AsObject():FObject();
+            if(!Obj.IsValid()||Obj->Values.Num()!=4||!Int(Obj,TEXT("entityId"),1,MAX_int32,C.Id)||!Ids.Contains(C.Id)||
+               !Str(Obj,TEXT("kind"),C.Kind)||!(C.Kind==TEXT("request")||C.Kind==TEXT("brush")||C.Kind==TEXT("complaint")||C.Kind==TEXT("lean"))||
+               !Int(Obj,TEXT("side"),-1,1,C.Side)||C.Side==0||!Int(Obj,TEXT("until"),F.Tick+1,F.Tick+55,C.Until))return false;
+            const FString Key=FString::Printf(TEXT("%d:%s"),C.Id,*C.Kind);
+            if(Seen.Contains(Key))return false;
+            Seen.Add(Key);F.StairCues.Add(MoveTemp(C));
         }
     }
     if(Prev&&Prev->OwnId!=0)
@@ -149,7 +167,7 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
        !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
-       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact"))||
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact")||Action==TEXT("yield"))||
        ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
     auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);

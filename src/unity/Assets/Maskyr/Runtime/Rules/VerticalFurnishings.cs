@@ -28,7 +28,7 @@ namespace Maskyr.Rules
             {
                 if(f.Kind!="communal_table")continue;
                 var r=System.Linq.Enumerable.First(rooms,r=>r.Block==f.Block);
-                var entry=new SpatialPoint(f.Center.X+r.NormalX*1.35f,f.Center.Z+r.NormalZ*1.35f,0);
+                var entry=new SpatialPoint(f.Center.X+r.NormalX*2.6f,f.Center.Z+r.NormalZ*2.6f,0);
                 var exit=new SpatialPoint(f.Center.X,f.Center.Z,.86f);
                 Top(f.Center.X-f.Size.X/2,f.Center.X+f.Size.X/2,
                     f.Center.Z-f.Size.Z/2,f.Center.Z+f.Size.Z/2,.86f,entry,exit);

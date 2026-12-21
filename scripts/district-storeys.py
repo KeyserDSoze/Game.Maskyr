@@ -23,9 +23,9 @@ def plan(data):
             z=a[1]+dz*(i+.5)/STEPS
             top=lower+(b[2]-lower)*(i+1)/STEPS
             for feature,center,size in (
-                ("stair-tread",[x,z,top-.035],[step if ux else 1.28,1.28 if ux else step,.07]),
+                ("stair-tread",[x,z,top-.035],[step if ux else 2.4,2.4 if ux else step,.07]),
                 ("stair-riser",[x-ux*step/2,z-uz*step/2,top-.14],
-                    [.035 if ux else 1.28,1.28 if ux else .035,.19])):
+                    [.035 if ux else 2.4,2.4 if ux else .035,.19])):
                 result.append({"name":f"Storey_{floor['surface']}_{i}_{feature}","surface":floor["surface"],
                     "feature":feature,"center":center,"size":size,"shape":"Cube",
                     "tone":"Timber","rotation":[0,0,0],"collision":False})

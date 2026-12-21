@@ -51,7 +51,7 @@ namespace Maskyr.Rules
                         {
                             var points=route.PathFrom(route.Entry);
                             for(int i=1;i<points.Length;i++)
-                                if(SpatialBlockoutWorld.Segment(points[i-1],points[i],padded,.65f,2f))
+                                if(SpatialBlockoutWorld.Segment(points[i-1],points[i],padded,1.3f,2f))
                                 {blocked=true;break;}
                             if(blocked)break;
                         }

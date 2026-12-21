@@ -17,6 +17,11 @@ struct FMaskyrVerticalMovable
     FString Kind,State;
     FVector Position=FVector::ZeroVector;
 };
+struct FMaskyrStairCue
+{
+    int32 Id=0,Side=1,Until=0;
+    FString Kind;
+};
 struct FMaskyrVerticalObservation
 {
     FString Mode,State;
@@ -24,6 +29,7 @@ struct FMaskyrVerticalObservation
     bool bAlive=false,bHunter=false,bSocial=false;
     TArray<FMaskyrVerticalBody> Bodies;
     TArray<FMaskyrVerticalMovable> Movables;
+    TArray<FMaskyrStairCue> StairCues;
 };
 struct FMaskyrTrainingScore
 {

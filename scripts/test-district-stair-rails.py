@@ -34,7 +34,7 @@ class StairRailTests(unittest.TestCase):
                 if p["surface"]!=floor["surface"] or p["feature"]!="base":continue
                 x,z,h=p["center"]
                 across=(x-a[0])*tx+(z-a[1])*tz
-                self.assertAlmostEqual(abs(across),.56,places=5)
+                self.assertAlmostEqual(abs(across),1.14,places=5)
                 along=((x-a[0])*nx+(z-a[1])*nz)/math.dist(a[:2],b[:2])
                 step=min(17,max(0,int(along*18)))
                 top=floor["floor"]-3.6+3.6*(step+1)/18

@@ -37,24 +37,24 @@ namespace Maskyr.Rules
                 switch(r.Kind)
                 {
                     case 0:
-                        Place("communal_table",.55f+offset,4.0f,2.6f,.9f,.86f);
-                        Place("bench",.55f+offset,3.15f,2.5f,.35f,.48f);
-                        Place("bench",.55f+offset,4.85f,2.5f,.35f,.48f);
+                        Place("communal_table",1f+offset,4.4f,2.6f,.9f,.86f);
+                        Place("bench",1f+offset,2.9f,2.5f,.35f,.48f);
+                        Place("bench",1f+offset,5.9f,2.5f,.35f,.48f);
                         Place("tavern_barrel",h-.65f,6.65f,.85f,.85f,.95f);
                         Place("serving_shelf",rearU,8.0f,rearWidth,.7f,1.9f);
                         break;
                     case 1:
                         Place("apothecary_cabinet",rearU,8.0f,rearWidth,.7f,2.55f);
-                        Place("preparation_table",.45f+offset,4.1f,2.2f,.9f,.9f);
+                        Place("preparation_table",1f+offset,4.1f,2.2f,.9f,.9f);
                         Place("herb_rack",h-.48f,4.5f,.65f,2.4f,2.2f);
                         break;
                     case 2:
-                        Place("loom",.5f+offset,4.25f,2.4f,1.25f,2.05f);
+                        Place("loom",1f+offset,4.25f,2.4f,1.25f,2.05f);
                         Place("cloth_rack",rearU,8.0f,rearWidth,.7f,2.15f);
                         Place("cutting_table",h-.65f,6.6f,.85f,1.8f,.9f);
                         break;
                     case 3:
-                        Place("pottery_wheel",.45f+offset,4.1f,1.35f,1.2f,1.05f);
+                        Place("pottery_wheel",1f+offset,4.1f,1.35f,1.2f,1.05f);
                         Place("kiln",h-1.0f,7.65f,1.8f,1.5f,2.6f);
                         Place("drying_rack",-h+2.55f,8.0f,1.5f,.7f,2.15f);
                         break;

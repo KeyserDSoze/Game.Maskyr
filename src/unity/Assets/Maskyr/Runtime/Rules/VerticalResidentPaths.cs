@@ -122,6 +122,88 @@ namespace Maskyr.Rules
         }
     }
 
+    // Interior routes must go around stair openings, partitions and furniture.
+    // Nodes and edges use the same body dimensions as the physical world.
+    internal sealed class VerticalFloorGrid
+    {
+        private static readonly ConditionalWeakTable<VerticalDistrict,Dictionary<int,VerticalFloorGrid>> grids=new();
+        public static VerticalFloorGrid For(VerticalDistrict district,int surface)
+        {
+            var floors=grids.GetValue(district,_=>new Dictionary<int,VerticalFloorGrid>());
+            lock(floors)
+            {
+                if(!floors.TryGetValue(surface,out var grid))floors.Add(surface,grid=new VerticalFloorGrid(district,surface));
+                return grid;
+            }
+        }
+        private const float Step=.5f;
+        private readonly VerticalDistrict district;
+        private readonly WalkSurface floor;
+        private readonly int width,depth;
+        private readonly bool[] open;
+        private readonly SpatialBox[] obstacles,supports;
+        private VerticalFloorGrid(VerticalDistrict district,int surface)
+        {
+            this.district=district;floor=district.Surfaces.First(s=>s.Id==surface);
+            width=(int)Math.Ceiling((floor.MaxX-floor.MinX)/Step)+1;
+            depth=(int)Math.Ceiling((floor.MaxZ-floor.MinZ)/Step)+1;
+            obstacles=district.Boxes.Where(b=>b.Center.Height+b.Size.Height/2>floor.Height+.001f&&
+                b.Center.Height-b.Size.Height/2<floor.Height+SpatialBlockoutWorld.Height&&
+                b.Center.X+b.Size.X/2+.5f>=floor.MinX&&b.Center.X-b.Size.X/2-.5f<=floor.MaxX&&
+                b.Center.Z+b.Size.Z/2+.5f>=floor.MinZ&&b.Center.Z-b.Size.Z/2-.5f<=floor.MaxZ).ToArray();
+            supports=district.Boxes.Where(b=>Math.Abs(b.Center.Height+b.Size.Height/2-floor.Height)<.001f&&
+                b.Center.X+b.Size.X/2>=floor.MinX&&b.Center.X-b.Size.X/2<=floor.MaxX&&
+                b.Center.Z+b.Size.Z/2>=floor.MinZ&&b.Center.Z-b.Size.Z/2<=floor.MaxZ).ToArray();
+            open=new bool[width*depth];
+            for(int i=0;i<open.Length;i++)open[i]=Stand(Point(i));
+        }
+        private SpatialPoint Point(int i)=>new(floor.MinX+i%width*Step,floor.MinZ+i/width*Step,floor.Height);
+        private bool Stand(SpatialPoint p)
+        {
+            const float r=SpatialBlockoutWorld.Radius;
+            return floor.Contains(p)&&SpatialBlockoutWorld.SupportsFootprint(supports,p)&&
+                !obstacles.Any(b=>SpatialBlockoutWorld.Segment(p,p,b,r,SpatialBlockoutWorld.Height));
+        }
+        private bool Clear(SpatialPoint a,SpatialPoint b)
+        {
+            if(obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)))return false;
+            int samples=Math.Max(1,(int)Math.Ceiling(a.Distance(b)/.25f));
+            for(int i=0;i<=samples;i++)if(!Stand(a.Toward(b,(float)i/samples)))return false;
+            return true;
+        }
+        private int Nearest(SpatialPoint p)
+        {
+            int best=-1;float distance=float.MaxValue;
+            int x=(int)Math.Round((p.X-floor.MinX)/Step),z=(int)Math.Round((p.Z-floor.MinZ)/Step);
+            for(int j=Math.Max(0,z-4);j<=Math.Min(depth-1,z+4);j++)
+            for(int i=Math.Max(0,x-4);i<=Math.Min(width-1,x+4);i++)
+            {
+                int cell=j*width+i;if(!open[cell])continue;
+                var q=Point(cell);float d=p.Distance(q);
+                if(d<distance&&Clear(p,q)){distance=d;best=cell;}
+            }
+            return best;
+        }
+        public SpatialPoint[] Path(SpatialPoint from,SpatialPoint goal)
+        {
+            int start=Nearest(from),end=Nearest(goal);
+            if(start<0||end<0)return Array.Empty<SpatialPoint>();
+            var parent=new int[open.Length];Array.Fill(parent,-1);
+            var queue=new Queue<int>();parent[start]=start;queue.Enqueue(start);
+            while(queue.Count>0&&parent[end]<0)
+            {
+                int c=queue.Dequeue(),x=c%width,z=c/width;
+                void Visit(int n){if(open[n]&&parent[n]<0&&Clear(Point(c),Point(n))){parent[n]=c;queue.Enqueue(n);}}
+                if(x>0)Visit(c-1);if(x+1<width)Visit(c+1);
+                if(z>0)Visit(c-width);if(z+1<depth)Visit(c+width);
+            }
+            if(parent[end]<0)return Array.Empty<SpatialPoint>();
+            var result=new List<SpatialPoint>{goal};
+            for(int c=end;;c=parent[c]){result.Add(Point(c));if(c==start)break;}
+            result.Reverse();return result.ToArray();
+        }
+    }
+
     internal sealed class VerticalResidentRoutine
     {
         private readonly VerticalDistrict district;
@@ -155,6 +237,13 @@ namespace Maskyr.Rules
             outward=homeward=Array.Empty<int>();
             var loft=district.Lofts.FirstOrDefault(l=>l.Block==room.Block);
             int target=loft.Surface;
+            // Some residents use the upper floors. Rotate the destination
+            // between visits so the same trade does not always get the same route.
+            if(loft.Surface>0&&(ordinal+cycle)%4==1)
+            {
+                var upper=district.Storeys.Where(s=>s.Block==room.Block).OrderByDescending(s=>s.Floor).ToArray();
+                if(upper.Length>0)target=upper[(ordinal/4+cycle)%upper.Length].Surface;
+            }
             if(room.Kind==4)
             {
                 var door=district.Links.Where(l=>l.From==1&&l.Kind==TraversalKind.Door&&
@@ -192,11 +281,12 @@ namespace Maskyr.Rules
         {
             if(body.Position.Distance(goal)<=.10f)return true;
             var target=goal;
-            if(body.SurfaceId==1)
+            if(body.SurfaceId>0)
             {
                 if(!hasGoal||!groundGoal.Equals(goal))
                 {
-                    ground=VerticalGroundGrid.For(district).Path(body.Position,goal);
+                    ground=body.SurfaceId==1?VerticalGroundGrid.For(district).Path(body.Position,goal):
+                        VerticalFloorGrid.For(district,body.SurfaceId).Path(body.Position,goal);
                     groundGoal=goal;groundIndex=0;hasGoal=true;
                 }
                 if(ground.Length==0){blocked++;return false;}

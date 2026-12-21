@@ -56,6 +56,7 @@ namespace Maskyr.Rules
         public readonly TraversalKind Kind;
         public readonly SpatialPoint Entry,Exit;
         public bool IsStair {get;internal set;}
+        public int StairId {get;internal set;}
         // Unit vector from the wall toward open air for wall climbs; zero for every other link.
         public (float X,float Z) Outward {get;internal set;}
         private readonly SpatialPoint[] via;
@@ -97,6 +98,14 @@ namespace Maskyr.Rules
                    !Contains(link.From,link.Entry)||!Contains(link.To,link.Exit))throw new ArgumentException("Invalid traversal anchors.");
                 links.Add(link.Id,link);
             }
+            // Reverse links share the identity of the ascending flight.
+            var stairs=links.Values.Where(l=>l.IsStair).ToArray();
+            foreach(var up in stairs.Where(l=>l.Exit.Height>l.Entry.Height))
+            {
+                up.StairId=up.Id;
+                foreach(var down in stairs.Where(l=>l.From==up.To&&l.To==up.From&&l.Entry.Equals(up.Exit)&&l.Exit.Equals(up.Entry)))
+                    down.StairId=up.Id;
+            }
         }
         public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
         // Candidate support levels crossed during a descending sweep, highest first.
@@ -133,9 +142,48 @@ namespace Maskyr.Rules
         private JumpArc jump;
         private float jumpVelocityX,jumpVelocityZ;
         private float fallVelocity,velocityX,velocityZ,climbEntryRatio;
+        private int fallNudgeDirection=-1;
         private bool walkingStair;
         private int stairOrigin;
-        private float stairDistance,stairSpeed;
+        private float stairDistance,stairSpeed,stairOffset,stairSideX,stairSideZ;
+        private TraversalLink? stairLink;
+        public float StairOffset=>stairOffset;
+        public bool OnStair=>walkingStair;
+        public (float X,float Z) StairFacing
+        {
+            get
+            {
+                if(!walkingStair||stairLink==null)return (0,0);
+                float x=stairLink.Exit.X-stairLink.Entry.X,z=stairLink.Exit.Z-stairLink.Entry.Z;
+                float length=(float)Math.Sqrt(x*x+z*z);
+                float sign=stairSpeed<-.01f?-1:1;
+                return length>.001f?(sign*x/length,sign*z/length):(0,0);
+            }
+        }
+        public bool TryStairTraveler(bool player,bool running,bool yielding,out StairTraveler traveler)
+        {
+            traveler=default;
+            if(!walkingStair||stairLink==null||stairLink.StairId==0)return false;
+            var l=stairLink;
+            float dx=l.Exit.X-l.Entry.X,dz=l.Exit.Z-l.Entry.Z,len=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(len<.01f)return false;
+            float t=((Position.X-l.Entry.X)*dx+(Position.Z-l.Entry.Z)*dz)/len;
+            int sign=l.Exit.Height>l.Entry.Height?1:-1;
+            traveler=new StairTraveler(entity,l.StairId,sign>0?t:len-t,stairSpeed<-.01f?-sign:sign,stairOffset,player,running,yielding);
+            return true;
+        }
+        // Every actor uses the same bounded, collision-swept sideways movement.
+        public bool TryShiftStair(float target)
+        {
+            if(!walkingStair||State!=TraversalState.Traversing||!float.IsFinite(target))return false;
+            target=Math.Max(-StairTraffic.SideOffset,Math.Min(StairTraffic.SideOffset,target));
+            float delta=Math.Max(-StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,
+                Math.Min(StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,target-stairOffset));
+            if(Math.Abs(delta)<.00001f)return true;
+            var next=new SpatialPoint(Position.X+stairSideX*delta,Position.Z+stairSideZ*delta,Position.Height);
+            if(!world.TrySweep(entity,Position,next))return false;
+            Position=next;stairOffset+=delta;return true;
+        }
         // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
         public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
         private float speedScale=1f;
@@ -212,7 +260,7 @@ namespace Maskyr.Rules
                link.From!=SurfaceId||Position.Distance(link.Entry)>(link.Kind==TraversalKind.Climb?ClimbEntryRadius:
                    link.Kind==TraversalKind.Drop?DropEntryRadius:DefaultEntryRadius)||
                !world.HasSupport(entity,Position))return false;
-            return Begin(link);
+            return link.IsStair?StartStair(link):Begin(link);
         }
         // A jump toward a nearby authored ledge grabs it instead of leaping: only explicit climb links, never free-climb.
         public bool TryGrab(float x,float z,bool running=false)
@@ -252,27 +300,13 @@ namespace Maskyr.Rules
                     if(length<.01f||(dx*x+dz*z)/(length*input)<.7f)continue;
                     float px=Position.X-link.Entry.X,pz=Position.Z-link.Entry.Z;
                     float along=(px*dx+pz*dz)/length,across=Math.Abs(px*dz-pz*dx)/length;
-                    if(along<-.22f||along>Math.Min(.2f,length*.5f)||across>.42f)continue;
+                    if(along<-.22f||along>Math.Min(.2f,length*.5f)||across>StairTraffic.SideOffset)continue;
                     float distance=Position.Distance(link.Entry);
                     if(distance>=nearest)continue;
                     best=link;nearest=distance;
                 }
                 if(best==null)return false;
-                var points=new List<SpatialPoint>{Position};
-                foreach(var p in best.PathFrom(best.Entry).Skip(2))
-                    if(!p.Equals(points[points.Count-1]))points.Add(p);
-                path=points.ToArray();cumulative=new float[path.Length];
-                for(int i=1;i<path.Length;i++)
-                {
-                    float dx=path[i].X-path[i-1].X,dz=path[i].Z-path[i-1].Z;
-                    cumulative[i]=cumulative[i-1]+(float)Math.Sqrt(dx*dx+dz*dz);
-                }
-                if(cumulative.Length<2||cumulative[cumulative.Length-1]<.01f)return false;
-                stairOrigin=SurfaceId;destination=best.To;stairDistance=0;
-                float firstLength=cumulative[1];
-                stairSpeed=firstLength>.001f?Math.Max(0,Math.Min((running?RunSpeed:WalkSpeed)*speedScale,
-                    ((path[1].X-Position.X)*velocityX+(path[1].Z-Position.Z)*velocityZ)/firstLength)):0;
-                walkingStair=true;State=TraversalState.Traversing;Halt();
+                if(!StartStair(best))return false;
             }
             if(State!=TraversalState.Traversing)return false;
             int segment=1;
@@ -309,7 +343,8 @@ namespace Maskyr.Rules
                 float at=forward?Math.Min(end,cumulative[i]):Math.Max(end,cumulative[i-1]);
                 float span=cumulative[i]-cumulative[i-1];
                 if(span<.000001f){stairSpeed=0;return true;}
-                var next=path[i-1].Toward(path[i],(at-cumulative[i-1])/span);
+                var center=path[i-1].Toward(path[i],(at-cumulative[i-1])/span);
+                var next=new SpatialPoint(center.X+stairSideX*stairOffset,center.Z+stairSideZ*stairOffset,center.Height);
                 bool finished=at>=total-.000001f||at<=.000001f;
                 int surface=forward?destination:stairOrigin;
                 if(!map.Bounds.Contains(next)||(finished&&(!map.Contains(surface,next)||!world.HasSupport(entity,next)))||
@@ -317,10 +352,36 @@ namespace Maskyr.Rules
                 Position=next;stairDistance=at;
                 if(finished)
                 {
-                    SurfaceId=surface;State=TraversalState.Grounded;walkingStair=false;Halt();return true;
+                    SurfaceId=surface;State=TraversalState.Grounded;walkingStair=false;stairLink=null;stairOffset=0;Halt();return true;
                 }
             }
             return true;
+        }
+        private bool StartStair(TraversalLink link)
+        {
+            float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,len=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(len<.01f)return false;
+            int sign=link.Exit.Height>link.Entry.Height?1:-1;
+            stairSideX=-dz/len*sign;stairSideZ=dx/len*sign;
+            float offset=(Position.X-link.Entry.X)*stairSideX+(Position.Z-link.Entry.Z)*stairSideZ;
+            if(Math.Abs(offset)>StairTraffic.SideOffset+.001f)return false;
+            var center=new SpatialPoint(Position.X-stairSideX*offset,Position.Z-stairSideZ*offset,Position.Height);
+            var points=new List<SpatialPoint>{center};
+            foreach(var p in link.PathFrom(link.Entry).Skip(2))
+                if(!p.Equals(points[points.Count-1]))points.Add(p);
+            var lengths=new float[points.Count];
+            for(int i=1;i<points.Count;i++)
+            {
+                float x=points[i].X-points[i-1].X,z=points[i].Z-points[i-1].Z;
+                lengths[i]=lengths[i-1]+(float)Math.Sqrt(x*x+z*z);
+            }
+            if(lengths.Length<2||lengths[lengths.Length-1]<.01f)return false;
+            path=points.ToArray();cumulative=lengths;stairOrigin=SurfaceId;destination=link.To;stairDistance=0;
+            stairOffset=offset;stairLink=link;
+            float firstLength=cumulative[1];
+            stairSpeed=firstLength>.001f?Math.Max(0,Math.Min(RunSpeed*speedScale,
+                ((path[1].X-center.X)*velocityX+(path[1].Z-center.Z)*velocityZ)/firstLength)):0;
+            walkingStair=true;State=TraversalState.Traversing;Halt();return true;
         }
         // Walking into a doorway or a bridge mouth crosses it without pressing the traverse key.
         public bool TryAutoDoor(float x,float z)
@@ -500,6 +561,13 @@ namespace Maskyr.Rules
         public TraversalState Step()
         {
             if(State==TraversalState.Airborne)return StepJump();
+            if(walkingStair&&State==TraversalState.Traversing)
+            {
+                float dx=path[path.Length-1].X-path[0].X,dz=path[path.Length-1].Z-path[0].Z;
+                float length=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(length>.01f)TryDriveStair(dx/length,dz/length,false);
+                return State;
+            }
             if(State!=TraversalState.Traversing)return State;
             float start=(float)progress/duration,end=(float)(progress+1)/duration;
             if(activeKind==TraversalKind.Climb){start=ClimbProgress(start,climbEntryRatio);end=ClimbProgress(end,climbEntryRatio);}
@@ -539,17 +607,21 @@ namespace Maskyr.Rules
                 Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
             }
             if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return TryNudgeClear();}
-            Position=next;return true;
+            Position=next;fallNudgeDirection=-1;return true;
         }
         // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
         private static readonly (float X,float Z)[] NudgeDirections={(1,0),(-1,0),(0,1),(0,-1),(.7071f,.7071f),(-.7071f,.7071f),(.7071f,-.7071f),(-.7071f,-.7071f)};
         private bool TryNudgeClear()
         {
-            foreach(var (x,z) in NudgeDirections)
+            // Keep the chosen direction until it is blocked. Restarting at
+            // +X every tick oscillates on furniture beside a wall.
+            for(int attempt=0;attempt<NudgeDirections.Length;attempt++)
             {
+                int index=fallNudgeDirection<0?attempt:(fallNudgeDirection+attempt)%NudgeDirections.Length;
+                var (x,z)=NudgeDirections[index];
                 var next=new SpatialPoint(Position.X+x*.2f,Position.Z+z*.2f,Position.Height);
                 if(!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))continue;
-                Position=next;return true;
+                Position=next;fallNudgeDirection=index;return true;
             }
             return false;
         }

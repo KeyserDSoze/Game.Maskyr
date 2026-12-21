@@ -34,4 +34,31 @@ public sealed class VerticalFrameIntegrityTests
         var modified=new VerticalRoomFrame(0,parsed.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray());
         Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch",8,8).Accept(modified));
     }
+    [Fact]
+    public void StairCuesMustBePublicBoundedAndIdenticalForEveryRecipient()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",17);
+        var roots=sim.Initial.Frames.Select(b=>System.Text.Json.Nodes.JsonNode.Parse(b)!).ToArray();
+        int id=roots[0]["entities"]![0]!["entityId"]!.GetValue<int>();
+        foreach(var root in roots)
+            root["stairCues"]=new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {["entityId"]=id,["kind"]="request",["side"]=1,["until"]=30});
+        byte[][] Encode()=>roots.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray();
+        new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode()));
+        roots[1]["stairCues"]![0]!["side"]=-1;
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
+        foreach(var root in roots)
+        {
+            root["stairCues"]![0]!["side"]=1;
+            root["stairCues"]![0]!["kind"]="hidden-role";
+        }
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
+        foreach(var root in roots)
+        {
+            root["stairCues"]![0]!["kind"]="request";
+            root["stairCues"]!.AsArray().Add(root["stairCues"]![0]!.DeepClone());
+        }
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
+    }
+
 }

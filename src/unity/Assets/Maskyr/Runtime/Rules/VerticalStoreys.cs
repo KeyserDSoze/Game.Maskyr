@@ -63,7 +63,7 @@ namespace Maskyr.Rules
                     // Alternate adjacent lanes. The floor between flights is a
                     // landing that can be crossed with ordinary movement.
                     bool towardFront=i%2==0;
-                    float offset=towardFront?1.8f:0f;
+                    float offset=towardFront?2.7f:0f;
                     var foot=towardFront?
                         new SpatialPoint(loft.StairX1-nx*.8f+tx*offset,loft.StairZ1-nz*.8f+tz*offset,lower):
                         new SpatialPoint(loft.StairX0,loft.StairZ0,lower);
@@ -75,8 +75,8 @@ namespace Maskyr.Rules
                         new SpatialPoint(loft.StairX1-nx*1.6f,loft.StairZ1-nz*1.6f,floor);
                     float extension=towardFront?.4f:-.4f;
                     float rx=rim.X+nx*extension,rz=rim.Z+nz*extension;
-                    float hx0=Math.Min(foot.X,rx)-Math.Abs(tx)*.7f,hx1=Math.Max(foot.X,rx)+Math.Abs(tx)*.7f;
-                    float hz0=Math.Min(foot.Z,rz)-Math.Abs(tz)*.7f,hz1=Math.Max(foot.Z,rz)+Math.Abs(tz)*.7f;
+                    float hx0=Math.Min(foot.X,rx)-Math.Abs(tx)*1.25f,hx1=Math.Max(foot.X,rx)+Math.Abs(tx)*1.25f;
+                    float hz0=Math.Min(foot.Z,rz)-Math.Abs(tz)*1.25f,hz1=Math.Max(foot.Z,rz)+Math.Abs(tz)*1.25f;
                     Box(x0,hx0,z0,z1,floor-slab,floor);
                     Box(hx1,x1,z0,z1,floor-slab,floor);
                     Box(hx0,hx1,z0,hz0,floor-slab,floor);

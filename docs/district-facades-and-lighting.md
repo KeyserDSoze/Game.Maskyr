@@ -213,3 +213,19 @@ Run `python3 scripts/test-district-shop-interiors.py` after regenerating the
 district fixture. Rebuild graphics with
 `.\scripts\start-maskyr.ps1 -RebuildGraphics` to see the changes in Unreal.
 See ADR 0130 for the design and visual review requirements.
+
+## Stair traffic and interior routes
+
+Walk toward an interior stair to enter it. Movement controls ascent and
+descent, including stopping and reversing. Descending travellers have
+priority. Hold **Left Ctrl** to move toward the side, including before
+meeting someone. Running upward triggers a brushing gesture at close range.
+Requests and complaints appear in the HUD with conversation audio.
+
+Residents use the same lateral movement and can visit upper storeys. Interior
+routes avoid furniture, walls and open stairwells. Trade emblems beside the
+doors identify the different workshops.
+
+Rebuild graphics with `.\scripts\start-maskyr.ps1 -RebuildGraphics` to see
+the updated stairs, emblems and materials. Review both directions with
+residents and check shaded interiors in the native client. See ADR 0131.

@@ -38,6 +38,7 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     const FString& DisplayStatus() const{return Status;}
+    int32 StairCueHint() const;
     bool IsVerticalStudy() const{return bVertical;}
     bool IsGameMenu() const{return bGameMenu;}
     bool IsNativeGame() const{return bNativeGame;}
@@ -153,6 +154,7 @@ private:
     void ResetTrainingResult();
     FMaskyrPiazzaLife PiazzaLife;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
+    TMap<int32,int32> LastStairSpeech;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;

@@ -54,6 +54,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | A `build-*` tag fails on CI while the local build passes | Only a full `dotnet build Game.Maskyr.slnx -c Release` compiles every test project. | Run that command before tagging. |
 | A new floor makes the traversal map reject duplicate IDs | Existing facade ledges already occupy surface IDs above 300. | Reserve a separate range and check uniqueness against the exported layout. |
 | xUnit2031 rejects a new test during the build | Assert.Single was called on a Where result. | Use Assert.Single(collection, predicate). |
+| Residents turn back at the top of a stair | Adjacent floor slabs were checked individually, leaving an artificial unsupported seam. | Check the union of coplanar top faces across the body footprint and route around real openings. |
 
 ## PowerShell on this repository
 

@@ -90,8 +90,8 @@ namespace Maskyr.Rules
             // Both decks have an open 2.4 x 2.4m shaft. Landing is beside it.
             foreach(float h in new[]{3f,6f})
             {
-                Box(c-2.6f,0,h-.1f,2.8f,8,.2f);Box(c+2.6f,0,h-.1f,2.8f,8,.2f);
-                Box(c,-2.6f,h-.1f,2.4f,2.8f,.2f);Box(c,2.6f,h-.1f,2.4f,2.8f,.2f);
+                Box(c-2.6f,0,h-.05f,2.8f,8,.1f);Box(c+2.6f,0,h-.05f,2.8f,8,.1f);
+                Box(c,-2.6f,h-.05f,2.4f,2.8f,.1f);Box(c,2.6f,h-.05f,2.4f,2.8f,.1f);
             }
             foreach(var pair in new[]{(ground,0f),(upper,3f),(roof,6f)})
                 surfaces.Add(new WalkSurface(pair.Item1,c-3.5f,c+3.5f,dz-3.5f,dz+3.5f,pair.Item2));
@@ -330,13 +330,47 @@ namespace Maskyr.Rules
         public bool HasSupport(int entity,SpatialPoint point)
         {
             if(!Bounded(point))return false;
-            foreach(var box in district.Boxes)
+            return SupportsFootprint(district.Boxes,point);
+        }
+        // Adjacent slabs can jointly support a body crossing their seam.
+        // Check the union of their top faces without bridging real openings.
+        internal static bool SupportsFootprint(IReadOnlyList<SpatialBox> boxes,SpatialPoint point)
+        {
+            const float epsilon=.001f;
+            float x0=point.X-Radius,x1=point.X+Radius,z0=point.Z-Radius,z1=point.Z+Radius;
+            int count=0;
+            foreach(var box in boxes)
             {
                 var c=box.Center;var s=box.Size;
-                if(Math.Abs(point.Height-(c.Height+s.Height/2))<.001f&&
-                   Math.Abs(point.X-c.X)+Radius<=s.X/2+.001f&&Math.Abs(point.Z-c.Z)+Radius<=s.Z/2+.001f)return true;
+                if(Math.Abs(point.Height-(c.Height+s.Height/2))>=epsilon)continue;
+                if(x0>=c.X-s.X/2-epsilon&&x1<=c.X+s.X/2+epsilon&&
+                   z0>=c.Z-s.Z/2-epsilon&&z1<=c.Z+s.Z/2+epsilon)return true;
+                if(c.X+s.X/2>x0&&c.X-s.X/2<x1&&c.Z+s.Z/2>z0&&c.Z-s.Z/2<z1)count++;
             }
-            return false;
+            if(count<2)return false;
+            var touching=boxes.Where(b=>Math.Abs(point.Height-(b.Center.Height+b.Size.Height/2))<epsilon&&
+                b.Center.X+b.Size.X/2>x0&&b.Center.X-b.Size.X/2<x1&&
+                b.Center.Z+b.Size.Z/2>z0&&b.Center.Z-b.Size.Z/2<z1).ToList();
+            var cuts=new List<float>{x0,x1};
+            foreach(var b in touching)
+            {
+                cuts.Add(Math.Max(x0,b.Center.X-b.Size.X/2));
+                cuts.Add(Math.Min(x1,b.Center.X+b.Size.X/2));
+            }
+            cuts.Sort();
+            for(int i=1;i<cuts.Count;i++)
+            {
+                if(cuts[i]-cuts[i-1]<epsilon)continue;
+                float x=(cuts[i]+cuts[i-1])/2,covered=z0;
+                foreach(var b in touching.Where(b=>x>=b.Center.X-b.Size.X/2-epsilon&&x<=b.Center.X+b.Size.X/2+epsilon)
+                    .OrderBy(b=>b.Center.Z-b.Size.Z/2))
+                {
+                    if(b.Center.Z-b.Size.Z/2>covered+epsilon)break;
+                    covered=Math.Max(covered,b.Center.Z+b.Size.Z/2);
+                }
+                if(covered<z1-epsilon)return false;
+            }
+            return true;
         }
         public void SetVisible(int entity,bool visible)
         {

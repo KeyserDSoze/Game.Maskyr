@@ -29,4 +29,21 @@ class ShopInteriors(unittest.TestCase):
         for detail in ("Trestle","Mug","Jar","Mortar","Warp","Bolt","Wheel","KilnMouth","Bowl"):
             self.assertTrue(any(detail in n for n in names),detail)
 
+    def test_each_trade_has_a_distinct_wall_emblem_clear_of_the_door(self):
+        parts=PLAN(DATA)
+        motifs=("Tankard","Mortar","Spindle","Vase")
+        for room in DATA["rooms"]:
+            prefix=f"Maskyr_City_TradeEmblem{room['block']}_"
+            emblem=[p for p in parts if p["name"].startswith(prefix)]
+            self.assertTrue(any(motifs[room["kind"]] in p["name"] for p in emblem))
+            for p in emblem:
+                dx=p["center"][0]-room["door"][0]
+                dz=p["center"][1]-room["door"][1]
+                nx,nz=room["normal"]
+                u=-nz*dx+nx*dz
+                v=-(nx*dx+nz*dz)
+                self.assertGreater(abs(u),1.3)
+                self.assertTrue(.45<=v<=.8)
+                self.assertFalse(p["collision"])
+
 if __name__=="__main__":unittest.main()
