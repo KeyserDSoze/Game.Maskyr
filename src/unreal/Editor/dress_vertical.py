@@ -38,6 +38,8 @@ gallery_source=root/"scripts/district-gallery-arches.py"
 gallery=runpy.run_path(str(gallery_source))
 classical_source=root/"scripts/district-renaissance-detail.py"
 classical=runpy.run_path(str(classical_source))
+palace_source=root/"scripts/district-palaces.py"
+palaces=runpy.run_path(str(palace_source))
 facade_source=root/"scripts/district-facades.py"
 facades=runpy.run_path(str(facade_source))
 lighting_source=root/"scripts/district-lighting.py"
@@ -58,6 +60,7 @@ boundary_parts=boundary["plan"](data)
 parts=planner["plan"](data)+boundary_parts
 planter_relief_parts=planner["planter_reliefs"]()
 facade_plan=facades["plan"](data)
+palace_parts=palaces["plan"](data)
 floor_parts=floorboards["plan"](data)
 street_parts=street_paving["plan"](data)
 storey_parts=storeys["plan"](data)
@@ -380,7 +383,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -437,6 +440,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "groundInteriorSourceSha256":hashlib.sha256(ground_source.read_bytes()).hexdigest(),"groundInteriorInstances":len(ground_parts),
     "galleryArchSourceSha256":hashlib.sha256(gallery_source.read_bytes()).hexdigest(),
     "galleryArchInstances":len(gallery_parts),
+    "palaceSourceSha256":hashlib.sha256(palace_source.read_bytes()).hexdigest(),"palaceInstances":len(palace_parts),
     "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),
     "classicalBatches":len(detail_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),

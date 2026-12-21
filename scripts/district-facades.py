@@ -5,7 +5,7 @@ These surfaces have no collision. Windows are closed glazing on solid walls.
 """
 import math
 
-VERSION=6
+VERSION=7
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -190,6 +190,53 @@ def plan(data):
                         add([a,c,3.55,3.84],.36,.06,panel,"shop-panel")
                         add([a+.15,c-.15,3.675,3.71],.405,.035,"Sandstone","shop-inlay")
                     add([u-.13,u+.13,3.53,3.86],.38,.10,"Sandstone","shop-medallion","Sphere")
+                    # Carved trade signs sit on the fascia, clear of the doorway.
+                    # Each trade has its own colour and silhouette.
+                    kind=r["kind"]
+                    sign_tone=("Terracotta","Sage","Ochre","PlasterRose")[kind]
+                    for sign in (-1,1):
+                        m=u+sign*.85
+                        add([m-.48,m+.48,3.56,3.82],.415,.055,sign_tone,"trade-profile")
+                        if kind==0:  # Tavern vessels
+                            add([m-.13,m+.10,3.59,3.77],.455,.045,"Limestone","trade-profile")
+                            add([m+.10,m+.20,3.63,3.72],.455,.045,"Limestone","trade-profile")
+                        elif kind==1:  # Apothecary leaves
+                            for d in (-.11,.11):
+                                add([m+d-.06,m+d+.06,3.61,3.78],.455,.045,"Limestone","trade-profile","Sphere")
+                            add([m-.025,m+.025,3.59,3.75],.455,.045,"Limestone","trade-profile")
+                        elif kind==2:  # Textile bobbins
+                            add([m-.045,m+.045,3.59,3.79],.455,.045,"Limestone","trade-profile")
+                            for z in (3.59,3.75):
+                                add([m-.18,m+.18,z,z+.045],.455,.045,"Limestone","trade-profile")
+                        else:  # Pottery vessels
+                            add([m-.16,m+.16,3.61,3.75],.455,.045,"Limestone","trade-profile","Sphere")
+                            add([m-.08,m+.08,3.74,3.79],.455,.045,"Limestone","trade-profile")
+                    # Shallow, framed displays flank the real entrance. Their
+                    # contents follow the trade and remain clear of climb grips.
+                    for sign in (-1,1):
+                        m=u+sign*2.22
+                        display=[m-.40,m+.40,.58,3.25]
+                        if (display[0]<lo+.25 or display[1]>hi-.25 or
+                            any(intersects(display,g) for g in holes+grip_areas)):
+                            continue
+                        shop_reservations.append(display)
+                        add(display,.13,.16,"Timber","shop-display-frame")
+                        add([m-.32,m+.32,.70,3.12],.225,.06,
+                            ("ShutterBrown","Sage","Terracotta","Ochre")[kind],"shop-display")
+                        if kind==0:
+                            for z in (1.0,1.8,2.6):
+                                add([m-.29,m+.29,z,z+.09],.28,.08,"Sandstone","shop-display")
+                        elif kind==1:
+                            for z in (1.1,1.85,2.6):
+                                for d in (-.16,.16):
+                                    add([m+d-.095,m+d+.095,z,z+.34],.29,.10,"PlasterCream","shop-display","Sphere")
+                        elif kind==2:
+                            for d in (-.20,0,.20):
+                                add([m+d-.065,m+d+.065,.79,3.02],.29,.10,
+                                    "PlasterRose" if d else "Ochre","shop-display")
+                        else:
+                            for z in (1.02,1.78,2.54):
+                                add([m-.22,m+.22,z,z+.36],.29,.10,"Terracotta","shop-display","Sphere")
             count=max(1,int((hi-lo)/3.3))
             step=(hi-lo)/count
             for floor,z in enumerate(levels):
@@ -272,6 +319,49 @@ def plan(data):
                             add([a,c,bottom+.02,top-.02],.15,.10,tone,"shutter")
                             for h in (.28,.80,1.30):
                                 add([a+.025,c-.025,bottom+h,bottom+h+.045],.215,.045,"Sandstone" if index%5==0 else tone,"shutter-rail")
+            # Different masonry traditions give the blocks a readable silhouette.
+            # Keep all ornament behind the existing window and grip envelopes.
+            if b["kind"]!="house" and b["street"]==STREET[si]:
+                obstacles=holes+shop_reservations+window_areas+[
+                    [gu-.55,gu+.55,gh-.25,gh+.14] for gu,gh in wall_grips]
+                def profile(rect,depth,thick,tone,feature):
+                    pieces=[rect]
+                    for obstacle in obstacles:
+                        pieces=[p for r in pieces for p in subtract(r,obstacle)
+                            if p[1]-p[0]>.06 and p[3]-p[2]>.06]
+                    for p in pieces:add(p,depth,thick,tone,feature)
+                style=(index+index//4)%4
+                if style==0:
+                    # Deep-jointed ground-storey stonework.
+                    for row in range(7):
+                        z=.48+row*.43
+                        u=lo+.82
+                        while u<hi-.82:
+                            end=min(hi-.82,u+(1.35 if row%2 else 1.8))
+                            profile([u+.025,end-.025,z,z+.37],.085,.10,"Sandstone","rustication")
+                            u=end
+                elif style==1:
+                    # Shallow classical pilasters between the window bays.
+                    for bay in range(1,count):
+                        u=lo+bay*step
+                        for z in levels[1:]:
+                            profile([u-.13,u+.13,z+.17,min(height-.36,z+2.85)],.105,.13,"Limestone","pilaster")
+                            profile([u-.22,u+.22,z+2.70,min(height-.36,z+2.91)],.15,.18,"Sandstone","pilaster-cap")
+                elif style==2:
+                    # Painted sgraffito panels in the spandrels.
+                    for z in levels[1:]:
+                        for bay in range(count):
+                            u=lo+(bay+.5)*step
+                            profile([u-.76,u+.76,z+.12,z+.47],.075,.07,"PlasterRose","sgraffito")
+                            profile([u-.12,u+.12,z+.17,z+.42],.12,.06,"Sandstone","sgraffito-inlay")
+                else:
+                    # Glazed terracotta medallions between the upper windows.
+                    for bay in range(1,count):
+                        u=lo+bay*step
+                        for z in levels[1:]:
+                            if z+1.9<height-.4:
+                                profile([u-.25,u+.25,z+1.35,z+1.85],.13,.14,"Terracotta","terracotta-medallion")
+                                profile([u-.11,u+.11,z+1.49,z+1.71],.20,.10,"Limestone","medallion-inlay")
             # Continuous dressed-stone courses form the grip edges. Break the
             # courses around openings and window surrounds on the same facade.
             for height in sorted({round(h,3) for _,h in wall_grips}):

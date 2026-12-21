@@ -46,6 +46,33 @@ public sealed class VerticalStairWalkingTests
     }
 
     [Fact]
+    public void PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules()
+    {
+        var district=VerticalDistrict.CreateV3();
+        foreach(int number in new[]{1,2})
+        {
+            int ground=number*10+1,upper=number*10+2;
+            var up=Assert.Single(district.Links,l=>l.From==ground&&l.To==upper);
+            var down=Assert.Single(district.Links,l=>l.From==upper&&l.To==ground);
+            Assert.True(up.IsStair);
+            Assert.Equal(up.StairId,down.StairId);
+            var world=new SpatialBlockoutWorld(district);
+            Assert.True(world.Register(1,up.Entry));
+            var body=new TraversalBody(1,district.Map,world,ground,up.Entry);
+            Walk(body,up);
+            Walk(body,down);
+            float x=number==1?-9:9;
+            var vestibule=new SpatialBlockoutWorld(district);
+            var inside=new SpatialPoint(x,20,0);
+            Assert.True(vestibule.Register(2,inside));
+            Assert.False(vestibule.TrySweep(2,inside,new SpatialPoint(x,21.2f,0)));
+            var side=new SpatialPoint(x+1.9f,20,0);
+            Assert.True(vestibule.TrySweep(2,inside,side));
+            Assert.True(vestibule.TrySweep(2,side,new SpatialPoint(x+1.9f,21.05f,0)));
+        }
+    }
+
+    [Fact]
     public void StairsRespondToWalkingStoppingAndReversing()
     {
         var district=VerticalDistrict.CreateV3();

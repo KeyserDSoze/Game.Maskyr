@@ -243,3 +243,12 @@ ceiling decoration follow the full stairwell openings.
 Rebuild with `.\scripts\start-maskyr.ps1 -RebuildGraphics`. Inspect the
 shaded rooms and plaza in Unreal, and measure frame time with the local
 lights enabled. See ADR 0132.
+
+
+## Palace portals and trade fronts
+
+The two piazza residences use screened vestibules and central stone stairs.
+Their portals, painted halls and inlaid floors distinguish them from the
+working shops. Street-facing masonry varies by building, and trade displays
+use distinct colours and forms. The finishes do not change collision.
+See ADR 0133 for the geometry and review checks.

@@ -65,12 +65,12 @@ class ShopInteriors(unittest.TestCase):
             seen[kind].add(variant)
         self.assertTrue(all(v=={0,1} for v in seen.values()))
 
-    def test_house_workspaces_and_storage_match_collision(self):
+    def test_palace_consoles_and_storage_match_collision(self):
         piazza=runpy.run_path(str(ROOT/"scripts/piazza-dressing.py"))
         parts=[]
         piazza["_house_interiors"](parts,DATA)
         boxes=[DATA["boxes"][i] for i in DATA["houseFurnitureBoxes"]]
-        for name in ("House0_Table","House1_Table","House0_Chest","House1_Wardrobe"):
+        for name in ("House0_Console","House1_Console","House0_Chest","House1_Wardrobe"):
             part=next(p for p in parts if p["name"]=="Maskyr_City_"+name)
             x,z=part["center"][:2];w,d=part["size"][:2]
             self.assertTrue(any(abs(b["center"][0]-x)<.001 and abs(b["center"][1]-z)<.001 and

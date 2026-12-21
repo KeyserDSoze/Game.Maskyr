@@ -315,38 +315,45 @@ def _house_interiors(parts,data):
         def box(name,x,z,sx,sz,z0,z1,tone,shape="Cube",feature="house-interior"):
             if k%2:x=-x
             _part(parts,f"{p}_{name}",[cx+x,dz+z,(z0+z1)/2],[sx,sz,z1-z0],tone,shape,feature=feature)
-        # Ground floor
-        box("Rug",2.4,-2.4,2.2,1.6,.02,.04,"Terracotta");box("Table",-2.4,2.4,1.6,.9,.78,.86,"Timber")
-        for i,(x,z) in enumerate(((-3.0,1.9),(-1.8,1.9),(-3.0,2.9),(-1.8,2.9))):box(f"Stool{i}",x,z,.4,.4,0,.45,"Timber","Cylinder")
-        for i,(x,z) in enumerate(((2.8,2.9),(3.0,2.0),(-3.0,-2.8))):box(f"Barrel{i}",x,z,.8,.8,0,.95,"Timber","Cylinder")
+        # The two residences share a plan but have different textile and metal finishes.
+        cloth="Sage" if k%2 else "Terracotta"
+        box("Rug",2.4,-2.4,2.2,1.6,.02,.04,cloth)
+        box("Console",-2.4,2.4,1.6,.9,.78,.86,"Timber")
+        for i,(x,z) in enumerate(((-3.0,1.9),(-1.8,1.9),(-3.0,2.9),(-1.8,2.9))):
+            box(f"Stool{i}",x,z,.4,.4,0,.45,"Timber","Cylinder")
+            box(f"Cushion{i}",x,z,.39,.39,.45,.53,cloth,"Cylinder")
+        for i,(x,z) in enumerate(((2.8,2.9),(3.0,2.0),(-3.0,-2.8))):
+            box(f"UrnBase{i}",x,z,.8,.8,0,.12,"Sandstone","Cylinder")
+            box(f"UrnBody{i}",x,z,.74,.74,.12,.76,"Terracotta","Sphere")
+            box(f"UrnRim{i}",x,z,.49,.49,.72,.95,"Ochre","Cylinder")
         box("Hearth",3.2,-2.9,1.2,.7,0,1.1,"Limestone")
-        box("LanternChain",0,-2.6,.03,.03,2.4,3.0,"Iron","Cylinder");box("Lantern",0,-2.6,.34,.34,2.1,2.44,"LanternGlass","Sphere","interior-light")
-        # Everyday objects rest on the table and hearth. Each household has a different trade.
-        box("TableRunner",-2.4,2.4,1.35,.3,.86,.88,"Sage" if k%2 else "Terracotta")
-        box("TableJug",-2.8,2.4,.22,.22,.88,1.18,"Terracotta","Cylinder")
-        box("TableBowl",-2.05,2.4,.28,.28,.88,.99,"Ochre","Cylinder")
-        box("HearthPot",3.2,-2.9,.38,.38,1.1,1.42,"Iron","Cylinder")
-        if k%2:
-            box("FoldedLinen",-2.35,2.4,.42,.42,.89,1.0,"PlasterCream")
-            box("LinenRoll",-2.75,2.14,.42,.2,.88,1.06,"Sage","Cylinder")
-            box("ThreadSpool",-1.92,2.4,.17,.17,.88,1.1,"Ochre","Cylinder")
-            box("Spindle",2.8,2.9,.18,.18,.95,1.25,"Timber","Cylinder")
-            box("Thread",2.8,2.9,.25,.25,1.05,1.19,"Ochre","Cylinder")
-        else:
-            box("Ledger",-2.35,2.4,.38,.42,.89,.98,"Timber")
-            box("LedgerPages",-2.35,2.4,.32,.38,.98,1.01,"PlasterCream")
-            box("Cup",3.0,2.0,.2,.2,.95,1.18,"Sage","Cylinder")
-        # Upper floor
-        box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber");box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,"Sage")
+        box("HearthOpening",3.2,-3.26,.72,.035,.15,.82,"Mortar")
+        box("HearthMantel",3.2,-2.9,1.24,.74,1.02,1.14,"Sandstone")
+        box("LanternChain",0,-3.35,.03,.03,2.4,3.0,"Iron","Cylinder")
+        box("Lantern",0,-3.35,.34,.34,2.1,2.44,"LanternGlass","Sphere","interior-light")
+        box("Runner",-2.4,2.4,1.35,.3,.86,.88,cloth)
+        box("Book",-2.35,2.4,.42,.42,.89,.98,"Timber")
+        box("Pages",-2.35,2.4,.35,.37,.98,1.02,"PlasterCream")
+        box("Inkstand",-2.85,2.4,.22,.22,.88,1.08,"Iron","Cylinder")
+        # A curtained bed and carved storage furnish the upper hall.
+        box("Bed",-2.5,2.6,1.1,2.0,3.04,3.5,"Timber")
+        box("BedSheet",-2.5,2.6,1.0,1.9,3.5,3.58,cloth)
+        for i,(x,z) in enumerate(((-2.98,1.68),(-2.02,1.68),(-2.98,3.52),(-2.02,3.52))):
+            box(f"BedPost{i}",x,z,.06,.06,3.5,5.55,"Timber","Cylinder")
+            box(f"BedFinial{i}",x,z,.15,.15,5.48,5.63,"Ochre","Sphere")
+        box("Canopy",-2.5,2.6,1.12,2.0,5.53,5.64,cloth)
+        box("Headcloth",-2.5,3.53,1.0,.07,3.7,5.52,cloth)
         if k%2:
             box("Wardrobe",2.7,2.8,1.2,.7,3.04,5.08,"Timber")
             box("WardrobeCornice",2.7,2.8,1.2,.7,5.08,5.15,"Sandstone")
             for j,x in enumerate((2.42,2.98)):
                 box(f"WardrobeDoor{j}",x,2.43,.5,.035,3.2,4.98,"Timber")
-                box(f"WardrobeHandle{j}",x,2.40,.07,.045,4.02,4.14,"Iron")
+                box(f"WardrobeHandle{j}",x,2.40,.07,.045,4.02,4.14,"Ochre")
         else:
             box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
-        box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,"Ochre");box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"LanternGlass","Sphere","interior-light")
+            box("ChestBand",2.7,2.8,1.21,.71,3.41,3.48,"Ochre")
+        box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,cloth)
+        box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"LanternGlass","Sphere","interior-light")
 
 def _rect_minus(rect,hole):
     """Axis-aligned rectangle (x0,x1,z0,z1) minus a hole, as up to four rectangles."""

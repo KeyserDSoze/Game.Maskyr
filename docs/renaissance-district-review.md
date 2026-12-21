@@ -152,3 +152,26 @@ for material balance, clipping and frame time.
 Ground-floor tables, benches, containers and workshop equipment now have collision matching their main volumes. House furniture also occupies space on upper floors. Tables expose climb and drop links, and neutral baskets can be pushed along clear ground. Residents visit rooms, take stairs and cross covered passages on staggered circuits.
 
 Review table climbs, basket contact and wall stops, doorway congestion, stair landings and passage crossings in the native client. Check the density of residents and whether the procedural furniture still leaves sufficient room to move. The managed build alone cannot verify the visual result.
+
+
+## Palace entrances and varied street fronts
+
+The two residences facing the piazza have central stone flights, inlaid
+floors, painted wall panels and curtained beds. Their entrance screens
+require a turn before reaching the stairs. Both sides of the screens are
+passable. The entrances have distinct carved portals and the stairs can be
+walked in either direction.
+
+Street fronts use several masonry treatments, including rustication,
+pilasters, painted panels and terracotta medallions. Tavern, apothecary,
+textile and pottery displays have different colours and contents. These
+finishes are visual only and preserve the authoritative door and grip
+openings.
+
+Run `python3 scripts/test-district-palaces.py` for the portable checks.
+The opt-in presentation workflow also checks the exported geometry against
+the committed fixture and exercises stair walking on the managed world.
+Rebuild graphics with `./scripts/start-maskyr.ps1 -RebuildGraphics` and
+inspect the vestibules, railings, materials, lighting and stair traffic in
+Unreal. Native visual acceptance and frame time remain to be verified.
+See ADR 0133.

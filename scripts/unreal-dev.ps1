@@ -277,14 +277,18 @@ switch($Action){
             if($e.districtMeshAssets -ne 8 -or
                $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
                $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
-               $e.facadeRevision -ne 6 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
-               $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 20 -or
+               $e.facadeRevision -ne 7 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
+               $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 32 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
                $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash -or
                $e.waterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/fountain-water.py')).Hash -or
                $e.batchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-batches.py')).Hash){
                 throw 'Invalid facade or lighting evidence'
+            }
+            if($e.palaceInstances -lt 100 -or
+               $e.palaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-palaces.py')).Hash){
+                throw 'Invalid palace dressing evidence'
             }
             if($e.boundarySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-boundaries.py')).Hash -or
                $e.boundaryParts -lt 100 -or $e.boundaryParts -gt 3000){throw 'Invalid district boundary evidence'}

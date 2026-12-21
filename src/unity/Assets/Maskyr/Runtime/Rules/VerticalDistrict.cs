@@ -76,7 +76,7 @@ namespace Maskyr.Rules
         private static void Box(List<SpatialBox> boxes,float x,float z,float h,float w,float d,float height)=>
             boxes.Add(new SpatialBox(new SpatialPoint(x,z,h),new SpatialPoint(w,d,height)));
         // An enterable two-storey house: ground, upper deck and roof joined by authored doors, hatches and a side climb.
-        private static void AddHouse(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,int number,float c,float dz,bool chimney=false)
+        private static void AddHouse(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,int number,float c,float dz,bool chimney=false,bool palazzo=false)
         {
             void Box(float x,float z,float h,float w,float d,float height)=>VerticalDistrict.Box(boxes,x,z+dz,h,w,d,height);
             // A 1 m masonry stack stands clear of the roof hatch and the climb landing; v2 stays unchanged.
@@ -91,7 +91,16 @@ namespace Maskyr.Rules
             foreach(float h in new[]{3f,6f})
             {
                 Box(c-2.6f,0,h-.05f,2.8f,8,.1f);Box(c+2.6f,0,h-.05f,2.8f,8,.1f);
-                Box(c,-2.6f,h-.05f,2.4f,2.8f,.1f);Box(c,2.6f,h-.05f,2.4f,2.8f,.1f);
+                if(palazzo&&h==3f)
+                {
+                    // The long opening follows the central flight from the entrance hall.
+                    Box(c,-2.9f,h-.05f,2.4f,2.2f,.1f);
+                    Box(c,3.35f,h-.05f,2.4f,1.3f,.1f);
+                }
+                else
+                {
+                    Box(c,-2.6f,h-.05f,2.4f,2.8f,.1f);Box(c,2.6f,h-.05f,2.4f,2.8f,.1f);
+                }
             }
             foreach(var pair in new[]{(ground,0f),(upper,3f),(roof,6f)})
                 surfaces.Add(new WalkSurface(pair.Item1,c-3.5f,c+3.5f,dz-3.5f,dz+3.5f,pair.Item2));
@@ -104,8 +113,18 @@ namespace Maskyr.Rules
             links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,48,P(4.8f,0,6)));
             links.Add(new TraversalLink(key+5,roof,upper,TraversalKind.Hatch,roofLanding,upperLanding,90,P(0,0,6),P(0,0,3)));
             links.Add(new TraversalLink(key+6,upper,roof,TraversalKind.Climb,upperLanding,roofLanding,90,P(0,0,3),P(0,0,6)));
-            links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Hatch,upperLanding,bottom,75,P(0,0,3)));
-            links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,bottom,upperLanding,75,P(0,0,3)));
+            if(palazzo)
+            {
+                var foot=P(number==1?-1.9f:1.9f,-1.95f,0);var start=P(0,-1.8f,0);
+                var rim=P(0,2.05f,3);var landing=P(0,3.3f,3);
+                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,foot,100,rim,start){IsStair=true});
+                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,foot,landing,100,start,rim){IsStair=true});
+            }
+            else
+            {
+                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Hatch,upperLanding,bottom,75,P(0,0,3)));
+                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,bottom,upperLanding,75,P(0,0,3)));
+            }
         }
         public static VerticalDistrict Create()
         {
@@ -137,7 +156,7 @@ namespace Maskyr.Rules
             // Arcade rows sit before the facades; house doors at x=+-9 stay clear.
             foreach(float x in new[]{-15f,-12f,-6f,-3f,3f,6f,12f,15f})
             {Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
-            AddHouse(boxes,surfaces,links,1,-9,23,true);AddHouse(boxes,surfaces,links,2,9,23,true);
+            AddHouse(boxes,surfaces,links,1,-9,23,true,true);AddHouse(boxes,surfaces,links,2,9,23,true,true);
             var buildings=new List<VerticalBuilding>
             {
                 new("house",-13.1f,-4.9f,18.9f,27.1f,6,"NegZ"),new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
@@ -262,6 +281,10 @@ namespace Maskyr.Rules
             var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
             var shops=VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links,out var houseFurnitureBoxes);
             var furniture=VerticalStoreyFurnishings.Build(storeys,boxes,links);
+            // Freestanding stone screens turn the entrance into a short vestibule.
+            // Both sides remain open to the central stairs.
+            foreach(float x in new[]{-9f,9f})
+                boxes.Add(new SpatialBox(new SpatialPoint(x,20.55f,1.2f),new SpatialPoint(1.3f,.24f,2.4f)));
             return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes);
         }
     }
