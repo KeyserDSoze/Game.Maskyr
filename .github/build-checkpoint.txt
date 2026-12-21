@@ -1,1 +1,1 @@
-2026-12-21 #236 managed and Python build checkpoint for f6e42953bfa1d124ebd7803d95d36b7ec8a5e418
+2026-12-21 #237 managed and Python build checkpoint for c88ee725fe8d1e2edd5794f548bc975c65567dad
