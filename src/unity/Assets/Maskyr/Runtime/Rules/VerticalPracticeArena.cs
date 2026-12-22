@@ -224,7 +224,10 @@ namespace Maskyr.Rules
         private void SocialStep()
         {
             if(!movingCrowd)return;
-            var presence=SocialBodies();socialPresence=presence;social.Advance(Tick,presence);
+            var presence=SocialBodies();socialPresence=presence;
+            bool debugMember=social.Contains(players[1].Id);
+            social.Advance(Tick,presence);
+            if(Tick<=10&&debugMember&&!social.Contains(players[1].Id))throw new Exception("Lost in Advance at "+Tick);
             foreach(int slot in OrderedSlots())
             {
                 var input=inputs[slot];var b=players[slot];
@@ -232,7 +235,10 @@ namespace Maskyr.Rules
                 {
                     if(!(bodies.TryGetValue(input.Target,out var target)&&target.Slot==0&&
                          social.TrySubstitute(b.Id,target.Id,presence,SocialLine,Tick)))
+                        {
+                        if(Tick<=10&&social.Contains(b.Id))throw new Exception("Lost toggle "+Tick);
                         social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
+                    }
                     input.Action=VerticalAction.None;input.Target=0;
                 }
             }
@@ -288,7 +294,7 @@ namespace Maskyr.Rules
                 if(b.SocialMotion){b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();}
                 return false;
             }
-            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
+            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){if(Tick<=10)throw new Exception("Lost height "+Tick);social.Remove(b.Id);return false;}
             // Joining opts into the same physical social locomotion as a resident.
             // Fresh movement input takes over immediately. Releasing it resumes
             // following while membership lasts. Other actions disengage first.
@@ -299,7 +305,7 @@ namespace Maskyr.Rules
                 bool action=fresh&&input.Action!=VerticalAction.None&&input.Action!=VerticalAction.Social;
                 if(action||fresh&&input.X*input.X+input.Z*input.Z>.01f)
                 {
-                    if(action)social.Disengage(b.Id,Tick,socialPresence);
+                    if(action){if(Tick<=10)throw new Exception("Lost action "+Tick+" "+input.Action);social.Disengage(b.Id,Tick,socialPresence);}
                     b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();
                     return false;
                 }
@@ -444,7 +450,11 @@ namespace Maskyr.Rules
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
-                if(!Available(b))social.Remove(b.Id);
+                if(!Available(b))
+                {
+                    if(Tick<=10&&b.Slot==1&&social.Contains(b.Id))throw new Exception("Lost unavailable at "+Tick);
+                    social.Remove(b.Id);
+                }
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
                     b.Motion.TryShiftStair(stairDecision.Offset);

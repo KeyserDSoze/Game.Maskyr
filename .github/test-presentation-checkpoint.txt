@@ -1,1 +1,1 @@
-#243 social diagnostics 71146a17268cec5616d4f40c1fc1e4a741743a88
+#243 diagnose membership 497ba905bc2ed51b43a247f102d48d3b12c37782
