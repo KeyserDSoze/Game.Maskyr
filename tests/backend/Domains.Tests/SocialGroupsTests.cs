@@ -356,6 +356,35 @@ public sealed class SocialInteractionIntegrationTests
     }
 
     [Fact]
+    public void BorrowedSeatCanReturnAfterALongVisit()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.7f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false,0,bodies));
+        Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
+        g.Advance(602,bodies);
+        Assert.True(g.Contains(3));
+        g.Disengage(3,603,bodies);
+        Assert.True(g.Contains(2));
+        Assert.False(g.Contains(3));
+    }
+
+    [Fact]
+    public void AnAlreadyBorrowedSeatCannotBeSubstitutedAgain()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,4).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.5f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false,0,bodies));
+        Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
+        Assert.False(g.TrySubstitute(4,3,bodies,(a,b)=>true,2));
+        g.Disengage(3,3,bodies);
+        Assert.True(g.Contains(2));
+        Assert.False(g.Contains(4));
+    }
+
+    [Fact]
     public void WalkingGroupExposesBoundedCohesionAndContinuousGoals()
     {
         var g=new SocialGroups(21);
