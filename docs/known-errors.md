@@ -89,3 +89,10 @@ Mistakes already made in this repository, with the cause and the rule that preve
 - Adding planter reliefs to the main piazza mesh plan exceeded its
   5,000-piece limit. Keep small repeated reliefs in the architectural
   detail batches and retain a separate count in dressing evidence.
+
+## Layered animation source checks
+
+The grounded animation contract still looked for the former single idle and
+previous locomotion clocks after pose layers were introduced. Check the
+per-layer idle clock, matching idle transfer, and phase progression in the
+active layer loop when updating this source contract. See #242.

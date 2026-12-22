@@ -12,9 +12,11 @@ class AirMotionContractTests(unittest.TestCase):
         self.assertIn("Clip==EMaskyrSkeletalClip::Idle",stage)
         self.assertIn("SkinnedClips[static_cast<int32>(EMaskyrSkeletalClip::Idle)]",stage)
         self.assertIn("MaskyrPresentationMath::IdleWeight",proxy)
-        self.assertIn("Advance(Idle,DeltaSeconds,false)",proxy)
-        self.assertIn("ExtractLocomotion(Previous,PreviousFast,PreviousIdle",proxy)
-        self.assertIn("PreviousLocoSpeed=OldLocoSpeed",proxy)
+        self.assertIn("Advance(Layer.Idle,DeltaSeconds,false)",proxy)
+        self.assertIn("ExtractLocomotion(Layer.Base,Layer.Fast,Layer.Idle,Layer.Speed,",proxy)
+        self.assertIn("if(Previous.Idle.Sequence.Get()==Owner->LocoIdle.Get())Fresh.Idle=Previous.Idle",proxy)
+        self.assertIn("if(!Blend.Active(I))continue",proxy)
+        self.assertIn("Layer.Base.Time+DeltaSeconds*Cycles*Layer.Base.Length",proxy)
 
     def test_landing_overlays_locomotion_without_switching_to_land_clip(self):
         stage=read("src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp")

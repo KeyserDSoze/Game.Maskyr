@@ -1,1 +1,1 @@
-#241 focused palace, traversal and presentation verification for b9e72fc8a2b4bdf68e803cb2b5926d7736fb6ca8
+#241 #242 rerun focused checks after contract correction, based on 4274651036440b79d2ee5e8555190a6b38899242
