@@ -187,16 +187,17 @@ public sealed class VerticalDistrictV3Tests
         public bool HasSupport(int entity,SpatialPoint point)=>true;
     }
     [Fact]
-    public void PressingAwayWhileHangingLetsGoAndFallsToTheStreet()
+    public void OnlyExplicitReleaseLetsGoAndFallsToTheStreet()
     {
         var d=VerticalDistrict.CreateV3();var (link,start,nx,nz)=StreetClimb(d);var w=new SpatialBlockoutWorld(d);
         Assert.True(w.Register(1,start));
         var body=new TraversalBody(1,d.Map,w,1,start);
         Assert.True(body.TryGrab(-nx,-nz));
+        Assert.False(body.TryReleaseGrip(),"the initial grab cannot be released immediately");
         for(int i=0;i<20;i++)body.Step();
-        Assert.False(body.TryReleaseGrip(-nx,-nz),"pressing into the wall keeps the grip");
-        Assert.False(body.TryReleaseGrip(0,0));
-        Assert.True(body.TryReleaseGrip(nx,nz));
+        Assert.False(body.TryDrive(nx,nz,false),"directional input cannot release the grip");
+        Assert.Equal(TraversalState.Traversing,body.State);
+        Assert.True(body.TryReleaseGrip());
         Assert.Equal(TraversalState.Interrupted,body.State);
         for(int i=0;i<200&&body.State!=TraversalState.Grounded;i++)body.TryRecoverFall();
         Assert.Equal(TraversalState.Grounded,body.State);Assert.Equal(1,body.SurfaceId);Assert.Equal(0f,body.Position.Height);

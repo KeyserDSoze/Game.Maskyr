@@ -1,1 +1,1 @@
-#253 #254 #255 #256 verify district presentation and traversal
+#254 verify explicit release test contract

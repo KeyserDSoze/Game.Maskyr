@@ -1,1 +1,1 @@
-#254 compile district stairs and traversal
+#254 compile explicit release test contract
