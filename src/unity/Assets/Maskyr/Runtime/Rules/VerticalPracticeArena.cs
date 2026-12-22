@@ -355,6 +355,7 @@ namespace Maskyr.Rules
                 bool moving=SocialSteering.TryVelocity(adjusted.X,adjusted.Z,b.Id,
                     (x,z)=>b.Motion.TryStroll(x,z,profile.Speed,profile.Acceleration,profile.Deceleration));
                 social.ReportSteering(b.Id,Tick,!moving);
+                if(Tick<=10&&!social.Contains(b.Id))throw new Exception("Lost steering at "+Tick+" id "+b.Id);
             }
             return true;
         }
@@ -449,10 +450,10 @@ namespace Maskyr.Rules
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)){if(Tick<=10&&social.Contains(b.Id))throw new Exception("Lost live "+Tick+" id "+b.Id);social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))
                 {
-                    if(Tick<=10&&b.Slot==1&&social.Contains(b.Id))throw new Exception("Lost unavailable at "+Tick);
+                    if(Tick<=10&&social.Contains(b.Id))throw new Exception("Lost unavailable at "+Tick+" id "+b.Id+" slot "+b.Slot+" state "+b.Motion.State+" visible "+b.Visible);
                     social.Remove(b.Id);
                 }
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
