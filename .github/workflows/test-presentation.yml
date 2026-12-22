@@ -20,6 +20,13 @@ jobs:
           dotnet build Game.Maskyr.slnx -c Release
           mkdir -p TestResults/Unreal/vertical
           dotnet run --project src/tools/MatchHarness -c Release --no-build -- --vertical-layout-v3 "$GITHUB_WORKSPACE/TestResults/Unreal/vertical/district.json"
+      - name: Export district fixture for review
+        run: |
+          python3 - <<'PY'
+          import base64,pathlib
+          data=base64.b64encode(pathlib.Path("TestResults/Unreal/vertical/district.json").read_bytes()).decode()
+          for i in range(0,len(data),1200):print("DISTRICT_CHUNK",i,data[i:i+1200])
+          PY
       - name: Verify inhabited floors and traversal on the managed world
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore
