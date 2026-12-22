@@ -1,1 +1,1 @@
-#241 #242 rerun focused checks after contract correction, based on 4274651036440b79d2ee5e8555190a6b38899242
+#241 #242 verify roster and stair correction 7d26858f1d9a4b54653a6e4b57d7cd34f470260e

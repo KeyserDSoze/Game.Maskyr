@@ -571,7 +571,11 @@ namespace Maskyr.Rules
             if(State==TraversalState.Airborne)return StepJump();
             if(walkingStair&&State==TraversalState.Traversing)
             {
-                float dx=path[path.Length-1].X-path[0].X,dz=path[path.Length-1].Z-path[0].Z;
+                // Autonomous traversal follows the current segment at each
+                // landing, including the lateral approach to a central stair.
+                int segment=1;
+                while(segment<path.Length-1&&stairDistance>=cumulative[segment]-.000001f)segment++;
+                float dx=path[segment].X-path[segment-1].X,dz=path[segment].Z-path[segment-1].Z;
                 float length=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(length>.01f)TryDriveStair(dx/length,dz/length,false);
                 return State;

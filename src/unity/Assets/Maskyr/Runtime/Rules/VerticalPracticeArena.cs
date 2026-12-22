@@ -204,8 +204,8 @@ namespace Maskyr.Rules
             int group=0;
             foreach(var ordinals in district.Roster.Groups)
             {
-                var members=ordinals.Select(i=>civilianBodies[i]).ToArray();
-                if(members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
+                var members=ordinals.Select(i=>civilianBodies[i]).Where(b=>b.Household==null).ToArray();
+                if(members.Length>=2&&members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
                 {
                     var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
                     if(members.All(b=>b.Motion.Position.Distance(center)<4))

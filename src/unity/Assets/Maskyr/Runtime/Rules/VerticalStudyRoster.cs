@@ -64,7 +64,7 @@ namespace Maskyr.Rules
                     points[groups[g][i]]=new SpatialPoint(centers[g].X+(i%2==0?-.8f:.8f),
                         centers[g].Z+(groups[g].Length==2?0:i<2?-.8f:.8f),0);
             points[0]=new SpatialPoint(-10,-7,0);points[12]=new SpatialPoint(10,-7,0);
-            points[11]=new SpatialPoint(-7.4f,26.4f,3);points[19]=new SpatialPoint(7.4f,26.4f,3);
+            points[11]=new SpatialPoint(-20,-19,0);points[19]=new SpatialPoint(20,-19,0);
             points[20]=new SpatialPoint(-8,-16,0);points[21]=new SpatialPoint(8,-16,0);
             points[22]=new SpatialPoint(-24,-8,0);points[23]=new SpatialPoint(24,-8,0);
             return points;
@@ -85,6 +85,7 @@ namespace Maskyr.Rules
                         centers[g].Z+radius*(float)Math.Sin(angle),0);
                 }
             points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
+            points[11]=new SpatialPoint(-7.4f,26.4f,3);points[19]=new SpatialPoint(7.4f,26.4f,3);
             
             // The speaker stands on the existing climbable crate platform.
             // Listeners remain on the street and face the speaker.

@@ -119,6 +119,20 @@ public sealed class VerticalPalaceHouseholdTests
     }
 
     [Fact]
+    public void PalaceRosterSpawnsResidentsOnTheirAssignedFloors()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(d);
+        foreach(var home in homes.Palaces)
+        {
+            var p=d.Roster.Civilians[home.NobleOrdinal];
+            Assert.True(d.Map.Contains(home.Upper,p));
+            Assert.Contains(d.Roster.SceneMembers,s=>s.Ordinal==home.NobleOrdinal&&s.Surface==home.Upper);
+        }
+        Assert.All(VerticalDistrict.Create().Roster.Civilians,p=>Assert.Equal(0f,p.Height));
+    }
+
+    [Fact]
     public void ReferenceDistrictHasNoPalaceRestrictions()
     {
         var homes=new VerticalPalaceHouseholds(VerticalDistrict.Create());
