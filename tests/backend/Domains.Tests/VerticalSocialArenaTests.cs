@@ -58,6 +58,18 @@ public sealed class VerticalSocialArenaTests
     }
 
     [Fact]
+    public void ResidentsRespectTheFirstInitiativeInterval()
+    {
+        var a=FollowArena(out int target);
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Social,target)));
+        for(int tick=1;tick<120;tick++)
+        {
+            a.Step();
+            Assert.True(a.PrivateFor(1).Social,$"Membership ended before the first NPC initiative at tick {tick}");
+        }
+    }
+
+    [Fact]
     public void DeliberateInteractionLeavesTheGroup()
     {
         var a=FollowArena(out int target);
