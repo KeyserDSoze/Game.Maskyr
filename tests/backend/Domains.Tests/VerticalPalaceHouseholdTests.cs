@@ -53,6 +53,31 @@ public sealed class VerticalPalaceHouseholdTests
         Assert.True(body.TryStart(link.Id));
     }
 
+    private sealed class OpenTraversalWorld:ISpatialTraversalWorld
+    {
+        public bool TrySweep(int entity,SpatialPoint from,SpatialPoint to)=>true;
+        public bool HasSupport(int entity,SpatialPoint point)=>true;
+    }
+
+    [Theory]
+    [InlineData(103)]
+    [InlineData(108)]
+    public void TraversalRechecksAccessBeforeLanding(int linkId)
+    {
+        var district=VerticalDistrict.CreateV3();
+        var link=district.Links.Single(l=>l.Id==linkId);
+        bool allowed=true;
+        var body=new TraversalBody(50,district.Map,new OpenTraversalWorld(),link.From,link.Entry,
+            _=>allowed,(_,_)=>allowed);
+        Assert.True(body.TryStart(linkId));
+        body.Step();
+        allowed=false;
+        for(int tick=0;tick<1000&&body.State==TraversalState.Traversing;tick++)body.Step();
+        Assert.Equal(TraversalState.Interrupted,body.State);
+        Assert.NotEqual(link.To,body.SurfaceId);
+        Assert.False(body.TryRecover(link.To));
+    }
+
     [Fact]
     public void LandingOnPrivateFloorsRequiresAnInvitationOrAnExistingPrivatePosition()
     {
