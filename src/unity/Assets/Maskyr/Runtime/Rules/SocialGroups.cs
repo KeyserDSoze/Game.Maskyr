@@ -237,10 +237,10 @@ namespace Maskyr.Rules
             if(g!=null)RemoveMember(g,id,tick);
             if(id>0)readyAt[id]=tick+60;
         }
-        public void Remove(int id)
+        public void Remove(int id,int tick)
         {
             borrowed.Remove(id);
-            var g=Find(id);if(g!=null)RemoveMember(g,id,0);
+            var g=Find(id);if(g!=null)RemoveMember(g,id,tick);
             blockedSince.Remove(id);separatedSince.Remove(id);
         }
         public void ReportSteering(int id,int tick,bool blocked)

@@ -113,3 +113,7 @@ A borrowed seat must retain its original resident while the visitor remains
 in the group. Expiring the return record after 600 ticks loses that seat.
 Keep the record tied to group membership and reject nested substitutions.
 See #244.
+
+Removing a social member must pass the current simulation tick to regrouping.
+Using tick zero makes the gathering deadline expire immediately in a late match.
+See #245.

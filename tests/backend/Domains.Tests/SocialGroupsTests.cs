@@ -393,7 +393,7 @@ public sealed class SocialInteractionIntegrationTests
             new SpatialPoint((id-2)*.7f,0,0),1,true));
         Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false,0,bodies));
         Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
-        g.Remove(3);
+        g.Remove(3,2);
         Assert.True(g.Toggle(2,1,bodies,(a,b)=>true,2));
     }
 
@@ -404,7 +404,7 @@ public sealed class SocialInteractionIntegrationTests
         var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
             new SpatialPoint((id-2)*.7f,0,0),1,true));
         Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(0,0,0),1,false,500,bodies));
-        g.Remove(3);
+        g.Remove(3,500);
         g.Advance(501,bodies);
         Assert.True(g.TryDescribe(1,out _,out _,out var phase));
         Assert.Equal(SocialPhase.Gathering,phase);

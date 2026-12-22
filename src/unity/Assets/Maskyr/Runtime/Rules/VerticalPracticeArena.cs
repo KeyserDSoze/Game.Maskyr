@@ -289,7 +289,7 @@ namespace Maskyr.Rules
                 if(b.SocialMotion){b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();}
                 return false;
             }
-            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id);return false;}
+            if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id,Tick);return false;}
             // Joining opts into the same physical social locomotion as a resident.
             // Fresh movement input takes over immediately. Releasing it resumes
             // following while membership lasts. Other actions disengage first.
@@ -370,7 +370,7 @@ namespace Maskyr.Rules
         }
         public void Detach(int slot)
         {
-            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);social.Remove(players[slot].Id);}
+            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);social.Remove(players[slot].Id,Tick);}
         }
         private bool Live(Body b)=>b.Visible&&(b.Slot==0||match.IsAlive(b.Slot));
         private SpatialFigure Figure(Body b)=>new SpatialFigure(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Live(b));
@@ -382,7 +382,7 @@ namespace Maskyr.Rules
         }
         private void Hide(Body b)
         {
-            social.Remove(b.Id);
+            social.Remove(b.Id,Tick);
             world.SetVisible(b.Id,false);b.Visible=false;b.Speed=0;combat.RemoveBody(b.Id);
             if(b.Slot>0)inputs[b.Slot].Clear();
             else b.CivilianRespawn=Tick+90;
@@ -444,8 +444,8 @@ namespace Maskyr.Rules
             foreach(var b in bodies.Values)
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
-                if(!Available(b))social.Remove(b.Id);
+                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Available(b))social.Remove(b.Id,Tick);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
                     b.Motion.TryShiftStair(stairDecision.Offset);
