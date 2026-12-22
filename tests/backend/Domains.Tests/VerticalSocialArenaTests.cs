@@ -99,7 +99,10 @@ public sealed class VerticalSocialArenaTests
         var previous=a.PrivateFor(1).Position;
         for(int i=0;i<60;i++)
         {
-            a.Step();if(i==5)Assert.True(a.PrivateFor(1).Social);var next=a.PrivateFor(1).Position;
+            a.Step();
+            var state=a.PrivateFor(1);
+            Assert.True(state.Social,$"Lost membership at tick {a.Tick}, step {i}; player {state.Position.X},{state.Position.Z}; target {a.PublicSnapshot().Single(b=>b.EntityId==target).Motion}");
+            var next=state.Position;
             Assert.InRange(previous.Distance(next),0f,TraversalBody.WalkSpeed/30f+.001f);previous=next;
         }
         Assert.True(a.Submit(1,new VerticalIntent(2,0,0,false,VerticalAction.Social)));
