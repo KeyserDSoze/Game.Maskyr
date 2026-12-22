@@ -152,3 +152,7 @@ Check admission at the entrance and test the actual household policy.
 The visible treads also lacked a solid side volume. Use the shared flight
 geometry for swept blocking and support, and test forward movement from
 both edges after passing the vestibule screen. See #252.
+
+The grounded movement contract test must follow the shared sweep wrapper.
+Assert both the call and its collision/access checks so refactoring cannot
+silently remove either. See #252.

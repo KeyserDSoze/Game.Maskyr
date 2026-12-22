@@ -1,1 +1,1 @@
-#252 verify palace entrance and stair walking
+#252 verify sweep contract

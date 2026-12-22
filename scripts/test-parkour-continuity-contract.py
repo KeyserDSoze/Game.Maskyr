@@ -91,7 +91,8 @@ class ParkourContractTests(unittest.TestCase):
         domain=read("src/unity/Assets/Maskyr/Runtime/Rules/VerticalTraversal.cs")
         drive=domain.split("public bool TryDrive(",1)[1].split("public bool TryStart(",1)[0]
         self.assertIn("world.HasSupport(entity,next)",drive)
-        self.assertIn("world.TrySweep(entity,Position,next)",drive)
+        self.assertIn("Sweep(Position,next)",drive)
+        self.assertIn("(allowMove==null||allowMove(from,to))&&world.TrySweep(entity,from,to)",domain)
         self.assertIn("TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst)",drive)
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         math=read("src/unreal/Source/Maskyr/Public/MaskyrPresentationMath.h")
