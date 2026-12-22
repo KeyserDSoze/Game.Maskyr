@@ -1,0 +1,18 @@
+# Palace entrances
+
+The two piazza palaces have screened vestibules. Walk around the screen
+before approaching the central flight. The stair entry is aligned with the
+flight so forward movement starts the ascent.
+
+The district layout remains authoritative for movement and access. Stair
+traversal advances along the authored path and sweeps each movement segment
+against the blockout world. The native scene displays the corresponding steps.
+
+The entrance leaves are currently animated presentation components. Nearby
+visible residents and players trigger their opening and closing. Door
+collision, hand contact, lock state and the input-sequence lockpicking game
+still need authoritative integration. Track the lockpicking work in #249 and
+stair collision work in #250.
+
+Daylight uses a stronger sun and sky fill, with bounded warm local fixtures.
+Check exposure, door motion and stair alignment in a rebuilt Unreal client.

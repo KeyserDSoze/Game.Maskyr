@@ -342,7 +342,7 @@ switch($Action){
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 5 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 6 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){

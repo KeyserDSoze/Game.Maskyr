@@ -28,8 +28,10 @@ class PalaceTests(unittest.TestCase):
         for number in (1,2):
             up=next(l for l in DATA["links"] if l["from"]==number*10+1 and l["to"]==number*10+2)
             door=next(l for l in DATA["links"] if l["from"]==1 and l["to"]==number*10+1)
-            side=[up["entry"][0],door["exit"][1],0]
-            approach=[door["exit"],side,up["entry"]]
+            side_x=up["entry"][0]+(-1.9 if number==1 else 1.9)
+            side=[side_x,door["exit"][1],0]
+            rear=[side_x,up["entry"][1],0]
+            approach=[door["exit"],side,rear,up["entry"]]
             for a,b in list(zip(up["path"],up["path"][1:]))+list(zip(approach,approach[1:])):
                 for index,box in enumerate(DATA["boxes"]):
                     self.assertFalse(hits(a,b,box),f"Palace {number}, box {index}, segment {a} to {b}")
@@ -55,9 +57,9 @@ class PalaceTests(unittest.TestCase):
             ground,upper=number*10+1,number*10+2
             up=next(l for l in DATA["links"] if l["from"]==ground and l["to"]==upper)
             down=next(l for l in DATA["links"] if l["from"]==upper and l["to"]==ground)
-            self.assertEqual(len(up["path"]),4)
+            self.assertEqual(len(up["path"]),3)
             self.assertEqual(up["path"],list(reversed(down["path"])))
-            a,b=up["path"][1:3]
+            a,b=up["path"][:2]
             self.assertAlmostEqual(a[0],b[0])
             self.assertGreater(b[1]-a[1],3.7)
             self.assertAlmostEqual(b[2]-a[2],3)

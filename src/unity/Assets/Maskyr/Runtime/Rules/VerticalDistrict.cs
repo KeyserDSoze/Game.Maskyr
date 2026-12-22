@@ -115,10 +115,12 @@ namespace Maskyr.Rules
             links.Add(new TraversalLink(key+6,upper,roof,TraversalKind.Climb,upperLanding,roofLanding,90,P(0,0,3),P(0,0,6)));
             if(palazzo)
             {
-                var foot=P(number==1?-1.9f:1.9f,-1.95f,0);var start=P(0,-1.8f,0);
-                var rim=P(0,2.05f,3);var landing=P(0,3.3f,3);
-                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,foot,100,rim,start){IsStair=true});
-                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,foot,landing,100,start,rim){IsStair=true});
+                // Walk around the screen on the ground, then enter the flight
+                // facing its first riser. A sideways segment here would stop
+                // a player holding forward at the foot of the stairs.
+                var start=P(0,-1.8f,0);var rim=P(0,2.05f,3);var landing=P(0,3.3f,3);
+                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,start,100,rim){IsStair=true});
+                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,start,landing,100,rim){IsStair=true});
             }
             else
             {

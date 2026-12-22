@@ -1,4 +1,8 @@
 #include "MaskyrPracticeView.h"
+#include "MaskyrDoorMotion.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "MaskyrPresentationMath.h"
 #include "MaskyrSocialGesture.h"
 #include "MaskyrStudyStage.h"
@@ -142,7 +146,88 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             }
         }
     }
+    BuildPalaceDoors();
     return true;
+}
+
+// The palace leaves are presentation only. Traversal and access remain server-owned.
+void AMaskyrPracticeView::BuildPalaceDoors()
+{
+    for(auto& Door:PalaceDoors)
+        for(auto& Piece:Door.Pieces)
+            if(auto* Component=Piece.Get()){RemoveInstanceComponent(Component);Component->DestroyComponent();}
+    PalaceDoors.Reset();
+    UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if(!Cube)return;
+    UMaterialInterface* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
+    UMaterialInterface* Iron=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Iron.MI_Dress_Iron"));
+    for(const auto& Link:VerticalLinks)
+    {
+        // Only the two exterior palace portals, once per reverse link pair.
+        if(!Link.bDoor||(Link.Id!=101&&Link.Id!=201))continue;
+        const FVector Center=(Link.Entry+Link.Exit)*50.;
+        for(int32 Side:{-1,1})
+        {
+            FPalaceDoorLeaf Door;
+            Door.Side=Side;
+            Door.Hinge=Center+FVector(Side*120.,0,0);
+            for(int32 Index=0;Index<7;++Index)
+            {
+                auto* Piece=NewObject<UStaticMeshComponent>(this);
+                AddInstanceComponent(Piece);
+                Piece->SetMobility(EComponentMobility::Movable);
+                Piece->SetStaticMesh(Cube);
+                Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                if(Index==0||Index==1||Index==2||Index==3||Index==4)
+                {if(Wood)Piece->SetMaterial(0,Wood);}
+                else if(Iron)Piece->SetMaterial(0,Iron);
+                Piece->RegisterComponent();
+                Door.Pieces.Add(Piece);
+            }
+            PalaceDoors.Add(MoveTemp(Door));
+        }
+    }
+    UpdatePalaceDoors(0.f);
+}
+
+void AMaskyrPracticeView::UpdatePalaceDoors(float DeltaSeconds)
+{
+    for(auto& Door:PalaceDoors)
+    {
+        const FVector Center=Door.Hinge-FVector(Door.Side*120.,0,0);
+        bool Open=false;
+        if(VerticalLatest.IsSet())
+            for(const auto& Body:VerticalLatest->Bodies)
+            {
+                if(!Body.bVisible)continue;
+                const FVector Feet=Body.Position*100.;
+                if(FMath::Abs(Feet.Z-Center.Z)>220.)continue;
+                const float Distance=static_cast<float>(FVector2D::Distance(FVector2D(Feet.X,Feet.Y),FVector2D(Center.X,Center.Y))*.01);
+                if(MaskyrDoorMotion::WantsOpen(Distance,Door.Opening)){Open=true;break;}
+            }
+        const float Next=MaskyrDoorMotion::Advance(Door.Opening,Open,DeltaSeconds);
+        if(Door.bPlaced&&Next==Door.Opening)continue;
+        Door.Opening=Next;
+        Door.bPlaced=true;
+        const float Yaw=Door.Side<0?90.f*Door.Opening:180.f-90.f*Door.Opening;
+        const FQuat Rotation=FRotator(0,Yaw,0).Quaternion();
+        const auto Place=[&](int32 Index,const FVector& Local,const FVector& Size)
+        {
+            if(auto* Piece=Door.Pieces[Index].Get())
+            {
+                Piece->SetWorldLocationAndRotation(Door.Hinge+Rotation.RotateVector(Local),Rotation);
+                Piece->SetWorldScale3D(Size*.01);
+            }
+        };
+        Place(0,FVector(58,0,120),FVector(116,8,240));
+        for(int32 Face=0;Face<2;++Face)
+        {
+            const float Sign=Face==0?-1.f:1.f;
+            Place(1+Face*2,FVector(58,Sign*5,62),FVector(86,3,80));
+            Place(2+Face*2,FVector(58,Sign*5,176),FVector(86,3,92));
+            Place(5+Face,FVector(103,Sign*9,115),FVector(12,9,12));
+        }
+    }
 }
 void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
 {
@@ -284,6 +369,7 @@ void AMaskyrPracticeView::RenderLoose(double Now)
 void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
 {
     if(!IsValid(Stage))return;
+    UpdatePalaceDoors(Dt);
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");

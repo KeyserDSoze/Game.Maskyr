@@ -58,8 +58,8 @@ def plan(data):
 
         ground,upper=number*10+1,number*10+2
         up=next(l for l in data["links"] if l["from"]==ground and l["to"]==upper)
-        if len(up["path"])!=4:raise ValueError("Palace stair requires four anchors")
-        a,end=up["path"][1:3]
+        if len(up["path"])!=3:raise ValueError("Palace stair requires three anchors")
+        a,end=up["path"][:2]
         if abs(a[0]-end[0])>.001 or end[1]-a[1]<3.7:
             raise ValueError("Palace stair must rise along the central hall")
         run=(end[1]-a[1])/18
@@ -94,6 +94,21 @@ def plan(data):
             emit(f"screenFrame{side}","palace-screen",cx,z,1.38,1.20,.035,1.72,"Limestone")
             emit(f"screenField{side}","palace-screen",cx,z+side*.025,1.38,1.04,.025,1.53,accent)
             emit(f"screenCrest{side}","palace-crest",cx,z+side*.05,1.40,.38,.04,.48,"Ochre","Sphere")
+            # Carved plinth, pilasters and cornice break up the flat screen.
+            face=z+side*.045
+            emit(f"screenPlinth{side}","palace-screen",cx,face,.24,1.28,.07,.27,"Sandstone")
+            emit(f"screenCrown{side}","palace-screen",cx,face,2.38,1.30,.09,.13,"Limestone")
+            for edge in (-1,1):
+                emit(f"screenPilaster{side}_{edge}","palace-screen",cx+edge*.55,face,1.35,
+                    .09,.07,1.85,"Sandstone")
+                for h in (.48,2.19):
+                    emit(f"screenCap{side}_{edge}_{h}","palace-screen",cx+edge*.55,face,h,
+                        .16,.09,.10,"Limestone")
+            for h in (.72,2.05):
+                emit(f"screenBand{side}_{h}","palace-screen",cx,face,h,.92,.035,.045,"Ochre")
+            for edge in (-1,1):
+                emit(f"screenRosette{side}_{edge}","palace-screen",cx+edge*.33,face+side*.025,
+                    1.4,.13,.04,.20,"Limestone","Sphere")
 
         # Inlaid stone floors stop at the upper stairwell rather than spanning it.
         def subtract(rect,hole):

@@ -739,9 +739,9 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
 namespace
 {
     // Tunable without a repackage: -ExecCmds="maskyr.IndoorBias -1.4" in a capture, or the console in the editor.
-    TAutoConsoleVariable<float> CVarIndoorBias(TEXT("maskyr.IndoorBias"),.65f,TEXT("Auto exposure bias under cover."));
-    TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),.55f,TEXT("Auto exposure minimum brightness under cover."));
-    TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),.95f,TEXT("Auto exposure maximum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorBias(TEXT("maskyr.IndoorBias"),1.35f,TEXT("Auto exposure bias under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),1.2f,TEXT("Auto exposure minimum brightness under cover."));
+    TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),2.5f,TEXT("Auto exposure maximum brightness under cover."));
     TAutoConsoleVariable<float> CVarIndoorGreen(TEXT("maskyr.IndoorGainGreen"),.98f,TEXT("Colour gain of green under cover."));
     TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.94f,TEXT("Colour gain of blue under cover."));
 }

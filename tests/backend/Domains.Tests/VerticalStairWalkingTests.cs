@@ -61,6 +61,23 @@ public sealed class VerticalStairWalkingTests
             var body=new TraversalBody(1,district.Map,world,ground,up.Entry);
             Walk(body,up);
             Walk(body,down);
+            // After passing the screen on the side, ordinary forward input
+            // must start the flight without a sideways stair input.
+            var approachWorld=new SpatialBlockoutWorld(district);
+            var sideStart=new SpatialPoint(up.Entry.X+(number==1?-1.9f:1.9f),up.Entry.Z,0);
+            Assert.True(approachWorld.Register(3,sideStart));
+            var approaching=new TraversalBody(3,district.Map,approachWorld,ground,sideStart);
+            for(int tick=0;tick<60&&Math.Abs(approaching.Position.X-up.Entry.X)>.001f;tick++)
+            {
+                float dx=up.Entry.X-approaching.Position.X;
+                float input=Math.Min(1,Math.Abs(dx)/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate));
+                Assert.True(approaching.TryWalk(Math.Sign(dx)*input,0,false));
+            }
+            Assert.InRange(approaching.Position.Distance(up.Entry),0,.001f);
+            Assert.True(approaching.TryDriveStair(0,1,false));
+            for(int tick=0;tick<300&&approaching.SurfaceId!=upper;tick++)
+                Assert.True(approaching.TryDriveStair(0,1,false));
+            Assert.Equal(upper,approaching.SurfaceId);
             float x=number==1?-9:9;
             var vestibule=new SpatialBlockoutWorld(district);
             var inside=new SpatialPoint(x,20,0);

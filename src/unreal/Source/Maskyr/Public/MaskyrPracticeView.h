@@ -23,6 +23,7 @@
 
 class IWebSocket;
 class UCameraComponent;
+class UStaticMeshComponent;
 class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
@@ -157,6 +158,17 @@ private:
     TMap<int32,int32> LastStairSpeech;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;
+    struct FPalaceDoorLeaf
+    {
+        FVector Hinge=FVector::ZeroVector;
+        int32 Side=1;
+        float Opening=0;
+        bool bPlaced=false;
+        TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
+    };
+    TArray<FPalaceDoorLeaf> PalaceDoors;
+    void BuildPalaceDoors();
+    void UpdatePalaceDoors(float DeltaSeconds);
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;

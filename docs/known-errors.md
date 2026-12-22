@@ -132,3 +132,10 @@ boundary primitives raised the batch count from the piazza-only plan to
 130, exceeding the former limit of 120. Validate the complete plan with
 `scripts/district-batches.py <layout.json> <dressing.json>`. It reports
 the expected and actual counts. See #247.
+
+## Palace entrance presentation and stairs
+
+Dark interiors can obscure the palace entrance even when local lamps are
+present. Check the daylight profile and indoor exposure together. The central
+screen requires a side approach, followed by forward input at the stair entry.
+The entry must align with the first flight segment. See #248 and #250.
