@@ -69,8 +69,28 @@ namespace Maskyr.Rules
         {
             if(!players.Contains(entity))return true;
             foreach(var home in Palaces)
+            {
+                if(from==1&&to==home.Ground)return HasInvitation(entity,home.Id,tick);
+                // Once admitted, the central stair is ordinary walking space.
+                if(from==home.Ground&&to==home.Upper)return true;
                 if(home.PrivateFloor(to)&&!home.PrivateFloor(from))
                     return HasInvitation(entity,home.Id,tick);
+            }
+            return true;
+        }
+        // The street walk surface also extends under buildings. Check the
+        // entrance plane on every sweep so ordinary movement cannot bypass it.
+        public bool CanMove(int entity,SpatialPoint from,SpatialPoint to,int tick)
+        {
+            if(!players.Contains(entity)||to.Z<=from.Z)return true;
+            foreach(var home in Palaces)
+            {
+                float plane=home.FrontZ-.4f;
+                if(from.Z>plane||to.Z<=plane)continue;
+                float t=(plane-from.Z)/(to.Z-from.Z);
+                float x=from.X+(to.X-from.X)*t,h=from.Height+(to.Height-from.Height)*t;
+                if(Math.Abs(x-home.X)<=1.6f&&h<2.5f&&!HasInvitation(entity,home.Id,tick))return false;
+            }
             return true;
         }
         public bool CanTraverse(int entity,TraversalLink link,int tick)=>

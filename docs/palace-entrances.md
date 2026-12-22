@@ -1,12 +1,15 @@
 # Palace entrances
 
-The two piazza palaces have screened vestibules. Walk around the screen
-before approaching the central flight. The stair entry is aligned with the
-flight so forward movement starts the ascent.
+The two piazza palaces have screened vestibules. Ask the steward for
+admission at the entrance, then walk around the screen. The central flight
+starts with ordinary forward movement and can be descended the same way.
+The usable width includes a bounded inward step at the edge.
 
 The district layout remains authoritative for movement and access. Stair
 traversal advances along the authored path and sweeps each movement segment
-against the blockout world. The native scene displays the corresponding steps.
+against the blockout world. A solid wedge beneath the palace treads blocks
+entry through the side and supports the walking slope. The native scene
+displays the corresponding steps.
 
 The entrance leaves are currently animated presentation components. Nearby
 visible residents and players trigger their opening and closing. A reaching

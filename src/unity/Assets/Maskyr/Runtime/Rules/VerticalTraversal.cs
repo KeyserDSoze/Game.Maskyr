@@ -56,6 +56,9 @@ namespace Maskyr.Rules
         public readonly TraversalKind Kind;
         public readonly SpatialPoint Entry,Exit;
         public bool IsStair {get;internal set;}
+        public float DoorApproachReach {get;internal set;}
+        // A nonzero width declares a solid flight beneath the walking path.
+        public float SolidHalfWidth {get;internal set;}
         public int StairId {get;internal set;}
         // Unit vector from the wall toward open air for wall climbs; zero for every other link.
         public (float X,float Z) Outward {get;internal set;}
@@ -135,6 +138,7 @@ namespace Maskyr.Rules
         private readonly ISpatialTraversalWorld world;
         private readonly Func<TraversalLink,bool>? allowLink;
         private readonly Func<int,int,bool>? allowSurface;
+        private readonly Func<SpatialPoint,SpatialPoint,bool>? allowMove;
         private int lastSurface;
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private float[] cumulative=Array.Empty<float>();
@@ -179,12 +183,14 @@ namespace Maskyr.Rules
         public bool TryShiftStair(float target)
         {
             if(!walkingStair||State!=TraversalState.Traversing||!float.IsFinite(target))return false;
-            target=Math.Max(-StairTraffic.SideOffset,Math.Min(StairTraffic.SideOffset,target));
+            float limit=stairLink!=null&&stairLink.SolidHalfWidth>0?
+                Math.Min(StairTraffic.SideOffset,stairLink.SolidHalfWidth-SpatialBlockoutWorld.Radius):StairTraffic.SideOffset;
+            target=Math.Max(-limit,Math.Min(limit,target));
             float delta=Math.Max(-StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,
                 Math.Min(StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,target-stairOffset));
             if(Math.Abs(delta)<.00001f)return true;
             var next=new SpatialPoint(Position.X+stairSideX*delta,Position.Z+stairSideZ*delta,Position.Height);
-            if(!world.TrySweep(entity,Position,next))return false;
+            if(!Sweep(Position,next))return false;
             Position=next;stairOffset+=delta;return true;
         }
         // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
@@ -194,20 +200,23 @@ namespace Maskyr.Rules
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
         public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
-        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start,Func<TraversalLink,bool>? allowLink=null,Func<int,int,bool>? allowSurface=null)
+        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start,Func<TraversalLink,bool>? allowLink=null,Func<int,int,bool>? allowSurface=null,
+            Func<SpatialPoint,SpatialPoint,bool>? allowMove=null)
         {
             this.map=map??throw new ArgumentNullException(nameof(map));
             this.world=world??throw new ArgumentNullException(nameof(world));
             if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
-            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;lastSurface=surface;
+            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;this.allowMove=allowMove;lastSurface=surface;
         }
+        private bool Sweep(SpatialPoint from,SpatialPoint to)=>
+            (allowMove==null||allowMove(from,to))&&world.TrySweep(entity,from,to);
         public bool TryWalk(float x,float z,bool running)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
             float length=(float)Math.Sqrt(x*x+z*z),step=(running?RunSpeed:WalkSpeed)/AuthoritativeArena.TickRate;
             if(length>1){x/=length;z/=length;}
             var next=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height);
-            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!world.TrySweep(entity,Position,next))return false;
+            if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!Sweep(Position,next))return false;
             Position=next;return true;
         }
         public void Halt(){velocityX=velocityZ=0;}
@@ -247,7 +256,7 @@ namespace Maskyr.Rules
             Halt();return false;
         }
         private bool CanDriveTo(SpatialPoint next)=>!next.Equals(Position)&&map.Contains(SurfaceId,next)&&
-            world.HasSupport(entity,next)&&world.TrySweep(entity,Position,next);
+            world.HasSupport(entity,next)&&Sweep(Position,next);
         private bool TryDriveAxis(float dt,bool alongX)
         {
             var next=new SpatialPoint(Position.X+(alongX?velocityX*dt:0),
@@ -303,12 +312,35 @@ namespace Maskyr.Rules
                     if(length<.01f||(dx*x+dz*z)/(length*input)<.7f)continue;
                     float px=Position.X-link.Entry.X,pz=Position.Z-link.Entry.Z;
                     float along=(px*dx+pz*dz)/length,across=Math.Abs(px*dz-pz*dx)/length;
-                    if(along<-.22f||along>Math.Min(.2f,length*.5f)||across>StairTraffic.SideOffset)continue;
+                    float width=link.SolidHalfWidth>0?link.SolidHalfWidth:StairTraffic.SideOffset;
+                    if(along<-.22f||along>Math.Min(.2f,length*.5f)||across>width)continue;
                     float distance=Position.Distance(link.Entry);
                     if(distance>=nearest)continue;
                     best=link;nearest=distance;
                 }
                 if(best==null)return false;
+                // At a solid flight's edge, step inward before taking the first
+                // riser. Keep the correction bounded and collision swept.
+                if(best.SolidHalfWidth>0)
+                {
+                    var first=best.PathFrom(best.Entry).Skip(2).First();
+                    float dx=first.X-best.Entry.X,dz=first.Z-best.Entry.Z;
+                    float length=(float)Math.Sqrt(dx*dx+dz*dz);
+                    float nx=-dz/length,nz=dx/length;
+                    float offset=(Position.X-best.Entry.X)*nx+(Position.Z-best.Entry.Z)*nz;
+                    float safe=Math.Min(StairTraffic.SideOffset,best.SolidHalfWidth-SpatialBlockoutWorld.Radius);
+                    if(Math.Abs(offset)>safe)
+                    {
+                        // Reach the foot first. The vestibule screen can still
+                        // obstruct a sideways correction just before the entry.
+                        float along=((Position.X-best.Entry.X)*dx+(Position.Z-best.Entry.Z)*dz)/length;
+                        if(along<0)return false;
+                        float step=(running?RunSpeed:WalkSpeed)/AuthoritativeArena.TickRate;
+                        float amount=Math.Min(1,(Math.Abs(offset)-safe+.01f)/step);
+                        TryWalk(-Math.Sign(offset)*nx*amount,-Math.Sign(offset)*nz*amount,running);
+                        Halt();return true;
+                    }
+                }
                 if(!StartStair(best))return false;
             }
             if(State!=TraversalState.Traversing)return false;
@@ -357,7 +389,7 @@ namespace Maskyr.Rules
                     Halt();return true;
                 }
                 if(!map.Bounds.Contains(next)||(finished&&(!map.Contains(surface,next)||!world.HasSupport(entity,next)))||
-                   !world.TrySweep(entity,Position,next)){stairSpeed=0;return true;}
+                   !Sweep(Position,next)){stairSpeed=0;return true;}
                 Position=next;stairDistance=at;
                 if(finished)
                 {
@@ -375,7 +407,8 @@ namespace Maskyr.Rules
             int sign=link.Exit.Height>link.Entry.Height?1:-1;
             stairSideX=-dz/len*sign;stairSideZ=dx/len*sign;
             float offset=(Position.X-link.Entry.X)*stairSideX+(Position.Z-link.Entry.Z)*stairSideZ;
-            if(Math.Abs(offset)>StairTraffic.SideOffset+.001f)return false;
+            float limit=link.SolidHalfWidth>0?Math.Min(StairTraffic.SideOffset,link.SolidHalfWidth-SpatialBlockoutWorld.Radius):StairTraffic.SideOffset;
+            if(Math.Abs(offset)>limit+.001f)return false;
             var center=new SpatialPoint(Position.X-stairSideX*offset,Position.Z-stairSideZ*offset,Position.Height);
             var points=new List<SpatialPoint>{center};
             foreach(var p in link.PathFrom(link.Entry).Skip(2))
@@ -406,7 +439,8 @@ namespace Maskyr.Rules
                 if(link.Kind!=TraversalKind.Door||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
                 float ex=link.Entry.X-Position.X,ez=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(ex*ex+ez*ez);
                 float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(d>AutoDoorReach||length<.1f||(dx*x+dz*z)/(length*input)<.7f)continue;
+                float reach=link.DoorApproachReach>0?link.DoorApproachReach:AutoDoorReach;
+                if(d>reach||length<.1f||(dx*x+dz*z)/(length*input)<.7f)continue;
                 if(d<bestDistance){best=link;bestDistance=d;}
             }
             return best!=null&&Begin(best);
@@ -550,14 +584,14 @@ namespace Maskyr.Rules
                     var landing=new SpatialPoint(at.X,at.Z,surface.Height);
                     if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing)||
                        (allowSurface!=null&&!allowSurface(lastSurface,surface.Id)))continue;
-                    if(!world.TrySweep(entity,Position,landing)){State=TraversalState.Interrupted;return State;}
+                    if(!Sweep(Position,landing)){State=TraversalState.Interrupted;return State;}
                     Position=landing;SurfaceId=lastSurface=surface.Id;
                     // Continue the flight velocity on the ground instead of restarting from rest.
                     velocityX=jumpVelocityX;velocityZ=jumpVelocityZ;
                     State=TraversalState.Grounded;return State;
                 }
             }
-            if(jumpTick>=90||!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))
+            if(jumpTick>=90||!map.Bounds.Contains(next)||!Sweep(Position,next))
             {State=TraversalState.Interrupted;return State;}
             Position=next;return State;
         }
@@ -605,7 +639,7 @@ namespace Maskyr.Rules
                 var next=progress+1==duration&&i==path.Length-1?path[i]:
                     path[i-1].Toward(path[i],(t-cumulative[i-1])/(cumulative[i]-cumulative[i-1]));
                 if(!map.Bounds.Contains(next)||(progress+1==duration&&i==path.Length-1&&
-                   (!map.Contains(destination,next)||!world.HasSupport(entity,next)))||!world.TrySweep(entity,Position,next))
+                   (!map.Contains(destination,next)||!world.HasSupport(entity,next)))||!Sweep(Position,next))
                 {State=TraversalState.Interrupted;SurfaceId=0;return State;}
                 Position=next;from=t;
                 if(t>=to)break;
@@ -627,10 +661,10 @@ namespace Maskyr.Rules
                 var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);
                 if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing)||
                        (allowSurface!=null&&!allowSurface(lastSurface,surface.Id)))continue;
-                if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return TryNudgeClear();}
+                if(!Sweep(Position,landing)){fallVelocity=0;return TryNudgeClear();}
                 Position=landing;SurfaceId=lastSurface=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
             }
-            if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return TryNudgeClear();}
+            if(next.Equals(Position)||!Sweep(Position,next)){fallVelocity=0;return TryNudgeClear();}
             Position=next;fallNudgeDirection=-1;return true;
         }
         // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
@@ -644,7 +678,7 @@ namespace Maskyr.Rules
                 int index=fallNudgeDirection<0?attempt:(fallNudgeDirection+attempt)%NudgeDirections.Length;
                 var (x,z)=NudgeDirections[index];
                 var next=new SpatialPoint(Position.X+x*.2f,Position.Z+z*.2f,Position.Height);
-                if(!map.Bounds.Contains(next)||!world.TrySweep(entity,Position,next))continue;
+                if(!map.Bounds.Contains(next)||!Sweep(Position,next))continue;
                 Position=next;fallNudgeDirection=index;return true;
             }
             return false;

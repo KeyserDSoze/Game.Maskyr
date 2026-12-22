@@ -18,8 +18,8 @@ public sealed class VerticalPalaceHouseholdTests
         Assert.False(homes.TryInvite(50,60,1,visitor,22,steward,10));
         Assert.False(homes.TryInvite(50,60,1,new SpatialPoint(-15,17,0),1,steward,10));
         Assert.True(homes.TryInvite(50,60,1,visitor,1,steward,10));
-        var first=district.Links.Single(l=>l.Id==108);
-        var second=district.Links.Single(l=>l.Id==208);
+        var first=district.Links.Single(l=>l.Id==101);
+        var second=district.Links.Single(l=>l.Id==201);
         Assert.True(homes.CanTraverse(50,first,10));
         Assert.False(homes.CanTraverse(50,second,10));
         Assert.False(homes.CanTraverse(50,first,10+VerticalPalaceHouseholds.InvitationTicks));
@@ -31,11 +31,11 @@ public sealed class VerticalPalaceHouseholdTests
         var d=VerticalDistrict.CreateV3();
         var homes=new VerticalPalaceHouseholds(d);
         homes.RegisterPlayer(50);
-        Assert.False(homes.CanTraverse(50,d.Links.Single(l=>l.Id==108),0));
+        Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==108),0));
         Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==107),0));
         Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==106),0));
         Assert.True(homes.CanTraverse(60,d.Links.Single(l=>l.Id==108),0));
-        Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==101),0));
+        Assert.False(homes.CanTraverse(50,d.Links.Single(l=>l.Id==101),0));
     }
 
     [Fact]
@@ -51,6 +51,50 @@ public sealed class VerticalPalaceHouseholdTests
         Assert.False(body.TryDriveStair(0,1,false));
         allowed=true;
         Assert.True(body.TryStart(link.Id));
+    }
+
+    [Fact]
+    public void EntranceBlocksOrdinaryWalkingUntilTheStewardInvitesTheVisitor()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(d);
+        homes.RegisterPlayer(50);homes.RegisterSteward(1,60);
+        var world=new SpatialBlockoutWorld(d);
+        var start=new SpatialPoint(-9,18.3f,0);
+        Assert.True(world.Register(50,start));
+        var body=new TraversalBody(50,d.Map,world,1,start,
+            l=>homes.CanTraverse(50,l,0),(a,b)=>homes.CanLand(50,a,b,0),
+            (a,b)=>homes.CanMove(50,a,b,0));
+        for(int i=0;i<60;i++)body.TryWalk(0,1,false);
+        Assert.InRange(body.Position.Z,18.3f,18.6f);
+        Assert.True(homes.TryInvite(50,60,1,body.Position,1,new SpatialPoint(-8,17,0),0));
+        Assert.True(body.TryAutoDoor(0,1));
+        for(int i=0;i<120&&body.State==TraversalState.Traversing;i++)body.Step();
+        Assert.Equal(11,body.SurfaceId);
+    }
+
+    [Theory]
+    [InlineData(-.7f)]
+    [InlineData(.7f)]
+    public void OffCenterEntranceTransfersTheVisitorToTheHallForStairWalking(float offset)
+    {
+        var d=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(d);
+        homes.RegisterPlayer(50);homes.RegisterSteward(1,60);
+        var start=new SpatialPoint(-9+offset,17.7f,0);
+        Assert.True(homes.TryInvite(50,60,1,start,1,new SpatialPoint(-8,17,0),0));
+        var world=new SpatialBlockoutWorld(d);
+        Assert.True(world.Register(50,start));
+        var body=new TraversalBody(50,d.Map,world,1,start,
+            l=>homes.CanTraverse(50,l,0),(a,b)=>homes.CanLand(50,a,b,0),
+            (a,b)=>homes.CanMove(50,a,b,0));
+        for(int tick=0;tick<150&&body.SurfaceId==1;tick++)
+        {
+            if(body.State==TraversalState.Traversing)body.Step();
+            else if(!body.TryAutoDoor(0,1))body.TryDrive(0,1,false);
+        }
+        Assert.Equal(11,body.SurfaceId);
+        Assert.Equal(TraversalState.Grounded,body.State);
     }
 
     private sealed class OpenTraversalWorld:ISpatialTraversalWorld
@@ -84,7 +128,7 @@ public sealed class VerticalPalaceHouseholdTests
         var homes=new VerticalPalaceHouseholds(VerticalDistrict.CreateV3());
         homes.RegisterPlayer(50);
         Assert.False(homes.CanLand(50,1,13,0));
-        Assert.False(homes.CanLand(50,11,12,0));
+        Assert.True(homes.CanLand(50,11,12,0));
         Assert.True(homes.CanLand(50,12,13,0));
         Assert.True(homes.CanLand(50,12,1,0));
         Assert.True(homes.CanLand(60,1,13,0));

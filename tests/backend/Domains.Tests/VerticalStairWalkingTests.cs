@@ -5,6 +5,45 @@ namespace Game.Maskyr.Domains.Tests;
 
 public sealed class VerticalStairWalkingTests
 {
+    [Theory]
+    [InlineData(1,-1.08f)]
+    [InlineData(1,1.08f)]
+    [InlineData(2,-1.08f)]
+    [InlineData(2,1.08f)]
+    public void PalaceStairAcceptsForwardInputFromEitherEdgeWithoutAnInvitation(int number,float offset)
+    {
+        var district=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(district);
+        homes.RegisterPlayer(50);
+        var up=district.Links.Single(l=>l.Id==number*100+8);
+        var down=district.Links.Single(l=>l.Id==number*100+7);
+        var world=new SpatialBlockoutWorld(district);
+        var start=new SpatialPoint(up.Entry.X+offset,up.Entry.Z-.18f,0);
+        Assert.True(world.Register(50,start));
+        var body=new TraversalBody(50,district.Map,world,up.From,start,
+            l=>homes.CanTraverse(50,l,0),(a,b)=>homes.CanLand(50,a,b,0),
+            (a,b)=>homes.CanMove(50,a,b,0));
+        for(int tick=0;tick<400&&body.SurfaceId!=up.To;tick++)
+            if(!body.TryDriveStair(0,1,false))body.TryDrive(0,1,false);
+        Assert.Equal(up.To,body.SurfaceId);
+        Assert.Equal(TraversalState.Grounded,body.State);
+        for(int tick=0;tick<400&&body.SurfaceId!=down.To;tick++)
+            Assert.True(body.TryDriveStair(0,-1,false));
+        Assert.Equal(down.To,body.SurfaceId);
+    }
+
+    [Fact]
+    public void PalaceFlightBlocksWalkingThroughItsSideAndSupportsItsSlope()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var world=new SpatialBlockoutWorld(district);
+        var up=district.Links.Single(l=>l.Id==108);
+        var beside=new SpatialPoint(up.Entry.X+1.8f,23,0);
+        Assert.True(world.Register(1,beside));
+        Assert.False(world.TrySweep(1,beside,new SpatialPoint(up.Entry.X+.7f,23,0)));
+        Assert.True(world.HasSupport(2,new SpatialPoint(up.Entry.X,23.125f,1.5f)));
+        Assert.False(world.HasSupport(2,new SpatialPoint(up.Entry.X,23.125f,.5f)));
+    }
     private sealed class BlockingWorld:ISpatialTraversalWorld
     {
         private readonly ISpatialTraversalWorld inner;

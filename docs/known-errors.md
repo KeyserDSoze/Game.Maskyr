@@ -143,3 +143,12 @@ The entry must align with the first flight segment. See #248 and #250.
 The art contract test still expected lighting revision 5 after the presets
 changed to revision 6. Read the planner's revision in the test so the native
 evidence gate stays synchronized with the source. See #248.
+
+## Palace stairs clip or refuse to ascend
+
+The invitation check originally ran at the top of the staircase. Managed
+walking tests used an unrestricted body, so they missed the player gate.
+Check admission at the entrance and test the actual household policy.
+The visible treads also lacked a solid side volume. Use the shared flight
+geometry for swept blocking and support, and test forward movement from
+both edges after passing the vestibule screen. See #252.

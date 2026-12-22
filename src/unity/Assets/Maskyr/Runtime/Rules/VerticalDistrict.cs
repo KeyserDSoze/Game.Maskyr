@@ -107,8 +107,8 @@ namespace Maskyr.Rules
             SpatialPoint P(float x,float z,float h)=>new SpatialPoint(c+x,dz+z,h);
             var outside=P(0,-5,0);var inside=P(0,-3,0);
             var climb=P(4.8f,0,0);var roofLanding=P(2,0,6);var upperLanding=P(2,0,3);var bottom=P(0,0,0);
-            links.Add(new TraversalLink(key+1,1,ground,TraversalKind.Door,outside,inside,30));
-            links.Add(new TraversalLink(key+2,ground,1,TraversalKind.Door,inside,outside,30));
+            links.Add(new TraversalLink(key+1,1,ground,TraversalKind.Door,outside,inside,30){DoorApproachReach=palazzo?1.2f:0});
+            links.Add(new TraversalLink(key+2,ground,1,TraversalKind.Door,inside,outside,30){DoorApproachReach=palazzo?1.2f:0});
             links.Add(new TraversalLink(key+3,1,roof,TraversalKind.Climb,climb,roofLanding,84,P(4.8f,0,6)));
             links.Add(new TraversalLink(key+4,roof,1,TraversalKind.Drop,roofLanding,climb,48,P(4.8f,0,6)));
             links.Add(new TraversalLink(key+5,roof,upper,TraversalKind.Hatch,roofLanding,upperLanding,90,P(0,0,6),P(0,0,3)));
@@ -119,8 +119,8 @@ namespace Maskyr.Rules
                 // facing its first riser. A sideways segment here would stop
                 // a player holding forward at the foot of the stairs.
                 var start=P(0,-1.8f,0);var rim=P(0,2.05f,3);var landing=P(0,3.3f,3);
-                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,start,100,rim){IsStair=true});
-                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,start,landing,100,rim){IsStair=true});
+                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,start,100,rim){IsStair=true,SolidHalfWidth=1.17f});
+                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,start,landing,100,rim){IsStair=true,SolidHalfWidth=1.17f});
             }
             else
             {
@@ -300,13 +300,64 @@ namespace Maskyr.Rules
 
     // Conservative swept rectangular body reference for deterministic tests and offline probe.
     // Not Chaos, never selected as fallback for an Unreal match.
+    // The palace flight is a solid wedge under the visible treads. Its
+    // continuous top permits smooth foot travel across the individual risers.
+    internal readonly struct SolidStairFlight
+    {
+        private readonly SpatialPoint start,rim;
+        private readonly float dx,dz,length,halfWidth;
+        private const float TreadTolerance=.18f;
+        public SolidStairFlight(TraversalLink up)
+        {
+            start=up.Entry;rim=up.PathFrom(up.Entry)[2];halfWidth=up.SolidHalfWidth;
+            float x=rim.X-start.X,z=rim.Z-start.Z;
+            length=(float)Math.Sqrt(x*x+z*z);
+            if(length<.01f||rim.Height<=start.Height||halfWidth<=SpatialBlockoutWorld.Radius)
+                throw new ArgumentException("Invalid solid stair flight.");
+            dx=x/length;dz=z/length;
+        }
+        private float Along(SpatialPoint p)=>(p.X-start.X)*dx+(p.Z-start.Z)*dz;
+        private float Side(SpatialPoint p)=>-(p.X-start.X)*dz+(p.Z-start.Z)*dx;
+        private float Top(float along)=>start.Height+(rim.Height-start.Height)*Math.Max(0,Math.Min(1,along/length));
+        public bool Supports(SpatialPoint p)
+        {
+            float along=Along(p);
+            return along>=0&&along<=length&&Math.Abs(Side(p))<=halfWidth-SpatialBlockoutWorld.Radius&&
+                Math.Abs(p.Height-Top(along))<=TreadTolerance;
+        }
+        public bool Blocks(SpatialPoint a,SpatialPoint b)
+        {
+            float lo=0,hi=1;
+            bool Clip(float from,float to,float min,float max)
+            {
+                float delta=to-from;
+                if(Math.Abs(delta)<.000001f)return from>=min&&from<=max;
+                float t=(min-from)/delta,u=(max-from)/delta;
+                if(t>u){float swap=t;t=u;u=swap;}
+                lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
+            }
+            float aa=Along(a),ab=Along(b),width=halfWidth+SpatialBlockoutWorld.Radius;
+            if(!Clip(aa,ab,0,length)||!Clip(Side(a),Side(b),-width,width))return false;
+            float baseHeight=start.Height,rise=rim.Height-start.Height,run=length;
+            float gapLo=a.Height+(b.Height-a.Height)*lo-(baseHeight+rise*(aa+(ab-aa)*lo)/run);
+            float gapHi=a.Height+(b.Height-a.Height)*hi-(baseHeight+rise*(aa+(ab-aa)*hi)/run);
+            return Math.Min(gapLo,gapHi) < -TreadTolerance;
+        }
+    }
+
     public sealed class SpatialBlockoutWorld:ISpatialArenaWorld
     {
         public const float Radius=.4f,Height=2f;
         private readonly VerticalDistrict district;
+        private readonly SolidStairFlight[] solidStairs;
         private readonly Dictionary<int,SpatialPoint> bodies=new();
         private readonly HashSet<int> hidden=new();
-        public SpatialBlockoutWorld(VerticalDistrict district){this.district=district??throw new ArgumentNullException(nameof(district));}
+        public SpatialBlockoutWorld(VerticalDistrict district)
+        {
+            this.district=district??throw new ArgumentNullException(nameof(district));
+            solidStairs=district.Links.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
+                .Select(l=>new SolidStairFlight(l)).ToArray();
+        }
         internal static bool Segment(SpatialPoint a,SpatialPoint b,SpatialBox box,float radius,float height)
         {
             // Minkowski expansion in foot coordinates; shrink a tiny epsilon to permit touching support.
@@ -334,6 +385,7 @@ namespace Maskyr.Rules
         {
             if(!Bounded(from)||!Bounded(to))return false;
             foreach(var box in district.Boxes)if(Segment(from,to,box,Radius,Height))return false;
+            foreach(var stair in solidStairs)if(stair.Blocks(from,to))return false;
             foreach(var other in bodies)if(other.Key!=id&&!hidden.Contains(other.Key)&&Segment(from,to,Body(other.Value),Radius,Height))return false;
             return true;
         }
@@ -355,7 +407,7 @@ namespace Maskyr.Rules
         public bool HasSupport(int entity,SpatialPoint point)
         {
             if(!Bounded(point))return false;
-            return SupportsFootprint(district.Boxes,point);
+            return SupportsFootprint(district.Boxes,point)||solidStairs.Any(stair=>stair.Supports(point));
         }
         // Adjacent slabs can jointly support a body crossing their seam.
         // Check the union of their top faces without bridging real openings.
