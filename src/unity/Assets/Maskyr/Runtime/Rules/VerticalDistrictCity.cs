@@ -287,8 +287,6 @@ namespace Maskyr.Rules
                 foreach(var f in faces)
                 {
                     if(stationFaces.Contains((i,(int)f.NX,(int)f.NZ)))continue;
-                    var r=f.Rect(-f.Length/2,f.Length/2,0,1.1f);
-                    if(r.MinX< -59.5f||r.MaxX>59.5f||r.MinZ< -49.5f||r.MaxZ>49.5f)continue;
                     AddStations(f,b.Height,40+i-2,i,float.NaN,false);
                 }
             }
@@ -304,7 +302,9 @@ namespace Maskyr.Rules
             {
                 if((!float.IsNaN(doorU)&&Math.Abs(u-doorU)<4.3f)||u-last<5.8f)continue;
                 // Core of a station: ledges, strips and the climber, never more than 1.1 m out of the wall.
-                if(!Free(f.Rect(u-2.7f,u+2.7f,0,1.1f)))continue;
+                var footprint=f.Rect(u-2.7f,u+2.7f,0,1.1f);
+                if(footprint.MinX< -59.5f||footprint.MaxX>59.5f||footprint.MinZ< -49.5f||footprint.MaxZ>49.5f||
+                   !Free(footprint))continue;
                 BuildStation(f,u,h,ledges,roofSurface,blockIndex,index++%2==0?1:-1);
                 last=u;
             }

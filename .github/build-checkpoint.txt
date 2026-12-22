@@ -1,1 +1,1 @@
-#254 compile explicit release test contract
+#254 compile boundary balcony stations
