@@ -1,1 +1,1 @@
-#254 verify boundary balcony stations
+#254 diagnose district anchors

@@ -1,1 +1,1 @@
-#254 compile boundary balcony stations
+#254 compile traversal diagnostics

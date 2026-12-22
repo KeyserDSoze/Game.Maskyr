@@ -97,8 +97,12 @@ namespace Maskyr.Rules
             if(surfaces.Count==0)throw new ArgumentException("Empty map.");
             foreach(var link in transitions)
             {
-                if(link==null||links.Count>=16384||links.ContainsKey(link.Id)||!link.Inside(bounds)||
-                   !Contains(link.From,link.Entry)||!Contains(link.To,link.Exit))throw new ArgumentException("Invalid traversal anchors.");
+                if(link==null)throw new ArgumentException("Null traversal link.");
+                if(links.Count>=16384||links.ContainsKey(link.Id)||!link.Inside(bounds)||
+                   !Contains(link.From,link.Entry)||!Contains(link.To,link.Exit))
+                    throw new ArgumentException($"Invalid traversal anchors for link {link.Id} ({link.From} to {link.To}): " +
+                        $"duplicate={links.ContainsKey(link.Id)}, bounded={link.Inside(bounds)}, " +
+                        $"entry={Contains(link.From,link.Entry)}, exit={Contains(link.To,link.Exit)}.");
                 links.Add(link.Id,link);
             }
             // Reverse links share the identity of the ascending flight.
