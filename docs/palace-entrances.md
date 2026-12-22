@@ -9,8 +9,9 @@ traversal advances along the authored path and sweeps each movement segment
 against the blockout world. The native scene displays the corresponding steps.
 
 The entrance leaves are currently animated presentation components. Nearby
-visible residents and players trigger their opening and closing. Door
-collision, hand contact, lock state and the input-sequence lockpicking game
+visible residents and players trigger their opening and closing. A reaching
+hand follows the visible handle when the body is within reach. Door
+collision, native validation, lock state and the input-sequence lockpicking game
 still need authoritative integration. Track the lockpicking work in #249 and
 stair collision work in #250.
 

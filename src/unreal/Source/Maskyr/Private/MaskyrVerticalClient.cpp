@@ -743,6 +743,32 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Hands.World[Side]=FVector(Contact.Target.X,Contact.Target.Y,Contact.Target.Z)*100.;
                 Hands.Weight[Side]=static_cast<float>(Contact.Weight);
             }
+            // Both residents and visitors reach for the visible handle while
+            // passing through an entrance. Wall contacts retain priority.
+            if(bGrounded&&!bFacingWall&&!Social&&Strike<0.f)
+            {
+                const FVector Shoulder=Feet*100.+FVector(0,0,135);
+                const FVector Forward=BodyRotation.RotateVector(FVector(0,1,0));
+                const FVector Right=BodyRotation.RotateVector(FVector(1,0,0));
+                float Best=0.f;
+                for(const auto& Door:PalaceDoors)
+                {
+                    if(Door.Opening<=0.f)continue;
+                    const float Yaw=Door.Side<0?90.f*Door.Opening:180.f-90.f*Door.Opening;
+                    const FQuat Rotation=FRotator(0,Yaw,0).Quaternion();
+                    const FVector Normal=Rotation.RotateVector(FVector(0,1,0));
+                    const float Face=FVector::DotProduct(Shoulder-Door.Hinge,Normal)>=0?1.f:-1.f;
+                    const FVector Handle=Door.Hinge+Rotation.RotateVector(FVector(103,Face*9,115));
+                    const FVector Delta=Handle-Shoulder;
+                    const FVector2D Horizontal(Delta.X,Delta.Y);
+                    const float Facing=FVector2D::DotProduct(Horizontal.GetSafeNormal(),FVector2D(Forward.X,Forward.Y));
+                    const float Weight=MaskyrDoorMotion::ContactWeight(Delta.Size(),Facing);
+                    if(Weight<=Best)continue;
+                    const int32 Side=FVector::DotProduct(Delta,Right)>=0?1:0;
+                    Hands=FMaskyrHandTargets();
+                    Hands.World[Side]=Handle;Hands.Weight[Side]=Weight;Best=Weight;
+                }
+            }
             // Stairs keep the ground gait and foot cadence while following
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);

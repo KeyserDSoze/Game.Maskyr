@@ -21,4 +21,7 @@ int main()
     assert(opening > .49f && opening < .51f);
     assert(Advance(opening,true,.12f)==1.f);
     assert(Advance(1.f,false,.25f)==0.f);
+    assert(ContactWeight(75.f,1.f)==1.f);
+    assert(ContactWeight(120.f,1.f)==0.f && ContactWeight(75.f,0.f)==0.f);
+    assert(ContactWeight(100.f,.3f)>0.f && ContactWeight(100.f,.3f)<1.f);
 }

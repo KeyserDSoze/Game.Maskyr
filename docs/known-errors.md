@@ -139,3 +139,7 @@ Dark interiors can obscure the palace entrance even when local lamps are
 present. Check the daylight profile and indoor exposure together. The central
 screen requires a side approach, followed by forward input at the stair entry.
 The entry must align with the first flight segment. See #248 and #250.
+
+The art contract test still expected lighting revision 5 after the presets
+changed to revision 6. Read the planner's revision in the test so the native
+evidence gate stays synchronized with the source. See #248.
