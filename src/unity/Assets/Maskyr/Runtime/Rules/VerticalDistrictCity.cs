@@ -276,7 +276,7 @@ namespace Maskyr.Rules
         // passages exist, so the clearance check sees the entire district.
         public void AddRemainingStations(IReadOnlyList<VerticalBuilding> buildings)
         {
-            ledgeSurface=10000;ledgeLink=10000;
+            ledgeSurface=10000;ledgeLink=30000;
             for(int i=2;i<buildings.Count;i++)
             {
                 var b=buildings[i];

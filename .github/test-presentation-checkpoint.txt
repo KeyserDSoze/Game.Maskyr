@@ -1,1 +1,1 @@
-#254 diagnose district anchors
+#254 verify unique traversal identifiers

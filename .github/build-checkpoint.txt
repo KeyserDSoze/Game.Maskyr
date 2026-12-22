@@ -1,1 +1,1 @@
-#254 compile traversal diagnostics
+#254 compile unique traversal identifiers

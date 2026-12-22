@@ -105,7 +105,7 @@ jobs:
           before=json.dumps(data,sort_keys=True)
           assert data["version"]==3 and data["map"]=="hollow-district-v3"
           assert 800 <= len(data["boxes"]) <= 8192 and 645 <= len(data["links"]) <= 16384
-          assert any(link["id"] >= 10000 for link in data["links"])
+          assert any(link["id"] >= 30000 for link in data["links"])
           assert len(data["storeyFurniture"])==84
           plan=facade["plan"](data)
           parts=piazza["plan"](data)
