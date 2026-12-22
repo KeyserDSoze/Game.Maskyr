@@ -23,7 +23,7 @@ jobs:
       - name: Verify inhabited floors and traversal on the managed world
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore
-          --filter "FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalStoreyTests|FullyQualifiedName~VerticalLoftTests|FullyQualifiedName~PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules|FullyQualifiedName~EveryAuthoredLinkCompletesPhysicallyOnTheBlockoutWorld|FullyQualifiedName~EveryRoofAndInteriorIsReachableFromTheStreet"
+          --filter "FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalStoreyTests|FullyQualifiedName~VerticalLoftTests|FullyQualifiedName~PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules|FullyQualifiedName~VerticalRhythmLockTests|FullyQualifiedName~EveryAuthoredLinkCompletesPhysicallyOnTheBlockoutWorld|FullyQualifiedName~EveryRoofAndInteriorIsReachableFromTheStreet"
       - name: Verify social interaction rules
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore

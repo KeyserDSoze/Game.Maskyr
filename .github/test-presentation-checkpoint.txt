@@ -1,1 +1,1 @@
-#248 verify door contact and lighting contract
+#249 verify rhythm lock rules
