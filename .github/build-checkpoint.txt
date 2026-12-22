@@ -1,1 +1,1 @@
-2026-12-21 #240 palace vestibules and street fronts build checkpoint for 51454123c4e75e1b3749a167e942a51692f21e73
+#241 managed and Python compilation checkpoint for b9e72fc8a2b4bdf68e803cb2b5926d7736fb6ca8

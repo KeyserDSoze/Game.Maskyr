@@ -1,1 +1,1 @@
-2026-12-19 #203 #204 #205 focused managed traversal and presentation verification
+#241 focused palace, traversal and presentation verification for b9e72fc8a2b4bdf68e803cb2b5926d7736fb6ca8
