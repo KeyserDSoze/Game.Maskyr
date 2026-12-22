@@ -2,6 +2,9 @@
 import json
 from pathlib import Path
 import runpy
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -11,13 +14,36 @@ LAYOUT=json.loads((ROOT/"scripts/fixtures/district-v3.json").read_text())
 
 class BatchTests(unittest.TestCase):
     def test_groups_preserve_every_visual_transform(self):
-        parts=P["plan"](LAYOUT)
+        parts=B["district_parts"](LAYOUT)
         groups=B["group"](parts)
         self.assertEqual(groups,B["group"](parts))
         flattened=[p for g in groups for p in g["parts"]]
         self.assertEqual(sorted(parts,key=lambda p:p["name"]),sorted(flattened,key=lambda p:p["name"]))
-        self.assertLess(len(groups),120)
-        self.assertGreater(len(groups),10)
+        self.assertLessEqual(len(groups),B["MAX_BATCHES"])
+        self.assertGreaterEqual(len(groups),B["MIN_BATCHES"])
+
+    def test_complete_district_report_matches_boundaries_and_budget(self):
+        parts=B["district_parts"](LAYOUT)
+        report={"primitiveDecorations":len(parts),"primitiveBatches":len(B["group"](parts))}
+        B["validate_report"](LAYOUT,report)
+        with self.assertRaises(ValueError):
+            B["validate_report"](LAYOUT,{**report,"primitiveBatches":report["primitiveBatches"]-1})
+
+    def test_cli_rejects_stale_report_with_count_details(self):
+        parts=B["district_parts"](LAYOUT)
+        report={"primitiveDecorations":len(parts),"primitiveBatches":len(B["group"](parts))}
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"report.json"
+            command=[sys.executable,str(ROOT/"scripts/district-batches.py"),
+                     str(ROOT/"scripts/fixtures/district-v3.json"),str(path)]
+            path.write_text(json.dumps(report))
+            self.assertEqual(subprocess.run(command,capture_output=True,text=True).returncode,0)
+            report["primitiveBatches"]-=1
+            path.write_text(json.dumps(report))
+            result=subprocess.run(command,capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn("primitiveBatches",result.stderr)
+            self.assertIn("expected",result.stderr)
 
     def test_groups_share_render_settings(self):
         parts=P["plan"](LAYOUT)

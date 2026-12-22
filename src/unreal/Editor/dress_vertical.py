@@ -57,7 +57,7 @@ if data.get("version")!=3 or data.get("map")!="hollow-district-v3":raise Runtime
 boundary_source=root/"scripts/district-boundaries.py"
 boundary=runpy.run_path(str(boundary_source))
 boundary_parts=boundary["plan"](data)
-parts=planner["plan"](data)+boundary_parts
+parts=batch_planner["district_parts"](data)
 planter_relief_parts=planner["planter_reliefs"]()
 facade_plan=facades["plan"](data)
 palace_parts=palaces["plan"](data)

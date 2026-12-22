@@ -348,8 +348,8 @@ switch($Action){
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
                 throw 'Invalid architectural grip coverage'
             }
-            if($e.primitiveBatches -lt 10 -or $e.primitiveBatches -gt 120 -or
-               $e.primitiveDecorations -lt $e.primitiveBatches){throw 'Invalid district batch evidence'}
+            & python (Join-Path $root 'scripts/district-batches.py') $layout $result
+            if($LASTEXITCODE -ne 0){throw 'Invalid district batch evidence; see count details above'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or

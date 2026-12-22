@@ -123,3 +123,12 @@ See #245.
 A traversal can outlast a palace invitation. Check surface authorization
 again at the final landing for both authored links and walking stairs.
 Interrupt at the current position when access is denied. See #246.
+
+## District batch evidence
+
+If Unreal reports success but `dress-vertical` raises
+`Invalid district batch evidence`, check the generated report. The v3
+boundary primitives raised the batch count from the piazza-only plan to
+130, exceeding the former limit of 120. Validate the complete plan with
+`scripts/district-batches.py <layout.json> <dressing.json>`. It reports
+the expected and actual counts. See #247.
