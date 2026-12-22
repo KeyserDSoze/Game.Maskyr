@@ -117,3 +117,9 @@ See #244.
 Removing a social member must pass the current simulation tick to regrouping.
 Using tick zero makes the gathering deadline expire immediately in a late match.
 See #245.
+
+## Traversal access
+
+A traversal can outlast a palace invitation. Check surface authorization
+again at the final landing for both authored links and walking stairs.
+Interrupt at the current position when access is denied. See #246.

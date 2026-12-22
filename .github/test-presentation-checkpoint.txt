@@ -1,1 +1,1 @@
-#246 red traversal access b99dd19be7d6158e7d0fdf50bb3e467ae603460a
+#246 verify 63c6bbaaea6bb3f9815519003fdd2709e1f4b573

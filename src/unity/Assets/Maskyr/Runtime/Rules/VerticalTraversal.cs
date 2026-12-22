@@ -350,6 +350,12 @@ namespace Maskyr.Rules
                 var next=new SpatialPoint(center.X+stairSideX*stairOffset,center.Z+stairSideZ*stairOffset,center.Height);
                 bool finished=at>=total-.000001f||at<=.000001f;
                 int surface=forward?destination:stairOrigin;
+                // Access may have changed since the stair was entered.
+                if(finished&&allowSurface!=null&&!allowSurface(lastSurface,surface))
+                {
+                    State=TraversalState.Interrupted;SurfaceId=0;walkingStair=false;stairLink=null;
+                    Halt();return true;
+                }
                 if(!map.Bounds.Contains(next)||(finished&&(!map.Contains(surface,next)||!world.HasSupport(entity,next)))||
                    !world.TrySweep(entity,Position,next)){stairSpeed=0;return true;}
                 Position=next;stairDistance=at;
@@ -581,6 +587,11 @@ namespace Maskyr.Rules
                 return State;
             }
             if(State!=TraversalState.Traversing)return State;
+            // A temporary invitation can expire during an authored traversal.
+            if(progress+1==duration&&allowSurface!=null&&!allowSurface(lastSurface,destination))
+            {
+                State=TraversalState.Interrupted;SurfaceId=0;return State;
+            }
             float start=(float)progress/duration,end=(float)(progress+1)/duration;
             if(activeKind==TraversalKind.Climb){start=ClimbProgress(start,climbEntryRatio);end=ClimbProgress(end,climbEntryRatio);}
             float from=cumulative[cumulative.Length-1]*start;
