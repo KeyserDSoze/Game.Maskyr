@@ -120,8 +120,8 @@ public sealed class VerticalSocialArenaTests
         Assert.Contains(before,b=>!own.Contains(b.EntityId)&&b.Appearance==2);
         var spawn=VerticalStudyRoster.Civilians();var groups=VerticalStudyRoster.GroupOrdinals();
         int Appearance(int index)=>before.Single(b=>b.Position.Equals(spawn[index])).Appearance;
-        Assert.Single(groups[0].Select(Appearance).Distinct());
-        Assert.True(groups[1].Select(Appearance).Distinct().Count()>1);
+        Assert.Contains(groups,g=>g.Select(Appearance).Distinct().Count()==1);
+        Assert.Contains(groups,g=>g.Select(Appearance).Distinct().Count()>1);
         for(int i=0;i<240;i++)
         {
             a.Step();

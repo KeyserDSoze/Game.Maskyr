@@ -334,12 +334,27 @@ public sealed class SocialInteractionTests
         Assert.Contains(looks,x=>Math.Abs(x)>10);
         Assert.Contains(looks,x=>x==0);
         Assert.All(looks,x=>Assert.InRange(x,-22f,22f));
-        Assert.NotEqual(SocialConversation.LookAngle(7,50),SocialConversation.LookAngle(8,50));
+        Assert.True(looks.Where((angle,t)=>angle!=SocialConversation.LookAngle(8,t)).Any());
     }
 }
 
 public sealed class SocialInteractionIntegrationTests
 {
+    [Fact]
+    public void BorrowedSeatReturnsToTheNearbyResident()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.7f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false,0,bodies));
+        Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
+        Assert.True(g.Contains(3));
+        Assert.False(g.Contains(2));
+        g.Disengage(3,2,bodies);
+        Assert.True(g.Contains(2));
+        Assert.False(g.Contains(3));
+    }
+
     [Fact]
     public void WalkingGroupExposesBoundedCohesionAndContinuousGoals()
     {

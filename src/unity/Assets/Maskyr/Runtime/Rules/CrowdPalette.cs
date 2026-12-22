@@ -37,23 +37,24 @@ namespace Maskyr.Rules
             if(groups.Length<2)return;
             var random=new Random(seed);
             var order=Enumerable.Range(0,groups.Length).ToArray();Shuffle(order,random);
-            var first=groups[order[0]];
-            // Choose a repeated appearance without consulting player selections.
-            var repeated=values.GroupBy(x=>x).Where(g=>g.Count()>=2).Select(g=>g.Key).OrderBy(x=>x).ToArray();
-            if(repeated.Length>0)
+            // Select a whole group that the balanced pool can dress alike.
+            int firstIndex=Array.FindIndex(order,g=>values.GroupBy(x=>x).Any(p=>p.Count()>=groups[g].Length));
+            if(firstIndex<0)return;
+            int firstGroup=order[firstIndex];
+            var first=groups[firstGroup];
+            var repeated=values.GroupBy(x=>x).Where(g=>g.Count()>=first.Length).Select(g=>g.Key).OrderBy(x=>x).ToArray();
+            int look=repeated[random.Next(repeated.Length)];
+            foreach(int seat in first)
             {
-                int look=repeated[random.Next(repeated.Length)];
-                for(int seat=0;seat<2;seat++)
-                {
-                    if(values[first[seat]]==look)continue;
-                    int other=Array.FindIndex(values,x=>x==look);
-                    for(int i=0;i<values.Length;i++)
-                        if(values[i]==look&&i!=first[0]&&i!=first[1]){other=i;break;}
-                    if(other<0||other==first[0]||other==first[1])break;
-                    (values[first[seat]],values[other])=(values[other],values[first[seat]]);
-                }
+                if(values[seat]==look)continue;
+                int other=Array.FindIndex(values,x=>x==look);
+                for(int i=0;i<values.Length;i++)
+                    if(values[i]==look&&!first.Contains(i)){other=i;break;}
+                if(other<0||first.Contains(other))break;
+                (values[seat],values[other])=(values[other],values[seat]);
             }
-            var mixed=groups[order[1]];
+            int mixedGroup=order.First(g=>g!=firstGroup);
+            var mixed=groups[mixedGroup];
             if(mixed.All(i=>values[i]==values[mixed[0]]))
                 for(int i=0;i<values.Length;i++)
                     if(!first.Contains(i)&&!mixed.Contains(i)&&values[i]!=values[mixed[0]])

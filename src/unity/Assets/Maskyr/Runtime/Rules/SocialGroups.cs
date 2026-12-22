@@ -36,6 +36,7 @@ namespace Maskyr.Rules
         }
         private readonly List<Group> groups=new();
         private readonly Dictionary<int,int> readyAt=new(),blockedSince=new(),separatedSince=new();
+        private readonly Dictionary<int,(int group,int displaced,int until)> borrowed=new();
         private readonly int seed;
         private readonly VerticalDistrict? district;
         private int next=1;
@@ -167,7 +168,7 @@ namespace Maskyr.Rules
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
             if(!bodies.TryGetValue(actor,out var a)||!Usable(actor,a))return false;
-            if(Contains(actor)){Disengage(actor,tick);return true;}
+            if(Contains(actor)){Disengage(actor,tick,bodies);return true;}
             if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
             if(actor==target||target<=0||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
                a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target)||
@@ -186,13 +187,48 @@ namespace Maskyr.Rules
             g.Members.Add(actor);g.Anchor=center;g.Slots=slots;
             Gather(g,center,tick,Positions(g.Members,bodies,center));return true;
         }
-        public void Disengage(int id,int tick)
+        // A visitor can take an occupied seat. The displaced resident resumes
+        // their own route and can reclaim the seat if still nearby on return.
+        public bool TrySubstitute(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
-            var g=Find(id);if(g!=null)RemoveMember(g,id,tick);
+            if(actor==target||Contains(actor)||borrowed.ContainsKey(actor)||
+               (readyAt.TryGetValue(actor,out int ready)&&tick<ready)||
+               !bodies.TryGetValue(actor,out var a)||!Usable(actor,a)||
+               !bodies.TryGetValue(target,out var b)||!Usable(target,b)||
+               a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target))return false;
+            var g=Find(target);
+            if(g==null)return false;
+            int index=g.Members.IndexOf(target);
+            g.Members[index]=actor;
+            borrowed[actor]=(g.Id,target,tick+600);
+            readyAt[target]=tick+600;
+            blockedSince.Remove(target);separatedSince.Remove(target);
+            Gather(g,g.Anchor,tick,Positions(g.Members,bodies,g.Anchor));
+            return true;
+        }
+        public void Disengage(int id,int tick,IReadOnlyDictionary<int,SocialPresence>? bodies=null)
+        {
+            var g=Find(id);
+            if(borrowed.TryGetValue(id,out var seat))
+            {
+                borrowed.Remove(id);
+                if(g!=null&&g.Id==seat.group&&bodies!=null&&!Contains(seat.displaced)&&
+                   bodies.TryGetValue(seat.displaced,out var original)&&Usable(seat.displaced,original)&&
+                   original.Surface==g.Surface&&original.Position.Distance(g.Anchor)<=InteractionRange+1.6f)
+                {
+                    g.Members[g.Members.IndexOf(id)]=seat.displaced;
+                    readyAt.Remove(seat.displaced);
+                    Gather(g,g.Anchor,tick,Positions(g.Members,bodies,g.Anchor));
+                    readyAt[id]=tick+60;
+                    return;
+                }
+            }
+            if(g!=null)RemoveMember(g,id,tick);
             if(id>0)readyAt[id]=tick+60;
         }
         public void Remove(int id)
         {
+            borrowed.Remove(id);
             var g=Find(id);if(g!=null)RemoveMember(g,id,0);
             blockedSince.Remove(id);separatedSince.Remove(id);
         }
@@ -269,6 +305,8 @@ namespace Maskyr.Rules
         }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
+            foreach(var key in borrowed.Where(p=>tick>=p.Value.until||!Contains(p.Key)).Select(p=>p.Key).ToArray())
+                borrowed.Remove(key);
             foreach(var g in groups.ToArray())
             {
                 if(!groups.Contains(g))continue;
@@ -360,7 +398,7 @@ namespace Maskyr.Rules
                 origin.Z+(float)(dx*Math.Sin(angle)+dz*Math.Cos(angle)),goal.Height);
             return true;
         }
-        public void Reset(){groups.Clear();readyAt.Clear();blockedSince.Clear();separatedSince.Clear();next=1;}
+        public void Reset(){groups.Clear();borrowed.Clear();readyAt.Clear();blockedSince.Clear();separatedSince.Clear();next=1;}
     }
 
     public static class SocialFormation
@@ -608,7 +646,7 @@ namespace Maskyr.Rules
         public static (float Speed,float Acceleration,float Deceleration) Profile(int id)
         {
             uint h=unchecked((uint)id*2654435761u);h^=h>>16;
-            return (1.45f+(h%101)/500f,2.8f+((h>>8)%101)/125f,5f+((h>>16)%101)/100f);
+            return (Math.Min(1.65f,1.45f+(h%101)/500f),2.8f+((h>>8)%101)/125f,5f+((h>>16)%101)/100f);
         }
         // Combine the formation velocity with a bounded correction toward the slot.
         // Inputs to TryStroll are normalized against the member's walking speed.

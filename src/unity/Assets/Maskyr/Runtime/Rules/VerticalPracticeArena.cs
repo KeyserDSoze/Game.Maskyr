@@ -229,7 +229,12 @@ namespace Maskyr.Rules
             {
                 var input=inputs[slot];var b=players[slot];
                 if(input.Action==VerticalAction.Social&&Tick-input.ActionReceived<=8&&Available(b))
-                    social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
+                {
+                    if(!(bodies.TryGetValue(input.Target,out var target)&&target.Slot==0&&
+                         social.TrySubstitute(b.Id,target.Id,presence,SocialLine,Tick)))
+                        social.Toggle(b.Id,input.Target,presence,SocialLine,Tick);
+                    input.Action=VerticalAction.None;input.Target=0;
+                }
             }
             // Local initiatives have independent cooldowns. Bound attempts per
             // pulse so a busy square cannot create a burst of simultaneous groups.
@@ -294,7 +299,7 @@ namespace Maskyr.Rules
                 bool action=fresh&&input.Action!=VerticalAction.None&&input.Action!=VerticalAction.Social;
                 if(action||fresh&&input.X*input.X+input.Z*input.Z>.01f)
                 {
-                    if(action)social.Disengage(b.Id,Tick);
+                    if(action)social.Disengage(b.Id,Tick,socialPresence);
                     b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();
                     return false;
                 }

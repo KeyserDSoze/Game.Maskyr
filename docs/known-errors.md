@@ -100,3 +100,11 @@ active layer loop when updating this source contract. See #242.
 The climb contact source check also needs to follow the current hand latch
 update and its authored hold input. The old direct selection call was removed
 when contact weights became persistent. See #242.
+
+
+## Social interaction verification
+
+A social action remained active across ticks and repeatedly toggled membership.
+Consume the action once, reserve borrowed civilian seats for a bounded time,
+and test variation across a time interval. Clamp profile speeds at their
+declared float bounds. See #243.
