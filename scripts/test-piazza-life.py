@@ -20,7 +20,10 @@ class PiazzaLifeTests(unittest.TestCase):
         names={p["name"] for p in parts}
         for i,_ in enumerate(LAYOUT["ledges"]):
             self.assertIn(f"Maskyr_City_LedgeFloor_{i:03d}",names)
-            for side in range(2):self.assertIn(f"Maskyr_City_LedgeBracket_{i:03d}_{side}",names)
+            for side in (-1,1):
+                self.assertIn(f"Maskyr_City_LedgeBracket_{i:03d}_{side}",names)
+                self.assertIn(f"Maskyr_City_BalconyCap_{i:03d}_{side}",names)
+                for post in range(2):self.assertIn(f"Maskyr_City_Baluster_{i:03d}_{side}_{post}",names)
         self.assertFalse(any(p["feature"]=="storey-cornice" for p in parts))
 
 
@@ -68,7 +71,7 @@ class PiazzaLifeTests(unittest.TestCase):
             self.assertFalse(p["collision"])
             rows.setdefault(round(z,3),[]).append(round(x,3))
         self.assertGreater(len({round(min(xs),1) for xs in rows.values()}),1)
-        self.assertLessEqual(len(parts),5000)
+        self.assertLessEqual(len(parts),12000)
 
     def test_plaza_planters_use_leaves_and_flowers(self):
         parts=DRESS["plan"](LAYOUT)

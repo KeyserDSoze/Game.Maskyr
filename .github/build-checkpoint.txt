@@ -1,1 +1,1 @@
-#254 compile unique traversal identifiers
+#253 compile presentation checks
