@@ -365,6 +365,7 @@ public sealed class SocialInteractionIntegrationTests
         Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
         g.Advance(602,bodies);
         Assert.True(g.Contains(3));
+        Assert.False(g.Toggle(2,1,bodies,(a,b)=>true,602));
         g.Disengage(3,603,bodies);
         Assert.True(g.Contains(2));
         Assert.False(g.Contains(3));
@@ -382,6 +383,18 @@ public sealed class SocialInteractionIntegrationTests
         g.Disengage(3,3,bodies);
         Assert.True(g.Contains(2));
         Assert.False(g.Contains(4));
+    }
+
+    [Fact]
+    public void RemovingAVisitorReleasesTheDisplacedResident()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.7f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2},new SpatialPoint(0,0,0),1,false,0,bodies));
+        Assert.True(g.TrySubstitute(3,2,bodies,(a,b)=>true,1));
+        g.Remove(3);
+        Assert.True(g.Toggle(2,1,bodies,(a,b)=>true,2));
     }
 
     [Fact]

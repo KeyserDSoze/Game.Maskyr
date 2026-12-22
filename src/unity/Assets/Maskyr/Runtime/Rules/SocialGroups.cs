@@ -36,7 +36,7 @@ namespace Maskyr.Rules
         }
         private readonly List<Group> groups=new();
         private readonly Dictionary<int,int> readyAt=new(),blockedSince=new(),separatedSince=new();
-        private readonly Dictionary<int,(int group,int displaced,int until)> borrowed=new();
+        private readonly Dictionary<int,(int group,int displaced)> borrowed=new();
         private readonly int seed;
         private readonly VerticalDistrict? district;
         private int next=1;
@@ -44,6 +44,9 @@ namespace Maskyr.Rules
         private static bool Usable(int id,SocialPresence p)=>id>0&&p.Id==id&&p.Available&&p.Surface>0&&p.Position.Finite;
         private Group? Find(int id)=>groups.FirstOrDefault(g=>g.Members.Contains(id));
         public bool Contains(int id)=>id>0&&Find(id)!=null;
+        // A displaced resident stays available for their original seat while
+        // the visitor remains in that group. Reservations are bounded by membership.
+        private bool Reserved(int id)=>borrowed.Values.Any(seat=>seat.displaced==id);
         public bool TryDescribe(int id,out int group,out int size,out SocialPhase phase)
         {
             var g=Find(id);
@@ -127,7 +130,7 @@ namespace Maskyr.Rules
             IReadOnlyDictionary<int,SocialPresence>? bodies=null)
         {
             if(groups.Count>=128||members==null||members.Length<2||members.Length>MaximumSize||!center.Finite||surface<=0||
-               members.Any(id=>id<=0||Contains(id))||members.Distinct().Count()!=members.Length)return false;
+               members.Any(id=>id<=0||Contains(id)||Reserved(id))||members.Distinct().Count()!=members.Length)return false;
             var slots=Slots(center,members.Length,surface,next);
             if(slots.Length==0)return false;
             if(bodies!=null)slots=Align(slots,Positions(members,bodies,center));
@@ -156,22 +159,32 @@ namespace Maskyr.Rules
             g.Members.RemoveRange(cut,second.Length);
             Gather(g,Center(g.Members,bodies,g.Anchor),tick,Positions(g.Members,bodies,g.Anchor));
             Gather(child,center,tick,Positions(child.Members,bodies,center));
-            groups.Add(child);return child;
+            groups.Add(child);
+            foreach(int id in second)
+                if(borrowed.TryGetValue(id,out var seat)&&seat.group==g.Id)
+                    borrowed[id]=(child.Id,seat.displaced);
+            return child;
         }
         private void RemoveMember(Group g,int id,int tick)
         {
             var reference=Enumerable.Range(0,g.Members.Count).Where(i=>g.Members[i]!=id).Select(i=>Goal(g,i)).ToArray();
-            g.Members.Remove(id);blockedSince.Remove(id);separatedSince.Remove(id);
-            if(g.Members.Count<2){groups.Remove(g);return;}
+            g.Members.Remove(id);borrowed.Remove(id);blockedSince.Remove(id);separatedSince.Remove(id);
+            if(g.Members.Count<2)
+            {
+                groups.Remove(g);
+                foreach(int visitor in borrowed.Where(p=>p.Value.group==g.Id).Select(p=>p.Key).ToArray())
+                    borrowed.Remove(visitor);
+                return;
+            }
             Gather(g,g.Anchor,tick,reference);
         }
         public bool Toggle(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
             if(!bodies.TryGetValue(actor,out var a)||!Usable(actor,a))return false;
             if(Contains(actor)){Disengage(actor,tick,bodies);return true;}
-            if(readyAt.TryGetValue(actor,out int ready)&&tick<ready)return false;
+            if(Reserved(actor)||(readyAt.TryGetValue(actor,out int ready)&&tick<ready))return false;
             if(actor==target||target<=0||!bodies.TryGetValue(target,out var b)||!Usable(target,b)||
-               a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target)||
+               a.Surface!=b.Surface||a.Position.Distance(b.Position)>InteractionRange||!clear(actor,target)||Reserved(target)||
                (readyAt.TryGetValue(target,out int targetReady)&&tick<targetReady))return false;
             var g=Find(target);
             if(g==null)return Create(new[]{actor,target},a.Position.Toward(b.Position,.5f),a.Surface,false,tick,bodies);
@@ -191,7 +204,7 @@ namespace Maskyr.Rules
         // their own route and can reclaim the seat if still nearby on return.
         public bool TrySubstitute(int actor,int target,IReadOnlyDictionary<int,SocialPresence> bodies,Func<int,int,bool> clear,int tick)
         {
-            if(actor==target||Contains(actor)||borrowed.ContainsKey(actor)||
+            if(actor==target||Contains(actor)||Reserved(actor)||borrowed.ContainsKey(target)||
                (readyAt.TryGetValue(actor,out int ready)&&tick<ready)||
                !bodies.TryGetValue(actor,out var a)||!Usable(actor,a)||
                !bodies.TryGetValue(target,out var b)||!Usable(target,b)||
@@ -200,8 +213,7 @@ namespace Maskyr.Rules
             if(g==null)return false;
             int index=g.Members.IndexOf(target);
             g.Members[index]=actor;
-            borrowed[actor]=(g.Id,target,tick+600);
-            readyAt[target]=tick+600;
+            borrowed[actor]=(g.Id,target);
             blockedSince.Remove(target);separatedSince.Remove(target);
             Gather(g,g.Anchor,tick,Positions(g.Members,bodies,g.Anchor));
             return true;
@@ -217,7 +229,6 @@ namespace Maskyr.Rules
                    original.Surface==g.Surface&&original.Position.Distance(g.Anchor)<=InteractionRange+1.6f)
                 {
                     g.Members[g.Members.IndexOf(id)]=seat.displaced;
-                    readyAt.Remove(seat.displaced);
                     Gather(g,g.Anchor,tick,Positions(g.Members,bodies,g.Anchor));
                     readyAt[id]=tick+60;
                     return;
@@ -305,7 +316,7 @@ namespace Maskyr.Rules
         }
         public void Advance(int tick,IReadOnlyDictionary<int,SocialPresence> bodies)
         {
-            foreach(var key in borrowed.Where(p=>tick>=p.Value.until||!Contains(p.Key)).Select(p=>p.Key).ToArray())
+            foreach(var key in borrowed.Where(p=>Find(p.Key)?.Id!=p.Value.group).Select(p=>p.Key).ToArray())
                 borrowed.Remove(key);
             foreach(var g in groups.ToArray())
             {

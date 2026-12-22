@@ -108,3 +108,8 @@ A social action remained active across ticks and repeatedly toggled membership.
 Consume the action once, reserve borrowed civilian seats for a bounded time,
 and test variation across a time interval. Clamp profile speeds at their
 declared float bounds. See #243.
+
+A borrowed seat must retain its original resident while the visitor remains
+in the group. Expiring the return record after 600 ticks loses that seat.
+Keep the record tied to group membership and reject nested substitutions.
+See #244.
