@@ -362,7 +362,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
+                else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
                 {
                     // The server selects a directional grab or an ordinary jump.

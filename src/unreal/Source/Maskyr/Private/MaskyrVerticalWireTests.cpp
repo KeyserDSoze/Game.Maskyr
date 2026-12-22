@@ -46,6 +46,10 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
             }
             if(Next.State==TEXT("running")&&Next.Bodies.Num()>0)
             {
+                const FString Request=Wire.Replace(TEXT("\"social\":"),TEXT("\"household\":\"request\",\"social\":"));
+                TestTrue(TEXT("Private household request"),FMaskyrVerticalWire::Decode(Request,Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestEqual(TEXT("Request hint"),Invalid.HouseholdHint,1);
+                TestFalse(TEXT("Unknown household hint"),FMaskyrVerticalWire::Decode(Request.Replace(TEXT("\"request\""),TEXT("\"unknown\"")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 const FString Clean=Wire.TrimEnd();
                 const FString Cue=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"request\",\"side\":1,\"until\":%d}"),Next.Bodies[0].Id,Next.Tick+30);
                 const FString WithCue=Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT("]}");

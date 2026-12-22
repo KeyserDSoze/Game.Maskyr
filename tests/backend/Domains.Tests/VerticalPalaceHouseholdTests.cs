@@ -1,0 +1,127 @@
+using Maskyr.Rules;
+using Xunit;
+
+namespace Game.Maskyr.Domains.Tests;
+
+public sealed class VerticalPalaceHouseholdTests
+{
+    [Fact]
+    public void OnlyNearbyRegisteredStewardsCanInvitePlayersToTheirOwnPalace()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(district);
+        homes.RegisterPlayer(50);
+        homes.RegisterSteward(1,60);
+        var visitor=new SpatialPoint(-9,17,0);
+        var steward=new SpatialPoint(-8,17,0);
+        Assert.False(homes.TryInvite(50,61,1,visitor,1,steward,10));
+        Assert.False(homes.TryInvite(50,60,1,visitor,22,steward,10));
+        Assert.False(homes.TryInvite(50,60,1,new SpatialPoint(-15,17,0),1,steward,10));
+        Assert.True(homes.TryInvite(50,60,1,visitor,1,steward,10));
+        var first=district.Links.Single(l=>l.Id==108);
+        var second=district.Links.Single(l=>l.Id==208);
+        Assert.True(homes.CanTraverse(50,first,10));
+        Assert.False(homes.CanTraverse(50,second,10));
+        Assert.False(homes.CanTraverse(50,first,10+VerticalPalaceHouseholds.InvitationTicks));
+    }
+
+    [Fact]
+    public void DepartureAndInternalMovementRemainPossibleAfterInvitationExpires()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(d);
+        homes.RegisterPlayer(50);
+        Assert.False(homes.CanTraverse(50,d.Links.Single(l=>l.Id==108),0));
+        Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==107),0));
+        Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==106),0));
+        Assert.True(homes.CanTraverse(60,d.Links.Single(l=>l.Id==108),0));
+        Assert.True(homes.CanTraverse(50,d.Links.Single(l=>l.Id==101),0));
+    }
+
+    [Fact]
+    public void TraversalCannotBypassTheGateThroughExplicitOrAutomaticStarts()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var link=d.Links.Single(l=>l.Id==108);
+        var w=new SpatialBlockoutWorld(d);
+        Assert.True(w.Register(50,link.Entry));
+        bool allowed=false;
+        var body=new TraversalBody(50,d.Map,w,link.From,link.Entry,l=>allowed);
+        Assert.False(body.TryStart(link.Id));
+        Assert.False(body.TryDriveStair(0,1,false));
+        allowed=true;
+        Assert.True(body.TryStart(link.Id));
+    }
+
+    [Fact]
+    public void LandingOnPrivateFloorsRequiresAnInvitationOrAnExistingPrivatePosition()
+    {
+        var homes=new VerticalPalaceHouseholds(VerticalDistrict.CreateV3());
+        homes.RegisterPlayer(50);
+        Assert.False(homes.CanLand(50,1,13,0));
+        Assert.False(homes.CanLand(50,11,12,0));
+        Assert.True(homes.CanLand(50,12,13,0));
+        Assert.True(homes.CanLand(50,12,1,0));
+        Assert.True(homes.CanLand(60,1,13,0));
+    }
+
+    [Fact]
+    public void StewardWalksThroughTheVestibuleAndReturnsToTheStreet()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var home=new VerticalPalaceHouseholds(d).Palaces[0];
+        var start=d.Roster.Civilians[home.StewardOrdinal];
+        var world=new SpatialBlockoutWorld(d);
+        Assert.True(world.Register(1,start));
+        var body=new TraversalBody(1,d.Map,world,1,start);
+        var routine=new VerticalPalaceRoutine(d,home,false);
+        bool entered=false,returned=false;
+        for(int i=0;i<2400;i++)
+        {
+            var before=body.Position;
+            routine.Step(body);
+            Assert.InRange(before.Distance(body.Position),0f,.35f);
+            entered|=body.SurfaceId==home.Ground;
+            returned|=entered&&body.SurfaceId==1;
+        }
+        Assert.True(entered);
+        Assert.True(returned);
+    }
+
+    [Fact]
+    public void ResidentWalksOnTheNobleFloorAndVisitorCanRequestAnInvitation()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var homes=new VerticalPalaceHouseholds(d);
+        var home=homes.Palaces[0];
+        var start=d.Roster.Civilians[home.NobleOrdinal];
+        var world=new SpatialBlockoutWorld(d);
+        Assert.True(world.Register(1,start));
+        var body=new TraversalBody(1,d.Map,world,home.Upper,start);
+        var routine=new VerticalPalaceRoutine(d,home,true);
+        bool moved=false;
+        for(int i=0;i<600;i++)
+        {
+            routine.Step(body);
+            Assert.Equal(home.Upper,body.SurfaceId);
+            moved|=body.Position.Distance(start)>.5f;
+        }
+        Assert.True(moved);
+        var spawns=d.Roster.Spawns.ToArray();
+        spawns[0]=new SpatialSpawn(1,new SpatialPoint(-7.3f,17.1f,0));
+        var arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,
+            spawns,d.Roster.Civilians,movingCrowd:true);
+        Assert.Equal(PalaceHint.Request,arena.PrivateFor(1).Household);
+        Assert.True(arena.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Interact)));
+        arena.Step();
+        Assert.Equal(PalaceHint.Invited,arena.PrivateFor(1).Household);
+        Assert.Equal(PalaceHint.None,arena.PrivateFor(2).Household);
+    }
+
+    [Fact]
+    public void ReferenceDistrictHasNoPalaceRestrictions()
+    {
+        var homes=new VerticalPalaceHouseholds(VerticalDistrict.Create());
+        Assert.Empty(homes.Palaces);
+    }
+}

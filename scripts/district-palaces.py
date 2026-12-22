@@ -118,6 +118,35 @@ def plan(data):
                             emit(tag+"boss","palace-inlay",(u+v)/2,(w+t)/2,floor+.015,
                                 .15,.15,.006,"Sandstone",rotation=(0,45,0))
 
+        # The rear walls identify the two noble rooms from the stair landing.
+        # All pieces sit against the wall, clear of the walking surface.
+        wall=cz+3.86
+        if number==1:
+            def portrait(tag,x,h,w):
+                emit(tag+"frame","palace-portrait",x,wall-.025,h,w,.09,1.72,"Sandstone")
+                emit(tag+"field","palace-portrait",x,wall-.085,h,w-.15,.035,1.55,"Sage")
+                emit(tag+"halo","palace-portrait",x,wall-.12,h+.34,.47,.035,.47,"Ochre","Sphere")
+                emit(tag+"head","palace-portrait",x,wall-.15,h+.33,.27,.045,.36,"PlasterCream","Sphere")
+                emit(tag+"robe","palace-portrait",x,wall-.14,h-.18,w*.56,.045,.65,"Terracotta","Sphere")
+                emit(tag+"label","palace-portrait",x,wall-.09,h-.72,w*.48,.045,.07,"Ochre")
+            portrait("ancestor",cx,4.72,1.75)
+            for side in (-1,1):
+                portrait(f"ancestor{side}",cx+side*2.15,4.72,1.35)
+        else:
+            emit("libraryBack","palace-library",cx,wall-.015,4.65,5.9,.07,2.38,"Timber")
+            for row in range(3):
+                h=3.55+row*.72
+                emit(f"shelf{row}","palace-library",cx,wall-.12,h,5.8,.22,.09,"Timber")
+                for book in range(19):
+                    x=cx-2.7+book*.29
+                    height=.44+((book*7+row*3)%5)*.035
+                    tone=("Terracotta","Sage","PlasterOchre","PlasterRose")[(book//3+row)%4]
+                    emit(f"book{row}_{book}","palace-library",x,wall-.14,h+.045+height/2,
+                        .22,.16,height,tone)
+            for side in (-1,1):
+                emit(f"libraryPost{side}","palace-library",cx+side*2.91,wall-.12,4.65,
+                    .12,.22,2.4,"Sandstone")
+
         # Painted fields and mouldings on the solid side walls of both halls.
         for side in (-1,1):
             x=cx+side*3.86

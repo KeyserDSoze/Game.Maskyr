@@ -133,6 +133,9 @@ namespace Maskyr.Rules
         private readonly int entity;
         private readonly TraversalMap map;
         private readonly ISpatialTraversalWorld world;
+        private readonly Func<TraversalLink,bool>? allowLink;
+        private readonly Func<int,int,bool>? allowSurface;
+        private int lastSurface;
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
@@ -191,12 +194,12 @@ namespace Maskyr.Rules
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
         public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
-        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start)
+        public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start,Func<TraversalLink,bool>? allowLink=null,Func<int,int,bool>? allowSurface=null)
         {
             this.map=map??throw new ArgumentNullException(nameof(map));
             this.world=world??throw new ArgumentNullException(nameof(world));
             if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
-            entity=id;SurfaceId=surface;Position=start;
+            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;lastSurface=surface;
         }
         public bool TryWalk(float x,float z,bool running)
         {
@@ -359,6 +362,8 @@ namespace Maskyr.Rules
         }
         private bool StartStair(TraversalLink link)
         {
+            if(allowLink!=null&&!allowLink(link))return false;
+            lastSurface=SurfaceId;
             float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,len=(float)Math.Sqrt(dx*dx+dz*dz);
             if(len<.01f)return false;
             int sign=link.Exit.Height>link.Entry.Height?1:-1;
@@ -441,6 +446,8 @@ namespace Maskyr.Rules
         }
         private bool Begin(TraversalLink link)
         {
+            if(allowLink!=null&&!allowLink(link))return false;
+            lastSurface=SurfaceId;
             var raw=link.PathFrom(Position);
             var unique=new List<SpatialPoint>{raw[0]};
             for(int i=1;i<raw.Length;i++)if(!raw[i].Equals(unique[unique.Count-1]))unique.Add(raw[i]);
@@ -512,7 +519,7 @@ namespace Maskyr.Rules
                 // A standing jump retains the directional launch impulse.
                 jumpVelocityX=jump.VelocityX;jumpVelocityZ=jump.VelocityZ;
             }
-            Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
+            lastSurface=SurfaceId;Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
         }
         // Air input changes horizontal velocity gradually. Releasing input keeps
         // momentum, while the ballistic height and every sweep remain server-owned.
@@ -535,9 +542,10 @@ namespace Maskyr.Rules
                     float t=change==0?0:Math.Max(0,Math.Min(1,(surface.Height-Position.Height)/change));
                     var at=Position.Toward(next,t);
                     var landing=new SpatialPoint(at.X,at.Z,surface.Height);
-                    if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                    if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing)||
+                       (allowSurface!=null&&!allowSurface(lastSurface,surface.Id)))continue;
                     if(!world.TrySweep(entity,Position,landing)){State=TraversalState.Interrupted;return State;}
-                    Position=landing;SurfaceId=surface.Id;
+                    Position=landing;SurfaceId=lastSurface=surface.Id;
                     // Continue the flight velocity on the ground instead of restarting from rest.
                     velocityX=jumpVelocityX;velocityZ=jumpVelocityZ;
                     State=TraversalState.Grounded;return State;
@@ -588,7 +596,7 @@ namespace Maskyr.Rules
                 if(t>=to)break;
             }
             progress++;
-            if(progress==duration){SurfaceId=destination;State=TraversalState.Grounded;}
+            if(progress==duration){SurfaceId=lastSurface=destination;State=TraversalState.Grounded;}
             return State;
         }
         // Recover an interrupted jump or link without moving horizontally or teleporting.
@@ -602,9 +610,10 @@ namespace Maskyr.Rules
             foreach(var surface in map.LandingSurfaces(Position,next))
             {
                 var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);
-                if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing))continue;
+                if(!map.Contains(surface.Id,landing)||!world.HasSupport(entity,landing)||
+                       (allowSurface!=null&&!allowSurface(lastSurface,surface.Id)))continue;
                 if(!world.TrySweep(entity,Position,landing)){fallVelocity=0;return TryNudgeClear();}
-                Position=landing;SurfaceId=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
+                Position=landing;SurfaceId=lastSurface=surface.Id;State=TraversalState.Grounded;fallVelocity=0;return true;
             }
             if(next.Equals(Position)||!world.TrySweep(entity,Position,next)){fallVelocity=0;return TryNudgeClear();}
             Position=next;fallNudgeDirection=-1;return true;
@@ -628,8 +637,9 @@ namespace Maskyr.Rules
         // No teleport on interruption. Engine must establish support at the actual position.
         public bool TryRecover(int surface)
         {
-            if(State!=TraversalState.Interrupted||!map.Contains(surface,Position)||!world.HasSupport(entity,Position))return false;
-            SurfaceId=surface;State=TraversalState.Grounded;fallVelocity=0;return true;
+            if(State!=TraversalState.Interrupted||!map.Contains(surface,Position)||!world.HasSupport(entity,Position)||
+               (allowSurface!=null&&!allowSurface(lastSurface,surface)))return false;
+            SurfaceId=lastSurface=surface;State=TraversalState.Grounded;fallVelocity=0;return true;
         }
     }
 }

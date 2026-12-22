@@ -64,7 +64,7 @@ namespace Maskyr.Rules
                     points[groups[g][i]]=new SpatialPoint(centers[g].X+(i%2==0?-.8f:.8f),
                         centers[g].Z+(groups[g].Length==2?0:i<2?-.8f:.8f),0);
             points[0]=new SpatialPoint(-10,-7,0);points[12]=new SpatialPoint(10,-7,0);
-            points[11]=new SpatialPoint(-20,-19,0);points[19]=new SpatialPoint(20,-19,0);
+            points[11]=new SpatialPoint(-7.4f,26.4f,3);points[19]=new SpatialPoint(7.4f,26.4f,3);
             points[20]=new SpatialPoint(-8,-16,0);points[21]=new SpatialPoint(8,-16,0);
             points[22]=new SpatialPoint(-24,-8,0);points[23]=new SpatialPoint(24,-8,0);
             return points;
@@ -94,6 +94,8 @@ namespace Maskyr.Rules
             points[3]=new SpatialPoint(-5.3f,-10.2f,0);
             points[4]=new SpatialPoint(-3.8f,-11.2f,0);
             var scene=new List<VerticalSceneMember>{new VerticalSceneMember(1,platform.SurfaceId,0,1)};
+            scene.Add(new VerticalSceneMember(11,12,0,-1));
+            scene.Add(new VerticalSceneMember(19,22,0,-1));
             for(int listener=2;listener<=4;listener++)
             {
                 float dx=points[1].X-points[listener].X,dz=points[1].Z-points[listener].Z;

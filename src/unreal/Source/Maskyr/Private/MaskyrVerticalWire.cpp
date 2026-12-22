@@ -58,13 +58,22 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     }
     if(F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running"))||(Prev&&F.Tick<Prev->Tick))return false;
     const FObject* Self=nullptr;FVector OwnPos;
-    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=13||
+    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=13+int32((*Self)->HasField(TEXT("household")))||
        !Int(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||!Int(*Self,TEXT("ack"),0,HighestSent,F.Ack)||
        !Int(*Self,TEXT("score"),-48000,72000,F.Score)||!Pos(*Self,OwnPos)||!Bool(*Self,TEXT("alive"),F.bAlive)||
        !Int(*Self,TEXT("incomingUntilTick"),0,F.Tick+9,F.IncomingUntil)||
        !Int(*Self,TEXT("stunnedUntilTick"),0,F.Tick+150,F.StunnedUntil)||
        !Int(*Self,TEXT("targetAppearance"),-1,CatalogSize-1,F.TargetAppearance)||!Int(*Self,TEXT("round"),0,2,F.Round)||
        !Bool(*Self,TEXT("hunter"),F.bHunter)||!Bool(*Self,TEXT("social"),F.bSocial))return false;
+    if((*Self)->HasField(TEXT("household")))
+    {
+        FString Hint;
+        if(!Str(*Self,TEXT("household"),Hint))return false;
+        if(Hint==TEXT("request"))F.HouseholdHint=1;
+        else if(Hint==TEXT("invited"))F.HouseholdHint=2;
+        else if(Hint==TEXT("restricted"))F.HouseholdHint=3;
+        else return false;
+    }
     if((F.IncomingUntil!=0&&F.IncomingUntil<=F.Tick)||(F.StunnedUntil!=0&&F.StunnedUntil<=F.Tick)||
        (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
        (F.Mode==TEXT("manhunt")?(F.Round!=(F.Tick<7200?1:2)||F.TargetAppearance!=-1):(F.Round!=0||F.bHunter)))return false;

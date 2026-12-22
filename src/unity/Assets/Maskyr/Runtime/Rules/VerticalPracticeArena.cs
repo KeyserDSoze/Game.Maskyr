@@ -41,8 +41,9 @@ namespace Maskyr.Rules
         public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round;
         public readonly SpatialPoint Position;
         public readonly bool Alive,Hunter,Social;
-        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false)
-        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;}
+        public readonly PalaceHint Household;
+        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false,PalaceHint household=PalaceHint.None)
+        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;Household=household;}
     }
 
     // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
@@ -58,6 +59,7 @@ namespace Maskyr.Rules
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
+            public VerticalPalaceRoutine? Household;
             public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
             public SpatialPoint SocialDestination;
             public int SocialWaypoint,SocialPlannedAt;
@@ -119,6 +121,7 @@ namespace Maskyr.Rules
         private readonly MatchSession match;
         private readonly ContextualCombat combat;
         private readonly SocialGroups social;
+        private readonly VerticalPalaceHouseholds palaces;
         private int nextSocialTick;
         private readonly Random socialRandom;
         private readonly bool movingCrowd,canonicalRoster;
@@ -141,6 +144,7 @@ namespace Maskyr.Rules
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
+            palaces=new VerticalPalaceHouseholds(district,movingCrowd&&canonicalRoster);
             if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
@@ -162,7 +166,10 @@ namespace Maskyr.Rules
                 var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],scene.Surface>0?scene.Surface:1);
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!this.world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
-                var body=new Body(ids[i],spawn,i<4?selected[i]:palette[i-4],new TraversalBody(ids[i],district.Map,this.world,spawn.Surface,spawn.Position));
+                int id=ids[i];
+                if(spawn.Slot>0)palaces.RegisterPlayer(id);
+                var body=new Body(id,spawn,i<4?selected[i]:palette[i-4],
+                    new TraversalBody(id,district.Map,this.world,spawn.Surface,spawn.Position,l=>palaces.CanTraverse(id,l,Tick),(from,to)=>palaces.CanLand(id,from,to,Tick)));
                 if(body.Slot==0&&scene.Surface>0)
                 {
                     body.Scene=true;
@@ -173,7 +180,15 @@ namespace Maskyr.Rules
                 {
                     foreach(var keeper in district.Roster.Keepers)
                         if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
-                    body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
+                    var home=palaces.Palaces.FirstOrDefault(p=>p.StewardOrdinal==ordinal||p.NobleOrdinal==ordinal);
+                    if(home.Id>0)
+                    {
+                        bool noble=home.NobleOrdinal==ordinal;
+                        body.Household=new VerticalPalaceRoutine(district,home,noble);
+                        body.Scene=true;
+                        if(!noble)palaces.RegisterSteward(home.Id,id);
+                    }
+                    else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
                 }
                 bodies.Add(body.Id,body);
                 if(body.Slot==0)civilianBodies.Add(body);
@@ -200,7 +215,7 @@ namespace Maskyr.Rules
             }
         }
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Household==null));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -371,8 +386,9 @@ namespace Maskyr.Rules
             if(!world.TryPlace(b.Id,b.Spawn.Position))return;
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
-            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position);
-            b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();combat.RemoveBody(b.Id);
+            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position,l=>palaces.CanTraverse(b.Id,l,Tick),(from,to)=>palaces.CanLand(b.Id,from,to,Tick));
+            if(b.Slot>0)palaces.Revoke(b.Id);
+            b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Household?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -383,7 +399,10 @@ namespace Maskyr.Rules
                 var own=PrivateFor(entry.Key);
                 var perceived=snapshot.Where(b=>b.EntityId==own.EntityId||b.Visible&&own.Alive&&
                     own.Position.Distance(b.Position)<=16f&&SocialLine(own.EntityId,b.EntityId)).ToArray();
-                SubmitCore(entry.Key,entry.Value.Decide(Tick,own,perceived));
+                var intent=entry.Value.Decide(Tick,own,perceived);
+                if(own.Alive&&own.Household==PalaceHint.Request)
+                    intent=new VerticalIntent(intent.Sequence,0,0,false,VerticalAction.Interact);
+                SubmitCore(entry.Key,intent);
             }
         }
         public void Step()
@@ -395,7 +414,7 @@ namespace Maskyr.Rules
             if(match.Round!=round||match.Finished)
             {
                 combat.ResetRound();
-                social.Reset();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
+                social.Reset();palaces.Reset();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
@@ -426,6 +445,7 @@ namespace Maskyr.Rules
                     b.Motion.TryShiftStair(stairDecision.Offset);
                 if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
+                else if(b.Household!=null)b.Household.Step(b.Motion);
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {
@@ -470,8 +490,9 @@ namespace Maskyr.Rules
                         }
                         else if(input.Action==VerticalAction.Interact)
                         {
-                            if(movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                            if(!TryPalaceInvite(b)&&movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
+                            input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
                         else if(b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
@@ -493,6 +514,12 @@ namespace Maskyr.Rules
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
+                if(length<=.00001f&&b.Household!=null)
+                {
+                    var look=b.Household.Attention(b.Motion);
+                    float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);
+                    if(ll>.01f){b.FacingX=lx/ll;b.FacingZ=lz/ll;}
+                }
                 if(length>.00001f&&!b.Motion.OnStair)
                 {
                     if(social.Contains(b.Id))TurnSocial(b,dx,dz);
@@ -580,11 +607,31 @@ namespace Maskyr.Rules
         }        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
             new VerticalPublicBody(b.Id,b.Appearance,b.Motion.Position,b.FacingX,b.FacingZ,b.Speed,b.Visible,
                 b.Motion.State,combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
+        private IEnumerable<(int id,int surface,SpatialPoint position)> PalaceStaff(Body visitor)
+        {
+            var p=visitor.Motion.Position;
+            foreach(var staff in civilianBodies.Where(b=>b.Household!=null&&Available(b)))
+            {
+                var q=staff.Motion.Position;
+                if(p.Distance(q)>VerticalPalaceHouseholds.RequestRange)continue;
+                if(world.ClearLine(visitor.Id,staff.Id,new SpatialPoint(p.X,p.Z,p.Height+1.4f),
+                    new SpatialPoint(q.X,q.Z,q.Height+1.4f)))
+                    yield return (staff.Id,staff.Motion.SurfaceId,q);
+            }
+        }
+        private bool TryPalaceInvite(Body visitor)
+        {
+            foreach(var staff in PalaceStaff(visitor))
+                if(palaces.TryInvite(visitor.Id,staff.id,visitor.Motion.SurfaceId,visitor.Motion.Position,
+                    staff.surface,staff.position,Tick))return true;
+            return false;
+        }
         public VerticalPrivateBody PrivateFor(int slot)
         {
             var b=players[slot];int target=match.TargetOf(slot);
             return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
-                target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id));
+                target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id),
+                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None);
         }
     }
 }

@@ -83,6 +83,19 @@ class PalaceTests(unittest.TestCase):
         self.assertNotEqual({p["tone"] for p in plan if p["palace"]==1},
                             {p["tone"] for p in plan if p["palace"]==2})
 
+    def test_palaces_have_distinct_noble_hall_wall_furnishings(self):
+        plan=runpy.run_path(str(ROOT/"scripts/district-palaces.py"))["plan"](DATA)
+        audience={p["feature"] for p in plan if p["palace"]==1}
+        study={p["feature"] for p in plan if p["palace"]==2}
+        self.assertIn("palace-portrait",audience)
+        self.assertIn("palace-library",study)
+        self.assertNotIn("palace-library",audience)
+        self.assertNotIn("palace-portrait",study)
+        for part in plan:
+            if part["feature"] in ("palace-portrait","palace-library"):
+                self.assertGreater(part["center"][2],3.2)
+                self.assertFalse(part["collision"])
+
     def test_upper_inlays_leave_the_stairwell_open(self):
         plan=runpy.run_path(str(ROOT/"scripts/district-palaces.py"))["plan"](DATA)
         for number in (1,2):

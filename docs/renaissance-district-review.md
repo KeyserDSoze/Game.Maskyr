@@ -175,3 +175,16 @@ Rebuild graphics with `./scripts/start-maskyr.ps1 -RebuildGraphics` and
 inspect the vestibules, railings, materials, lighting and stair traffic in
 Unreal. Native visual acceptance and frame time remain to be verified.
 See ADR 0133.
+
+## Palace households
+
+The two piazza residences now have a steward who moves between the street
+and vestibule and a resident on the noble landing. Visitors can ask the
+steward for a temporary invitation with X when the private prompt appears.
+The upper rooms and roofs require an invitation to enter. Departures remain
+available after expiry. Each invitation applies to one palace.
+
+The audience hall has framed ancestral portraits. The study has shelves of
+books. Inspect their scale, material balance and lighting in Unreal, along
+with the steward's route and the invitation prompt in both languages.
+See ADR 0134. Native visual acceptance remains pending.

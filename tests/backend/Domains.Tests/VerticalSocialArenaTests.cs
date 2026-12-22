@@ -155,7 +155,7 @@ public sealed class VerticalSocialArenaTests
     public void PiazzaSpeakerAndListenersStartOnSupportedSurfacesFacingEachOther()
     {
         var d=VerticalDistrict.CreateV3();
-        var scene=d.Roster.SceneMembers;
+        var scene=d.Roster.SceneMembers.Where(m=>m.Ordinal>=1&&m.Ordinal<=4).ToArray();
         Assert.Equal(4,scene.Length);
         var speaker=scene.Single(m=>m.Surface!=1);
         var prop=d.Props.Single(p=>p.Id==4);

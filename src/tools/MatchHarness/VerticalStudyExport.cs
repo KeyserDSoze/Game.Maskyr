@@ -54,6 +54,13 @@ internal static class VerticalStudyExport
                 alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
                 targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
         };
+        // Household hints are private to the visitor. Omit the field for
+        // maps and locations without a relevant household interaction.
+        if(own.Household!=PalaceHint.None)
+            frame["self"]=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
+                alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
+                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social,
+                household=own.Household.ToString().ToLowerInvariant()};
         // Loose objects exist only in solo training; every other room keeps the original eight-field frame.
         var cues=arena.PublicStairCues();
         if(cues.Length>0)
