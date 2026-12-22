@@ -1,1 +1,1 @@
-#241 #242 build after roster and stair correction 7d26858f1d9a4b54653a6e4b57d7cd34f470260e
+#241 #242 build after hand latch contract correction 7f06938b53b5d1adb53bf26fbffdd42bc886d86c

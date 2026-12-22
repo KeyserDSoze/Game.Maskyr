@@ -96,3 +96,7 @@ The grounded animation contract still looked for the former single idle and
 previous locomotion clocks after pose layers were introduced. Check the
 per-layer idle clock, matching idle transfer, and phase progression in the
 active layer loop when updating this source contract. See #242.
+
+The climb contact source check also needs to follow the current hand latch
+update and its authored hold input. The old direct selection call was removed
+when contact weights became persistent. See #242.
