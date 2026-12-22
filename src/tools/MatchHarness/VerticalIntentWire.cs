@@ -25,7 +25,7 @@ internal static class VerticalIntentWire
             var run=root.GetProperty("run");if(run.ValueKind is not (JsonValueKind.True or JsonValueKind.False))return false;
             var action=root.GetProperty("action").GetString() switch
             {"none"=>VerticalAction.None,"jump"=>VerticalAction.Jump,"traverse"=>VerticalAction.Traverse,
-             "strike"=>VerticalAction.Strike,"parry"=>VerticalAction.Parry,"social"=>VerticalAction.Social,"interact"=>VerticalAction.Interact,"yield"=>VerticalAction.Yield,_=>(VerticalAction)(-1)};
+             "strike"=>VerticalAction.Strike,"parry"=>VerticalAction.Parry,"social"=>VerticalAction.Social,"interact"=>VerticalAction.Interact,"yield"=>VerticalAction.Yield,"release"=>VerticalAction.Release,_=>(VerticalAction)(-1)};
             var result=new VerticalIntent(seq,x,z,run.GetBoolean(),action,target,link);
             if(!result.Valid)return false;
             intent=result;return true;

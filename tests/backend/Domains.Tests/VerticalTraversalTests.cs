@@ -247,7 +247,7 @@ public sealed class VerticalTraversalTests
     }
 
     [Theory]
-    [InlineData(25,true)]
+    [InlineData(31,true)]
     [InlineData(18,false)]
     public void JumpPressedNearLandingIsConsumedOnceAndOlderPressesExpire(int airborneTicks,bool expectRepeat)
     {

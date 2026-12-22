@@ -281,6 +281,7 @@ switch($Action){
                $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 32 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
+               $e.lanternSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/renaissance-lanterns.py')).Hash -or
                $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash -or
                $e.waterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/fountain-water.py')).Hash -or
                $e.batchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-batches.py')).Hash){
@@ -342,7 +343,7 @@ switch($Action){
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 6 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 7 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
@@ -364,7 +365,7 @@ switch($Action){
                $e.renaissance.roofTints -lt 4 -or $e.renaissanceDecorations -lt 90 -or $e.renaissanceDecorations -gt 4800)){
                 throw 'Invalid Renaissance presentation evidence'
             }
-            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 9500){throw 'Invalid dressing evidence'}
+            if($e.layoutSha256 -ine (Get-FileHash $layout).Hash -or $e.sourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/piazza-dressing.py')).Hash -or !$e.collisionFree -or $e.decorations -lt 100 -or $e.decorations -gt 12000){throw 'Invalid dressing evidence'}
         } finally {Remove-Item Env:MASKYR_DISTRICT_MESHES,Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
     }
     'generate-navigation' {

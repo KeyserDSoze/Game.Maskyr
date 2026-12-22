@@ -78,7 +78,7 @@ class LightingTests(unittest.TestCase):
         tones=__import__("runpy").run_path(str(root/"scripts/district-dressing.py"))["TONES"]
         self.assertLess(tones["Water"][2],.2)
         self.assertIn('"WindowGlass":(.045,.034,.024)',editor)
-        self.assertIn('GlowStrength",.8',editor)
+        self.assertIn('GlowStrength",.24',editor)
 
     def test_timber_and_canonical_surfaces_are_not_pale(self):
         root=Path(__file__).resolve().parents[1]

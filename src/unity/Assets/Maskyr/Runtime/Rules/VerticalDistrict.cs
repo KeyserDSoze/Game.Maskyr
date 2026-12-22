@@ -244,6 +244,7 @@ namespace Maskyr.Rules
             city.AddBridge(11.5f,false,-19,-13,31.45f,s3.A,e.A);
             city.AddBridge(12,false,13,19,31.45f,e.B,n2.A);
             city.BuildPassages();
+            city.AddRemainingStations(buildings);
             // Climbable plaza props: each is a collision box with a walk surface on top and authored climb/drop links.
             var props=new List<VerticalProp>();int propId=1,propSurface=70,propLink=600;
             void Prop(string kind,float x,float z,float height,float sx,float sz,float fx,float fz,params (float dx,float dz)[] sides)
@@ -309,7 +310,11 @@ namespace Maskyr.Rules
         private const float TreadTolerance=.18f;
         public SolidStairFlight(TraversalLink up)
         {
-            start=up.Entry;rim=up.PathFrom(up.Entry)[2];halfWidth=up.SolidHalfWidth;
+            var path=up.PathFrom(up.Entry);
+            int rise=1;
+            while(rise<path.Length&&path[rise].Height<=path[rise-1].Height+.001f)rise++;
+            if(rise==path.Length)throw new ArgumentException("Missing stair rise.");
+            start=path[rise-1];rim=path[rise];halfWidth=up.SolidHalfWidth;
             float x=rim.X-start.X,z=rim.Z-start.Z;
             length=(float)Math.Sqrt(x*x+z*z);
             if(length<.01f||rim.Height<=start.Height||halfWidth<=SpatialBlockoutWorld.Radius)
@@ -336,6 +341,8 @@ namespace Maskyr.Rules
                 if(t>u){float swap=t;t=u;u=swap;}
                 lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
             }
+            if(!Clip(a.Height+SpatialBlockoutWorld.Height,b.Height+SpatialBlockoutWorld.Height,
+                start.Height+.001f,float.MaxValue))return false;
             float aa=Along(a),ab=Along(b),width=halfWidth+SpatialBlockoutWorld.Radius;
             if(!Clip(aa,ab,0,length)||!Clip(Side(a),Side(b),-width,width))return false;
             float baseHeight=start.Height,rise=rim.Height-start.Height,run=length;
@@ -343,6 +350,27 @@ namespace Maskyr.Rules
             float gapHi=a.Height+(b.Height-a.Height)*hi-(baseHeight+rise*(aa+(ab-aa)*hi)/run);
             return Math.Min(gapLo,gapHi) < -TreadTolerance;
         }
+    }
+
+    // Apply the same stair wedges to native and reference worlds. The native
+    // scene supplies the remaining collision and support queries.
+    public sealed class VerticalStairWorld:ISpatialArenaWorld
+    {
+        private readonly ISpatialArenaWorld inner;
+        private readonly SolidStairFlight[] flights;
+        public VerticalStairWorld(VerticalDistrict district,ISpatialArenaWorld inner)
+        {
+            this.inner=inner;
+            flights=district.Links.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
+                .Select(l=>new SolidStairFlight(l)).ToArray();
+        }
+        public bool Register(int entity,SpatialPoint p)=>!flights.Any(f=>f.Blocks(p,p))&&inner.Register(entity,p);
+        public bool TryPlace(int entity,SpatialPoint p)=>!flights.Any(f=>f.Blocks(p,p))&&inner.TryPlace(entity,p);
+        public bool TrySweep(int entity,SpatialPoint a,SpatialPoint b)=>
+            !flights.Any(f=>f.Blocks(a,b))&&inner.TrySweep(entity,a,b);
+        public bool HasSupport(int entity,SpatialPoint p)=>flights.Any(f=>f.Supports(p))||inner.HasSupport(entity,p);
+        public void SetVisible(int entity,bool visible)=>inner.SetVisible(entity,visible);
+        public bool ClearLine(int actor,int candidate,SpatialPoint from,SpatialPoint to)=>inner.ClearLine(actor,candidate,from,to);
     }
 
     public sealed class SpatialBlockoutWorld:ISpatialArenaWorld

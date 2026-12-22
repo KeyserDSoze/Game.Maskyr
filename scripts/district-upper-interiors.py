@@ -4,6 +4,8 @@ Coordinates are metres in the district X/Z plane with height in component 2.
 Every part is attached to a verified wall face or ceiling underside.
 """
 import math
+import runpy
+from pathlib import Path
 
 VERSION=1
 FRESCO=("PlasterOchre","PlasterRose","PlasterSage")
@@ -71,7 +73,7 @@ def fixtures(data):
             result.append({"name":f"UpperLamp_{lamp['surface']}_{lamp['index']}_{tag}",
                 "center":[x,z,ce+dz],"size":size,"tone":tone,"shape":shape,
                 "rotation":[0,0,0],"collision":False,"feature":"upper-lamp"})
-    return result
+    return runpy.run_path(str(Path(__file__).with_name("renaissance-lanterns.py")))["dress"](result)
 
 def plan(data):
     if (data.get("version"),data.get("map"))!=(3,"hollow-district-v3"):

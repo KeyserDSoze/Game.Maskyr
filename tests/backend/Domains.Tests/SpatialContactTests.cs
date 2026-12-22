@@ -33,9 +33,9 @@ public sealed class SpatialContactTests
     {
         var jump=new JumpArc(new SpatialPoint(0,0,2),1,0,3.2f);
         Assert.Equal(new SpatialPoint(0,0,2),jump.AtTick(0));
-        Assert.True(jump.AtTick(10).Height>2);
+        Assert.True(jump.AtTick(10).Height>3);
         Assert.InRange(jump.AtTick(20).X,2.13f,2.14f);
-        Assert.True(jump.AtTick(30).Height<2);
+        Assert.True(jump.AtTick(34).Height<2);
         Assert.Throws<ArgumentOutOfRangeException>(()=>jump.AtTick(-1));
         Assert.Throws<ArgumentOutOfRangeException>(()=>new JumpArc(new(0,0,0),float.NaN,0,1.5f));
     }

@@ -20,13 +20,13 @@ internal static class VerticalWorker
         byte[] Receive()=>SceneBridgeCodec.ReadPacketAsync(stream,CancellationToken.None).GetAwaiter().GetResult();
         Send(Encoding.ASCII.GetBytes(key));
         using var engine=new NativeUnrealApi(library,project,spatial:true);
-        var district=VerticalDistrict.Create();
+        var district=VerticalDistrict.CreateV3();
         using var world=new UnrealSpatialWorld(engine.Spatial??throw new InvalidOperationException("Missing spatial ABI."),district);
         var arena=new VerticalPracticeArena(district,world,mode,seed,
-            VerticalStudyRoster.Spawns(),VerticalStudyRoster.Civilians(),movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
+            district.Roster.Spawns,district.Roster.Civilians,movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
         var options=new JsonSerializerOptions{IncludeFields=true,IgnoreReadOnlyProperties=true};
         void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
-            entities=arena.PublicSnapshot(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray()},options));
+            entities=arena.PublicSnapshot(),cues=arena.PublicStairCues(),movables=arena.PublicMovables(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray()},options));
         Snapshot();
         var detached=new HashSet<int>();
         while(!arena.Finished)

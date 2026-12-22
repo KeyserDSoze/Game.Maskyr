@@ -48,19 +48,19 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     FString Json;
     FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
     if(bNativeGame&&Path.IsEmpty())Path=FPaths::Combine(FPaths::ProjectContentDir(),TEXT("Maskyr/Training/district.json"));
-    if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>524288)return false;
+    if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>4194304)return false;
     TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
        !Root->TryGetNumberField(TEXT("version"),Version)||!Root->TryGetStringField(TEXT("map"),Map)||
        !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
-       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>2048)return false;
+       !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>16384)return false;
     KeeperPosts.Reset();
     ClimbHolds.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Holds=nullptr;
     if(Root->TryGetArrayField(TEXT("handholds"),Holds)&&Holds)
     {
-        if(Holds->Num()>2048)return false;
+        if(Holds->Num()>8192)return false;
         for(const auto& Item:*Holds)
         {
             double X=0,Y=0,Z=0;
@@ -449,13 +449,14 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
                 else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
+                else if(Own->Motion==TEXT("traversing")&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
                 {
                     // The server selects a directional grab or an ordinary jump.
                     // Explicit traversal remains available on R.
                     VerticalAction=TEXT("jump");
                 }
-                else if(NearbyDropLink&&(PC->WasInputKeyJustPressed(EKeys::C)||PC->WasInputKeyJustPressed(EKeys::S))){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
+                else if(NearbyDropLink&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
@@ -500,14 +501,16 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             {Controls.AssistYaw(Origin,L->Position,Dt);LockAim=Controls.LockFocus(Pivot,L->Position);bLocked=true;}
             const float StrikePhase=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
-            const float Cinematic=FMaskyrPresentation::StrikeCameraPulse(StrikePhase);
+            const float Confirmed=FMaskyrPresentation::EliminationPhase(VerticalLatest->Tick,VerticalLatest->ProtectedUntil,FMath::Min(1.f,V->Elapsed*30.f));
+            const float Cinematic=FMath::Max(FMaskyrPresentation::StrikeCameraPulse(StrikePhase),
+                FMaskyrPresentation::StrikeCameraPulse(Confirmed));
             const FVector Shake=CameraShake.Offset(Now);
             const auto AimFor=[&](double Scale){return bLocked?LockAim:Controls.ShoulderFocus(Focus,Scale);};
             const auto DesiredFor=[&](double Scale)
             {
                 const FVector Aim=AimFor(Scale);
                 const FVector Natural=Controls.ShoulderPosition(Controls.Camera(Follow),Scale);
-                FVector Desired=FMath::Lerp(Natural,Aim,.075f*Cinematic);
+                FVector Desired=FMath::Lerp(Natural,Aim,.13f*Cinematic);
                 Desired+=(Aim-Desired).Rotation().RotateVector(Shake);
                 return Desired;
             };
@@ -622,7 +625,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump)
             {Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&(B.Motion==TEXT("airborne")||V->bRouteJump)){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
-            const float Strike=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
+            const float Confirmed=Running&&B.Id==VerticalLatest->OwnId?
+                FMaskyrPresentation::EliminationPhase(VerticalLatest->Tick,VerticalLatest->ProtectedUntil,FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
+            const float Strike=Confirmed>=0?Confirmed:Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
             if(Strike>=0){const double Extension=FMath::Sin(PI*Strike);Pose.Arm=45*Extension;Pose.Elbow=30*Extension;}
             else if(Running&&B.bWindup){Pose.Arm=45;Pose.Elbow=30;}
             if(Running&&B.bStaggered){Pose.BodyRoll=12;Pose.Bob=-12;}

@@ -18,6 +18,9 @@ public sealed class VerticalIntentWireTests
         Assert.True(VerticalIntentWire.TryDecode(valid.Replace("strike","yield").Replace("42","0"),out var yield));
         Assert.Equal(VerticalAction.Yield,yield.Action);
         Assert.False(VerticalIntentWire.TryDecode(valid.Replace("strike","yield"),out _));
+        Assert.True(VerticalIntentWire.TryDecode(valid.Replace("strike","release").Replace("42","0"),out var release));
+        Assert.Equal(VerticalAction.Release,release.Action);
+        Assert.False(VerticalIntentWire.TryDecode(valid.Replace("strike","release"),out _));
         foreach(var bad in new[]{valid.Replace("\"version\":2","\"version\":1"),
             valid.Replace("\"x\":0.5","\"x\":2"),valid.Replace("\"target\":42","\"target\":-1"),
             valid.Replace("\"link\":0","\"link\":7"),valid.Replace("\"run\":true","\"run\":1"),

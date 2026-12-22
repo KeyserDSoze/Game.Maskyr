@@ -57,7 +57,7 @@ namespace Maskyr.Rules
     // step and resolve support/landing, ceiling, ledge and fall contact before committing it.
     public readonly struct JumpArc
     {
-        public const float LaunchVelocity=4.5f,Gravity=9.81f;
+        public const float LaunchVelocity=5.4f,Gravity=9.81f;
         public readonly SpatialPoint Origin;
         public readonly float VelocityX,VelocityZ;
         public JumpArc(SpatialPoint origin,float x,float z,float speed)

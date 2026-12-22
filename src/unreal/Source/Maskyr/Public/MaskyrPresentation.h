@@ -123,10 +123,22 @@ public:
         const int32 Seconds=FMath::Clamp(Ms,0,480000)/1000+(Ms>0&&Ms<480000&&Ms%1000?1:0);
         return FString::Printf(TEXT("%02d:%02d"),Seconds/60,Seconds%60);
     }
+    // Only the owner receives the confirmed protection window. The short
+    // follow-through is cosmetic and never changes simulation timing.
+    static float EliminationPhase(int32 Tick,int32 Until,float Offset)
+    {
+        if(Until<=Tick||Until>Tick+60||!FMath::IsFinite(Offset))return -1.f;
+        const float Age=(static_cast<float>(Tick-(Until-60))+FMath::Clamp(Offset,0.f,1.f))/30.f;
+        if(Age<0.f||Age>=.55f)return -1.f;
+        const float T=Age/.55f;
+        return .66f+.34f*(1.f-(1.f-T)*(1.f-T));
+    }
     static float StrikeCameraPulse(float Phase)
     {
         if(!FMath::IsFinite(Phase)||Phase<0||Phase>1)return 0;
-        return FMath::Sin(PI*Phase);
+        constexpr float Peak=.66f;
+        const float T=Phase<=Peak?Phase/Peak:(1.f-Phase)/(1.f-Peak);
+        return T*T*(3.f-2.f*T);
     }
     static FMaskyrHudLayout Layout(float W,float H)
     {

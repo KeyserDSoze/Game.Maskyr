@@ -22,8 +22,11 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Remaining time rounds up"),FMaskyrPresentation::Clock(59999),FString(TEXT("01:00")));
     TestEqual(TEXT("Negative time clamped"),FMaskyrPresentation::Clock(-1),FString(TEXT("00:00")));
     TestEqual(TEXT("No strike camera before windup"),FMaskyrPresentation::StrikeCameraPulse(-1),0.f);
-    TestTrue(TEXT("Strike camera reaches a bounded peak"),FMaskyrPresentation::StrikeCameraPulse(.5f)>.99f);
+    TestTrue(TEXT("Strike camera reaches a bounded peak"),FMaskyrPresentation::StrikeCameraPulse(.66f)>.99f);
     TestTrue(TEXT("Strike camera stays at zero after recovery"),FMath::Abs(FMaskyrPresentation::StrikeCameraPulse(1))<.0001f);
+    TestEqual(TEXT("No unconfirmed follow-through"),FMaskyrPresentation::EliminationPhase(20,0,0),-1.f);
+    TestTrue(TEXT("Confirmed follow-through advances"),FMaskyrPresentation::EliminationPhase(25,80,0)>FMaskyrPresentation::EliminationPhase(20,80,0));
+    TestEqual(TEXT("Follow-through expires"),FMaskyrPresentation::EliminationPhase(40,80,0),-1.f);
     const auto Compact=FMaskyrPresentation::Layout(640,360);
     const auto Large=FMaskyrPresentation::Layout(1920,1080);
     TestTrue(TEXT("Responsive panels"),Compact.Scale<Large.Scale&&Compact.PanelWidth<=640-2*Compact.Margin&&Large.PanelWidth<=1920-2*Large.Margin);

@@ -252,3 +252,34 @@ Their portals, painted halls and inlaid floors distinguish them from the
 working shops. Street-facing masonry varies by building, and trade displays
 use distinct colours and forms. The finishes do not change collision.
 See ADR 0133 for the geometry and review checks.
+
+## Lanterns, balconies and movement
+
+The district lantern planner replaces round glowing globes with tapered flames
+and iron cages. Local light sources use amber colors and bounded, shadowed
+falloff. Rebuild the graphics package to regenerate the map and materials.
+Check shaded interiors and the piazza in daylight in the native client.
+
+Balconies frame the authored wall-climb landings. Additional building faces
+receive climb stations where the completed district leaves enough clearance.
+The central opening remains clear for the climb. Stairs on all interior
+flights share swept support and side collision in the simulation. Walk toward
+the first riser to ascend or descend. C releases a wall grip or starts an
+available drop. S remains backward movement.
+
+The contextual card is drawn only when it has text. The optional control
+legend remains available through the hints setting. Jump launch velocity is
+5.4 m/s, with an airborne pose scrubbed across the jump and a landing blend.
+The contextual elimination timeline grants the actor two seconds of protection
+from eliminations after a confirmed elimination. Its camera and pose remain
+based on the public windup to avoid exposing hidden roles.
+
+See issues #253, #254, #255 and #256. Run the focused presentation checkpoint
+and managed build checkpoint. Native compilation and visual review require
+the configured Unreal toolchain.
+
+The live reference and native workers now create the v3 district and use its
+own roster. Frame validation and native collision bounds cover the same map.
+The owner receives a private confirmation of an elimination for a brief
+follow-through camera and pose. Other clients continue to see the public
+windup and recovery.

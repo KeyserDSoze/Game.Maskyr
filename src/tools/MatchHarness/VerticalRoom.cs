@@ -38,7 +38,7 @@ internal sealed class VerticalRoom:IDisposable
         Mode=mode;ExpiresAt=expires;this.start=start;this.close=close;
         waitUntil=DateTimeOffset.UtcNow.AddMinutes(2);
     }
-    private byte[] Status(string state)=>JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.Id,mode=Mode,tick=0,
+    private byte[] Status(string state)=>JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.IdV3,mode=Mode,tick=0,
         remainingMs=480000,state,entities=Array.Empty<object>(),self=(object?)null});
     internal VerticalPeer? Attach(int slot,Guid player,int? appearance=null)
     {

@@ -90,8 +90,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
                (body.GetProperty("Windup").GetBoolean()&&body.GetProperty("Staggered").GetBoolean())||
                (!body.GetProperty("Visible").GetBoolean()&&(body.GetProperty("Speed").GetSingle()!=0||body.GetProperty("Windup").GetBoolean()||body.GetProperty("Staggered").GetBoolean())))
                 throw new InvalidDataException("Invalid body motion.");
-            if(!(pos.GetProperty("X").GetSingle() is >=-40 and <=40)||!(pos.GetProperty("Z").GetSingle() is >=-30 and <=30)||
-               !(pos.GetProperty("Height").GetSingle() is >=-2 and <=18)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
+            if(!(pos.GetProperty("X").GetSingle() is >=-60 and <=60)||!(pos.GetProperty("Z").GetSingle() is >=-50 and <=50)||
+               !(pos.GetProperty("Height").GetSingle() is >=-2 and <=20)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
                !VerticalAvatarCatalog.ValidIndex(body.GetProperty("Appearance").GetInt32(),catalogSize))throw new InvalidDataException("Invalid spatial body.");
         }
         foreach(var p in own)
@@ -103,6 +103,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
             foreach(string axis in new[]{"X","Z","Height"})
                 if(a.GetProperty(axis).GetSingle()!=b.GetProperty(axis).GetSingle())throw new InvalidDataException("Private pose mismatch.");
             int incoming=p.GetProperty("IncomingUntil").GetInt32(),stun=p.GetProperty("StunnedUntil").GetInt32();
+            int protection=p.GetProperty("ProtectedUntil").GetInt32();
+            if(protection!=0&&(protection<=expected||protection>expected+ContextualCombat.ProtectionTicks||!p.GetProperty("Alive").GetBoolean()))
+                throw new InvalidDataException("Invalid private protection.");
             bool alive=p.GetProperty("Alive").GetBoolean();
             if(alive!=body.GetProperty("Visible").GetBoolean()||body.GetProperty("Staggered").GetBoolean()!=(stun>0)||
                (incoming!=0&&(incoming<=expected||incoming>expected+9))||(stun!=0&&(stun<=expected||stun>expected+150))||
@@ -149,16 +152,46 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 visible=e.GetProperty("Visible").GetBoolean(),motion=((TraversalState)motion).ToString().ToLowerInvariant(),
                 windup=e.GetProperty("Windup").GetBoolean(),staggered=e.GetProperty("Staggered").GetBoolean()};
         }).ToArray();
+        var cues=frame.GetProperty("cues").EnumerateArray().Select(c=>new
+        {
+            entityId=c.GetProperty("Entity").GetInt32(),
+            kind=((StairCueKind)c.GetProperty("Kind").GetInt32()).ToString().ToLowerInvariant(),
+            side=c.GetProperty("Side").GetInt32(),until=c.GetProperty("Until").GetInt32()
+        }).ToArray();
+        var movables=frame.GetProperty("movables").EnumerateArray().Select(m=>
+        {
+            var p=m.GetProperty("Position");
+            return new{id=m.GetProperty("Id").GetInt32(),kind=((MovableKind)m.GetProperty("Kind").GetInt32()).ToString().ToLowerInvariant(),
+                state=((MovableState)m.GetProperty("State").GetInt32()).ToString().ToLowerInvariant(),
+                x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
+                holder=m.GetProperty("Holder").GetInt32()};
+        }).ToArray();
         var frames=frame.GetProperty("own").EnumerateArray().Select(e=>
         {
             var p=e.GetProperty("Position");
-            return JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.Id,mode,tick,
-                remainingMs=frame.GetProperty("remainingMs").GetInt64(),state=tick==14400?"finished":"running",entities,
-                self=new{entityId=e.GetProperty("EntityId").GetInt32(),ack=e.GetProperty("Ack").GetInt32(),score=e.GetProperty("Score").GetInt32(),
-                    x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
-                    alive=e.GetProperty("Alive").GetBoolean(),incomingUntilTick=e.GetProperty("IncomingUntil").GetInt32(),
-                    stunnedUntilTick=e.GetProperty("StunnedUntil").GetInt32(),targetAppearance=e.GetProperty("TargetAppearance").GetInt32(),
-                    round=e.GetProperty("Round").GetInt32(),hunter=e.GetProperty("Hunter").GetBoolean(),social=e.GetProperty("Social").GetBoolean()}});
+            var self=new Dictionary<string,object>
+            {
+                ["entityId"]=e.GetProperty("EntityId").GetInt32(),["ack"]=e.GetProperty("Ack").GetInt32(),
+                ["score"]=e.GetProperty("Score").GetInt32(),["x"]=p.GetProperty("X").GetSingle(),
+                ["z"]=p.GetProperty("Z").GetSingle(),["height"]=p.GetProperty("Height").GetSingle(),
+                ["alive"]=e.GetProperty("Alive").GetBoolean(),["incomingUntilTick"]=e.GetProperty("IncomingUntil").GetInt32(),
+                ["stunnedUntilTick"]=e.GetProperty("StunnedUntil").GetInt32(),
+                ["targetAppearance"]=e.GetProperty("TargetAppearance").GetInt32(),["round"]=e.GetProperty("Round").GetInt32(),
+                ["hunter"]=e.GetProperty("Hunter").GetBoolean(),["social"]=e.GetProperty("Social").GetBoolean()
+            };
+            var household=(PalaceHint)e.GetProperty("Household").GetInt32();
+            if(household!=PalaceHint.None)self["household"]=household.ToString().ToLowerInvariant();
+            int protection=e.GetProperty("ProtectedUntil").GetInt32();
+            if(protection>0)self["protectedUntilTick"]=protection;
+            var result=new Dictionary<string,object>
+            {
+                ["version"]=2,["map"]=VerticalDistrict.IdV3,["mode"]=mode,["tick"]=tick,
+                ["remainingMs"]=frame.GetProperty("remainingMs").GetInt64(),["state"]=tick==14400?"finished":"running",
+                ["entities"]=entities,["self"]=self
+            };
+            if(cues.Length>0)result["stairCues"]=cues;
+            if(movables.Length>0)result["movables"]=movables;
+            return JsonSerializer.SerializeToUtf8Bytes(result);
         }).ToArray();
         return new VerticalRoomFrame(tick,frames);
     }

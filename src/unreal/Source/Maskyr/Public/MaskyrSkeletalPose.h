@@ -9,7 +9,7 @@ enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parr
 struct FMaskyrAirSample
 {
     EMaskyrSkeletalClip Clip=EMaskyrSkeletalClip::Idle;
-    float LandingWeight=0.f,LandingPhase=0.f;
+    float LandingWeight=0.f,LandingPhase=0.f,JumpPhase=-1.f;
 };
 struct FMaskyrAirMotion
 {
@@ -29,7 +29,15 @@ struct FMaskyrAirMotion
         {
             if(!bAir){AirStart=Now;bTakeoff=bSawGround&&Motion==TEXT("airborne");}
             bAir=true;bSawGround=false;bLanding=false;
-            if(bTakeoff&&Motion==TEXT("airborne")&&Now-AirStart<.16)Result.Clip=C::JumpStart;
+            const float Age=static_cast<float>(FMath::Max(0.,Now-AirStart));
+            if(bTakeoff&&Motion==TEXT("airborne")&&Age<.16f)Result.Clip=C::JumpStart;
+            else if(Result.Clip==C::Jump)
+            {
+                // Scrub the airborne pose across the longer jump instead of
+                // letting the non-looping clip freeze at its final frame.
+                const float T=FMath::Clamp((Age-.12f)/.98f,0.f,1.f);
+                Result.JumpPhase=bTakeoff?.18f+.75f*T:.68f+.25f*T;
+            }
             return Result;
         }
         if(Motion!=TEXT("grounded"))
@@ -147,13 +155,22 @@ public:
         if(From==C::Strike||From==C::Parry||From==C::Jump||From==C::Climb||From==C::Down)return .2f;
         return .22f;
     }
-    // The pack's thrust peaks at 30 % of the clip while the server telegraph peaks at 66 % of its window.
+    // Match the authored extension to the observed windup with continuous
+    // velocity across the transition into recovery.
     static float StrikeWarp(float Phase)
     {
         constexpr float Server=FMaskyrStrikePhase::Extension,Clip=.30f;
-        if(!FMath::IsFinite(Phase))return 0.f;
-        Phase=FMath::Clamp(Phase,0.f,1.f);
-        return Phase<=Server?Phase/Server*Clip:Clip+(Phase-Server)/(1.f-Server)*(1.f-Clip);
+        if(!FMath::IsFinite(Phase)||Phase<=0.f)return 0.f;
+        if(Phase>=1.f)return 1.f;
+        constexpr float A=Clip/Server,B=(1.f-Clip)/(1.f-Server);
+        constexpr float Join=2.f*A*B/(A+B);
+        const auto Hermite=[](float T,float Y0,float Y1,float M0,float M1)
+        {
+            const float T2=T*T,T3=T2*T;
+            return (2*T3-3*T2+1)*Y0+(T3-2*T2+T)*M0+(-2*T3+3*T2)*Y1+(T3-T2)*M1;
+        };
+        return Phase<=Server?Hermite(Phase/Server,0,Clip,A*Server*.5f,Join*Server):
+            Hermite((Phase-Server)/(1.f-Server),Clip,1,Join*(1.f-Server),B*(1.f-Server)*.5f);
     }
     static float MovementSpeed(const FVector& From,const FVector& To,float DeltaSeconds)
     {

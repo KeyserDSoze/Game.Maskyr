@@ -1,1 +1,1 @@
-#252 build sweep contract
+#254 compile district stairs and traversal

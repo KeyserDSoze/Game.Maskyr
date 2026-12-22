@@ -31,6 +31,20 @@ public sealed class ContextualCombatTests
         Assert.False(combat.TryParry(2));
     }
     [Fact]
+    public void SuccessfulEliminationProtectsTheActorForTwoSeconds()
+    {
+        var world=new World();var combat=new ContextualCombat(world);
+        Assert.True(combat.TryBegin(1,PracticeModeCatalog.Deathmatch,false));
+        for(int i=0;i<ContextualCombat.WindupTicks;i++)combat.Step();
+        Assert.True(combat.IsProtected(1));
+        world.Target=1;
+        Assert.False(combat.TryBegin(3,PracticeModeCatalog.Deathmatch,false));
+        for(int i=0;i<ContextualCombat.ProtectionTicks-1;i++)combat.Step();
+        Assert.True(combat.IsProtected(1));combat.Step();
+        Assert.False(combat.IsProtected(1));
+        Assert.True(combat.TryBegin(3,PracticeModeCatalog.Deathmatch,false));
+    }
+    [Fact]
     public void ReactiveParryCancelsAttackAndEnablesEscapeOrCounter()
     {
         var world=new World();var combat=new ContextualCombat(world);

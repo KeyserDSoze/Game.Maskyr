@@ -50,6 +50,14 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 TestTrue(TEXT("Private household request"),FMaskyrVerticalWire::Decode(Request,Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 TestEqual(TEXT("Request hint"),Invalid.HouseholdHint,1);
                 TestFalse(TEXT("Unknown household hint"),FMaskyrVerticalWire::Decode(Request.Replace(TEXT("\"request\""),TEXT("\"unknown\"")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                const FString Protected=Wire.Replace(TEXT("\"social\":"),*FString::Printf(TEXT("\"protectedUntilTick\":%d,\"social\":"),Next.Tick+60));
+                if(Next.bAlive&&Next.ProtectedUntil==0)
+                {
+                    TestTrue(TEXT("Private protection window"),FMaskyrVerticalWire::Decode(Protected,Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                    TestFalse(TEXT("Reject excessive protection"),FMaskyrVerticalWire::Decode(
+                        Wire.Replace(TEXT("\"social\":"),*FString::Printf(TEXT("\"protectedUntilTick\":%d,\"social\":"),Next.Tick+61)),
+                        Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                }
                 const FString Clean=Wire.TrimEnd();
                 const FString Cue=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"request\",\"side\":1,\"until\":%d}"),Next.Bodies[0].Id,Next.Tick+30);
                 const FString WithCue=Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT("]}");

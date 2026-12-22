@@ -1,5 +1,6 @@
 #include "MaskyrWorldABI.h"
 #include "MaskyrSurfaceSupport.h"
+#include "MaskyrSpatialBounds.h"
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -150,9 +151,9 @@ int32_t Maskyr_Line(int32_t Id,int32_t Victim,float X,float Z,float TX,float TZ)
 namespace
 {
     bool SpatialPointValid(float X,float Z,float H)
-    {return FMath::IsFinite(X)&&FMath::IsFinite(Z)&&FMath::IsFinite(H)&&FMath::Abs(X)<=40&&FMath::Abs(Z)<=30&&H>=-2&&H<=18;}
+    {return MaskyrSpatialBounds::Point(X,Z,H);}
     bool SpatialFoot(float X,float Z,float H)
-    {return SpatialPointValid(X,Z,H)&&FMath::Abs(X)<=39.6f&&FMath::Abs(Z)<=29.6f&&H<=16;}
+    {return MaskyrSpatialBounds::Foot(X,Z,H);}
     FVector SpatialCenter(float X,float Z,float H){return FVector(X*100.0,Z*100.0,H*100.0+HalfHeight);}
     bool Supported(const FVector& Center,AActor* Ignore)
     {
@@ -198,8 +199,8 @@ int32_t Maskyr_SpatialBegin()
 }
 int32_t Maskyr_SpatialAddBox(float X,float Z,float H,float W,float D,float Height)
 {
-    if(!SpatialReady()||!SpatialPointValid(X,Z,H)||Boxes.Num()>=256||
-       !(W>0&&W<=81&&D>0&&D<=61&&Height>0&&Height<=20))return Fault;
+    if(!SpatialReady()||!SpatialPointValid(X,Z,H)||Boxes.Num()>=MaskyrSpatialBounds::MaxBoxes||
+       !MaskyrSpatialBounds::BoxSize(W,D,Height))return Fault;
     AActor* Actor=Spawn();if(!Actor)return Fault;
     auto* Box=NewObject<UBoxComponent>(Actor);
     Box->SetBoxExtent(FVector(W*50.0,D*50.0,Height*50.0));

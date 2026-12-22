@@ -68,7 +68,7 @@ class UpperInteriorTests(unittest.TestCase):
             axis,beams=P["beam_positions"](floor)
             self.assertTrue(all(abs(lamp["center"][axis]-b)>.4 for b in beams))
         fixtures=P["fixtures"](LAYOUT)
-        self.assertEqual(len(fixtures),5*len(lamps))
+        self.assertEqual(len(fixtures),11*len(lamps))
         self.assertTrue(all(not p["collision"] for p in fixtures))
         self.assertTrue(all(p["center"][2]-p["size"][2]/2>
             floors[int(p["name"].split("_")[1])]["floor"]+2. for p in fixtures))

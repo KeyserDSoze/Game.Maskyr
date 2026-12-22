@@ -13,20 +13,23 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
             throw new InvalidDataException("Invalid vertical frame sequence.");
         int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
-        string? common=null,commonCues=null;
+        string? common=null,commonCues=null,commonMovables=null;
         for(int slot=0;slot<4;slot++)
         {
             if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
             using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
             var root=doc.RootElement;
-            if(root.EnumerateObject().Count()!=(root.TryGetProperty("stairCues",out var cues)?9:8)||root.GetProperty("version").GetInt32()!=2||
-                root.GetProperty("map").GetString()!=VerticalDistrict.Id||root.GetProperty("mode").GetString()!=mode||
+            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)||root.GetProperty("version").GetInt32()!=2||
+                root.GetProperty("map").GetString()!=VerticalDistrict.IdV3||root.GetProperty("mode").GetString()!=mode||
                 root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
                 root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
                 throw new InvalidDataException("Invalid frame header.");
             string cueText=cues.ValueKind==JsonValueKind.Undefined?"":cues.GetRawText();
             if(slot==0)commonCues=cueText;
             else if(commonCues!=cueText)throw new InvalidDataException("Stair cues differ by recipient.");
+            string movableText=movables.ValueKind==JsonValueKind.Undefined?"":movables.GetRawText();
+            if(slot==0)commonMovables=movableText;
+            else if(commonMovables!=movableText)throw new InvalidDataException("Movables differ by recipient.");
             var entities=root.GetProperty("entities");
             var list=entities.EnumerateArray().ToArray();
             if(list.Length!=VerticalStudyRoster.Civilians().Length+4)throw new InvalidDataException("Invalid body count.");
@@ -47,9 +50,9 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                        !b.TryGetProperty("visible",out _)||!b.TryGetProperty("speed",out _)||
                        !b.TryGetProperty("facingX",out _)||!b.TryGetProperty("facingZ",out _))
                         throw new InvalidDataException("Invalid public schema.");
-                    if(!(b.GetProperty("x").GetSingle() is >=-40 and <=40)||
-                       !(b.GetProperty("z").GetSingle() is >=-30 and <=30)||
-                       !(b.GetProperty("height").GetSingle() is >=-2 and <=18))
+                    if(!(b.GetProperty("x").GetSingle() is >=-60 and <=60)||
+                       !(b.GetProperty("z").GetSingle() is >=-50 and <=50)||
+                       !(b.GetProperty("height").GetSingle() is >=-2 and <=20))
                         throw new InvalidDataException("Invalid position.");
                 }
             }
@@ -69,8 +72,31 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                         throw new InvalidDataException("Invalid stair cue.");
                 }
             }
+            if(movables.ValueKind!=JsonValueKind.Undefined)
+            {
+                if(movables.ValueKind!=JsonValueKind.Array||movables.GetArrayLength()>64)throw new InvalidDataException("Invalid movables.");
+                var seen=new HashSet<int>();
+                foreach(var m in movables.EnumerateArray())
+                {
+                    int id=m.GetProperty("id").GetInt32(),holder=m.GetProperty("holder").GetInt32();
+                    string? kind=m.GetProperty("kind").GetString(),state=m.GetProperty("state").GetString();
+                    if(m.EnumerateObject().Count()!=7||id<=0||id>100000||!seen.Add(id)||
+                       kind is not ("crate" or "barrel" or "jug" or "basket")||
+                       state is not ("resting" or "carried" or "flying" or "broken")||
+                       (state=="carried"?!nextIds.Contains(holder):holder!=0)||
+                       m.GetProperty("x").GetSingle() is < -60 or >60||
+                       m.GetProperty("z").GetSingle() is < -50 or >50||
+                       m.GetProperty("height").GetSingle() is < -2 or >20)
+                        throw new InvalidDataException("Invalid movable state.");
+                }
+            }
             var self=root.GetProperty("self");
-            if(self.EnumerateObject().Count()!=13)throw new InvalidDataException("Invalid private schema.");
+            if(self.EnumerateObject().Count()!=13+(self.TryGetProperty("household",out _)?1:0)+(self.TryGetProperty("protectedUntilTick",out _)?1:0))throw new InvalidDataException("Invalid private schema.");
+            if(self.TryGetProperty("protectedUntilTick",out var protection)&&
+               (protection.GetInt32()<=frame.Tick||protection.GetInt32()>frame.Tick+ContextualCombat.ProtectionTicks||
+                !self.GetProperty("alive").GetBoolean()))throw new InvalidDataException("Invalid private protection.");
+            if(self.TryGetProperty("household",out var household)&&household.GetString() is not ("request" or "invited" or "restricted"))
+                throw new InvalidDataException("Invalid private household hint.");
             _ = self.GetProperty("social").GetBoolean();
             int targetAppearance=self.GetProperty("targetAppearance").GetInt32();
             if(targetAppearance!=-1&&!VerticalAvatarCatalog.ValidIndex(targetAppearance,catalogSize))throw new InvalidDataException("Invalid target appearance.");

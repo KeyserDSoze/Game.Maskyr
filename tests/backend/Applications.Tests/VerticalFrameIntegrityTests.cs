@@ -61,4 +61,16 @@ public sealed class VerticalFrameIntegrityTests
         Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
     }
 
+    [Fact]
+    public void ProtectionIsPrivateAndBounded()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",17);
+        var roots=sim.Initial.Frames.Select(b=>System.Text.Json.Nodes.JsonNode.Parse(b)!).ToArray();
+        roots[0]["self"]!["protectedUntilTick"]=60;
+        byte[][] Encode()=>roots.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray();
+        new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode()));
+        roots[0]["self"]!["protectedUntilTick"]=61;
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
+    }
+
 }

@@ -232,7 +232,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
             case HintKind::Traverse:Hint=View->HasNearbyClimb()?
                 Local(TEXT("SPACE   JUMP / GRAB  |  R   TRAVERSE"),TEXT("SPAZIO   SALTA / AFFERRA  |  R   ATTRAVERSA")):View->HasNearbyDrop()?
-                    Local(TEXT("S / C   DROP"),TEXT("S / C   SCENDI")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
+                    Local(TEXT("C   Drop"),TEXT("C   Scendi")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
             case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
             case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
             default:break;
@@ -248,6 +248,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         if(StairHint==2)Hint=Local(TEXT("Hey, watch where you're going!"),TEXT("Ehi, fai attenzione!"));
         if(Hint.IsEmpty()&&View->LooseHint()==1)Hint=Local(TEXT("X   Pick up"),TEXT("X   Raccogli"));
         else if(Hint.IsEmpty()&&View->LooseHint()==2)Hint=Local(TEXT("X   Drop   |   E   Throw"),TEXT("X   Posa   |   E   Lancia"));
+        if(!Hint.IsEmpty())
         {
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
             Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
@@ -269,12 +270,12 @@ void AMaskyrPracticeHUD::DrawHUD()
         }
         DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
         DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
-        if(!View->IsNativeGame()||View->ClientOptions().bHints)
+        if(View->ClientOptions().bHints)
         {
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi")),H-M-39*U,.82f,Ivory);
-        Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  S  Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  S  Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
+        Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  C  Release / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  C  Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())
         {

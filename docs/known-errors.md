@@ -156,3 +156,10 @@ both edges after passing the vestibule screen. See #252.
 The grounded movement contract test must follow the shared sweep wrapper.
 Assert both the call and its collision/access checks so refactoring cannot
 silently remove either. See #252.
+
+## District v3 native spatial bounds
+
+The native spatial ABI retained the smaller study bounds and a 256-box limit.
+The v3 district contains more than 800 boxes and reaches 60 by 50 metres.
+Use the shared native bounds contract for the complete district and validate
+the exported layout before starting a native worker. See #254.

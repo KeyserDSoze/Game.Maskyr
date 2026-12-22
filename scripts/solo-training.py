@@ -46,8 +46,8 @@ def verified_layout():
 def valid_layout_evidence(layout,evidence,map_file):
     boxes=evidence.get("boxes")
     links=evidence.get("links")
-    return (isinstance(boxes,int) and 1<=boxes<=2048 and
-            isinstance(links,int) and 1<=links<=2048 and
+    return (isinstance(boxes,int) and 1<=boxes<=8192 and
+            isinstance(links,int) and 1<=links<=16384 and
             evidence.get("layoutSha256")==hashlib.sha256(layout.read_bytes()).hexdigest() and
             evidence.get("map")=="/Game/Maskyr/Maps/HollowDistrictStudy" and
             map_file.is_file())

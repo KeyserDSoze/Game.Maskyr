@@ -184,7 +184,7 @@ for name,color in tones.items():
     roughness=.38 if name=="LanternGlass" else .95 if name=="WindowGlass" else .38 if name=="Water" else .72 if name=="Iron" else .92 if name=="Timber" else .82 if name.startswith("Plaster") or name=="RoofTile" else .86
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if name=="LanternGlass":
-        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.8)
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
     if name not in ("Iron","Water","LanternGlass"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
@@ -285,7 +285,7 @@ def instance(tone,size,floor):
     roughness=.95 if tone=="WindowGlass" else .38 if tone in ("Water","LanternGlass") else .9 if floor else .82
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if tone=="LanternGlass":
-        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.8)
+        unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
     if tone not in ("Iron","Water","LanternGlass"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
@@ -451,6 +451,7 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "facadeGripCount":facade_plan["gripCount"],
     "facadeGripCourses":sum(p["feature"]=="grip-course" for p in facade_plan["parts"]),
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
+    "lanternSourceSha256":hashlib.sha256((root/"scripts/renaissance-lanterns.py").read_bytes()).hexdigest(),
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
     "districtMeshSources":mesh_evidence["sources"],"districtMeshAssets":len(district_meshes),

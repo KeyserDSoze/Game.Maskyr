@@ -9,7 +9,8 @@ stairs=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))
 ceiling_faces=runpy.run_path(str(Path(__file__).with_name("district-upper-interiors.py")))["ceiling_faces"]
 
 TONES=runpy.run_path(str(Path(__file__).with_name("district-dressing.py")))["TONES"]
-VERSION=2
+lanterns=runpy.run_path(str(Path(__file__).with_name("renaissance-lanterns.py")))["dress"]
+VERSION=3
 HALF_X,HALF_Z=17.0,19.0
 
 def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="piazza"):
@@ -285,14 +286,25 @@ def _rooms(parts,data):
 
 def _ledges(parts,data):
     for k,l in enumerate(data.get("ledges",[])):
-        n=l["normal"];tangent_is_x=abs(n[1])>.5
+        n=l["normal"];t=_tangent(n);tangent_is_x=abs(n[1])>.5
         size=[3.0,1.6] if tangent_is_x else [1.6,3.0]
-        h=l["height"]
-        _part(parts,f"LedgeFloor_{k:03d}",[l["x"],l["z"],h-.11],[size[0],size[1],.22],"Timber",feature="ledge")
-        for s,sign in enumerate((-1,1)):
-            t=_tangent(n)
-            bx=l["x"]+t[0]*sign*1.2;bz=l["z"]+t[1]*sign*1.2
-            _part(parts,f"LedgeBracket_{k:03d}_{s}",[bx,bz,h-.55],[.14 if tangent_is_x else 1.2,1.2 if tangent_is_x else .14,.6],"Timber",feature="ledge")
+        h=l["height"];x,z=l["x"],l["z"]
+        _part(parts,f"LedgeFloor_{k:03d}",[x,z,h-.11],[size[0],size[1],.22],"Timber",feature="ledge")
+        for side in (-1,1):
+            bx=x+t[0]*side*1.2;bz=z+t[1]*side*1.2
+            _part(parts,f"LedgeBracket_{k:03d}_{side}",[bx,bz,h-.55],
+                  [.14 if tangent_is_x else 1.2,1.2 if tangent_is_x else .14,.6],"Timber",feature="ledge")
+            # Short stone balustrades frame each balcony. The middle stays
+            # open for the authored climb and the landing.
+            for j,along in enumerate((1.03,1.32)):
+                px=x+t[0]*side*along+n[0]*.63
+                pz=z+t[1]*side*along+n[1]*.63
+                _part(parts,f"Baluster_{k:03d}_{side}_{j}",[px,pz,h+.42],[.12,.12,.84],
+                      "Sandstone","Cylinder",feature="balcony-baluster")
+            px=x+t[0]*side*1.19+n[0]*.63
+            pz=z+t[1]*side*1.19+n[1]*.63
+            rail=[.48,.20,.12] if tangent_is_x else [.20,.48,.12]
+            _part(parts,f"BalconyCap_{k:03d}_{side}",[px,pz,h+.88],rail,"Limestone",feature="balcony-cap")
 
 def _bridges(parts,data):
     for k,b in enumerate(data.get("bridges",[])):
@@ -629,7 +641,8 @@ def plan(data):
     parts=[]
     _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_drainage(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
+    parts=lanterns(parts)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
-    if len(parts)>5000:raise ValueError("Piazza dressing budget exceeded")
+    if len(parts)>12000:raise ValueError("Piazza dressing budget exceeded")
     return parts

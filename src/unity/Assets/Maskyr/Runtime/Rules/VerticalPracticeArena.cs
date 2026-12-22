@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield,Release}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -15,7 +15,7 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Yield&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Release&&
             (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
             (Action==VerticalAction.Traverse?Link>0:Link==0);
     }
@@ -38,12 +38,12 @@ namespace Maskyr.Rules
     }
     public readonly struct VerticalPrivateBody
     {
-        public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round;
+        public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round,ProtectedUntil;
         public readonly SpatialPoint Position;
         public readonly bool Alive,Hunter,Social;
         public readonly PalaceHint Household;
-        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false,PalaceHint household=PalaceHint.None)
-        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;Household=household;}
+        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false,PalaceHint household=PalaceHint.None,int protectedUntil=0)
+        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;Household=household;ProtectedUntil=protectedUntil;}
     }
 
     // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
@@ -140,7 +140,8 @@ namespace Maskyr.Rules
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             if(world==null)throw new ArgumentNullException(nameof(world));
-            this.world=district.Rooms.Count>0?new VerticalFurnishingWorld(district,world):world;this.mode=mode;
+            var stairs=new VerticalStairWorld(district,world);
+            this.world=district.Rooms.Count>0?new VerticalFurnishingWorld(district,stairs):stairs;this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
@@ -462,9 +463,9 @@ namespace Maskyr.Rules
                         if(Tick-stairInput.Received>8)stairInput.Clear();
                         stairWalk=b.Motion.TryDriveStair(stairInput.X,stairInput.Z,stairInput.Run);
                     }
-                    // Hanging on a ledge: pressing away from the wall lets go.
-                    if(b.Slot>0&&b.Motion.State==TraversalState.Traversing&&Tick-inputs[b.Slot].Received<=8)
-                        b.Motion.TryReleaseGrip(inputs[b.Slot].X,inputs[b.Slot].Z);
+                    // Only an explicit release command lets go of a wall.
+                    if(b.Slot>0&&inputs[b.Slot].Action==VerticalAction.Release&&Tick-inputs[b.Slot].ActionReceived<=8)
+                        b.Motion.TryReleaseGrip();
                     if(stairWalk){}
                     else if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
                     {
@@ -637,7 +638,7 @@ namespace Maskyr.Rules
             var b=players[slot];int target=match.TargetOf(slot);
             return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
                 target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id),
-                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None);
+                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id));
         }
     }
 }

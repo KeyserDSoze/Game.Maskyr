@@ -97,6 +97,8 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         Sample(TEXT("grounded"),C::Walk,2,10.);
         TestTrue(TEXT("Takeoff follows grounded movement"),Sample(TEXT("airborne"),C::Jump,2,10.02).Clip==C::JumpStart);
         TestTrue(TEXT("Air pose follows takeoff"),Sample(TEXT("airborne"),C::Jump,2,10.3).Clip==C::Jump);
+        const auto Mid=Sample(TEXT("airborne"),C::Jump,2,10.6);
+        TestTrue(TEXT("Air pose advances through the jump"),Mid.JumpPhase>.4f&&Mid.JumpPhase<.8f);
         const auto Land=Sample(TEXT("grounded"),C::Run,5,10.5);
         TestTrue(TEXT("Running landing keeps locomotion"),Land.Clip==C::Run&&Land.LandingWeight>0);
         const auto Recover=Sample(TEXT("grounded"),C::Run,5,10.65);

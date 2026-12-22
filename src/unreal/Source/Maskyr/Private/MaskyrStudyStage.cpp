@@ -234,7 +234,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(bLocomotion)UpdateFootGround(Id,C,AtFeet,Speed,Blend);
     else {FootSamples.Remove(Id);Blend->SetFootGround(0,0,0);}
     Blend->SetSpeakerGesture(Speaker);
-    if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
+    if(AirEnabled&&Clip==EMaskyrSkeletalClip::Jump&&Air.JumpPhase>=0.f)Blend->Scrub(Air.JumpPhase);
+    else if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else
     {
         Blend->Release();

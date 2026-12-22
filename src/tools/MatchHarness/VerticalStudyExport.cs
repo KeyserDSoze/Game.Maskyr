@@ -43,6 +43,15 @@ internal static class VerticalStudyExport
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
     {
         var own=arena.PrivateFor(slot);
+        var self=new Dictionary<string,object>
+        {
+            ["entityId"]=own.EntityId,["ack"]=own.Ack,["score"]=own.Score,["x"]=own.Position.X,["z"]=own.Position.Z,
+            ["height"]=own.Position.Height,["alive"]=own.Alive,["incomingUntilTick"]=own.IncomingUntil,
+            ["stunnedUntilTick"]=own.StunnedUntil,["targetAppearance"]=own.TargetAppearance,["round"]=own.Round,
+            ["hunter"]=own.Hunter,["social"]=own.Social
+        };
+        if(own.Household!=PalaceHint.None)self["household"]=own.Household.ToString().ToLowerInvariant();
+        if(own.ProtectedUntil>0)self["protectedUntilTick"]=own.ProtectedUntil;
         var frame=new Dictionary<string,object>
         {
             ["version"]=2,["map"]=arena.MapId,["mode"]=mode,["tick"]=arena.Tick,["remainingMs"]=arena.RemainingMs,
@@ -50,18 +59,9 @@ internal static class VerticalStudyExport
             ["entities"]=arena.PublicSnapshot().Select(b=>new{entityId=b.EntityId,appearance=b.Appearance,
                 x=b.Position.X,z=b.Position.Z,height=b.Position.Height,facingX=b.FacingX,facingZ=b.FacingZ,
                 speed=b.Speed,visible=b.Visible,motion=b.Motion.ToString().ToLowerInvariant(),windup=b.Windup,staggered=b.Staggered}).ToArray(),
-            ["self"]=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
-                alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
-                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social}
+            ["self"]=self
         };
-        // Household hints are private to the visitor. Omit the field for
-        // maps and locations without a relevant household interaction.
-        if(own.Household!=PalaceHint.None)
-            frame["self"]=new{entityId=own.EntityId,ack=own.Ack,score=own.Score,x=own.Position.X,z=own.Position.Z,height=own.Position.Height,
-                alive=own.Alive,incomingUntilTick=own.IncomingUntil,stunnedUntilTick=own.StunnedUntil,
-                targetAppearance=own.TargetAppearance,round=own.Round,hunter=own.Hunter,social=own.Social,
-                household=own.Household.ToString().ToLowerInvariant()};
-        // Loose objects exist only in solo training; every other room keeps the original eight-field frame.
+        // Omit empty optional collections to keep ordinary frames compact.
         var cues=arena.PublicStairCues();
         if(cues.Length>0)
             frame["stairCues"]=cues.Select(c=>new{entityId=c.Entity,kind=c.Kind.ToString().ToLowerInvariant(),side=c.Side,until=c.Until});

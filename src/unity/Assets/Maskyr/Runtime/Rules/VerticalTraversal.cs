@@ -76,7 +76,7 @@ namespace Maskyr.Rules
             if(!valid)throw new ArgumentException("Unsupported traversal geometry.");
             Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
         }
-        internal SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
+        public SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
         internal bool Inside(SpatialBounds bounds)=>bounds.Contains(Entry)&&bounds.Contains(Exit)&&via.All(bounds.Contains);
     }
     public sealed class TraversalMap
@@ -473,15 +473,11 @@ namespace Maskyr.Rules
             }
             return best;
         }
-        // Pressing away from the wall while hanging on a climb lets go; the normal bounded fall then lands on real support.
-        public bool TryReleaseGrip(float x,float z)
+        // Release is an explicit action. Directional movement never drops a grip.
+        public bool TryReleaseGrip()
         {
             if(walkingStair||State!=TraversalState.Traversing||activeKind!=TraversalKind.Climb||progress<4||progress>duration-4||
                activeExit.Height-activeEntry.Height<.25f)return false;
-            float nx=activeOutward.X,nz=activeOutward.Z,wall=(float)Math.Sqrt(nx*nx+nz*nz);
-            if(wall<.5f){nx=activeEntry.X-activeExit.X;nz=activeEntry.Z-activeExit.Z;wall=(float)Math.Sqrt(nx*nx+nz*nz);}
-            float input=(float)Math.Sqrt(x*x+z*z);
-            if(wall<.5f||input<.5f||(x*nx+z*nz)/(input*wall)<.6f)return false;
             State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=5f;Halt();return true;
         }
         private bool Begin(TraversalLink link)

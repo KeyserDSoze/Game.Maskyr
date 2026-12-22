@@ -28,7 +28,7 @@ namespace Maskyr.Rules
     // Tick-owned reference combat timeline, separate from the instantaneous v1 strike.
     public sealed class ContextualCombat
     {
-        public const int WindupTicks=9,EscapeStunTicks=150,ParryStaggerTicks=12,RecoveryTicks=30;
+        public const int WindupTicks=9,EscapeStunTicks=150,ParryStaggerTicks=12,RecoveryTicks=30,ProtectionTicks=60;
         private readonly struct Attack
         {
             public readonly int Actor,Victim,Start,Due;
@@ -38,11 +38,13 @@ namespace Maskyr.Rules
         }
         private readonly IContextualCombatWorld world;
         private readonly Dictionary<int,Attack> pending=new();
-        private readonly Dictionary<int,int> stunnedUntil=new(),readyAt=new();
+        private readonly Dictionary<int,int> stunnedUntil=new(),readyAt=new(),protectedUntil=new();
         public int Tick {get;private set;}
         public ContextualCombat(IContextualCombatWorld world){this.world=world??throw new ArgumentNullException(nameof(world));}
         public bool IsStunned(int entity)=>StunnedUntil(entity)>Tick;
         public int StunnedUntil(int entity)=>stunnedUntil.TryGetValue(entity,out var until)&&Tick<until?until:0;
+        public int ProtectedUntil(int entity)=>protectedUntil.TryGetValue(entity,out var until)&&Tick<until?until:0;
+        public bool IsProtected(int entity)=>ProtectedUntil(entity)>0;
         public bool IsWindingUp(int entity)=>pending.ContainsKey(entity);
         public int IncomingUntil(int entity)
         {
@@ -58,7 +60,7 @@ namespace Maskyr.Rules
                (readyAt.TryGetValue(actor,out var ready)&&Tick<ready))return false;
             var action=ContextualActionPolicy.ForMode(mode,hunter);
             if(!world.TrySelect(actor,action,out int victim)||victim<=0||victim==actor||!world.CanAct(victim)||
-               !world.CanResolve(actor,victim,action))return false;
+               (action==ContextAction.Assassinate&&IsProtected(victim))||!world.CanResolve(actor,victim,action))return false;
             pending.Add(actor,new Attack(actor,victim,Tick,action));
             readyAt[actor]=checked(Tick+WindupTicks+RecoveryTicks);
             return true;
@@ -88,6 +90,7 @@ namespace Maskyr.Rules
         {
             Tick=checked(Tick+1);
             foreach(var id in stunnedUntil.Where(p=>p.Value<=Tick).Select(p=>p.Key).ToArray())stunnedUntil.Remove(id);
+            foreach(var id in protectedUntil.Where(p=>p.Value<=Tick).Select(p=>p.Key).ToArray())protectedUntil.Remove(id);
             foreach(var id in readyAt.Where(p=>p.Value<=Tick).Select(p=>p.Key).ToArray())readyAt.Remove(id);
             var due=pending.Values.Where(a=>a.Due<=Tick).OrderBy(a=>a.Actor).ToArray();
             if(due.Length==0)return;
@@ -97,19 +100,24 @@ namespace Maskyr.Rules
             {
                 var attack=due[(first+i)%due.Length];
                 if(!pending.Remove(attack.Actor)||IsStunned(attack.Actor)||!world.CanAct(attack.Actor)||
-                   !world.CanAct(attack.Victim)||!world.CanResolve(attack.Actor,attack.Victim,attack.Action))continue;
+                   !world.CanAct(attack.Victim)||(attack.Action==ContextAction.Assassinate&&IsProtected(attack.Victim))||
+                   !world.CanResolve(attack.Actor,attack.Victim,attack.Action))continue;
                 if(!world.Resolve(attack.Actor,attack.Victim,attack.Action))continue;
                 if(attack.Action==ContextAction.Stun)Stagger(attack.Victim,EscapeStunTicks);
-                else if(!world.CanAct(attack.Victim))pending.Remove(attack.Victim);
+                else if(!world.CanAct(attack.Victim))
+                {
+                    pending.Remove(attack.Victim);
+                    protectedUntil[attack.Actor]=checked(Tick+ProtectionTicks);
+                }
             }
         }
         // Detach cancels outgoing intent but cannot grant immunity to incoming attacks.
         public void Detach(int actor)=>pending.Remove(actor);
         public void RemoveBody(int entity)
         {
-            pending.Remove(entity);stunnedUntil.Remove(entity);readyAt.Remove(entity);
+            pending.Remove(entity);stunnedUntil.Remove(entity);readyAt.Remove(entity);protectedUntil.Remove(entity);
             foreach(var attacker in pending.Values.Where(a=>a.Victim==entity).Select(a=>a.Actor).ToArray())pending.Remove(attacker);
         }
-        public void ResetRound(){pending.Clear();readyAt.Clear();stunnedUntil.Clear();}
+        public void ResetRound(){pending.Clear();readyAt.Clear();stunnedUntil.Clear();protectedUntil.Clear();}
     }
 }

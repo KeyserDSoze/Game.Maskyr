@@ -85,8 +85,8 @@ namespace Maskyr.Rules
                     surfaces.Add(new WalkSurface(id,x0+wall,x1-wall,z0+wall,z1-wall,floor));
                     var entry=new SpatialPoint(foot.X+(towardFront?-nx:nx)*.4f,
                         foot.Z+(towardFront?-nz:nz)*.4f,lower);
-                    links.Add(new TraversalLink(link++,previous,id,TraversalKind.Climb,entry,exit,110,foot,rim){IsStair=true});
-                    links.Add(new TraversalLink(link++,id,previous,TraversalKind.Drop,exit,entry,110,rim,foot){IsStair=true});
+                    links.Add(new TraversalLink(link++,previous,id,TraversalKind.Climb,entry,exit,110,foot,rim){IsStair=true,SolidHalfWidth=1.17f});
+                    links.Add(new TraversalLink(link++,id,previous,TraversalKind.Drop,exit,entry,110,rim,foot){IsStair=true,SolidHalfWidth=1.17f});
                     result.Add(new VerticalStorey(loft.Block,id,x0+wall,x1-wall,z0+wall,z1-wall,
                         floor,ceiling,entry,exit,nx,nz));
                     previous=id;lower=floor;

@@ -99,6 +99,7 @@ namespace Maskyr.Rules
         public readonly List<VerticalTower> Towers=new();
         public const float LoftFloor=3.6f,LoftCeiling=6.8f,LoftWall=.6f,DoorHalf=1.2f;
         private readonly List<(bool AlongX,float A,float B,float Across)> plannedPassages=new();
+        private readonly HashSet<(int Block,int X,int Z)> stationFaces=new();
         private int ledgeSurface=200,ledgeLink=1000,ledgeId=1,bridgeSurface=160,bridgeLink=900,bridgeId=1;
         private int loftSurface=100,loftLink=2000,passageSurface=140,passageLink=2200,passageId=1;
         public VerticalCityBuilder(List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links)
@@ -220,9 +221,9 @@ namespace Maskyr.Rules
             var entry=f.P(su,-1.1f,0);var rise0=f.P(su,-1.5f,0);var rise1=f.P(su,-5.4f,LoftFloor);var exit=f.P(su,-6.6f,LoftFloor);
             var upPath=new[]{entry,rise0,rise1,exit};
             Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.3f,60),null,rise0,rise1);
-            links[links.Count-1].IsStair=true;
+            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.17f;
             Link(loftLink++,surface,1,TraversalKind.Drop,exit,entry,Ticks(upPath,2.6f,50),null,rise1,rise0);
-            links[links.Count-1].IsStair=true;
+            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.17f;
             Lofts.Add(new VerticalLoft(blockIndex,surface,kind,x0+LoftWall,x1-LoftWall,z0+LoftWall,z1-LoftWall,LoftFloor,LoftCeiling,
                 rise0.X,rise0.Z,rise1.X,rise1.Z,f.NX,f.NZ));
         }
@@ -271,8 +272,31 @@ namespace Maskyr.Rules
         // Stations on a second face (an alley side) of a block, without a doorway or a second quick drop.
         public void AddSideStations(FaceFrame f,float h,int roofSurface,int blockIndex)=>AddStations(f,h,roofSurface,blockIndex,float.NaN,false);
 
+        // Add balconies to the remaining faces only after all buildings and
+        // passages exist, so the clearance check sees the entire district.
+        public void AddRemainingStations(IReadOnlyList<VerticalBuilding> buildings)
+        {
+            ledgeSurface=10000;ledgeLink=10000;
+            for(int i=2;i<buildings.Count;i++)
+            {
+                var b=buildings[i];
+                float x=(b.MinX+b.MaxX)/2,z=(b.MinZ+b.MaxZ)/2;
+                float sx=b.MaxX-b.MinX,sz=b.MaxZ-b.MinZ;
+                var faces=new[]{new FaceFrame(b.MinX,z,-1,0,sz,sx),new FaceFrame(b.MaxX,z,1,0,sz,sx),
+                    new FaceFrame(x,b.MinZ,0,-1,sx,sz),new FaceFrame(x,b.MaxZ,0,1,sx,sz)};
+                foreach(var f in faces)
+                {
+                    if(stationFaces.Contains((i,(int)f.NX,(int)f.NZ)))continue;
+                    var r=f.Rect(-f.Length/2,f.Length/2,0,1.1f);
+                    if(r.MinX< -59.5f||r.MaxX>59.5f||r.MinZ< -49.5f||r.MaxZ>49.5f)continue;
+                    AddStations(f,b.Height,40+i-2,i,float.NaN,false);
+                }
+            }
+        }
+
         private void AddStations(FaceFrame f,float h,int roofSurface,int blockIndex,float doorU,bool quickDrop)
         {
+            if(!stationFaces.Add((blockIndex,(int)f.NX,(int)f.NZ)))return;
             int ledges=Math.Max(1,(int)Math.Ceiling(h/3.4f)-1);
             float limit=f.Length/2-3f,last=float.NegativeInfinity;
             int index=0;
