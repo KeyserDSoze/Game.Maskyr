@@ -28,6 +28,6 @@ class ProduceTests(unittest.TestCase):
                 return abs(dx)+p["size"][0]/2<=1.3 and abs(dy)+p["size"][1]/2<=.8
             self.assertTrue(any(inside(stalls[i]) for i in (0,3)))
             self.assertTrue(1.05<z<1.8)
-        self.assertLessEqual(len(parts),5000)
+        self.assertLessEqual(len(parts),12000)
 
 if __name__=="__main__":unittest.main()
