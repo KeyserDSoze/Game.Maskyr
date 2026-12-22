@@ -398,6 +398,19 @@ public sealed class SocialInteractionIntegrationTests
     }
 
     [Fact]
+    public void RemovingAMemberStartsGatheringAtTheCurrentTime()
+    {
+        var g=new SocialGroups(21);
+        var bodies=Enumerable.Range(1,3).ToDictionary(id=>id,id=>new SocialPresence(id,
+            new SpatialPoint((id-2)*.7f,0,0),1,true));
+        Assert.True(g.Create(new[]{1,2,3},new SpatialPoint(0,0,0),1,false,500,bodies));
+        g.Remove(3);
+        g.Advance(501,bodies);
+        Assert.True(g.TryDescribe(1,out _,out _,out var phase));
+        Assert.Equal(SocialPhase.Gathering,phase);
+    }
+
+    [Fact]
     public void WalkingGroupExposesBoundedCohesionAndContinuousGoals()
     {
         var g=new SocialGroups(21);
