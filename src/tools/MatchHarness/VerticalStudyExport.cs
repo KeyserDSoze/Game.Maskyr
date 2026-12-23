@@ -61,6 +61,7 @@ internal static class VerticalStudyExport
                     door=new[]{VerticalPalazzo.CenterX,VerticalPalazzo.DoorHalfWidth,VerticalPalazzo.DoorHeight},
                     lowerStairwell=new[]{lower.x0,lower.x1,lower.z0,lower.z1},
                     upperStairwell=new[]{upper.x0,upper.x1,upper.z0,upper.z1},
+                    panes=house.Panes.Select(p=>new{x=p.X,z=p.Z,sill=p.Sill,height=p.Height,width=p.Width,normal=new[]{p.NormalX,p.NormalZ}}),
                     balconies=house.Balconies.Select(b=>new{window=b.Window,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ},floor=b.Floor,normal=new[]{b.NormalX,b.NormalZ}}),
                     partitions=house.Partitions.Select(p=>new{center=Point(p.Center),size=Point(p.Size)}),
                     furniture=house.Furniture.Select(f=>new{surface=f.Surface,kind=f.Kind,center=Point(f.Center),size=Point(f.Size),yaw=f.Yaw}),

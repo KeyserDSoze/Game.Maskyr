@@ -60,7 +60,7 @@ class ContractTests(unittest.TestCase):
     def test_lantern_units_and_shopfront_revision_are_wired_to_native_evidence(self):
         dress=read("src/unreal/Editor/dress_vertical.py")
         dev=read("scripts/unreal-dev.ps1")
-        self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),2)
+        self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),3)
         facade=runpy.run_path(str(ROOT/"scripts/district-facades.py"))
         self.assertIn(f"$e.facadeRevision -ne {facade['VERSION']}",dev)
         self.assertIn('"shopfronts":',dress)

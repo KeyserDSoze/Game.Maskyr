@@ -14,6 +14,7 @@ batch_source=root/"scripts/district-batches.py"
 batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
 tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.045,.034,.024),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
+tones.update({"WindowDaylight":(.62,.55,.42)})
 tones.update({"FloorOak":(.38,.24,.14),"FloorOakLight":(.44,.29,.17),"FloorOakDark":(.32,.19,.10)})
 floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
@@ -124,6 +125,8 @@ with tempfile.TemporaryDirectory() as work:
         {"T_Facade1_"+key:file for key,file in plaster_inputs.items()},("Plaster",),"Facade1_",district_folder))
     water_material=water_graph["ensure"](water["prepare"](Path(work)))
     lantern_material=lantern_graph["ensure"]()
+    # Daylight seen through leaded glass: far paler than a flame.
+    daylight_material=lantern_graph["ensure"]("M_WindowDaylight1",(.95,.82,.60),1.4)
 district_materials["Timber"]=families["Timber"]
 meshes={
     "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
@@ -182,6 +185,8 @@ for name,color in tones.items():
     family="Timber" if name=="Timber" or name.startswith("FloorOak") else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
     if name=="LanternGlass":
         parent=lantern_material
+    elif name=="WindowDaylight":
+        parent=daylight_material
     elif name=="Water":
         parent=water_material
     elif name.startswith("Plaster"):
@@ -197,7 +202,7 @@ for name,color in tones.items():
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if name=="LanternGlass":
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
-    if name not in ("Iron","Water","LanternGlass"):
+    if name not in ("Iron","Water","LanternGlass","WindowDaylight"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
@@ -298,7 +303,7 @@ def instance(tone,size,floor):
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if tone=="LanternGlass":
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
-    if tone not in ("Iron","Water","LanternGlass"):
+    if tone not in ("Iron","Water","LanternGlass","WindowDaylight"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
     instances[key]=m;return m
@@ -341,6 +346,28 @@ for p in light_parts:
     if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Lantern color mismatch")
     component.set_editor_property("cast_shadows",preset["shadows"])
     interior_lights+=1
+# Daylight enters through every window, whether its shutter is open or closed.
+window_lights=0
+for p in lighting["window_lights"](data):
+    preset=lighting["lantern"](p["feature"])
+    light=actors.spawn_actor_from_class(unreal.RectLight,unreal.Vector(*(v*100 for v in p["position"])),
+        unreal.Rotator(roll=0.,pitch=p["pitch"],yaw=p["yaw"]))
+    if not light:raise RuntimeError("Window light spawn failed")
+    light.set_actor_label("Maskyr_City_WindowLight_%02d"%window_lights)
+    light.set_actor_enable_collision(False)
+    component=light.get_component_by_class(unreal.RectLightComponent)
+    component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    if preset["units"]!="Lumens":raise RuntimeError("Unsupported window light units")
+    component.set_editor_property("use_temperature",False)
+    component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
+    component.set_editor_property("intensity",preset["intensity"])
+    component.set_editor_property("attenuation_radius",preset["radius"])
+    component.set_editor_property("source_width",preset["width"]*100)
+    component.set_editor_property("source_height",preset["height"]*100)
+    component.set_editor_property("barn_door_angle",preset["barn"])
+    component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
+    component.set_editor_property("cast_shadows",preset["shadows"])
+    window_lights+=1
 # Street lanterns use a bounded shadowed fill, while wall glass is emissive only.
 street_lights=0
 for p in parts:
@@ -441,7 +468,7 @@ total_parts=len(primitive_groups)+len(caps)+len(kit_parts)+len(facade_groups)+le
 report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest,"sourceSha256":hashlib.sha256(source.read_bytes()).hexdigest(),
     "decorations":total_parts,"primitiveDecorations":len(parts),"primitiveBatches":len(primitive_groups),
     "batchSourceSha256":hashlib.sha256(batch_source.read_bytes()).hexdigest(),"roofCaps":len(caps),"renaissanceDecorations":len(kit_parts),
-    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,
+    "canonicalBoxes":box_count,"canonicalLinks":link_count,"visibleCanonicalBoxes":visible_boxes,"collisionFree":True,"interiorLights":interior_lights,"streetLights":street_lights,"windowLights":window_lights,
     "streetPavingSourceSha256":hashlib.sha256(street_source.read_bytes()).hexdigest(),
     "streetPavingRevision":street_paving["VERSION"],"streetPavingInstances":len(street_parts),"streetPavingBatches":len(street_groups),
     "floorboardSourceSha256":hashlib.sha256(floorboard_source.read_bytes()).hexdigest(),

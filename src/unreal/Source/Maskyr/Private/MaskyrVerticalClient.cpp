@@ -148,7 +148,12 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         }
     }
     for(auto& Window:WindowVisuals)
-        if(auto* Panel=Window.Panel.Get())Panel->DestroyComponent();
+        if(auto* Leaf=Window.Leaf.Get())
+        {
+            TArray<USceneComponent*> Pieces;Leaf->GetChildrenComponents(true,Pieces);
+            for(auto* Piece:Pieces)Piece->DestroyComponent();
+            Leaf->DestroyComponent();
+        }
     WindowVisuals.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Windows=nullptr;
     if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows)
@@ -157,6 +162,11 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
         auto* Glass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowGlass.MI_Dress_WindowGlass"));
         if(!Cube||!Glass)return false;
+        // A stage dressed before these materials existed still shows its windows.
+        auto* Daylight=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowDaylight.MI_Dress_WindowDaylight"));
+        auto* Timber=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
+        if(!Daylight)Daylight=Glass;
+        if(!Timber)Timber=Glass;
         TSet<int32> WindowIds;
         for(const auto& Item:*Windows)
         {
@@ -172,16 +182,32 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber();
             if(!((FMath::Abs(NX)==1&&NY==0)||(FMath::Abs(NY)==1&&NX==0)))return false;
             WindowIds.Add(static_cast<int32>(Id));
-            auto* Panel=NewObject<UStaticMeshComponent>(this);
-            if(!Panel)return false;
-            AddInstanceComponent(Panel);
-            Panel->SetMobility(EComponentMobility::Movable);
-            Panel->SetStaticMesh(Cube);Panel->SetMaterial(0,Glass);
-            Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-            Panel->RegisterComponent();
+            auto* Leaf=NewObject<USceneComponent>(this);
+            if(!Leaf)return false;
+            AddInstanceComponent(Leaf);
+            Leaf->SetMobility(EComponentMobility::Movable);
+            Leaf->RegisterComponent();
+            // Centimetres around the leaf centre; local +Y faces the room while the window is closed.
+            const auto AddPiece=[this,Cube,Leaf](const FVector& At,const FVector& Size,UMaterialInterface* Material)
+            {
+                auto* Piece=NewObject<UStaticMeshComponent>(this);
+                AddInstanceComponent(Piece);
+                Piece->SetMobility(EComponentMobility::Movable);
+                Piece->SetStaticMesh(Cube);Piece->SetMaterial(0,Material);
+                Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                Piece->SetupAttachment(Leaf);
+                Piece->RegisterComponent();
+                Piece->SetRelativeLocation(At);Piece->SetRelativeScale3D(Size/100.);
+            };
+            AddPiece(FVector(0,-1.5,0),FVector(142,2,202),Glass);
+            AddPiece(FVector(0,1.5,0),FVector(142,2,202),Daylight);
+            for(const double Side:{-71.,71.})AddPiece(FVector(Side,0,0),FVector(8,9,210),Timber);
+            for(const double Rail:{-101.,101.})AddPiece(FVector(0,0,Rail),FVector(142,9,8),Timber);
+            AddPiece(FVector::ZeroVector,FVector(5,9,202),Timber);
+            for(const double Bar:{-34.,34.})AddPiece(FVector(0,0,Bar),FVector(142,9,4),Timber);
             FWindowVisual Visual;Visual.Id=static_cast<int32>(Id);
             Visual.Origin=FVector(X*100,Z*100,Floor*100);
-            Visual.Normal=FVector(NX,NY,0);Visual.Panel=Panel;
+            Visual.Normal=FVector(NX,NY,0);Visual.Leaf=Leaf;
             WindowVisuals.Add(Visual);
         }
         UpdateWindowVisuals(0);
@@ -194,15 +220,14 @@ void AMaskyrPracticeView::UpdateWindowVisuals(float DeltaSeconds)
 {
     for(auto& W:WindowVisuals)
     {
-        auto* Panel=W.Panel.Get();if(!Panel)continue;
+        auto* Leaf=W.Leaf.Get();if(!Leaf)continue;
         const bool Open=VerticalLatest.IsSet()&&VerticalLatest->OpenWindows.Contains(W.Id);
         W.Opening=FMath::FInterpConstantTo(W.Opening,Open?1.f:0.f,DeltaSeconds,3.5f);
         const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
         const FVector Hinge=W.Origin+W.Normal*3.-Tangent*75.+FVector(0,0,185);
         const FQuat Swing(FVector::UpVector,FMath::DegreesToRadians(-100.f*W.Opening));
         const FVector Direction=Swing.RotateVector(Tangent);
-        Panel->SetWorldLocationAndRotation(Hinge+Direction*75.,Direction.Rotation().Quaternion());
-        Panel->SetWorldScale3D(FVector(1.5,.06,2.1));
+        Leaf->SetWorldLocationAndRotation(Hinge+Direction*75.,Direction.Rotation().Quaternion());
     }
 }
 

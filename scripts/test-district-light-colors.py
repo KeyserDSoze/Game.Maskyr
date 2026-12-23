@@ -19,7 +19,7 @@ class LightColors(unittest.TestCase):
 
     def test_native_generator_uses_the_same_conversion_for_all_point_lights(self):
         source=(Path(__file__).resolve().parents[1]/"src/unreal/Editor/dress_vertical.py").read_text()
-        self.assertEqual(source.count('lighting["unreal_color"](unreal.Color,preset["color"])'),2)
+        self.assertEqual(source.count('lighting["unreal_color"](unreal.Color,preset["color"])'),3)
         self.assertNotIn('unreal.Color(*preset["color"]',source)
 
 if __name__=="__main__":

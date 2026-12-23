@@ -52,6 +52,8 @@ def plan(data):
             ("west",(-1,0),x0,z0,z1,False),("east",(1,0),x1,z0,z1,False)):
         openings=[(w["x" if along_x else "z"]-.75,w["x" if along_x else "z"]+.75,w["floor"]+.8,w["floor"]+2.9)
             for w in windows if tuple(w["normal"])==normal]
+        openings+=[(p["x" if along_x else "z"]-p["width"]/2,p["x" if along_x else "z"]+p["width"]/2,
+            p["sill"],p["sill"]+p["height"]) for p in house["panes"] if tuple(p["normal"])==normal]
         if name=="front":openings.append((door_x-door_half,door_x+door_half,0,door_height))
         faces[name]=(plane,normal[1] if along_x else normal[0],lo,hi,along_x,openings)
 
@@ -131,19 +133,29 @@ def plan(data):
         skin(face,f"{key}_board","window-frame",u-.92,u+.92,floor+.7,floor+.8,.035,.16,"Timber",holes=False,inward=True)
         skin(face,f"{key}_head","window-frame",u-.92,u+.92,floor+2.9,floor+3.0,.035,.09,"Timber",holes=False,inward=True)
 
-    # Barred stone windows on the ground storey, against the solid wall.
-    for n,u in enumerate((x0+1.5,x1-1.6)):
-        key=f"ground{n}"
-        skin("front",key+"_pane","grille",u-.45,u+.45,1.15,2.25,.12,.02,"WindowRecess",holes=False)
-        for side in (-1,1):
-            skin("front",f"{key}_jamb{side}","grille",u+side*.53-.08,u+side*.53+.08,1.05,2.35,.12,.12,"Limestone",holes=False)
-            skin("front",f"{key}_corbel{side}","grille",u+side*.45-.08,u+side*.45+.08,.55,.95,.12,.16,"Limestone",holes=False)
-        skin("front",key+"_sill","grille",u-.68,u+.68,.93,1.07,.12,.24,"Limestone",holes=False)
-        skin("front",key+"_head","grille",u-.68,u+.68,2.33,2.49,.12,.2,"Limestone",holes=False)
+    # Barred ground-floor windows: iron and stone outside, lit leaded glass and timber inside.
+    for n,p in enumerate(house["panes"]):
+        face=next(k for k,v in faces.items() if tuple(p["normal"])==((0,v[1]) if v[4] else (v[1],0)))
+        u=p["x" if faces[face][4] else "z"];half=p["width"]/2;low=p["sill"];high=low+p["height"];key=f"ground{n}"
+        skin(face,key+"_glass","grille",u-half,u+half,low,high,-.08,.02,"WindowGlass",holes=False)
+        skin(face,key+"_daylight","daylight",u-half,u+half,low,high,-.12,.02,"WindowDaylight",holes=False)
         for bar in (-.3,-.1,.1,.3):
-            skin("front",f"{key}_bar{bar}","grille",u+bar-.018,u+bar+.018,1.1,2.32,.24,.035,"Iron",holes=False)
-        for h in (1.45,1.95):
-            skin("front",f"{key}_rail{h}","grille",u-.45,u+.45,h,h+.035,.27,.03,"Iron",holes=False)
+            skin(face,f"{key}_bar{bar}","grille",u+bar-.018,u+bar+.018,low-.05,high+.05,.05,.035,"Iron",holes=False)
+        for h in (low+.35,high-.35):
+            skin(face,f"{key}_rail{h:.2f}","grille",u-half,u+half,h,h+.035,.08,.03,"Iron",holes=False)
+        for side in (-1,1):
+            jamb=u+side*(half+.08)
+            skin(face,f"{key}_jamb{side}","grille",jamb-.08,jamb+.08,low-.1,high+.1,.09,.12,"Limestone",holes=False)
+            corbel=u+side*(half-.05)
+            skin(face,f"{key}_corbel{side}","grille",corbel-.08,corbel+.08,low-.6,low-.2,.09,.16,"Limestone",holes=False)
+            skin(face,f"{key}_casing{side}","window-frame",jamb-.07,jamb+.07,low,high,.035,.07,"Timber",holes=False,inward=True)
+        skin(face,key+"_sill","grille",u-half-.18,u+half+.18,low-.22,low-.08,.09,.24,"Limestone",holes=False)
+        skin(face,key+"_head","grille",u-half-.18,u+half+.18,high+.08,high+.24,.09,.2,"Limestone",holes=False)
+        skin(face,key+"_board","window-frame",u-half-.15,u+half+.15,low-.1,low,.035,.2,"Limestone",holes=False,inward=True)
+        skin(face,key+"_lintel","window-frame",u-half-.15,u+half+.15,high,high+.12,.035,.09,"Timber",holes=False,inward=True)
+        # The lead cross stands just in front of the lit glass.
+        skin(face,key+"_mullion","window-frame",u-.02,u+.02,low,high,-.14,.015,"Timber",holes=False)
+        skin(face,key+"_transom","window-frame",u-half,u+half,low+.72,low+.76,-.14,.015,"Timber",holes=False)
 
     # Carved portal, family arms and two door lanterns.
     for side in (-1,1):
@@ -269,7 +281,7 @@ def plan(data):
     hanging("chamberPortrait",True,east,-1,23.6,upper+2.35,1.1,1.5,"PlasterRose",True)
     hanging("chamberHanging",True,x0+8.8+.12,1,24.05,upper+2.0,.5,1.7,"Sage",False)
     hanging("guardBanner",True,east,-1,25.0,2.0,.8,1.7,"Terracotta",False)
-    hanging("storeHanging",True,west,1,24.6,2.0,.9,1.4,"Sage",False)
+    hanging("storeHanging",True,west,1,23.6,2.0,.9,1.4,"Sage",False)
     hanging("entranceArms",True,x0+8.8-.12,-1,20.7,2.1,1.1,1.5,"Terracotta",False)
 
     # The grand stone stair and the narrow timber one above it.

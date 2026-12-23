@@ -56,6 +56,20 @@ class PalazzoTests(unittest.TestCase):
             for p in self.parts:
                 self.assertFalse(overlaps(p,lo,hi),f"window {w['id']}: {p['name']}")
 
+    def test_the_ground_floor_has_daylit_windows(self):
+        self.assertGreaterEqual(len(HOUSE["panes"]),6)
+        solid={"inner-wall","rustication","plaster"}
+        for n,pane in enumerate(HOUSE["panes"]):
+            nx,nz=pane["normal"];along=0 if nz else 1
+            lo=[0,0,pane["sill"]+.02];hi=[0,0,pane["sill"]+pane["height"]-.02]
+            lo[along]=pane["x" if nz else "z"]-pane["width"]/2+.02;hi[along]=lo[along]+pane["width"]-.04
+            plane=pane["z" if nz else "x"];sign=nz if nz else nx
+            lo[1-along],hi[1-along]=sorted((plane+sign*.4,plane-sign*.5))
+            inside=[p for p in self.parts if overlaps(p,lo,hi)]
+            self.assertFalse([p["name"] for p in inside if p["feature"] in solid],f"pane {n}")
+            self.assertTrue([p for p in inside if p["tone"]=="WindowDaylight"],f"pane {n}")
+            self.assertTrue([p for p in inside if p["feature"]=="grille"],f"pane {n}")
+
     def test_no_ornament_stands_in_a_route(self):
         # The feet and floor finishes are meant to be touched.
         walked={"floor","terrace","rug","grand-tread","grand-riser","grand-runner","grand-stringer",

@@ -19,6 +19,10 @@ design is repeated (#267).
   Balconies and sills give a second route from the street.
 - Six windows open straight onto balconies without a hang. Balconies are
   public; the floors and the roof still need the guard's invitation.
+- Six barred ground-floor windows are real openings filled with hidden
+  collision, so they show daylight and are as solid as wall (#271).
+- Every window has a daylight source just inside it, open or closed, and a
+  closed shutter is glazed: dark from the street, lit from the room.
 - The guard keeps the door. The lord and a maid stay on the noble floor and a
   cook on the ground floor, each with their own rounds. Ordinary civilians
   still visit, so a body inside reveals nothing about its controller.

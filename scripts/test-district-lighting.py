@@ -1,6 +1,8 @@
 """Portable checks for the district lighting presentation."""
 from pathlib import Path
 import ast
+import json
+import math
 import runpy
 import unittest
 
@@ -37,6 +39,24 @@ class LightingTests(unittest.TestCase):
         for light in lights:
             self.assertTrue(0<light["intensity"]<=2500)
             self.assertTrue(0<light["radius"]<=600)
+
+    def test_every_window_lets_daylight_into_its_room(self):
+        root=Path(__file__).resolve().parents[1]
+        data=json.loads((root/"scripts/fixtures/district-v3.json").read_text())
+        lights=S["window_lights"](data)
+        self.assertEqual(len(lights),len(data["windows"])+len(data["palazzo"]["panes"]))
+        openings=data["windows"]+data["palazzo"]["panes"]
+        for opening,light in zip(openings,lights):
+            preset=S["lantern"](light["feature"])
+            self.assertGreater(preset["color"][0],preset["color"][2])
+            self.assertTrue(0<preset["intensity"]<=2500 and 0<preset["radius"]<=600)
+            nx,nz=opening["normal"]
+            depth=(opening["x"]-light["position"][0])*nx+(opening["z"]-light["position"][1])*nz
+            self.assertGreater(depth,.25)
+            yaw=math.radians(light["yaw"])
+            self.assertAlmostEqual(math.cos(yaw),-nx,places=6)
+            self.assertAlmostEqual(math.sin(yaw),-nz,places=6)
+            self.assertLess(light["pitch"],0)
 
     def test_unknown_light_is_rejected(self):
         with self.assertRaises(ValueError):S["lantern"]("sun")
@@ -79,8 +99,8 @@ class LightingTests(unittest.TestCase):
         self.assertLess(tones["Water"][2],.2)
         self.assertIn('"WindowGlass":(.045,.034,.024)',editor)
         self.assertIn('GlowStrength",.24',editor)
-        self.assertEqual(S["VERSION"],9)
-        self.assertEqual(editor.count('"use_temperature",False'),2)
+        self.assertEqual(S["VERSION"],10)
+        self.assertEqual(editor.count('"use_temperature",False'),3)
 
     def test_timber_and_canonical_surfaces_are_not_pale(self):
         root=Path(__file__).resolve().parents[1]

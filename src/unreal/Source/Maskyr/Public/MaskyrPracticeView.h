@@ -170,7 +170,7 @@ private:
     {
         int32 Id=0;
         FVector Origin=FVector::ZeroVector,Normal=FVector::ZeroVector;
-        TWeakObjectPtr<UStaticMeshComponent> Panel;
+        TWeakObjectPtr<USceneComponent> Leaf;
         float Opening=0;
     };
     TArray<FWindowVisual> WindowVisuals;

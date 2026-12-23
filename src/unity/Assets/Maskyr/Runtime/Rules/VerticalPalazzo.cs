@@ -13,6 +13,14 @@ namespace Maskyr.Rules
         {Window=window;Surface=surface;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Floor=floor;NormalX=nx;NormalZ=nz;}
     }
 
+    // A ground-floor window: open to the eye and the light, as solid as the wall to everything else.
+    public readonly struct VerticalPalazzoPane
+    {
+        public readonly float X,Z,Sill,Height,Width,NormalX,NormalZ;
+        public VerticalPalazzoPane(float x,float z,float sill,float height,float width,float nx,float nz)
+        {X=x;Z=z;Sill=sill;Height=height;Width=width;NormalX=nx;NormalZ=nz;}
+    }
+
     // The noble house on the piazza: two tall floors, a pitched roof over the
     // front and a roof terrace behind. Its presentation is built from this data.
     public sealed class VerticalPalazzo
@@ -20,6 +28,7 @@ namespace Maskyr.Rules
         public const float MinX=-15,MaxX=-3,MinZ=18.9f,MaxZ=27.1f,Upper=3.6f,Roof=7.2f,CenterX=-9;
         public const float DoorHalfWidth=1.2f,DoorHeight=3f;
         private const float Wall=.2f,Slab=.2f,BalconyDepth=1.2f,Sill=.8f,Lintel=2.9f;
+        private const float PaneSill=1.2f,PaneHeight=1.2f,PaneWidth=1f;
         public const int Ground=11,UpperSurface=12,Terrace=13;
 
         public IReadOnlyList<VerticalPalazzoBalcony> Balconies {get;}
@@ -27,13 +36,14 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalFurniture> Furniture {get;}
         // Collision the presentation replaces with its own shapes.
         public IReadOnlyList<int> HiddenBoxes {get;}
+        public IReadOnlyList<VerticalPalazzoPane> Panes {get;}
         // Openings in the two decks, wide enough for a body climbing each flight.
         public (float MinX,float MaxX,float MinZ,float MaxZ) LowerStairwell=>(-11f,-7f,24.5f,26.9f);
         public (float MinX,float MaxX,float MinZ,float MaxZ) UpperStairwell=>(-14.8f,-12.2f,22.3f,26.05f);
 
         private VerticalPalazzo(List<VerticalPalazzoBalcony> balconies,List<SpatialBox> partitions,
-            List<VerticalFurniture> furniture,List<int> hidden)
-        {Balconies=balconies;Partitions=partitions;Furniture=furniture;HiddenBoxes=hidden;}
+            List<VerticalFurniture> furniture,List<int> hidden,List<VerticalPalazzoPane> panes)
+        {Balconies=balconies;Partitions=partitions;Furniture=furniture;HiddenBoxes=hidden;Panes=panes;}
 
         internal static VerticalPalazzo Build(int block,List<SpatialBox> boxes,List<WalkSurface> surfaces,
             List<TraversalLink> links,List<VerticalWindow> windows)
@@ -61,11 +71,12 @@ namespace Maskyr.Rules
             }
             (float,float,float,float) Opening(float u)=>(u-.75f,u+.75f,Upper+Sill,Upper+Lintel);
             float innerX0=MinX+Wall,innerX1=MaxX-Wall,innerZ0=MinZ+Wall,innerZ1=MaxZ-Wall;
+            (float,float,float,float) Pane(float u)=>(u-PaneWidth/2,u+PaneWidth/2,PaneSill,PaneSill+PaneHeight);
             Facade(true,MinZ,innerZ0,MinX,MaxX,(CenterX-DoorHalfWidth,CenterX+DoorHalfWidth,0,DoorHeight),
-                Opening(-13.5f),Opening(CenterX),Opening(-4.6f));
-            Facade(true,innerZ1,MaxZ,MinX,MaxX,Opening(-4.6f));
-            Facade(false,MinX,innerX0,innerZ0,innerZ1,Opening(20.2f));
-            Facade(false,innerX1,MaxX,innerZ0,innerZ1,Opening(25.7f));
+                Opening(-13.5f),Opening(CenterX),Opening(-4.6f),Pane(-13.5f),Pane(-4.6f));
+            Facade(true,innerZ1,MaxZ,MinX,MaxX,Opening(-4.6f),Pane(-13.2f),Pane(-4.6f));
+            Facade(false,MinX,innerX0,innerZ0,innerZ1,Opening(20.2f),Pane(24.7f));
+            Facade(false,innerX1,MaxX,innerZ0,innerZ1,Opening(25.7f),Pane(22.5f));
 
             void Deck(float top,(float MinX,float MaxX,float MinZ,float MaxZ) hole)
             {
@@ -75,7 +86,7 @@ namespace Maskyr.Rules
                 Box(hole.MinX,hole.MaxX,hole.MaxZ,innerZ1,top-Slab,top);
             }
 
-            var house=new VerticalPalazzo(new(),new(),new(),new());
+            var house=new VerticalPalazzo(new(),new(),new(),new(),new());
             Deck(Upper,house.LowerStairwell);
             Deck(Roof,house.UpperStairwell);
 
@@ -96,6 +107,17 @@ namespace Maskyr.Rules
             var hidden=new List<int>();
             void Hidden(float x0,float x1,float z0,float z1,float bottom,float top)
             {Box(x0,x1,z0,z1,bottom,top);hidden.Add(boxes.Count-1);}
+            var panes=new List<VerticalPalazzoPane>();
+            void Glaze(float x,float z,float nx,float nz)
+            {
+                float half=PaneWidth/2,depth=Wall/2;
+                if(nz!=0)Hidden(x-half,x+half,z-nz*depth-depth,z-nz*depth+depth,PaneSill,PaneSill+PaneHeight);
+                else Hidden(x-nx*depth-depth,x-nx*depth+depth,z-half,z+half,PaneSill,PaneSill+PaneHeight);
+                panes.Add(new VerticalPalazzoPane(x,z,PaneSill,PaneHeight,PaneWidth,nx,nz));
+            }
+            Glaze(-13.5f,MinZ,0,-1);Glaze(-4.6f,MinZ,0,-1);
+            Glaze(-13.2f,MaxZ,0,1);Glaze(-4.6f,MaxZ,0,1);
+            Glaze(MinX,24.7f,-1,0);Glaze(MaxX,22.5f,1,0);
             // Solid mass under the pitched tiles; the terrace behind stays open.
             // It stops short of the roof stair, so a climbing head clears the eaves.
             Hidden(-12.1f,-3.4f,19.3f,22.9f,Roof,Roof+.5f);
@@ -116,7 +138,7 @@ namespace Maskyr.Rules
             // Kitchen and storeroom.
             Furnish(Ground,"hearth",-14.4f,22.1f,.8f,1.8f,1.3f,90);
             Furnish(Ground,"kitchen_table",-13.1f,23.3f,1.6f,.9f,.9f);
-            Furnish(Ground,"shelves",-13.4f,19.35f,1.9f,.5f,1.9f);
+            Furnish(Ground,"shelves",-12.15f,20.15f,.5f,1.9f,1.9f,90);
             Furnish(Ground,"barrel",-14.4f,19.55f,.7f,.7f,1f);
             Furnish(Ground,"barrel",-14.4f,26.45f,.8f,.8f,1.1f);
             Furnish(Ground,"barrel",-13.45f,26.45f,.8f,.8f,1.1f);
@@ -197,7 +219,7 @@ namespace Maskyr.Rules
             Wallway(140,balconies[3].Surface,Terrace,P(-2.4f,25,Upper),P(-3.8f,25,Roof),54,1,0,new[]{P(-2.4f,25,Roof)});
             // A quick way down to the street behind the house.
             links.Add(new TraversalLink(142,Terrace,1,TraversalKind.Drop,P(-7,26.4f,Roof),P(-7,27.65f,0),48,P(-7,27.65f,Roof)));
-            return new VerticalPalazzo(balconies,partitions,furniture,hidden);
+            return new VerticalPalazzo(balconies,partitions,furniture,hidden,panes);
         }
     }
 }

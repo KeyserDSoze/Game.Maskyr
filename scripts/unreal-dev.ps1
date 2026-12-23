@@ -351,7 +351,7 @@ switch($Action){
                $e.residentialSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-residential-details.py')).Hash){
                 throw 'Invalid residential window evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 9 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 10 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
@@ -365,6 +365,7 @@ switch($Action){
                $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
                $e.cityFeatures.arcadePillars -ne 14 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings | Where-Object kind -ne 'palazzo').Count -or
                $e.streetLights -ne 4 -or
+               $e.windowLights -ne (@($district.windows).Count+@($district.palazzo.panes).Count) -or
                $e.interiorLights -ne (@($district.rooms).Count+2+$e.palazzoLights+2*@($district.lofts).Count+$e.upperInteriorLights)){
                 throw 'Invalid piazza dressing evidence'
             }

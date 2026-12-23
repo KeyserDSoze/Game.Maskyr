@@ -48,6 +48,13 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## C# and tests
 
+- Players saw no windows indoors: the ground floor only had grilles painted on
+  solid wall, and a closed window was one opaque near-black slab (#271). A window
+  needs a real opening or a lit pane on the room side. Check it from inside.
+- `lantern_material.py` emits its own colour and ignores the `Color` parameter,
+  so a new tone on that material glows amber. Call `ensure` with a new name and
+  emission for any other light colour.
+
 - "Training data rejected. Check client and service versions." appeared in the
   middle of a match: `Halt()` left `Rounding` set, so a grounded body crossing a
   link was sent with facing (0,0), which the client refuses (#268). Every rule in
