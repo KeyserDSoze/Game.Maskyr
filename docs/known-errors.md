@@ -192,3 +192,18 @@ A successful Unreal dressing pass could be rejected by the PowerShell
 validator because it assumed 36 pieces per storey and 63 per loft flight.
 Selected flights now include 18 runner pieces. Validate counts and source
 hashes against the current planners and report the mismatched fields. See #260.
+
+
+## Residential windows and light colors
+
+Unreal's Python Color constructor accepts BGRA positional arguments.
+Passing an RGB tuple made amber lanterns blue. Set named channels and read
+the component color back during generation. See #261.
+
+A closed stair soffit intersected the first palace's roof hatch, and
+upper-floor furniture blocked the rear window approaches. Keep the hatch
+shaft clear and move the furniture with its visual dressing. Check every
+authored link and the exported window openings. See #261.
+
+Presentation source tests must cover the current stair runners and the
+optional F1 legend. Update their contracts when those features change.

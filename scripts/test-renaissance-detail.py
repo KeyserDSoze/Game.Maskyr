@@ -19,7 +19,14 @@ class RenaissanceDetailTests(unittest.TestCase):
         self.assertTrue(all(not p['collision'] and min(p['size'])>0 for p in self.parts))
         self.assertEqual({p['feature'] for p in self.parts},
             {'column-base','column-flute','column-capital','frieze','frieze-rosette','frieze-boss',
-             'stair-tread','stair-riser','ceiling-beam','wall-cornice'})
+             'stair-tread','stair-riser','stair-runner','ceiling-beam','wall-cornice'})
+
+    def test_runners_follow_the_selected_stair_flights(self):
+        for floor in self.data['storeys']:
+            runners=[p for p in self.parts if p.get('surface')==floor['surface'] and p['feature']=='stair-runner']
+            self.assertEqual(len(runners),18 if floor['surface']%3==1 else 0)
+            for p in runners:
+                self.assertLessEqual(p['center'][2]+p['size'][2]/2,floor['floor']+.03)
 
     def test_piazza_rosettes_are_attached_to_the_architraves(self):
         bands=[p for p in self.parts if p['feature']=='frieze']
@@ -55,3 +62,4 @@ class RenaissanceDetailTests(unittest.TestCase):
                 self.assertLessEqual(p['center'][2]+p['size'][2]/2,floor['ceiling']+.001)
 
 if __name__=='__main__':unittest.main()
+

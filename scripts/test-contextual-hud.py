@@ -10,7 +10,7 @@ class ContextualHudTests(unittest.TestCase):
         hud=read('src/unreal/Source/Maskyr/Private/MaskyrPracticeHUD.cpp')
         self.assertIn('if(!Hint.IsEmpty())\n        {\n            const float Width=',hud)
         self.assertNotIn('S / C   DROP',hud)
-        self.assertIn('if(View->ClientOptions().bHints)',hud)
+        self.assertIn('if(View->ClientOptions().bHints&&PlayerOwner->IsInputKeyDown(EKeys::F1))',hud)
 
     def test_release_has_a_dedicated_wire_action(self):
         client=read('src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp')
@@ -30,3 +30,4 @@ class ContextualHudTests(unittest.TestCase):
         self.assertIn('map=VerticalDistrict.IdV3',read('src/tools/MatchHarness/VerticalRoom.cs'))
 
 if __name__=='__main__':unittest.main()
+
