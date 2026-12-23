@@ -233,7 +233,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
 {
     FMaskyrVerticalObservation Frame;
     if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame,bSocialCatalog?8:4))
-    {Fail();return;}
+    {UE_LOG(LogTemp,Warning,TEXT("Maskyr vertical frame rejected (highest sent %d, previous tick %d)"),
+        HighestSent,VerticalLatest.IsSet()?VerticalLatest->Tick:-1);Fail();return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
     if(IsValid(Audio)&&Frame.State==TEXT("running")&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running"))

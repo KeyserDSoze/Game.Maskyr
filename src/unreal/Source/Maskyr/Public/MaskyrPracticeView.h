@@ -139,6 +139,10 @@ private:
     int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1,TrainingDifficulty=1;
     void UpdateTrainingPreview(double Now);
     FHttpRequestPtr TrainingRequest;
+    FHttpRequestPtr TrainingLeaveRequest;
+    bool bStartAfterLeave=false;
+    void LeaveTraining();
+    void OnTrainingLeave(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void GameMenuTick();
     bool HandleGameMenuAction(EMaskyrGameMenuAction Action);
     void ConfigureGameMenuPresentation(bool bEnabled);

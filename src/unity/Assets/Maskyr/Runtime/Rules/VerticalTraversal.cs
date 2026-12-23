@@ -83,6 +83,7 @@ namespace Maskyr.Rules
     {
         private readonly Dictionary<int,WalkSurface> surfaces=new();
         private readonly Dictionary<int,TraversalLink> links=new();
+        private readonly SolidStairFlight[] stairFlights;
         public readonly string Id;
         public readonly SpatialBounds Bounds;
         public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions)
@@ -105,6 +106,8 @@ namespace Maskyr.Rules
                         $"entry={Contains(link.From,link.Entry)}, exit={Contains(link.To,link.Exit)}.");
                 links.Add(link.Id,link);
             }
+            stairFlights=links.Values.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
+                .Select(l=>new SolidStairFlight(l)).ToArray();
             // Reverse links share the identity of the ascending flight.
             var stairs=links.Values.Where(l=>l.IsStair).ToArray();
             foreach(var up in stairs.Where(l=>l.Exit.Height>l.Entry.Height))
@@ -116,6 +119,11 @@ namespace Maskyr.Rules
         }
         public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
         // Candidate support levels crossed during a descending sweep, highest first.
+        internal IEnumerable<(TraversalLink link,SpatialPoint point)> StairLandings(SpatialPoint from,SpatialPoint to)
+        {
+            foreach(var flight in stairFlights)
+                if(flight.TryLanding(from,to,out var point))yield return (flight.Link,point);
+        }
         internal IEnumerable<WalkSurface> LandingSurfaces(SpatialPoint from,SpatialPoint to)=>
             surfaces.Values.Where(s=>s.Height<=from.Height+.001f&&s.Height>=to.Height-.001f)
                 .OrderByDescending(s=>s.Height).ThenBy(s=>s.Id);
@@ -544,7 +552,20 @@ namespace Maskyr.Rules
         }
         public bool TryJump(float x,float z,bool running)
         {
-            if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
+            if((State!=TraversalState.Grounded&&!walkingStair)||!(x>=-1&&x<=1&&z>=-1&&z<=1)||
+               !world.HasSupport(entity,Position))return false;
+            if(walkingStair)
+            {
+                int segment=1;
+                while(segment<path.Length-1&&stairDistance>cumulative[segment]+.00001f)segment++;
+                float len=cumulative[segment]-cumulative[segment-1];
+                if(len>.00001f)
+                {
+                    velocityX=(path[segment].X-path[segment-1].X)*stairSpeed/len;
+                    velocityZ=(path[segment].Z-path[segment-1].Z)*stairSpeed/len;
+                }
+                SurfaceId=stairOrigin;walkingStair=false;stairLink=null;
+            }
             jump=new JumpArc(Position,x,z,(running?RunSpeed:WalkSpeed)*speedScale);jumpTick=0;
             if(HorizontalSpeed>.02f)
             {
@@ -569,11 +590,48 @@ namespace Maskyr.Rules
             SteerAir(x,z,running);
             return StepJump();
         }
+        // A jump may touch down between the ends of a flight. Join its
+        // existing walking path at the contact point, preserving horizontal speed.
+        private bool LandOnStair(TraversalLink link,SpatialPoint landing)
+        {
+            if((allowLink!=null&&!allowLink(link))||
+               (allowSurface!=null&&!allowSurface(lastSurface,link.To))||
+               !world.HasSupport(entity,landing))return false;
+            var points=new List<SpatialPoint>{link.Entry};
+            foreach(var p in link.PathFrom(link.Entry).Skip(2))
+                if(!p.Equals(points[points.Count-1]))points.Add(p);
+            var lengths=new float[points.Count];
+            int contact=-1;float distance=0,offset=0,nx=0,nz=0,speed=0;
+            for(int i=1;i<points.Count;i++)
+            {
+                var a=points[i-1];var b=points[i];
+                float dx=b.X-a.X,dz=b.Z-a.Z,len=(float)Math.Sqrt(dx*dx+dz*dz);
+                lengths[i]=lengths[i-1]+len;
+                if(len<.00001f||b.Height<=a.Height)continue;
+                float t=((landing.X-a.X)*dx+(landing.Z-a.Z)*dz)/(len*len);
+                if(t<-.001f||t>1.001f||Math.Abs(landing.Height-(a.Height+(b.Height-a.Height)*t))>.02f)continue;
+                float side=(-(landing.X-a.X)*dz+(landing.Z-a.Z)*dx)/len;
+                float limit=Math.Min(StairTraffic.SideOffset,link.SolidHalfWidth-SpatialBlockoutWorld.Radius);
+                if(Math.Abs(side)>limit+.001f)continue;
+                contact=i;distance=lengths[i-1]+len*Math.Max(0,Math.Min(1,t));
+                offset=side;nx=-dz/len;nz=dx/len;
+                speed=(jumpVelocityX*dx+jumpVelocityZ*dz)/len;
+            }
+            if(contact<0||!Sweep(Position,landing))return false;
+            Position=landing;path=points.ToArray();cumulative=lengths;
+            stairOrigin=link.From;destination=link.To;stairLink=link;stairDistance=distance;
+            stairOffset=offset;stairSideX=nx;stairSideZ=nz;stairSpeed=speed;
+            walkingStair=true;SurfaceId=0;State=TraversalState.Traversing;return true;
+        }
         private TraversalState StepJump()
         {
             var height=jump.AtTick(++jumpTick).Height;
             float dt=1f/AuthoritativeArena.TickRate;
             var next=new SpatialPoint(Position.X+jumpVelocityX*dt,Position.Z+jumpVelocityZ*dt,height);
+            // The tread plane can rise faster than the body even during
+            // ascent. Test relative motion before testing flat landing levels.
+            foreach(var (link,landing) in map.StairLandings(Position,next))
+                if(LandOnStair(link,landing))return State;
             if(next.Height<=Position.Height)
             {
                 foreach(var surface in map.LandingSurfaces(Position,next))

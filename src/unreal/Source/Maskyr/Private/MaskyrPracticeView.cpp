@@ -381,13 +381,14 @@ void AMaskyrPracticeView::TransportLost()
 }
 void AMaskyrPracticeView::ReturnToMenu()
 {
-    CloseSocket();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();LockedId=0;bStrikeHint=false;
+    LeaveTraining();ResetTrainingResult();CloseSocket();CancelTraining();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();LockedId=0;bStrikeHint=false;
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
     if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
     bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
     MatchPort=ProfileMatchPort;
     bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();VerticalLatest.Reset();
-    HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;
+    HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;NextInput=0;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;ActiveMatch.Empty();
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
     ConfigureGameMenuPresentation(true);
     SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
@@ -441,7 +442,7 @@ void AMaskyrPracticeView::OnConnected()
 {
     check(IsInGameThread());
     if(bFailed||bTerminal||!Socket.IsValid())return;
-    if(!FMaskyrPracticeWire::Ticket(Ticket)){Fail();return;}
+    if(!FMaskyrPracticeWire::Ticket(Ticket)){UE_LOG(LogTemp,Warning,TEXT("Maskyr connection ticket invalid"));Fail();return;}
     bConnected=true;LastReceive=FPlatformTime::Seconds();
     if(bVertical&&bSocialCatalog)
     {
@@ -456,12 +457,12 @@ void AMaskyrPracticeView::OnConnected()
     Ticket.Empty();
 }
 void AMaskyrPracticeView::OnError(const FString& Error)
-{check(IsInGameThread());if(!bTerminal)TransportLost();}
+{check(IsInGameThread());UE_LOG(LogTemp,Warning,TEXT("Maskyr WebSocket connection failed"));if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
-{check(IsInGameThread());bConnected=false;if(!bTerminal)TransportLost();}
+{check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);if(!bTerminal)TransportLost();}
 void AMaskyrPracticeView::Fail()
 {
-    ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
+    LeaveTraining();ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
     Status=Local(TEXT("Connection or protocol failed"),TEXT("Errore di connessione o protocollo"));
     Freeze();NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");
 }
@@ -883,6 +884,8 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
         Socket->OnConnectionError().RemoveAll(this);Socket->OnClosed().RemoveAll(this);
         Socket->Close();Socket.Reset();
     }
+    LeaveTraining();
+    if(TrainingLeaveRequest.IsValid()){TrainingLeaveRequest->OnProcessRequestComplete().Unbind();TrainingLeaveRequest.Reset();}
     CancelTraining();ResetTrainingResult();CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()

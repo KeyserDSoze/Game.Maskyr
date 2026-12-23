@@ -188,3 +188,17 @@ The audience hall has framed ancestral portraits. The study has shelves of
 books. Inspect their scale, material balance and lighting in Unreal, along
 with the steward's route and the invitation prompt in both languages.
 See ADR 0134. Native visual acceptance remains pending.
+
+## Open flights and repeatable local tests
+
+Stair collision follows the inclined flight and leaves headroom beneath it.
+A jump can land partway along the flight or leave it before the top. Ordinary
+movement still follows the tread path and respects palace access rules.
+
+Escape releases the local training allocation. Starting a new test resets the
+client's input and observation state. The local host requires the session
+ticket to release an allocation.
+
+Run the focused traversal checkpoint and rebuild the native client before
+checking the scene in Unreal. Standing clearance is supported. A dedicated
+crouch control and animation remain to be implemented. See ADR 0135.

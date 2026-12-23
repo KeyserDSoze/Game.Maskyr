@@ -461,7 +461,10 @@ namespace Maskyr.Rules
                     {
                         var stairInput=inputs[b.Slot];
                         if(Tick-stairInput.Received>8)stairInput.Clear();
-                        stairWalk=b.Motion.TryDriveStair(stairInput.X,stairInput.Z,stairInput.Run);
+                        if(stairInput.Action==VerticalAction.Jump&&Tick-stairInput.ActionReceived<=8&&
+                           movables?.Carrying(b.Id)!=true)
+                            stairWalk=b.Motion.TryJump(stairInput.X,stairInput.Z,stairInput.Run);
+                        else stairWalk=b.Motion.TryDriveStair(stairInput.X,stairInput.Z,stairInput.Run);
                     }
                     // Only an explicit release command lets go of a wall.
                     if(b.Slot>0&&inputs[b.Slot].Action==VerticalAction.Release&&Tick-inputs[b.Slot].ActionReceived<=8)

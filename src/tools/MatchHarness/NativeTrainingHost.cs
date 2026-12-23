@@ -47,6 +47,13 @@ internal static class NativeTrainingHost
             }
             catch(JsonException){return Results.BadRequest();}
         });
+        app.MapPost("/training/session/{id:guid}/leave",(HttpContext context,Guid id)=>
+        {
+            if(context.Request.Headers["X-Maskyr-Local"]!="1")return Results.BadRequest();
+            var auth=context.Request.Headers.Authorization.ToString();
+            return auth.StartsWith("Bearer ",StringComparison.Ordinal)&&directory.Leave(id,auth[7..])
+                ?Results.NoContent():Results.NotFound();
+        });
         app.MapGet("/training/result/{id:guid}",(HttpContext context,Guid id)=>
         {
             var auth=context.Request.Headers.Authorization.ToString();

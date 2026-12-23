@@ -1,0 +1,24 @@
+name: Focused traversal and local training checks
+on:
+  push:
+    branches: [main]
+    paths: ['.github/test-traversal-checkpoint.txt']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify stair traversal and access
+        run: >-
+          dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release
+          --filter "FullyQualifiedName~VerticalStairWalkingTests|FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalDistrictRuntimeTests"
+      - name: Verify local session lifecycle
+        run: >-
+          dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release
+          --filter "FullyQualifiedName~TrainingDirectoryTests|FullyQualifiedName~VerticalIntentWireTests"

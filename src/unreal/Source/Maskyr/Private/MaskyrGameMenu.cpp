@@ -31,9 +31,38 @@ void AMaskyrPracticeView::CancelTraining()
 {
     if(TrainingRequest.IsValid()){TrainingRequest->OnProcessRequestComplete().Unbind();TrainingRequest->CancelRequest();TrainingRequest.Reset();}
 }
+// Release the local allocation even if the WebSocket has not finished closing.
+void AMaskyrPracticeView::LeaveTraining()
+{
+    FGuid Id;
+    if(!bSoloTraining||TrainingLeaveRequest.IsValid()||!FMaskyrPracticeWire::Ticket(ResultKey)||
+       !FGuid::ParseExact(ActiveMatch,EGuidFormats::DigitsWithHyphens,Id)||!Id.IsValid())return;
+    TrainingLeaveRequest=FHttpModule::Get().CreateRequest();
+    TrainingLeaveRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session/")+Id.ToString(EGuidFormats::DigitsWithHyphens)+TEXT("/leave"));
+    TrainingLeaveRequest->SetVerb(TEXT("POST"));
+    TrainingLeaveRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+ResultKey);
+    TrainingLeaveRequest->SetHeader(TEXT("X-Maskyr-Local"),TEXT("1"));
+    TrainingLeaveRequest->SetContentAsString(TEXT(""));
+    TrainingLeaveRequest->SetTimeout(5);
+    TrainingLeaveRequest->OnProcessRequestComplete().BindUObject(this,&AMaskyrPracticeView::OnTrainingLeave);
+    if(!TrainingLeaveRequest->ProcessRequest())
+    {
+        TrainingLeaveRequest->OnProcessRequestComplete().Unbind();TrainingLeaveRequest.Reset();
+        UE_LOG(LogTemp,Warning,TEXT("Maskyr could not release the local training session"));
+    }
+}
+void AMaskyrPracticeView::OnTrainingLeave(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess)
+{
+    if(Request!=TrainingLeaveRequest)return;
+    TrainingLeaveRequest.Reset();
+    if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=204)
+        UE_LOG(LogTemp,Warning,TEXT("Maskyr local training release did not complete"));
+    const bool bStart=bStartAfterLeave;bStartAfterLeave=false;
+    if(bStart&&(bGameMenu||(bMenuMode&&bInMenu)))RequestTraining();
+}
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();LastStairSpeech.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
+    LeaveTraining();CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();LastStairSpeech.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
     Controls.Distance=650;Controls.Pitch=30;
     bTerminal=bFailed=false;bGameMenu=true;
@@ -158,6 +187,11 @@ void AMaskyrPracticeView::RequestTraining()
 {
     const bool bFromProfile=bMenuMode&&bInMenu;
     if((!bGameMenu&&!bFromProfile)||TrainingRequest.IsValid())return;
+    if(TrainingLeaveRequest.IsValid())
+    {
+        bStartAfterLeave=true;
+        Status=L(TEXT("Closing previous test..."),TEXT("Chiusura del test precedente..."));return;
+    }
     if(VerticalCharacter.IsEmpty())VerticalCharacter=Choices[TrainingChoice];
     auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
@@ -182,7 +216,12 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
        !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch")||
        !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
     {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
-    Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;
+    // Every allocation starts with a fresh input and observation stream.
+    CloseSocket();VerticalLatest.Reset();Latest.Reset();Visuals.Empty();
+    HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=0;
+    NextInput=0;bPendingStrike=bFailed=bTerminal=bResumePending=bResuming=bResumeAttempted=false;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;Controls.bMenu=false;
+    Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;ActiveMatch=Match;
     ConfigureGameMenuPresentation(false);
     if(bFromProfile)
     {

@@ -301,15 +301,17 @@ namespace Maskyr.Rules
 
     // Conservative swept rectangular body reference for deterministic tests and offline probe.
     // Not Chaos, never selected as fallback for an Unreal match.
-    // The palace flight is a solid wedge under the visible treads. Its
-    // continuous top permits smooth foot travel across the individual risers.
+    // A thin inclined slab follows the treads. The space below a flight remains
+    // open, while its continuous top permits smooth travel across the risers.
     internal readonly struct SolidStairFlight
     {
         private readonly SpatialPoint start,rim;
         private readonly float dx,dz,length,halfWidth;
-        private const float TreadTolerance=.18f;
+        private const float TreadTolerance=.18f,SlabThickness=.20f;
+        public readonly TraversalLink Link;
         public SolidStairFlight(TraversalLink up)
         {
+            Link=up;
             var path=up.PathFrom(up.Entry);
             int rise=1;
             while(rise<path.Length&&path[rise].Height<=path[rise-1].Height+.001f)rise++;
@@ -330,6 +332,19 @@ namespace Maskyr.Rules
             return along>=0&&along<=length&&Math.Abs(Side(p))<=halfWidth-SpatialBlockoutWorld.Radius&&
                 Math.Abs(p.Height-Top(along))<=TreadTolerance;
         }
+        // Find a descending crossing of the tread plane within the usable width.
+        public bool TryLanding(SpatialPoint a,SpatialPoint b,out SpatialPoint landing)
+        {
+            landing=default;
+            float aa=Along(a),ab=Along(b);
+            float ga=a.Height-(start.Height+(rim.Height-start.Height)*aa/length);
+            float gb=b.Height-(start.Height+(rim.Height-start.Height)*ab/length);
+            if(ga<-.001f||gb>0||ga-gb<.000001f)return false;
+            float t=Math.Max(0,Math.Min(1,ga/(ga-gb)));
+            var p=a.Toward(b,t);float along=Along(p);
+            if(along<0||along>length||Math.Abs(Side(p))>halfWidth-SpatialBlockoutWorld.Radius)return false;
+            landing=new SpatialPoint(p.X,p.Z,Top(along));return true;
+        }
         public bool Blocks(SpatialPoint a,SpatialPoint b)
         {
             float lo=0,hi=1;
@@ -341,18 +356,20 @@ namespace Maskyr.Rules
                 if(t>u){float swap=t;t=u;u=swap;}
                 lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
             }
-            if(!Clip(a.Height+SpatialBlockoutWorld.Height,b.Height+SpatialBlockoutWorld.Height,
-                start.Height+.001f,float.MaxValue))return false;
             float aa=Along(a),ab=Along(b),width=halfWidth+SpatialBlockoutWorld.Radius;
             if(!Clip(aa,ab,0,length)||!Clip(Side(a),Side(b),-width,width))return false;
-            float baseHeight=start.Height,rise=rim.Height-start.Height,run=length;
-            float gapLo=a.Height+(b.Height-a.Height)*lo-(baseHeight+rise*(aa+(ab-aa)*lo)/run);
-            float gapHi=a.Height+(b.Height-a.Height)*hi-(baseHeight+rise*(aa+(ab-aa)*hi)/run);
-            return Math.Min(gapLo,gapHi) < -TreadTolerance;
+            // Clip the feet against the two sloped planes. The upper tolerance
+            // allows feet on the continuous tread surface. The lower plane
+            // preserves head clearance below the flight.
+            float rise=rim.Height-start.Height;
+            float gapA=a.Height-(start.Height+rise*aa/length);
+            float gapB=b.Height-(start.Height+rise*ab/length);
+            return Clip(gapA,gapB,-SpatialBlockoutWorld.Height-SlabThickness+.001f,-TreadTolerance);
+
         }
     }
 
-    // Apply the same stair wedges to native and reference worlds. The native
+    // Apply the same stair slabs to native and reference worlds. The native
     // scene supplies the remaining collision and support queries.
     public sealed class VerticalStairWorld:ISpatialArenaWorld
     {

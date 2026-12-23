@@ -47,6 +47,26 @@ public sealed class TrainingDirectoryTests
         Assert.False(directory.TryClaim(first.MatchId,first.Ticket,"merchant",out _));
     }
 
+    [Fact]
+    public void LeavingAnActiveOrUnclaimedTestAllowsImmediateReentry()
+    {
+        var directory=new TrainingDirectory();
+        var first=directory.Create("merchant",8)!;
+        Assert.False(directory.Leave(first.MatchId,new string('0',64)));
+        Assert.True(directory.TryClaim(first.MatchId,first.Ticket,"merchant",out var session));
+        Assert.False(directory.Leave(Guid.NewGuid(),first.Ticket));
+        Assert.True(directory.Leave(first.MatchId,first.Ticket));
+        Assert.True(session!.Cancelled.IsCancellationRequested);
+        var second=directory.Create("noble",6)!;
+        // A late close from the old socket must not release the new allocation.
+        directory.Release(first.MatchId);
+        Assert.True(directory.TryClaim(second.MatchId,second.Ticket,"noble",out _));
+        Assert.True(directory.Leave(second.MatchId,second.Ticket));
+        var third=directory.Create("artisan",4)!;
+        Assert.True(directory.Leave(third.MatchId,third.Ticket));
+        Assert.NotNull(directory.Create("pilgrim",8));
+    }
+
     private sealed class Clock:TimeProvider
     {
         private long ticks;

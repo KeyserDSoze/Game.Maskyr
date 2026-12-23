@@ -1,1 +1,1 @@
-# Fix district facade evidence validation
+# Open stair traversal and local training re-entry 2026-12-23

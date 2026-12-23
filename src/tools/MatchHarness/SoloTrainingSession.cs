@@ -20,6 +20,16 @@ internal sealed class SoloTrainingSession
     private readonly string key;
     private readonly int[] choices;
     private bool claimed;
+    private readonly CancellationTokenSource cancellation=new();
+    internal CancellationToken Cancelled=>cancellation.Token;
+    internal bool Cancel(string? value)
+    {
+        lock(gate)
+        {
+            if(!Authorized(value))return false;
+            cancellation.Cancel();return true;
+        }
+    }
     internal Guid MatchId{get;}
     internal string Character{get;}
     internal int AppearanceLimit{get;}
@@ -46,18 +56,19 @@ internal sealed class SoloTrainingSession
     {
         lock(gate)
         {
-            if(claimed||match!=MatchId||!Authorized(value))return false;
+            if(cancellation.IsCancellationRequested||claimed||match!=MatchId||!Authorized(value))return false;
             claimed=true;return true;
         }
     }
     internal bool Finished{get{lock(gate)return arena.Finished;}}
     internal byte[] Initial(){lock(gate)return VerticalStudyExport.Snapshot(arena,1,Mode);}
     internal bool Offer(VerticalIntent intent)
-    {lock(gate)return claimed&&!arena.Finished&&mailbox.Offer(1,intent);}
+    {lock(gate)return !cancellation.IsCancellationRequested&&claimed&&!arena.Finished&&mailbox.Offer(1,intent);}
     internal byte[] Advance()
     {
         lock(gate)
         {
+            cancellation.Token.ThrowIfCancellationRequested();
             foreach(var command in mailbox.Take())arena.Submit(1,command.Intent);
             arena.Step();
             mailbox.Observe(new[]{arena.PrivateFor(1).Ack,0,0,0});

@@ -78,6 +78,8 @@ internal static class SoloTrainingHost
                         return;
                     }
                 }
+                using var sessionStop=session.Cancelled.Register(stop.Cancel);
+                stop.Token.ThrowIfCancellationRequested();
                 await Send(socket,session.Initial(),stop.Token);
                 reader=Read(socket,session,buffer,stop.Token);
                 using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/30));

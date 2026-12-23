@@ -44,6 +44,62 @@ public sealed class VerticalStairWalkingTests
         Assert.True(world.HasSupport(2,new SpatialPoint(up.Entry.X,23.125f,1.5f)));
         Assert.False(world.HasSupport(2,new SpatialPoint(up.Entry.X,23.125f,.5f)));
     }
+    private sealed class OpenWorld:ISpatialArenaWorld
+    {
+        public bool Register(int id,SpatialPoint p)=>true;
+        public bool TryPlace(int id,SpatialPoint p)=>true;
+        public bool TrySweep(int id,SpatialPoint a,SpatialPoint b)=>true;
+        public bool HasSupport(int id,SpatialPoint p)=>Math.Abs(p.Height)<.001f;
+        public void SetVisible(int id,bool visible){}
+        public bool ClearLine(int a,int b,SpatialPoint from,SpatialPoint to)=>true;
+    }
+
+    [Fact]
+    public void OpenFlightAllowsPassageBelowButStillBlocksItsStructure()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var up=district.Links.Single(l=>l.Id==108);
+        var rim=up.PathFrom(up.Entry)[2];
+        float x=up.Entry.X,z=up.Entry.Z+(rim.Z-up.Entry.Z)*.92f;
+        var stairs=new VerticalStairWorld(district,new OpenWorld());
+        // The high end has enough headroom for a standing body.
+        Assert.True(stairs.TrySweep(1,new SpatialPoint(x-2,z,0),new SpatialPoint(x+2,z,0)));
+        // At the same location the slab itself remains solid.
+        Assert.False(stairs.TrySweep(1,new SpatialPoint(x-2,z,2.1f),new SpatialPoint(x+2,z,2.1f)));
+    }
+
+    [Fact]
+    public void JumpCanLandOnAnOpenFlightAndContinueAlongIt()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var up=district.Links.Single(l=>l.Id==108);
+        var world=new VerticalStairWorld(district,new OpenWorld());
+        var body=new TraversalBody(1,district.Map,world,up.From,up.Entry);
+        Assert.True(body.TryJump(0,1,true));
+        for(int tick=0;tick<90&&body.State==TraversalState.Airborne;tick++)body.StepAirborne(0,1,true);
+        Assert.True(body.OnStair,$"Expected stair landing, got {body.State} at {body.Position.Height}");
+        for(int tick=0;tick<300&&body.SurfaceId!=up.To;tick++)Assert.True(body.TryDriveStair(0,1,true));
+        Assert.Equal(up.To,body.SurfaceId);
+    }
+
+    [Fact]
+    public void APlayerCanJumpOffAFlightWithoutReachingItsEnd()
+    {
+        var district=VerticalDistrict.CreateV3();
+        var up=district.Links.Single(l=>l.Id==108);
+        var world=new VerticalStairWorld(district,new OpenWorld());
+        var body=new TraversalBody(1,district.Map,world,up.From,up.Entry);
+        Assert.True(body.TryDriveStair(0,1,true));
+        for(int tick=0;tick<8;tick++)Assert.True(body.TryDriveStair(0,1,true));
+        Assert.True(body.OnStair);
+        float height=body.Position.Height;
+        Assert.True(body.TryJump(0,1,true));
+        Assert.False(body.OnStair);
+        Assert.Equal(TraversalState.Airborne,body.State);
+        body.StepAirborne(0,1,true);
+        Assert.True(body.Position.Height>height);
+    }
+
     private sealed class BlockingWorld:ISpatialTraversalWorld
     {
         private readonly ISpatialTraversalWorld inner;

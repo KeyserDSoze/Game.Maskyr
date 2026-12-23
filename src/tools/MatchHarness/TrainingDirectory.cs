@@ -50,6 +50,16 @@ internal sealed class TrainingDirectory
             return completed is { } retained&&retained.MatchId==id?retained.Result(ticket):null;
         }
     }
+    // A native client can leave before the socket close handshake completes.
+    // The ticket cancels only its own session. A late release cannot affect a new one.
+    internal bool Leave(Guid id,string? ticket)
+    {
+        lock(gate)
+        {
+            if(current is not { } active||active.MatchId!=id||!active.Cancel(ticket))return false;
+            Release(id);return true;
+        }
+    }
     internal void Release(Guid id)
     {
         lock(gate)
