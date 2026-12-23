@@ -277,7 +277,7 @@ switch($Action){
             if($e.districtMeshAssets -ne 8 -or
                $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
                $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
-               $e.facadeRevision -ne 7 -or
+               $e.facadeRevision -ne 8 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
                $e.lanternSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/renaissance-lanterns.py')).Hash -or
@@ -342,7 +342,12 @@ switch($Action){
                $e.stairEnclosureSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-enclosures.py')).Hash){
                 throw 'Invalid room ornament or stair enclosure evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 8 -or $e.localLightUnits -ne 'Lumens'){
+            if(@($district.windows).Count -lt 6 -or $e.residentialWindows -ne @($district.windows).Count -or
+               $e.residentialInstances -lt $e.residentialWindows * 10 -or
+               $e.residentialSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-residential-details.py')).Hash){
+                throw 'Invalid residential window evidence'
+            }
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 9 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){

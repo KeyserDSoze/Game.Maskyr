@@ -56,6 +56,9 @@ namespace Maskyr.Rules
         public readonly TraversalKind Kind;
         public readonly SpatialPoint Entry,Exit;
         public bool IsStair {get;internal set;}
+        public int WindowId {get;internal set;}
+        public bool WindowExit {get;internal set;}
+        public SpatialPoint? WindowHang {get;internal set;}
         public float DoorApproachReach {get;internal set;}
         // A nonzero width declares a solid flight beneath the walking path.
         public float SolidHalfWidth {get;internal set;}
@@ -156,6 +159,9 @@ namespace Maskyr.Rules
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
         private TraversalKind activeKind;
+        private bool activeWindowExit,windowContinued;
+        private int windowHoldTick;
+        public bool HangingAtWindow=>State==TraversalState.Traversing&&activeWindowExit&&!windowContinued&&progress>=windowHoldTick;
         private SpatialPoint activeEntry,activeExit;
         private (float X,float Z) activeOutward;
         private JumpArc jump;
@@ -450,7 +456,9 @@ namespace Maskyr.Rules
             {
                 if(link.Kind!=TraversalKind.Door||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
                 float ex=link.Entry.X-Position.X,ez=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(ex*ex+ez*ez);
-                float dx=link.Exit.X-link.Entry.X,dz=link.Exit.Z-link.Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+                // Approach the sill directly before moving sideways to its balcony.
+                var aim=link.WindowExit&&link.WindowHang.HasValue?link.WindowHang.Value:link.Exit;
+                float dx=aim.X-link.Entry.X,dz=aim.Z-link.Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
                 float reach=link.DoorApproachReach>0?link.DoorApproachReach:AutoDoorReach;
                 if(d>reach||length<.1f||(dx*x+dz*z)/(length*input)<.7f)continue;
                 if(d<bestDistance){best=link;bestDistance=d;}
@@ -485,9 +493,20 @@ namespace Maskyr.Rules
             }
             return best;
         }
+        // Hold the outside sill until the player jumps onto the balcony or releases.
+        public bool WaitAtWindow(bool jump)
+        {
+            if(!HangingAtWindow||windowContinued)return false;
+            if(jump){windowContinued=true;return false;}
+            return true;
+        }
         // Release is an explicit action. Directional movement never drops a grip.
         public bool TryReleaseGrip()
         {
+            if(HangingAtWindow&&!windowContinued)
+            {
+                State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=0;Halt();return true;
+            }
             if(walkingStair||State!=TraversalState.Traversing||activeKind!=TraversalKind.Climb||progress<4||progress>duration-4||
                activeExit.Height-activeEntry.Height<.25f)return false;
             State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=5f;Halt();return true;
@@ -533,6 +552,13 @@ namespace Maskyr.Rules
             }
             path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
             activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
+            activeWindowExit=link.WindowExit;windowContinued=false;windowHoldTick=0;
+            if(activeWindowExit&&link.WindowHang.HasValue)
+            {
+                int index=Array.FindIndex(points,p=>p.Equals(link.WindowHang.Value));
+                if(index>0&&lengths[lengths.Length-1]>0)
+                    windowHoldTick=(int)Math.Ceiling(ticks*lengths[index]/lengths[lengths.Length-1]);
+            }
             Halt();State=TraversalState.Traversing;return true;
         }
         private const float AirAcceleration=8f;

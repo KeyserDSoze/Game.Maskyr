@@ -244,6 +244,12 @@ void AMaskyrPracticeHUD::DrawHUD()
             else if(F->HouseholdHint==2)Hint=Local(TEXT("Invitation granted"),TEXT("Invito concesso"));
             else if(F->HouseholdHint==3&&Hint.IsEmpty())Hint=Local(TEXT("Private rooms   |   Ask the steward"),TEXT("Stanze private   |   Chiedi al maggiordomo"));
         }
+        if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick)
+        {
+            if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
+            else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
+            else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));
+        }
         const int32 StairHint=View->StairCueHint();
         if(StairHint==1)Hint=Local(TEXT("Excuse me! Hold Left Ctrl to make room"),TEXT("Permesso! Tieni Ctrl sinistro per spostarti"));
         if(StairHint==2)Hint=Local(TEXT("Hey, watch where you're going!"),TEXT("Ehi, fai attenzione!"));

@@ -44,6 +44,8 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalRoom> Rooms {get;}
         public IReadOnlyList<VerticalHandhold> Handholds {get;}
         public IReadOnlyList<VerticalLoft> Lofts {get;}
+        public IReadOnlyList<VerticalWindow> Windows {get;}
+        public int ResidentialPartitionCount {get;}
         public IReadOnlyList<VerticalStorey> Storeys {get;}
         public IReadOnlyList<int> HouseFurnitureBoxes {get;}
         public IReadOnlyList<VerticalShopFixture> ShopFixtures {get;}
@@ -55,8 +57,10 @@ namespace Maskyr.Rules
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0)
         {
+            Windows=(windows??new List<VerticalWindow>()).AsReadOnly();
+            ResidentialPartitionCount=residentialPartitions;
             HouseFurnitureBoxes=(houseFurnitureBoxes??new List<int>()).AsReadOnly();
             ShopFixtures=(shopFixtures??new List<VerticalShopFixture>()).AsReadOnly();
             StoreyFurniture=(storeyFurniture??new List<VerticalFurniture>()).AsReadOnly();
@@ -144,7 +148,7 @@ namespace Maskyr.Rules
         private enum Street{NegX,PosX,NegZ,PosZ}
         // 120 x 100 m district: an open piazza with fountain and arcade pillars, four access streets,
         // two enterable houses and closed building masses split by jumpable alleys.
-        public static VerticalDistrict CreateV3()
+        public static VerticalDistrict CreateV3(bool residential=true)
         {
             var bounds=new SpatialBounds(-60,60,-50,50,-2,20);
             var boxes=new List<SpatialBox>();
@@ -288,7 +292,9 @@ namespace Maskyr.Rules
             // Both sides remain open to the central stairs.
             foreach(float x in new[]{-9f,9f})
                 boxes.Add(new SpatialBox(new SpatialPoint(x,20.55f,1.2f),new SpatialPoint(1.3f,.24f,2.4f)));
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes);
+            int partitions=0;
+            var windows=residential?VerticalResidential.Build(buildings,city.Rooms,city.Lofts,storeys,boxes,surfaces,links,out partitions):new List<VerticalWindow>();
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes,windows,partitions);
         }
     }
 

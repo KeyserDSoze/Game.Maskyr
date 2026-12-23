@@ -27,8 +27,8 @@ public sealed class VerticalStudyExportTests
     [Fact]
     public void PiazzaLayoutExportMatchesTheCommittedPlannerFixture()
     {
-        var district=VerticalDistrict.CreateV3();
-        using var live=JsonDocument.Parse(VerticalStudyExport.LayoutV3());
+        var district=VerticalDistrict.CreateV3(false);
+        using var live=JsonDocument.Parse(VerticalStudyExport.LayoutV3Baseline());
         var root=live.RootElement;
         Assert.Equal(3,root.GetProperty("version").GetInt32());
         Assert.Equal(VerticalDistrict.IdV3,root.GetProperty("map").GetString());

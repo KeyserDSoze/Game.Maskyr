@@ -283,3 +283,29 @@ own roster. Frame validation and native collision bounds cover the same map.
 The owner receives a private confirmation of an elimination for a brief
 follow-through camera and pose. Other clients continue to see the public
 windup and recovery.
+
+
+## Residential rooms and windows
+
+The current district adds solid partition walls with doorways to large ground
+and upper rooms where clearance permits. The two piazza palazzi and eligible
+lofts have a hinged window and a neighbouring supported balcony. The sill remains clear below the window so a
+traveller can hang outside and release into the street. The window state and
+the ability to cross it are owned by the match simulation.
+
+Approach and face the window, then use X or click to open it. Move forward to
+cross the sill and hang outside. Space climbs across to the balcony, and C
+releases the grip. From the balcony, approach the opening to return inside.
+Closing is refused while someone occupies the opening.
+
+Unreal's Python Color constructor takes BGRA positional arguments. District
+lights use named RGB channels and verify the stored light color during
+generation. Rebuild the graphics after pulling changes to replace previously
+generated lights. Native appearance and movement still require review in Unreal.
+
+The window openings are cut into the collision geometry and the facade dressing.
+Other decorative windows remain closed. The surrounding stone and balcony
+ornament is collision-free, while the balcony slab supports the traveller.
+Run the focused presentation checkpoint and managed build checkpoint to verify
+the canonical layout, window state and light conversion. The native package
+must be rebuilt to observe the new geometry and light colors. See issue #261.

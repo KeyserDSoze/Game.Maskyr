@@ -42,6 +42,8 @@ gallery_source=root/"scripts/district-gallery-arches.py"
 gallery=runpy.run_path(str(gallery_source))
 classical_source=root/"scripts/district-renaissance-detail.py"
 classical=runpy.run_path(str(classical_source))
+residential_source=root/"scripts/district-residential-details.py"
+residential=runpy.run_path(str(residential_source))
 palace_source=root/"scripts/district-palaces.py"
 palaces=runpy.run_path(str(palace_source))
 facade_source=root/"scripts/district-facades.py"
@@ -79,6 +81,7 @@ ground_parts=ground["plan"](data)
 upper_lamps=upper["lanterns"](data)
 gallery_parts=gallery["plan"](data)
 classical_parts=classical["plan"](data)
+residential_parts=residential["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -330,7 +333,9 @@ for p in light_parts:
     component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
     component.set_editor_property("attenuation_radius",preset["radius"])
-    component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
+    component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
+    actual=component.get_editor_property("light_color")
+    if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Lantern color mismatch")
     component.set_editor_property("cast_shadows",preset["shadows"])
     interior_lights+=1
 # Street lanterns use a bounded shadowed fill, while wall glass is emissive only.
@@ -350,7 +355,9 @@ for p in parts:
     component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
     component.set_editor_property("attenuation_radius",preset["radius"])
-    component.set_editor_property("light_color",unreal.Color(*preset["color"],255))
+    component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
+    actual=component.get_editor_property("light_color")
+    if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Lantern color mismatch")
     component.set_editor_property("cast_shadows",preset["shadows"])
     street_lights+=1
 # One hierarchical instance component per material keeps the facade detail affordable.
@@ -391,7 +398,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts+residential_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -465,6 +472,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
     "districtMeshSources":mesh_evidence["sources"],"districtMeshAssets":len(district_meshes),
+    "residentialWindows":len(data.get("windows",[])),"residentialInstances":len(residential_parts),
+    "residentialSourceSha256":hashlib.sha256(residential_source.read_bytes()).hexdigest(),
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
         "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),

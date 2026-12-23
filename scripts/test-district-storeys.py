@@ -89,6 +89,14 @@ class StoreyTests(unittest.TestCase):
             elif type(a) in (float,int) and type(b) in (float,int):
                 self.assertTrue(math.isclose(a,b,rel_tol=1e-6,abs_tol=2e-5),f"{path}: {a} != {b}")
             else:self.assertEqual(a,b,path)
-        compare(self.layout,exported,"district")
+        # Windows split wall boxes and append surfaces and links. The original
+        # geometry is checked separately by the managed baseline test.
+        self.assertGreaterEqual(len(exported["boxes"]),len(self.layout["boxes"]))
+        for key in ("surfaces","links"):
+            compare(self.layout[key],exported[key][:len(self.layout[key])],"district."+key)
+        for key,value in self.layout.items():
+            if key not in ("boxes","surfaces","links"):
+                compare(value,exported[key],"district."+key)
 
 if __name__=='__main__': unittest.main()
+

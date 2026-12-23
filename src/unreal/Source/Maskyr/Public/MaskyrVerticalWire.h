@@ -30,6 +30,7 @@ struct FMaskyrVerticalObservation
     TArray<FMaskyrVerticalBody> Bodies;
     TArray<FMaskyrVerticalMovable> Movables;
     TArray<FMaskyrStairCue> StairCues;
+    TArray<int32> OpenWindows;
 };
 struct FMaskyrTrainingScore
 {

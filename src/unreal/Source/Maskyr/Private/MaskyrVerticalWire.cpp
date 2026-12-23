@@ -41,7 +41,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))||
        (O->HasField(TEXT("movables"))&&!Type(O,TEXT("movables"),EJson::Array))||
        (O->HasField(TEXT("stairCues"))&&!Type(O,TEXT("stairCues"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
        (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3"))||
@@ -96,6 +96,19 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
+    if(O->HasField(TEXT("openWindows")))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
+        if(!O->TryGetArrayField(TEXT("openWindows"),Items)||!Items||Items->Num()>64)return false;
+        int32 Last=0;
+        for(const auto& Item:*Items)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Number)return false;
+            const double Number=Item->AsNumber();
+            if(Number<=Last||Number>64||!FMath::IsFinite(Number)||Number!=static_cast<int32>(Number))return false;
+            Last=static_cast<int32>(Number);F.OpenWindows.Add(Last);
+        }
+    }
     if(O->HasField(TEXT("movables")))
     {
         const TArray<TSharedPtr<FJsonValue>>* Loose=nullptr;

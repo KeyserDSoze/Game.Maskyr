@@ -1,11 +1,12 @@
 """Original, deterministic architectural dressing over the canonical district walls.
 
 All dimensions are metres in the layout's X/Z ground plane and Y-up world.
-These surfaces have no collision. Windows are closed glazing on solid walls.
+These surfaces have no collision. Decorative glazing stays on solid walls;
+interactive windows leave openings in both the wall and its dressing.
 """
 import math
 
-VERSION=7
+VERSION=8
 PALETTES=("PlasterCream","PlasterOchre","PlasterRose","PlasterSage","PlasterCream")
 SIDES=("S","N","W","E")
 STREET=("NegZ","PosZ","NegX","PosX")
@@ -99,6 +100,11 @@ def plan(data):
                 if c-a>.1:holes.append([a,c,passage["height"],min(height,passage["height"]+3.2)])
             for hole in holes:
                 openings.append({"building":index,"side":side,"rect":hole})
+            door_holes=list(holes)
+            for window in data.get("windows",[]):
+                if window["block"]!=index or tuple(window["normal"])!=(nx,nz):continue
+                u=window["x" if along_x else "z"];bottom=window["floor"]
+                holes.append([u-.75,u+.75,bottom+.8,bottom+2.9])
             serial=0
             def add(rect,depth,thickness,tone,feature,shape="Cube"):
                 nonlocal serial
@@ -160,7 +166,7 @@ def plan(data):
                 trim([lo,hi,z-.15,z+.04],.085,.12,"Limestone","course")
             trim([lo,hi,height-.30,height-.09],.13,.22,"Limestone","cornice")
             trim([lo,hi,height-.09,height],.17,.30,"Sandstone","cornice")
-            for a,c,bottom,top in holes:
+            for a,c,bottom,top in door_holes:
                 trim([a-.22,a,bottom+.04,top],.13,.22,"Limestone","door-frame")
                 trim([c,c+.22,bottom+.04,top],.13,.22,"Limestone","door-frame")
                 trim([a-.26,c+.26,top,top+.22],.14,.24,"Limestone","door-frame")

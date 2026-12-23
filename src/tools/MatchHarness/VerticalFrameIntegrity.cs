@@ -13,13 +13,13 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
             throw new InvalidDataException("Invalid vertical frame sequence.");
         int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
-        string? common=null,commonCues=null,commonMovables=null;
+        string? common=null,commonCues=null,commonMovables=null,commonWindows=null;
         for(int slot=0;slot<4;slot++)
         {
             if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
             using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
             var root=doc.RootElement;
-            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)||root.GetProperty("version").GetInt32()!=2||
+            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)+(root.TryGetProperty("openWindows",out var openWindows)?1:0)||root.GetProperty("version").GetInt32()!=2||
                 root.GetProperty("map").GetString()!=VerticalDistrict.IdV3||root.GetProperty("mode").GetString()!=mode||
                 root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
                 root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
@@ -27,6 +27,16 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
             string cueText=cues.ValueKind==JsonValueKind.Undefined?"":cues.GetRawText();
             if(slot==0)commonCues=cueText;
             else if(commonCues!=cueText)throw new InvalidDataException("Stair cues differ by recipient.");
+            string windowText=openWindows.ValueKind==JsonValueKind.Undefined?"":openWindows.GetRawText();
+            if(slot==0)commonWindows=windowText;
+            else if(commonWindows!=windowText)throw new InvalidDataException("Windows differ by recipient.");
+            if(openWindows.ValueKind!=JsonValueKind.Undefined)
+            {
+                if(openWindows.ValueKind!=JsonValueKind.Array||openWindows.GetArrayLength()>64)throw new InvalidDataException("Invalid window state.");
+                int last=0;
+                foreach(var item in openWindows.EnumerateArray())
+                {int id=item.GetInt32();if(id<=last||id>64)throw new InvalidDataException("Invalid window id.");last=id;}
+            }
             string movableText=movables.ValueKind==JsonValueKind.Undefined?"":movables.GetRawText();
             if(slot==0)commonMovables=movableText;
             else if(commonMovables!=movableText)throw new InvalidDataException("Movables differ by recipient.");

@@ -23,7 +23,7 @@ def make_map(path, crowd, cameras):
     light=sun.get_editor_property("light_component")
     light.set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
     light.set_editor_property("intensity",4.0)
-    light.set_editor_property("light_color",unreal.Color(255,230,200,255))
+    light.set_editor_property("light_color",unreal.Color(r=255,g=230,b=200,a=255))
     sky=actors.spawn_actor_from_class(unreal.SkyLight,unreal.Vector(0,0,500))
     sky.get_editor_property("light_component").set_editor_property("mobility",unreal.ComponentMobility.MOVABLE)
     actors.spawn_actor_from_class(unreal.SkyAtmosphere,unreal.Vector())

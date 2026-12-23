@@ -13,7 +13,7 @@ public sealed class VerticalDistrictV3Tests
         Assert.Equal(33,study.Boxes.Count);Assert.Equal(16,study.Links.Count);
         Assert.Equal(120f,v3.Map.Bounds.MaxX-v3.Map.Bounds.MinX);
         Assert.Equal(100f,v3.Map.Bounds.MaxZ-v3.Map.Bounds.MinZ);
-        Assert.InRange(v3.Boxes.Count,55,900);
+        Assert.InRange(v3.Boxes.Count,55,1600);
         Assert.InRange(v3.Surfaces.Count,20,300);
         Assert.Contains(v3.Boxes,b=>b.Center.X==0&&b.Center.Z==0&&b.Size.Height>.5f&&b.Size.Height<1.5f);
         // The piazza is enclosed: long frontages close both sides, so open ground stays reachable only through street mouths.

@@ -1,6 +1,11 @@
 """Presentation settings for the district's local lanterns."""
 
-VERSION=8
+VERSION=9
+
+def unreal_color(factory,rgb):
+    """Unreal Python Color takes BGRA positional arguments."""
+    r,g,b=rgb
+    return factory(r=r,g=g,b=b,a=255)
 
 def lantern(feature):
     if feature=="street-light":

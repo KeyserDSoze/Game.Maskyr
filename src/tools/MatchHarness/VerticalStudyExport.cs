@@ -9,10 +9,11 @@ internal static class VerticalStudyExport
     private static float[] Point(SpatialPoint p)=>new[]{p.X,p.Z,p.Height};
     internal static byte[] Layout()=>Layout(VerticalDistrict.Create());
     internal static byte[] LayoutV3()=>Layout(VerticalDistrict.CreateV3());
+    internal static byte[] LayoutV3Baseline()=>Layout(VerticalDistrict.CreateV3(false));
     private static byte[] Layout(VerticalDistrict d)
     {
         var b=d.Map.Bounds;
-        return JsonSerializer.SerializeToUtf8Bytes(new
+        var original=JsonSerializer.SerializeToUtf8Bytes(new
         {
             version=d.MapId==VerticalDistrict.Id?2:3,map=d.MapId,
             bounds=new[]{b.MinX,b.MaxX,b.MinZ,b.MaxZ,b.MinHeight,b.MaxHeight},
@@ -39,6 +40,19 @@ internal static class VerticalStudyExport
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
             keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });
+        if(d.Windows.Count==0)return original;
+        using var doc=JsonDocument.Parse(original);
+        using var stream=new MemoryStream();
+        using(var writer=new Utf8JsonWriter(stream))
+        {
+            writer.WriteStartObject();
+            foreach(var property in doc.RootElement.EnumerateObject())property.WriteTo(writer);
+            writer.WritePropertyName("windows");
+            JsonSerializer.Serialize(writer,d.Windows.Select(w=>new{id=w.Id,block=w.Block,surface=w.Surface,
+                balcony=w.BalconySurface,offset=w.BalconyOffset,x=w.X,z=w.Z,floor=w.Floor,normal=new[]{w.NormalX,w.NormalZ}}));
+            writer.WriteEndObject();
+        }
+        return stream.ToArray();
     }
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
     {
@@ -69,6 +83,8 @@ internal static class VerticalStudyExport
         if(loose.Length>0)
             frame["movables"]=loose.Select(m=>new{id=m.Id,kind=m.Kind.ToString().ToLowerInvariant(),state=m.State.ToString().ToLowerInvariant(),
                 x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
+        var openWindows=arena.OpenWindows();
+        if(openWindows.Length>0)frame["openWindows"]=openWindows;
         return JsonSerializer.SerializeToUtf8Bytes(frame);
     }
     internal static byte[] Fixtures()

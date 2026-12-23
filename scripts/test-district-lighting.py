@@ -79,7 +79,7 @@ class LightingTests(unittest.TestCase):
         self.assertLess(tones["Water"][2],.2)
         self.assertIn('"WindowGlass":(.045,.034,.024)',editor)
         self.assertIn('GlowStrength",.24',editor)
-        self.assertEqual(S["VERSION"],8)
+        self.assertEqual(S["VERSION"],9)
         self.assertEqual(editor.count('"use_temperature",False'),2)
 
     def test_timber_and_canonical_surfaces_are_not_pale(self):

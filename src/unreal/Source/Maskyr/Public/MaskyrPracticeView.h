@@ -57,6 +57,8 @@ public:
     bool TrainingEnded() const{return bTerminal||bFailed;}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
+    int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
+    bool AtWindowHang() const{return bWindowHang;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
     // 0 none, 1 an object is within reach, 2 the player is carrying one.
@@ -163,6 +165,17 @@ private:
     TMap<int32,int32> LastStairSpeech;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;
+    struct FWindowVisual
+    {
+        int32 Id=0;
+        FVector Origin=FVector::ZeroVector,Normal=FVector::ZeroVector;
+        TWeakObjectPtr<UStaticMeshComponent> Panel;
+        float Opening=0;
+    };
+    TArray<FWindowVisual> WindowVisuals;
+    int32 NearbyWindow=0;
+    bool bNearbyWindowOpen=false,bWindowHang=false;
+    void UpdateWindowVisuals(float DeltaSeconds);
     struct FPalaceDoorLeaf
     {
         FVector Hinge=FVector::ZeroVector;

@@ -149,6 +149,8 @@ namespace Maskyr.Rules
         private readonly ContextualCombat combat;
         private readonly SocialGroups social;
         private readonly VerticalPalaceHouseholds palaces;
+        private readonly VerticalWindowState windows;
+        public int[] OpenWindows()=>windows.OpenIds();
         private int nextSocialTick;
         private readonly Random socialRandom;
         private readonly bool movingCrowd,canonicalRoster;
@@ -173,6 +175,7 @@ namespace Maskyr.Rules
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
             palaces=new VerticalPalaceHouseholds(district,movingCrowd&&canonicalRoster);
+            windows=new VerticalWindowState(district.Windows);
             if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
@@ -197,7 +200,7 @@ namespace Maskyr.Rules
                 int id=ids[i];
                 if(spawn.Slot>0)palaces.RegisterPlayer(id);
                 var body=new Body(id,spawn,i<4?selected[i]:palette[i-4],
-                    new TraversalBody(id,district.Map,this.world,spawn.Surface,spawn.Position,l=>palaces.CanTraverse(id,l,Tick),(from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>palaces.CanMove(id,from,to,Tick)));
+                    new TraversalBody(id,district.Map,this.world,spawn.Surface,spawn.Position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),(from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick)));
                 if(body.Slot==0&&scene.Surface>0)
                 {
                     body.Scene=true;
@@ -420,7 +423,7 @@ namespace Maskyr.Rules
             if(!world.TryPlace(b.Id,b.Spawn.Position))return;
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
-            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position,l=>palaces.CanTraverse(b.Id,l,Tick),(from,to)=>palaces.CanLand(b.Id,from,to,Tick),(from,to)=>palaces.CanMove(b.Id,from,to,Tick));
+            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position,l=>windows.Allows(l)&&palaces.CanTraverse(b.Id,l,Tick),(from,to)=>palaces.CanLand(b.Id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(b.Id,from,to,Tick));
             if(b.Slot>0)palaces.Revoke(b.Id);
             b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Household?.Reset();combat.RemoveBody(b.Id);
         }
@@ -505,7 +508,8 @@ namespace Maskyr.Rules
                     // Only an explicit release command lets go of a wall.
                     if(b.Slot>0&&inputs[b.Slot].Action==VerticalAction.Release&&Tick-inputs[b.Slot].ActionReceived<=8)
                         b.Motion.TryReleaseGrip();
-                    if(stairWalk){}
+                    if(b.Slot>0&&b.Motion.WaitAtWindow(inputs[b.Slot].Action==VerticalAction.Jump&&Tick-inputs[b.Slot].ActionReceived<=8)){}
+                    else if(stairWalk){}
                     else if(b.Slot>0&&b.Motion.State==TraversalState.Airborne)
                     {
                         var input=inputs[b.Slot];
@@ -536,7 +540,8 @@ namespace Maskyr.Rules
                         }
                         else if(input.Action==VerticalAction.Interact)
                         {
-                            if(!TryPalaceInvite(b)&&movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                            if(!windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
+                               !TryPalaceInvite(b)&&movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);

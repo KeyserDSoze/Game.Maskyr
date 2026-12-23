@@ -146,8 +146,63 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             }
         }
     }
+    for(auto& Window:WindowVisuals)
+        if(auto* Panel=Window.Panel.Get())Panel->DestroyComponent();
+    WindowVisuals.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Windows=nullptr;
+    if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows)
+    {
+        if(Windows->Num()>64)return false;
+        auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+        auto* Glass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowGlass.MI_Dress_WindowGlass"));
+        if(!Cube||!Glass)return false;
+        TSet<int32> WindowIds;
+        for(const auto& Item:*Windows)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+            const auto O=Item->AsObject();
+            double Id=0,X=0,Z=0,Floor=0;
+            const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
+            if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>64||Id!=static_cast<int32>(Id)||WindowIds.Contains(static_cast<int32>(Id))||
+               !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
+               !FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||FMath::Abs(X)>60||FMath::Abs(Z)>50||Floor<0||Floor>20||
+               !O->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
+               !(*Normal)[0].IsValid()||!(*Normal)[1].IsValid())return false;
+            const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber();
+            if(!((FMath::Abs(NX)==1&&NY==0)||(FMath::Abs(NY)==1&&NX==0)))return false;
+            WindowIds.Add(static_cast<int32>(Id));
+            auto* Panel=NewObject<UStaticMeshComponent>(this);
+            if(!Panel)return false;
+            AddInstanceComponent(Panel);
+            Panel->SetMobility(EComponentMobility::Movable);
+            Panel->SetStaticMesh(Cube);Panel->SetMaterial(0,Glass);
+            Panel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Panel->RegisterComponent();
+            FWindowVisual Visual;Visual.Id=static_cast<int32>(Id);
+            Visual.Origin=FVector(X*100,Z*100,Floor*100);
+            Visual.Normal=FVector(NX,NY,0);Visual.Panel=Panel;
+            WindowVisuals.Add(Visual);
+        }
+        UpdateWindowVisuals(0);
+    }
     BuildPalaceDoors();
     return true;
+}
+
+void AMaskyrPracticeView::UpdateWindowVisuals(float DeltaSeconds)
+{
+    for(auto& W:WindowVisuals)
+    {
+        auto* Panel=W.Panel.Get();if(!Panel)continue;
+        const bool Open=VerticalLatest.IsSet()&&VerticalLatest->OpenWindows.Contains(W.Id);
+        W.Opening=FMath::FInterpConstantTo(W.Opening,Open?1.f:0.f,DeltaSeconds,3.5f);
+        const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
+        const FVector Hinge=W.Origin+W.Normal*3.-Tangent*75.+FVector(0,0,185);
+        const FQuat Swing(FVector::UpVector,FMath::DegreesToRadians(-100.f*W.Opening));
+        const FVector Direction=Swing.RotateVector(Tangent);
+        Panel->SetWorldLocationAndRotation(Hinge+Direction*75.,Direction.Rotation().Quaternion());
+        Panel->SetWorldScale3D(FVector(1.5,.06,2.1));
+    }
 }
 
 // The palace leaves are presentation only. Traversal and access remain server-owned.
@@ -372,11 +427,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
 {
     if(!IsValid(Stage))return;
     UpdatePalaceDoors(Dt);
+    UpdateWindowVisuals(Dt);
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool Focused=PC&&FApp::HasFocus();
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
+    NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -431,6 +488,27 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     Nearby.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
             SocialCandidate=FMaskyrViewControls::ChooseSocial(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,LockedId,Nearby);
         }
+        if(Own->Motion==TEXT("traversing"))
+            for(const auto& W:WindowVisuals)
+            {
+                const FVector P=Own->Position*100.-W.Origin;
+                const double Out=FVector::DotProduct(P,W.Normal);
+                const double Side=FVector::DotProduct(P,FVector(-W.Normal.Y,W.Normal.X,0));
+                if(Out>30&&Out<120&&FMath::Abs(Side)<70&&P.Z> -100&&P.Z< -45)bWindowHang=true;
+            }
+        if(Own->Motion==TEXT("grounded"))
+        {
+            double Best=220.;
+            for(const auto& W:WindowVisuals)
+            {
+                const FVector Delta=W.Origin-Own->Position*100.;
+                const double Distance=FVector2D(Delta.X,Delta.Y).Size();
+                if(FMath::Abs(Delta.Z)>50||Distance<1||Distance>Best)continue;
+                const FVector2D Direction=FVector2D(Delta.X,Delta.Y)/Distance;
+                if(FVector2D::DotProduct(Direction,Own->Facing)<.55)continue;
+                Best=Distance;NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);
+            }
+        }
         double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max(),NearestDrop=TNumericLimits<double>::Max();
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
@@ -450,7 +528,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if(PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1)){VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
+                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0))||
+                        (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
+                    {VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(Own->Motion==TEXT("traversing")&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
                 else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar))
                 {
@@ -752,6 +832,23 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Hands.World[Side]=FVector(Contact.Target.X,Contact.Target.Y,Contact.Target.Z)*100.;
                 Hands.Weight[Side]=static_cast<float>(Contact.Weight);
             }
+            // The outside sill supports both hands while the feet hang below it.
+            if(B.Motion==TEXT("traversing"))
+                for(const auto& W:WindowVisuals)
+                {
+                    const FVector P=B.Position*100.-W.Origin;
+                    const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
+                    const double Out=FVector::DotProduct(P,W.Normal),Side=FVector::DotProduct(P,Tangent);
+                    if(Out<30||Out>120||FMath::Abs(Side)>70||P.Z< -100||P.Z> -45)continue;
+                    BodyRotation=FMaskyrSkeletalPose::FacingRotation(FVector2D(-W.Normal.X,-W.Normal.Y));
+                    bFacingWall=true;
+                    for(int32 I=0;I<2;++I)
+                    {
+                        Hands.World[I]=W.Origin+W.Normal*5.+Tangent*(I==0?-28.:28.)+FVector(0,0,85);
+                        Hands.Weight[I]=1.f;
+                    }
+                    break;
+                }
             // Both residents and visitors reach for the visible handle while
             // passing through an entrance. Wall contacts retain priority.
             if(bGrounded&&!bFacingWall&&!Social&&Strike<0.f)
