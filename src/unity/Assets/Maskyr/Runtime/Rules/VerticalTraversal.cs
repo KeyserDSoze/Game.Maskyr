@@ -255,7 +255,7 @@ namespace Maskyr.Rules
             if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!Sweep(Position,next))return false;
             Position=next;return true;
         }
-        public void Halt(){velocityX=velocityZ=0;}
+        public void Halt(){velocityX=velocityZ=0;Rounding=false;}
         // Player locomotion: bounded acceleration gives starts, stops and turns weight; collision removes momentum.
         public bool TryDrive(float x,float z,bool running)=>
             Drive(x,z,running?RunSpeed:WalkSpeed,Acceleration,Deceleration);

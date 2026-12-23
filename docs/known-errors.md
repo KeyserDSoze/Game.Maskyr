@@ -48,6 +48,16 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## C# and tests
 
+- "Training data rejected. Check client and service versions." appeared in the
+  middle of a match: `Halt()` left `Rounding` set, so a grounded body crossing a
+  link was sent with facing (0,0), which the client refuses (#268). Every rule in
+  `FMaskyrVerticalWire::Decode` is mirrored in
+  `tests/backend/Applications.Tests/NativeFrameContract.cs`; change both together
+  and drive real matches through it.
+- `test-district-palaces.py` and `test-district-storeys.py` fail against an old
+  export. Write `MASKYR_EXPORTED_DISTRICT` again with `--vertical-layout-v3`
+  after every layout change.
+
 | Symptom | Cause | Rule |
 |---|---|---|
 | `CS0104: 'VerticalRoom' is ambiguous` in `Applications.Tests` | `Maskyr.Rules.VerticalRoom` and `Game.Maskyr.MatchHarness.VerticalRoom` share a name. | Add a `using X = Namespace.Type;` alias in tests that import both namespaces. |
