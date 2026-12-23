@@ -286,7 +286,7 @@ namespace Maskyr.Rules
             Loose(MovableKind.Barrel,(-5f,-3.6f),(5f,3.6f),(-16f,10f),(16f,-10f),(-2.5f,-13f),(2.5f,13f));
             Loose(MovableKind.Crate,(-10f,-12f),(10f,12f),(-16f,-8f),(16f,8f));
             var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
-            var shops=VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links,out var houseFurnitureBoxes);
+            var shops=VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links,out var houseFurnitureBoxes,residential);
             var furniture=VerticalStoreyFurnishings.Build(storeys,boxes,links);
             // Freestanding stone screens turn the entrance into a short vestibule.
             // Both sides remain open to the central stairs.
@@ -542,4 +542,5 @@ namespace Maskyr.Rules
         }
     }
 }
+
 

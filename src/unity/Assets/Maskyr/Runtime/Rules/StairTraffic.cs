@@ -64,7 +64,8 @@ namespace Maskyr.Rules
 {
     public static class StairEnclosure
     {
-        public static bool Closed(int destination)=>destination>0&&destination%3==0;
+        // The first palace shares its stair shaft with the roof hatch.
+        public static bool Closed(int destination)=>destination>0&&destination!=12&&destination%3==0;
     }
 
     // Tracks continuous forward pressure without treating a passing contact as a shove.
@@ -94,3 +95,4 @@ namespace Maskyr.Rules
         public void Clear()=>contacts.Clear();
     }
 }
+

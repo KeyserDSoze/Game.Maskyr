@@ -7,7 +7,7 @@ namespace Maskyr.Rules
     internal static class VerticalFurnishings
     {
         internal static List<VerticalShopFixture> Build(IReadOnlyList<VerticalBuilding> buildings,IReadOnlyList<VerticalRoom> rooms,
-            List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,out List<int> houseFurnitureBoxes)
+            List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,out List<int> houseFurnitureBoxes,bool residential=false)
         {
             int surface=3000,link=10000;
             void Box(float x0,float x1,float z0,float z1,float bottom,float top)
@@ -52,11 +52,13 @@ namespace Maskyr.Rules
                 foreach(var (sx,sz) in new[]{(2.8f,2.9f),(3f,2f),(-3f,-2.8f)})
                     LocalBox(sx-.4f,sx+.4f,sz-.4f,sz+.4f,0,.95f);
                 LocalBox(2.6f,3.8f,-3.25f,-2.55f,0,1.1f);
-                LocalBox(-3.05f,-1.95f,1.6f,3.6f,3,3.58f);
-                LocalBox(2.1f,3.3f,2.45f,3.15f,3,workshop?5.15f:3.55f);
+                // Leave the rear window approaches clear in the inhabited houses.
+                LocalBox(-3.05f,-1.95f,residential?-3.6f:1.6f,residential?-1.6f:3.6f,3,3.58f);
+                LocalBox(2.1f,3.3f,residential?-3.15f:2.45f,residential?-2.45f:3.15f,3,workshop?5.15f:3.55f);
                 for(int i=firstBox;i<boxes.Count;i++)houseFurnitureBoxes.Add(i);
             }
             return fixtures;
         }
     }
 }
+

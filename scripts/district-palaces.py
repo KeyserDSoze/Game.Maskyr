@@ -20,9 +20,23 @@ def plan(data):
         cloth="Terracotta" if number%2 else "PlasterOchre"
         def emit(tag,feature,x,z,h,sx,sz,sh,tone,shape="Cube",rotation=(0,0,0)):
             if min(sx,sz,sh)<=0:raise ValueError("Invalid palace part")
-            parts.append({"name":f"Palace_{number}_{tag}","palace":number,"feature":feature,
-                "center":[x,z,h],"size":[sx,sz,sh],"tone":tone,"shape":shape,
-                "rotation":list(rotation),"collision":False})
+            rectangles=[(x-sx/2,x+sx/2,h-sh/2,h+sh/2)]
+            if feature in ("palace-portrait","palace-library"):
+                for w in data.get("windows",[]):
+                    if w["block"]!=index or w["normal"]!=[0,1] or abs(z-w["z"])>sz/2+.5:continue
+                    hole=(w["x"]-.75,w["x"]+.75,w["floor"]+.8,w["floor"]+2.9)
+                    cut=[]
+                    for a,b,c,d in rectangles:
+                        l,r,lo,hi=max(a,hole[0]),min(b,hole[1]),max(c,hole[2]),min(d,hole[3])
+                        if l>=r or lo>=hi:cut.append((a,b,c,d));continue
+                        if shape!="Cube":continue
+                        cut.extend(((a,l,c,d),(r,b,c,d),(l,r,c,lo),(l,r,hi,d)))
+                    rectangles=[r for r in cut if r[1]-r[0]>.001 and r[3]-r[2]>.001]
+            for i,(a,b,c,d) in enumerate(rectangles):
+                parts.append({"name":f"Palace_{number}_{tag}"+(f"_{i}" if len(rectangles)>1 else ""),
+                    "palace":number,"feature":feature,"center":[(a+b)/2,z,(c+d)/2],
+                    "size":[b-a,sz,d-c],"tone":tone,"shape":shape,
+                    "rotation":list(rotation),"collision":False})
 
         # A stone portal frames the existing 2.4 m opening without narrowing it.
         for side in (-1,1):
@@ -177,3 +191,4 @@ def plan(data):
                 for h in (.48,2.63):
                     emit(f"mould{side}_{floor}_{h}","palace-moulding",x,cz,floor+h,.10,7.5,.09,"Sandstone")
     return parts
+

@@ -9,7 +9,7 @@ def plan(data):
     parts=[]
     for link in data["links"]:
         surface=link["to"]
-        if surface not in surfaces or surface%3 or link["kind"]!="climb":continue
+        if surface not in surfaces or surface==12 or surface%3 or link["kind"]!="climb":continue
         path=link["path"]
         rise=next((i for i in range(1,len(path)) if path[i][2]>path[i-1][2]+.001),None)
         if rise is None:continue
@@ -32,3 +32,4 @@ def plan(data):
                      top+1.12,length/18,.10,2.50,"Limestone")
             emit(f"{i}_ceiling","ceiling",x,z,top+2.46,length/18,2.7,.08,"PlasterOchre")
     return parts
+

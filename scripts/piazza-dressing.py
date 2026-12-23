@@ -324,8 +324,10 @@ def _bridges(parts,data):
 def _house_interiors(parts,data):
     for k,b in enumerate(x for x in data["buildings"] if x["kind"]=="house"):
         cx=(b["min"][0]+b["max"][0])/2;dz=(b["min"][1]+b["max"][1])/2;p=f"House{k}"
+        rear_window=any(w["block"]==k for w in data.get("windows",[]))
         def box(name,x,z,sx,sz,z0,z1,tone,shape="Cube",feature="house-interior"):
             if k%2:x=-x
+            if rear_window and name.startswith(("Bed","Canopy","Headcloth","Wardrobe","Chest")):z=-z
             _part(parts,f"{p}_{name}",[cx+x,dz+z,(z0+z1)/2],[sx,sz,z1-z0],tone,shape,feature=feature)
         # The two residences share a plan but have different textile and metal finishes.
         cloth="Sage" if k%2 else "Terracotta"
@@ -641,8 +643,32 @@ def plan(data):
     parts=[]
     _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_drainage(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
+    # Cut the interior wall finish around the same windows as the facade.
+    for w in data.get("windows",[]):
+        nx,nz=w["normal"];axis=0 if nz else 1;normal=1-axis
+        origin=[w["x"],w["z"]];clipped=[]
+        for p in parts:
+            name=p["name"]
+            if not (name.startswith("Maskyr_City_Loft") and ("_Wall" in name or "_Panel" in name)):
+                clipped.append(p);continue
+            c,s=p["center"],p["size"]
+            if abs(c[normal]-origin[normal])>s[normal]/2+.7:
+                clipped.append(p);continue
+            a,b=c[axis]-s[axis]/2,c[axis]+s[axis]/2
+            lo,hi=c[2]-s[2]/2,c[2]+s[2]/2
+            l,r=max(a,origin[axis]-.75),min(b,origin[axis]+.75)
+            v,t=max(lo,w["floor"]+.8),min(hi,w["floor"]+2.9)
+            if l>=r or v>=t:clipped.append(p);continue
+            for i,(u0,u1,h0,h1) in enumerate(((a,l,lo,hi),(r,b,lo,hi),(l,r,lo,v),(l,r,t,hi))):
+                if u1-u0<.001 or h1-h0<.001:continue
+                q=dict(p,center=list(c),size=list(s),name=f"{name}_Window{w['id']}_{i}")
+                q["center"][axis]=(u0+u1)/2;q["size"][axis]=u1-u0
+                q["center"][2]=(h0+h1)/2;q["size"][2]=h1-h0
+                clipped.append(q)
+        parts=clipped
     parts=lanterns(parts)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
     if len(parts)>12000:raise ValueError("Piazza dressing budget exceeded")
     return parts
+
