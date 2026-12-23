@@ -14,6 +14,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Verify stair traversal and access
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release
@@ -29,3 +32,8 @@ jobs:
           python3 scripts/test-district-room-ornaments.py
           python3 scripts/test-district-stair-enclosures.py
           python3 scripts/test-district-stair-rails.py
+
+      - name: Verify local restart over WebSocket
+        run: |
+          dotnet build src/tools/MatchHarness -c Release
+          node scripts/smoke-native-loopback.mjs

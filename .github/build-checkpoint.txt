@@ -1,1 +1,1 @@
-# #257 #258 #259 clear enclosed stair approaches 2026-12-23
+# #257 #258 #259 verify live training restart 2026-12-23
