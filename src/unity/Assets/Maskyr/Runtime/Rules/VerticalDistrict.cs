@@ -237,11 +237,8 @@ namespace Maskyr.Rules
                 }
             }
             // Heights are paired so every six-metre street can be crossed by a level bridge; the skyline still varies by 6.5 m.
-            // Jump pairs across an alley differ by at most 2.5 m. Covered passages join the lofts at four of the street crossings.
-            city.PlanPassage(true,-23,-17,-34.4f);
-            city.PlanPassage(true,-23,-17,40);
+            // Jump pairs across an alley differ by at most 2.5 m. One covered passage joins two lofts on the west side.
             city.PlanPassage(false,-19,-13,-31.45f);
-            city.PlanPassage(false,13,19,31.45f);
             var s1=Pair(-59.8f,-23,-49.8f,-19,true,7.5f,9.5f,Street.PosZ);
             var s2=Pair(-17,17,-49.8f,-19,true,9.5f,11.5f,Street.PosZ);
             var s3=Pair(23,59.8f,-49.8f,-19,true,11.5f,14,Street.PosZ);
@@ -250,14 +247,9 @@ namespace Maskyr.Rules
             var n1=Pair(-59.8f,-23,19,49.8f,true,14,12,Street.NegZ);
             var n2=Pair(23,59.8f,19,49.8f,true,12,9.6f,Street.NegZ);
             int nc=Block(-17,17,30,49.8f,12,Street.NegZ);
-            city.AddBridge(9.5f,true,-23,-17,-34.4f,s1.B,s2.A);
+            // Roof bridges are rare landmarks, and never sit above the passage.
             city.AddBridge(11.5f,true,17,23,-34.4f,s2.B,s3.A);
             city.AddBridge(12,true,-23,-17,40,n1.B,nc);
-            city.AddBridge(12,true,17,23,40,nc,n2.A);
-            city.AddBridge(9.5f,false,-19,-13,-31.45f,s1.B,w.A);
-            city.AddBridge(12,false,13,19,-31.45f,w.B,n1.B);
-            city.AddBridge(11.5f,false,-19,-13,31.45f,s3.A,e.A);
-            city.AddBridge(12,false,13,19,31.45f,e.B,n2.A);
             city.BuildPassages();
             city.AddRemainingStations(buildings);
             // Climbable plaza props: each is a collision box with a walk surface on top and authored climb/drop links.

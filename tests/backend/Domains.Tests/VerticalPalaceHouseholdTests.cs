@@ -68,9 +68,9 @@ public sealed class VerticalPalaceHouseholdTests
         for(int i=0;i<60;i++)body.TryWalk(0,1,false);
         Assert.InRange(body.Position.Z,18.3f,18.6f);
         Assert.True(homes.TryInvite(50,60,1,body.Position,1,new SpatialPoint(-8,17,0),0));
-        Assert.True(body.TryAutoDoor(0,1));
-        for(int i=0;i<120&&body.State==TraversalState.Traversing;i++)body.Step();
+        for(int i=0;i<60;i++)body.TryDrive(0,1,false);
         Assert.Equal(11,body.SurfaceId);
+        Assert.Equal(TraversalState.Grounded,body.State);
     }
 
     [Theory]
@@ -90,8 +90,8 @@ public sealed class VerticalPalaceHouseholdTests
             (a,b)=>homes.CanMove(50,a,b,0));
         for(int tick=0;tick<150&&body.SurfaceId==1;tick++)
         {
-            if(body.State==TraversalState.Traversing)body.Step();
-            else if(!body.TryAutoDoor(0,1))body.TryDrive(0,1,false);
+            Assert.False(body.TryAutoDoor(0,1));
+            body.TryDrive(0,1,false);
         }
         Assert.Equal(11,body.SurfaceId);
         Assert.Equal(TraversalState.Grounded,body.State);

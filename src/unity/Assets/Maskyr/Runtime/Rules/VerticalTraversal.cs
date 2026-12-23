@@ -80,6 +80,18 @@ namespace Maskyr.Rules
             Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
         }
         public SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
+        // A level doorway, passage or bridge mouth is ordinary ground, not an authored movement.
+        public bool IsWalkway=>Kind==TraversalKind.Door&&!IsStair&&WindowId==0&&!WindowExit&&via.Length==0&&
+            Math.Abs(Exit.Height-Entry.Height)<=.001f;
+        private const float WalkwayHalfWidth=1f;
+        // Distance walked along the strip between both ends, or a negative value outside it.
+        internal float Along(SpatialPoint p)
+        {
+            float dx=Exit.X-Entry.X,dz=Exit.Z-Entry.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(length<.05f||Math.Abs(p.Height-Entry.Height)>.001f)return -1;
+            float px=p.X-Entry.X,pz=p.Z-Entry.Z,along=(px*dx+pz*dz)/length;
+            return along>=0&&along<=length&&Math.Abs(px*dz-pz*dx)/length<=WalkwayHalfWidth?along:-1;
+        }
         // The point beside a ledge, at its height, from which the body steps onto it.
         internal SpatialPoint? Rim=>via.Length>0&&Math.Abs(via[via.Length-1].Height-Exit.Height)<.05f?via[via.Length-1]:null;
         internal bool Inside(SpatialBounds bounds)=>bounds.Contains(Entry)&&bounds.Contains(Exit)&&via.All(bounds.Contains);
@@ -89,6 +101,8 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,WalkSurface> surfaces=new();
         private readonly Dictionary<int,TraversalLink> links=new();
         private readonly SolidStairFlight[] stairFlights;
+        // Still null while the constructor validates anchors against plain surfaces.
+        private readonly Dictionary<int,TraversalLink[]>? walkways;
         // Wall climbs that a jump can catch in mid-air. Window routes keep their own sill hold.
         internal readonly TraversalLink[] Catchable;
         public readonly string Id;
@@ -113,6 +127,7 @@ namespace Maskyr.Rules
                         $"entry={Contains(link.From,link.Entry)}, exit={Contains(link.To,link.Exit)}.");
                 links.Add(link.Id,link);
             }
+            walkways=links.Values.Where(l=>l.IsWalkway).GroupBy(l=>l.From).ToDictionary(g=>g.Key,g=>g.OrderBy(l=>l.Id).ToArray());
             stairFlights=links.Values.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
                 .Select(l=>new SolidStairFlight(l,Id==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
             Catchable=links.Values.Where(l=>l.Kind==TraversalKind.Climb&&!l.IsStair&&l.WindowId==0&&!l.WindowExit&&
@@ -132,7 +147,16 @@ namespace Maskyr.Rules
             foreach(var flight in stairFlights)if(flight.Blocks(a,b))return true;
             return false;
         }
-        public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
+        // A surface also reaches along its walkways, which close the sill or the gap to the next one.
+        public bool Contains(int surface,SpatialPoint p)
+        {
+            if(!Bounds.Contains(p)||!surfaces.TryGetValue(surface,out var s))return false;
+            if(s.Contains(p))return true;
+            foreach(var way in WalkwaysFrom(surface))if(way.Along(p)>=0)return true;
+            return false;
+        }
+        internal TraversalLink[] WalkwaysFrom(int surface)=>
+            walkways!=null&&walkways.TryGetValue(surface,out var ways)?ways:Array.Empty<TraversalLink>();
         // Candidate support levels crossed during a descending sweep, highest first.
         internal IEnumerable<(TraversalLink link,SpatialPoint point)> StairLandings(SpatialPoint from,SpatialPoint to)
         {
@@ -177,7 +201,7 @@ namespace Maskyr.Rules
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
         private TraversalKind activeKind;
-        private bool activeWindowExit,windowContinued;
+        private bool activeWindowExit,windowContinued,activeWalkway;
         private int windowHoldTick;
         public bool HangingAtWindow=>State==TraversalState.Traversing&&activeWindowExit&&windowHoldTick>0&&!windowContinued&&progress>=windowHoldTick;
         private SpatialPoint activeEntry,activeExit;
@@ -257,8 +281,23 @@ namespace Maskyr.Rules
         }
         public void Halt(){velocityX=velocityZ=0;Rounding=false;}
         // Player locomotion: bounded acceleration gives starts, stops and turns weight; collision removes momentum.
-        public bool TryDrive(float x,float z,bool running)=>
-            Drive(x,z,running?RunSpeed:WalkSpeed,Acceleration,Deceleration);
+        public bool TryDrive(float x,float z,bool running)
+        {
+            if(!Drive(x,z,running?RunSpeed:WalkSpeed,Acceleration,Deceleration))return false;
+            CrossWalkway();return true;
+        }
+        // The surface changes just past the middle, so turning back there does not flicker between both.
+        private void CrossWalkway()
+        {
+            foreach(var way in map.WalkwaysFrom(SurfaceId))
+            {
+                if(way.Along(Position)<=way.Entry.Distance(way.Exit)/2+.05f||!map.Contains(way.To,Position)||
+                   (allowLink!=null&&!allowLink(way))||(allowSurface!=null&&!allowSurface(SurfaceId,way.To)))continue;
+                SurfaceId=lastSurface=way.To;return;
+            }
+        }
+        // An authored crossing of level ground, used by residents and by the traverse key.
+        public bool CrossingWalkway=>State==TraversalState.Traversing&&!walkingStair&&activeWalkway;
         // Social walking uses the same swept movement with a slower, bounded response.
         public bool TryStroll(float x,float z,float speed,float acceleration,float deceleration)
         {
@@ -543,7 +582,7 @@ namespace Maskyr.Rules
             TraversalLink? best=null;float bestDistance=float.MaxValue;
             foreach(var link in map.LinksFrom(SurfaceId))
             {
-                if(link.Kind!=TraversalKind.Door||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
+                if(link.Kind!=TraversalKind.Door||link.IsWalkway||Math.Abs(link.Entry.Height-Position.Height)>.3f)continue;
                 float ex=link.Entry.X-Position.X,ez=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(ex*ex+ez*ez);
                 // Approach the sill directly before moving sideways to its balcony.
                 var aim=link.WindowExit&&link.WindowHang.HasValue?link.WindowHang.Value:link.Exit;
@@ -643,7 +682,7 @@ namespace Maskyr.Rules
             }
             path=points;cumulative=lengths;progress=0;duration=ticks;destination=link.To;
             activeKind=link.Kind;activeEntry=link.Entry;activeExit=link.Exit;activeOutward=link.Outward;
-            activeWindowExit=link.WindowExit;windowContinued=false;windowHoldTick=0;
+            activeWindowExit=link.WindowExit;windowContinued=false;windowHoldTick=0;activeWalkway=link.IsWalkway;
             if(activeWindowExit&&link.WindowHang.HasValue)
             {
                 int index=Array.FindIndex(points,p=>p.Equals(link.WindowHang.Value));

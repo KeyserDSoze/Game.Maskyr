@@ -14,8 +14,8 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),1093)
-        self.assertEqual(len(LAYOUT["links"]),1360)
+        self.assertEqual(len(LAYOUT["boxes"]),1082)
+        self.assertEqual(len(LAYOUT["links"]),1376)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
         self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),1)
         self.assertEqual(sum(b["kind"]=="palazzo" for b in LAYOUT["buildings"]),1)

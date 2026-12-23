@@ -305,6 +305,7 @@ namespace Maskyr.Rules
                 group++;
             }
         }
+        private static TraversalState Posture(Body b)=>b.Motion.CrossingWalkway?TraversalState.Grounded:b.Motion.State;
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
         private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Household==null));
         private bool SocialLine(int actor,int target)
@@ -661,7 +662,7 @@ namespace Maskyr.Rules
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
         }
         private IEnumerable<int> OrderedSlots(){for(int i=0;i<4;i++)yield return 1+(Tick+i)%4;}
-        bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&b.Motion.State==TraversalState.Grounded;
+        bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&Posture(b)==TraversalState.Grounded;
         bool IContextualCombatWorld.TrySelect(int entity,ContextAction action,out int target)
         {
             var b=bodies[entity];target=0;
@@ -671,7 +672,7 @@ namespace Maskyr.Rules
         }
         bool IContextualCombatWorld.CanResolve(int actor,int victim,ContextAction action)=>
             bodies.TryGetValue(actor,out var a)&&bodies.TryGetValue(victim,out var b)&&
-            a.Slot>0&&Live(a)&&Live(b)&&a.Motion.State==TraversalState.Grounded&&b.Motion.State==TraversalState.Grounded&&
+            a.Slot>0&&Live(a)&&Live(b)&&Posture(a)==TraversalState.Grounded&&Posture(b)==TraversalState.Grounded&&
             ContextualActionPolicy.ForMode(mode,match.IsHunter(a.Slot))==action&&
             SpatialContact.Choose(Figure(a),new[]{Figure(b)},world,victim)==victim;
         bool IContextualCombatWorld.Resolve(int actor,int victim,ContextAction action)
@@ -720,7 +721,7 @@ namespace Maskyr.Rules
             return best;
         }        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
             new VerticalPublicBody(b.Id,b.Appearance,b.Motion.Position,b.FacingX,b.FacingZ,b.Speed,b.Visible,
-                b.Motion.State,combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
+                Posture(b),combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
         private IEnumerable<(int id,int surface,SpatialPoint position)> PalaceStaff(Body visitor)
         {
             var p=visitor.Motion.Position;

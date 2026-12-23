@@ -164,7 +164,7 @@ private:
     FMaskyrPiazzaLife PiazzaLife;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     TMap<int32,int32> LastStairSpeech;
-    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false;TArray<FVector> JumpPath,StairPath;};
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false,bWalkway=false;TArray<FVector> JumpPath,StairPath;};
     TArray<FVerticalLink> VerticalLinks;
     struct FWindowVisual
     {

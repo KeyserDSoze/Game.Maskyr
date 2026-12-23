@@ -66,7 +66,9 @@ public sealed class VerticalDistrictCityTests
     public void BridgesJoinEqualHeightRoofsAndCanBeWalked()
     {
         var d=VerticalDistrict.CreateV3();
-        Assert.True(d.Bridges.Count>=8);
+        // A few landmarks to cross by, never a lattice over every street.
+        Assert.Equal(2,d.Bridges.Count);
+        Assert.All(d.Bridges,b=>Assert.DoesNotContain(d.Passages,p=>p.MinX<b.MaxX&&p.MaxX>b.MinX&&p.MinZ<b.MaxZ&&p.MaxZ>b.MinZ));
         foreach(var b in d.Bridges)
         {
             var from=d.Surfaces.Single(s=>s.Id==b.From);var to=d.Surfaces.Single(s=>s.Id==b.To);
@@ -75,15 +77,17 @@ public sealed class VerticalDistrictCityTests
             Assert.Contains(d.Links,l=>l.From==b.Surface&&l.To==b.To);
             var w=new SpatialBlockoutWorld(d);Assert.True(w.Register(1,enter.Entry));
             var body=new TraversalBody(1,d.Map,w,b.From,enter.Entry);
-            Assert.True(body.TryStart(enter.Id));
-            for(int i=0;i<enter.DurationTicks+2&&body.State==TraversalState.Traversing;i++)body.Step();
-            Assert.Equal(b.Surface,body.SurfaceId);
             float dx=b.AlongX?1:0,dz=b.AlongX?0:1;
-            float far=b.AlongX?b.MaxX:b.MaxZ;
-            for(int i=0;i<200;i++)body.TryDrive(dx,dz,false);
-            float at=b.AlongX?body.Position.X:body.Position.Z;
-            Assert.InRange(at,far-1.2f,far+.2f);
-            Assert.Equal(b.Height,body.Position.Height);
+            bool crossed=false;
+            for(int i=0;i<200&&body.SurfaceId!=b.To;i++)
+            {
+                Assert.True(body.TryDrive(dx,dz,false),$"bridge {b.Id} stopped the walker");
+                Assert.Equal(TraversalState.Grounded,body.State);
+                Assert.Equal(b.Height,body.Position.Height);
+                crossed|=body.SurfaceId==b.Surface;
+            }
+            Assert.True(crossed);
+            Assert.Equal(b.To,body.SurfaceId);
         }
     }
     [Fact]

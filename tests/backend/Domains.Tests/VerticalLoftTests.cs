@@ -99,21 +99,18 @@ public sealed class VerticalLoftTests
     public void CoveredPassagesJoinUpperFloorsAndAreCrossedByWalkingIntoThem()
     {
         var d=VerticalDistrict.CreateV3();
-        Assert.InRange(d.Passages.Count,4,6);
-        Assert.True(d.Passages.Count<d.Bridges.Count,"only some locations get a passage");
+        Assert.Single(d.Passages);
         foreach(var p in d.Passages)
         {
             var enter=d.Links.Single(l=>l.From==p.FromLoft&&l.To==p.Surface);
-            var leave=d.Links.Single(l=>l.From==p.Surface&&l.To==p.ToLoft);
             var body=Place(d,p.FromLoft,enter.Entry,out _);
             float dx=enter.Exit.X-enter.Entry.X,dz=enter.Exit.Z-enter.Entry.Z,len=MathF.Sqrt(dx*dx+dz*dz);
-            Assert.False(body.TryAutoDoor(-dx/len,-dz/len),"walking away does not cross");
-            Assert.True(body.TryAutoDoor(dx/len,dz/len),"walking into the opening crosses");
-            Run(body,enter.DurationTicks+2);
-            Assert.Equal(p.Surface,body.SurfaceId);
-            for(int i=0;i<10;i++)body.TryAutoDoor(dx/len,dz/len);
-            Run(body,leave.DurationTicks+2);
-            for(int i=0;i<150&&body.SurfaceId!=p.ToLoft;i++){if(body.State==TraversalState.Grounded&&!body.TryAutoDoor(dx/len,dz/len))body.TryDrive(dx/len,dz/len,false);Run(body,1);}
+            for(int i=0;i<200&&body.SurfaceId!=p.ToLoft;i++)
+            {
+                Assert.False(body.TryAutoDoor(dx/len,dz/len),"an open passage never takes over the walk");
+                Assert.True(body.TryDrive(dx/len,dz/len,false),"the passage stopped the walker");
+                Assert.Equal(TraversalState.Grounded,body.State);
+            }
             Assert.Equal(p.ToLoft,body.SurfaceId);
             Assert.Equal(p.Height,body.Position.Height);
         }

@@ -124,7 +124,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const FVector2D Candidate((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
             if(!Candidate.ContainsNaN()&&Candidate.SizeSquared()>.9&&Candidate.SizeSquared()<1.1)Outward=Candidate;
         }
-        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero(),Kind==TEXT("door")});
+        bool bWalkway=false;O->TryGetBoolField(TEXT("walkway"),bWalkway);
+        VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero(),Kind==TEXT("door"),bWalkway});
         if(Kind==TEXT("jump")||(bStairs&&Outward.IsNearlyZero()))
         {
             const TArray<TSharedPtr<FJsonValue>>* PathPoints=nullptr;
@@ -513,8 +514,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
             {
-                // Interior stairs are driven by ordinary movement on the server.
-                if(L.bStairs)continue;
+                // Interior stairs, level doorways and bridges are driven by ordinary movement on the server.
+                if(L.bStairs||L.bWalkway)continue;
                 const double D=FVector::Dist(Own->Position,L.Entry);
                 if(D>L.Radius)continue;
                 if(D<Nearest){Nearest=D;NearbyLink=L.Id;}
