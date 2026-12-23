@@ -303,7 +303,7 @@ namespace Maskyr.Rules
     // Not Chaos, never selected as fallback for an Unreal match.
     // A thin inclined slab follows the treads. The space below a flight remains
     // open, while its continuous top permits smooth travel across the risers.
-    internal readonly struct SolidStairFlight
+    internal sealed class SolidStairFlight
     {
         private readonly SpatialPoint start,rim;
         private readonly float dx,dz,length,halfWidth;

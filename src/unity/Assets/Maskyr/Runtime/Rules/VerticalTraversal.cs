@@ -107,7 +107,7 @@ namespace Maskyr.Rules
                 links.Add(link.Id,link);
             }
             stairFlights=links.Values.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
-                .Select(l=>new SolidStairFlight(l)).ToArray();
+                .Select(l=>new SolidStairFlight(l,Id==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
             // Reverse links share the identity of the ascending flight.
             var stairs=links.Values.Where(l=>l.IsStair).ToArray();
             foreach(var up in stairs.Where(l=>l.Exit.Height>l.Entry.Height))

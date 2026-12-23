@@ -173,3 +173,10 @@ are omitted around climb grips. A fixed minimum of 10,000 rejected the valid
 validator now compares facade counts and batches with the current layout
 and planner. After pulling the fix, run `scripts/start-maskyr.ps1 -RebuildGraphics`
 to regenerate the graphics and package.
+
+### Stair enclosure compilation
+
+The first enclosure build failed with CS1673 because a local function in a
+readonly struct accessed instance members. A third stair-flight construction
+site also lacked the enclosure argument. Keep shared flight geometry immutable
+and update all construction sites when changing its contract. See #258.
