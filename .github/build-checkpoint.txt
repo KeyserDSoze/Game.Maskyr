@@ -1,1 +1,1 @@
-#254 compile canonical district fixture
+#254 compile refreshed district contract
