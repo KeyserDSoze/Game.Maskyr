@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 import runpy
 
-VERSION=2
+VERSION=3
 STEPS=18
 flight=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))["flight"]
 
@@ -28,5 +28,11 @@ def plan(data):
                     [.035 if ux else 2.4,2.4 if ux else .035,.19])):
                 result.append({"name":f"Storey_{floor['surface']}_{i}_{feature}","surface":floor["surface"],
                     "feature":feature,"center":center,"size":size,"shape":"Cube",
-                    "tone":"Timber","rotation":[0,0,0],"collision":False})
+                    "tone":"Limestone" if floor["surface"]%3==0 else "Timber","rotation":[0,0,0],"collision":False})
+            if floor["surface"]%3==1:
+                result.append({"name":f"Storey_{floor['surface']}_{i}_runner","surface":floor["surface"],
+                    "feature":"stair-runner","center":[x,z,top+.006],
+                    "size":[step-.012 if ux else 1.05,1.05 if ux else step-.012,.012],
+                    "shape":"Cube","tone":"Terracotta" if floor["surface"]%2 else "Sage",
+                    "rotation":[0,0,0],"collision":False})
     return result

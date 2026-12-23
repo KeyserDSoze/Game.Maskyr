@@ -37,6 +37,7 @@ void AMaskyrPracticeView::LeaveTraining()
     FGuid Id;
     if(!bSoloTraining||TrainingLeaveRequest.IsValid()||!FMaskyrPracticeWire::Ticket(ResultKey)||
        !FGuid::ParseExact(ActiveMatch,EGuidFormats::DigitsWithHyphens,Id)||!Id.IsValid())return;
+    PreviousTrainingMatch=ActiveMatch;PreviousTrainingTicket=ResultKey;
     TrainingLeaveRequest=FHttpModule::Get().CreateRequest();
     TrainingLeaveRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session/")+Id.ToString(EGuidFormats::DigitsWithHyphens)+TEXT("/leave"));
     TrainingLeaveRequest->SetVerb(TEXT("POST"));
@@ -57,6 +58,8 @@ void AMaskyrPracticeView::OnTrainingLeave(FHttpRequestPtr Request,FHttpResponseP
     TrainingLeaveRequest.Reset();
     if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=204)
         UE_LOG(LogTemp,Warning,TEXT("Maskyr local training release did not complete"));
+    if(bSuccess&&Response.IsValid()&&Response->GetResponseCode()==204)
+    {PreviousTrainingMatch.Empty();PreviousTrainingTicket.Empty();}
     const bool bStart=bStartAfterLeave;bStartAfterLeave=false;
     if(bStart&&(bGameMenu||(bMenuMode&&bInMenu)))RequestTraining();
 }
@@ -199,6 +202,11 @@ void AMaskyrPracticeView::RequestTraining()
     TrainingRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session"));
     TrainingRequest->SetVerb(TEXT("POST"));TrainingRequest->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     TrainingRequest->SetHeader(TEXT("X-Maskyr-Local"),TEXT("1"));TrainingRequest->SetContentAsString(Body);TrainingRequest->SetTimeout(5);
+    if(!PreviousTrainingMatch.IsEmpty()&&FMaskyrPracticeWire::Ticket(PreviousTrainingTicket))
+    {
+        TrainingRequest->SetHeader(TEXT("X-Maskyr-Previous-Session"),PreviousTrainingMatch);
+        TrainingRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+PreviousTrainingTicket);
+    }
     TrainingRequest->OnProcessRequestComplete().BindUObject(this,&AMaskyrPracticeView::OnTrainingResponse);
     Status=L(TEXT("Preparing training..."),TEXT("Preparazione allenamento..."));
     if(!TrainingRequest->ProcessRequest()){CancelTraining();Status=L(TEXT("Start Docker services and retry"),TEXT("Avvia i servizi Docker e riprova"));}
@@ -215,7 +223,14 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
        !Root->TryGetStringField(TEXT("matchId"),Match)||!Root->TryGetStringField(TEXT("ticket"),Key)||
        !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch")||
        !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
-    {Status=L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));return;}
+    {
+        const int32 Code=Response.IsValid()?Response->GetResponseCode():0;
+        UE_LOG(LogTemp,Warning,TEXT("Maskyr training allocation failed (HTTP %d)"),Code);
+        Status=Code==409?L(TEXT("Previous test is still closing. Retry local test."),TEXT("Il test precedente si sta chiudendo. Riprova il test locale.")):
+            L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));
+        return;
+    }
+    PreviousTrainingMatch.Empty();PreviousTrainingTicket.Empty();
     // Every allocation starts with a fresh input and observation stream.
     CloseSocket();VerticalLatest.Reset();Latest.Reset();Visuals.Empty();
     HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=0;

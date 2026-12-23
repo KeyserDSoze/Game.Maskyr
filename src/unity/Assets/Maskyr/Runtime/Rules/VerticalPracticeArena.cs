@@ -55,7 +55,8 @@ namespace Maskyr.Rules
             public readonly SpatialSpawn Spawn;
             public TraversalBody Motion;
             public float FacingX,FacingZ=1,Speed,VelocityX,VelocityZ;
-            public int SocialAvoidSide,SocialAvoidUntil;
+            public int SocialAvoidSide,SocialAvoidUntil,YieldUntil;
+            public float YieldX,YieldZ;
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
@@ -73,15 +74,16 @@ namespace Maskyr.Rules
         private readonly Dictionary<(int,StairCueKind),int> lastStairCue=new();
         public StairCue[] PublicStairCues()=>stairCues.Values.Where(c=>c.Until>Tick&&bodies.TryGetValue(c.Entity,out var b)&&Live(b))
             .OrderBy(c=>c.Entity).ThenBy(c=>c.Kind).ToArray();
+        private readonly CrowdPassage crowdPassage=new();
+        private void Cue(int id,StairCueKind kind,int side,int duration,int cooldown)
+        {
+            var key=(id,kind);
+            if(cooldown>0&&lastStairCue.TryGetValue(key,out int last)&&Tick-last<cooldown)return;
+            stairCues[key]=new StairCue(id,kind,side,Tick+duration);lastStairCue[key]=Tick;
+        }
         private void UpdateStairCues(IReadOnlyList<StairTraveler> traffic)
         {
             foreach(var key in stairCues.Where(p=>p.Value.Until<=Tick).Select(p=>p.Key).ToArray())stairCues.Remove(key);
-            void Cue(int id,StairCueKind kind,int side,int duration,int cooldown)
-            {
-                var key=(id,kind);
-                if(cooldown>0&&lastStairCue.TryGetValue(key,out int last)&&Tick-last<cooldown)return;
-                stairCues[key]=new StairCue(id,kind,side,Tick+duration);lastStairCue[key]=Tick;
-            }
             foreach(var t in traffic)
             {
                 if(Math.Abs(t.Offset)>.15f)Cue(t.Id,StairCueKind.Lean,Math.Sign(t.Offset)*t.Direction,2,0);
@@ -100,6 +102,31 @@ namespace Maskyr.Rules
                         Cue(d.Id,StairCueKind.Request,1,55,120);
                 }
             }
+        }
+        private void UpdateCrowdPassage()
+        {
+            foreach(var slot in OrderedSlots())
+            {
+                var player=players[slot];var input=inputs[slot];
+                if(!Available(player)||Tick-input.Received>8||input.X*input.X+input.Z*input.Z<.01f)continue;
+                var p=player.Motion.Position;
+                foreach(var resident in civilianBodies)
+                {
+                    if(!Available(resident)||resident.Motion.SurfaceId!=player.Motion.SurfaceId)continue;
+                    var q=resident.Motion.Position;
+                    if(Math.Abs(q.Height-p.Height)>.1f)continue;
+                    int side=crowdPassage.Observe(player.Id,resident.Id,Tick,input.X,input.Z,q.X-p.X,q.Z-p.Z);
+                    if(side==0)continue;
+                    float length=(float)Math.Sqrt(input.X*input.X+input.Z*input.Z);
+                    // Move the resident along the open side with a small forward component.
+                    resident.YieldX=(-input.Z*side+.35f*input.X)/length;
+                    resident.YieldZ=(input.X*side+.35f*input.Z)/length;
+                    resident.YieldUntil=Tick+20;
+                    Cue(player.Id,StairCueKind.Brush,side,30,90);
+                    Cue(resident.Id,StairCueKind.Complaint,-side,55,120);
+                }
+            }
+            crowdPassage.Prune(Tick);
         }
         private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
         private IReadOnlyDictionary<int,SocialPresence> socialPresence=new Dictionary<int,SocialPresence>();
@@ -421,7 +448,7 @@ namespace Maskyr.Rules
             if(match.Round!=round||match.Finished)
             {
                 combat.ResetRound();
-                social.Reset();palaces.Reset();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
+                social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
@@ -441,6 +468,7 @@ namespace Maskyr.Rules
                     stairTraffic.Add(traveler);
             }
             UpdateStairCues(stairTraffic);
+            UpdateCrowdPassage();
             var stairDecisions=stairTraffic.ToDictionary(t=>t.Id,t=>StairTraffic.Decide(t,stairTraffic));
             foreach(var b in bodies.Values)
             {
@@ -450,7 +478,15 @@ namespace Maskyr.Rules
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
                     b.Motion.TryShiftStair(stairDecision.Offset);
-                if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
+                if(b.Slot==0&&b.YieldUntil>Tick&&b.Motion.State==TraversalState.Grounded)
+                {
+                    social.Remove(b.Id,Tick);
+                    b.Motion.Halt();
+                    // A wall or another person may block the preferred side.
+                    if(!b.Motion.TryWalk(b.YieldX*.7f,b.YieldZ*.7f,false)&&
+                       !b.Motion.TryWalk(-b.YieldX*.7f,-b.YieldZ*.7f,false))b.YieldUntil=0;
+                }
+                else if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Household!=null)b.Household.Step(b.Motion);
                 else if(b.Route!=null)b.Route.Step(b.Motion);

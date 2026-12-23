@@ -202,3 +202,16 @@ ticket to release an allocation.
 Run the focused traversal checkpoint and rebuild the native client before
 checking the scene in Unreal. Standing clearance is supported. A dedicated
 crouch control and animation remain to be implemented. See ADR 0135.
+
+## Interior and lighting revision 8
+
+The dressing pass places large framed paintings and textiles on supported
+interior wall faces, including shops, lofts, upper storeys and both palaces.
+Stair finishes alternate between timber and stone, with runners on selected
+flights. Selected stairs have side walls and a soffit. The shared traversal
+simulation also checks the enclosure volumes for district v3.
+
+Local lanterns use amber point lights with temperature mode disabled and
+a separately authored amber emissive material. Indoor grading reduces blue
+fill. These changes require regenerating graphics and rebuilding the native
+package. Visual review in Unreal remains necessary.

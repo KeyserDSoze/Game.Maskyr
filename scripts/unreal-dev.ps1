@@ -342,7 +342,13 @@ switch($Action){
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 7 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.roomOrnamentInstances -lt 100 -or
+               $e.roomOrnamentSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-room-ornaments.py')).Hash -or
+               $e.stairEnclosureInstances -lt 100 -or
+               $e.stairEnclosureSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-enclosures.py')).Hash){
+                throw 'Invalid room ornament or stair enclosure evidence'
+            }
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 8 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){

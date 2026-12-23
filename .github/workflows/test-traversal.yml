@@ -17,8 +17,15 @@ jobs:
       - name: Verify stair traversal and access
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release
-          --filter "FullyQualifiedName~VerticalStairWalkingTests|FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalDistrictRuntimeTests"
+          --filter "FullyQualifiedName~VerticalStairWalkingTests|FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalDistrictRuntimeTests|FullyQualifiedName~VerticalCrowdPassageTests"
       - name: Verify local session lifecycle
         run: >-
           dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release
           --filter "FullyQualifiedName~TrainingDirectoryTests|FullyQualifiedName~VerticalIntentWireTests"
+
+      - name: Verify district lighting and interiors
+        run: |
+          python3 scripts/test-district-lighting.py
+          python3 scripts/test-district-room-ornaments.py
+          python3 scripts/test-district-stair-enclosures.py
+          python3 scripts/test-district-stair-rails.py

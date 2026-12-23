@@ -141,6 +141,7 @@ private:
     FHttpRequestPtr TrainingRequest;
     FHttpRequestPtr TrainingLeaveRequest;
     bool bStartAfterLeave=false;
+    FString PreviousTrainingMatch,PreviousTrainingTicket;
     void LeaveTraining();
     void OnTrainingLeave(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void GameMenuTick();

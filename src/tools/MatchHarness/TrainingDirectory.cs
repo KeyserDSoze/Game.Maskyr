@@ -17,13 +17,17 @@ internal sealed class TrainingDirectory
     {
         if(completed!=null&&clock.GetElapsedTime(completedAt)>=TimeSpan.FromSeconds(60))completed=null;
     }
-    internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard")
+    internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard",Guid? previous=null,string? previousTicket=null)
     {
         if(palette is not (4 or 6 or 8)||VerticalAvatarCatalog.Resolve(8,"social-v2",character,null)<0||
            !TrainingBotPolicy.TryParse(difficulty,out var level))return null;
         lock(gate)
         {
             PruneCompleted();
+            // A retry can recover a lost leave response using the previous session's ticket.
+            // A late socket release remains scoped to the old match ID.
+            if(current is { } active&&previous==active.MatchId&&active.Cancel(previousTicket))
+                Release(active.MatchId);
             if(current!=null&&(connected||!AllocationExpired))return null;
             var id=Guid.NewGuid();var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level);

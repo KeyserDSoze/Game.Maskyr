@@ -6,6 +6,7 @@
 #include "HAL/PlatformTime.h"
 #include "MaskyrArtStudy.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Internationalization/Internationalization.h"
 #include "Internationalization/Culture.h"
 
@@ -270,7 +271,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         }
         DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
         DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
-        if(View->ClientOptions().bHints)
+        if(View->ClientOptions().bHints&&PlayerOwner->IsInputKeyDown(EKeys::F1))
         {
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);

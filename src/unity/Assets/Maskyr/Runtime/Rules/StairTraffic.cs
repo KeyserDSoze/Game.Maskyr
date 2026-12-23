@@ -59,3 +59,38 @@ namespace Maskyr.Rules
         }
     }
 }
+
+namespace Maskyr.Rules
+{
+    public static class StairEnclosure
+    {
+        public static bool Closed(int destination)=>destination>0&&destination%3==0;
+    }
+
+    // Tracks continuous forward pressure without treating a passing contact as a shove.
+    public sealed class CrowdPassage
+    {
+        private readonly Dictionary<(int,int),(int Tick,int Count)> contacts=new();
+        public int Observe(int player,int resident,int tick,float x,float z,float dx,float dz)
+        {
+            float length=(float)Math.Sqrt(x*x+z*z);
+            float distance=(float)Math.Sqrt(dx*dx+dz*dz);
+            var key=(player,resident);
+            if(length<.1f||distance<.001f||distance>1.08f||
+               (x*dx+z*dz)/(length*distance)<.7f)
+            {contacts.Remove(key);return 0;}
+            int count=contacts.TryGetValue(key,out var last)&&last.Tick==tick-1?last.Count+1:1;
+            contacts[key]=(tick,count);
+            if(count<8)return 0;
+            float cross=x*dz-z*dx;
+            return Math.Abs(cross)>.12f?Math.Sign(cross):((player^resident)&1)==0?1:-1;
+        }
+        public void Prune(int tick)
+        {
+            var stale=new List<(int,int)>();
+            foreach(var pair in contacts)if(pair.Value.Tick<tick-1)stale.Add(pair.Key);
+            foreach(var key in stale)contacts.Remove(key);
+        }
+        public void Clear()=>contacts.Clear();
+    }
+}

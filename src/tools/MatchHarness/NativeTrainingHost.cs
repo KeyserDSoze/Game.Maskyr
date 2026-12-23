@@ -42,7 +42,10 @@ internal static class NativeTrainingHost
             {
                 var request=await JsonSerializer.DeserializeAsync<Request>(context.Request.Body,SoloTrainingHost.Wire,context.RequestAborted);
                 if(request is null||request.Character is null)return Results.BadRequest();
-                var result=directory.Create(request.Character,request.Palette,request.Difficulty);
+                Guid? previous=Guid.TryParseExact(context.Request.Headers["X-Maskyr-Previous-Session"].ToString(),"D",out var prior)?prior:null;
+                var auth=context.Request.Headers.Authorization.ToString();
+                string? previousTicket=auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:null;
+                var result=directory.Create(request.Character,request.Palette,request.Difficulty,previous,previousTicket);
                 return result is null?Results.Conflict():Results.Ok(result);
             }
             catch(JsonException){return Results.BadRequest();}

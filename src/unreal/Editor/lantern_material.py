@@ -6,7 +6,7 @@ def ensure():
     tools=unreal.AssetToolsHelpers.get_asset_tools()
     edit=unreal.MaterialEditingLibrary
     folder="/Game/Generated/Materials"
-    name="M_DistrictLantern1"
+    name="M_DistrictLantern2"
     material=unreal.load_asset(folder+"/"+name)
     if material:
         if not isinstance(material,unreal.Material):raise RuntimeError("Invalid lantern material")
@@ -30,8 +30,11 @@ def ensure():
     strength=node(unreal.MaterialExpressionScalarParameter,-600,400)
     strength.set_editor_property("parameter_name","GlowStrength")
     strength.set_editor_property("default_value",2.5)
+    # The flame has an explicit amber emission independent of the surface tint.
+    flame=node(unreal.MaterialExpressionConstant3Vector,-600,600)
+    flame.set_editor_property("constant",unreal.LinearColor(.90,.30,.045,1))
     glow=node(unreal.MaterialExpressionMultiply,-250,350)
-    if not edit.connect_material_expressions(color,"",glow,"A") or not edit.connect_material_expressions(strength,"",glow,"B"):
+    if not edit.connect_material_expressions(flame,"",glow,"A") or not edit.connect_material_expressions(strength,"",glow,"B"):
         raise RuntimeError("Lantern glow connection failed")
     output(glow,unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     edit.recompile_material(material)

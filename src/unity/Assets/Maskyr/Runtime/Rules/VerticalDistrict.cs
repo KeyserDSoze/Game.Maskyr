@@ -307,11 +307,12 @@ namespace Maskyr.Rules
     {
         private readonly SpatialPoint start,rim;
         private readonly float dx,dz,length,halfWidth;
+        private readonly bool enclosed;
         private const float TreadTolerance=.18f,SlabThickness=.20f;
         public readonly TraversalLink Link;
-        public SolidStairFlight(TraversalLink up)
+        public SolidStairFlight(TraversalLink up,bool enclosed)
         {
-            Link=up;
+            Link=up;this.enclosed=enclosed;
             var path=up.PathFrom(up.Entry);
             int rise=1;
             while(rise<path.Length&&path[rise].Height<=path[rise-1].Height+.001f)rise++;
@@ -345,8 +346,33 @@ namespace Maskyr.Rules
             if(along<0||along>length||Math.Abs(Side(p))>halfWidth-SpatialBlockoutWorld.Radius)return false;
             landing=new SpatialPoint(p.X,p.Z,Top(along));return true;
         }
+        private bool EnclosureBlocks(SpatialPoint a,SpatialPoint b)
+        {
+            if(!enclosed)return false;
+            float radius=SpatialBlockoutWorld.Radius;
+            bool Intersects(float sideMin,float sideMax,float gapMin,float gapMax)
+            {
+                float lo=0,hi=1;
+                bool Clip(float from,float to,float min,float max)
+                {
+                    float d=to-from;
+                    if(Math.Abs(d)<.000001f)return from>=min&&from<=max;
+                    float t=(min-from)/d,u=(max-from)/d;
+                    if(t>u){float swap=t;t=u;u=swap;}
+                    lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
+                }
+                float aa=Along(a),ab=Along(b),rise=rim.Height-start.Height;
+                return Clip(aa,ab,-radius,length+radius)&&Clip(Side(a),Side(b),sideMin,sideMax)&&
+                    Clip(a.Height-(start.Height+rise*aa/length),b.Height-(start.Height+rise*ab/length),gapMin,gapMax);
+            }
+            float low=-SpatialBlockoutWorld.Height-.15f,high=2.5f;
+            return Intersects(1.25f-radius,1.35f+radius,low,high)||
+                Intersects(-1.35f-radius,-1.25f+radius,low,high)||
+                Intersects(-1.35f-radius,1.35f+radius,2.42f-SpatialBlockoutWorld.Height,2.54f);
+        }
         public bool Blocks(SpatialPoint a,SpatialPoint b)
         {
+            if(EnclosureBlocks(a,b))return true;
             float lo=0,hi=1;
             bool Clip(float from,float to,float min,float max)
             {
@@ -379,7 +405,7 @@ namespace Maskyr.Rules
         {
             this.inner=inner;
             flights=district.Links.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
-                .Select(l=>new SolidStairFlight(l)).ToArray();
+                .Select(l=>new SolidStairFlight(l,district.MapId==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
         }
         public bool Register(int entity,SpatialPoint p)=>!flights.Any(f=>f.Blocks(p,p))&&inner.Register(entity,p);
         public bool TryPlace(int entity,SpatialPoint p)=>!flights.Any(f=>f.Blocks(p,p))&&inner.TryPlace(entity,p);
@@ -401,7 +427,7 @@ namespace Maskyr.Rules
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             solidStairs=district.Links.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
-                .Select(l=>new SolidStairFlight(l)).ToArray();
+                .Select(l=>new SolidStairFlight(l,district.MapId==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
         }
         internal static bool Segment(SpatialPoint a,SpatialPoint b,SpatialBox box,float radius,float height)
         {

@@ -234,7 +234,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     FMaskyrVerticalObservation Frame;
     if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame,bSocialCatalog?8:4))
     {UE_LOG(LogTemp,Warning,TEXT("Maskyr vertical frame rejected (highest sent %d, previous tick %d)"),
-        HighestSent,VerticalLatest.IsSet()?VerticalLatest->Tick:-1);Fail();return;}
+        HighestSent,VerticalLatest.IsSet()?VerticalLatest->Tick:-1);
+        Fail();Status=LocalV(TEXT("Training data rejected. Check client and service versions."),TEXT("Dati del test rifiutati. Controlla le versioni del client e del servizio."));return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
     if(IsValid(Audio)&&Frame.State==TEXT("running")&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running"))
@@ -602,12 +603,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             V->GestureBlend=FMath::Lerp(V->GestureBlend,Gesture,
                 static_cast<float>(MaskyrPresentationMath::DampingAlpha(18.,Dt)));
             const FMaskyrStairCue* Brush=nullptr;
-            int32 LeanSide=0;
+            int32 LeanSide=0;bool bComplaint=false;
             if(Running)
                 for(const auto& Cue:VerticalLatest->StairCues)if(Cue.Id==B.Id)
                 {
                     if(Cue.Kind==TEXT("brush"))Brush=&Cue;
                     if(Cue.Kind==TEXT("lean"))LeanSide=Cue.Side;
+                    if(Cue.Kind==TEXT("complaint"))bComplaint=true;
                     if((Cue.Kind==TEXT("request")||Cue.Kind==TEXT("complaint"))&&
                        LastStairSpeech.FindRef(Cue.Id)!=Cue.Until&&FVector::DistSquared(Origin,V->Position)<600.*600.)
                     {
@@ -621,8 +623,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Pose.GestureArm=-28*FMath::Abs(V->GestureBlend);
                 Pose.GestureElbow=22*FMath::Abs(V->GestureBlend);
             }
-            const float HandGesture=Brush?Brush->Side*2.f:V->GestureBlend;
+            const float HandGesture=Brush?Brush->Side*2.f:bComplaint?1.1f:V->GestureBlend;
             if(Brush){Pose.GestureSide=Brush->Side;Pose.GestureArm=-65;Pose.GestureElbow=18;}
+            else if(bComplaint){Pose.GestureSide=1;Pose.GestureArm=-38;Pose.GestureElbow=32;}
             if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump)
             {Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&(B.Motion==TEXT("airborne")||V->bRouteJump)){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}

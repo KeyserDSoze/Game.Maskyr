@@ -1,7 +1,7 @@
 """Visual timber flights inside the authored loft stair wells."""
 import math
 
-VERSION=1
+VERSION=2
 STEPS=18
 WIDTH=2.4
 
@@ -32,9 +32,13 @@ def plan(data):
             x,z=a[0]+dx*t,a[1]+dz*t
             top=rise*(i+1)/STEPS
             sx,sz=footprint(run,WIDTH)
-            emit(f'{i}_tread','tread',(x,z,top-.035),(sx,sz,.07))
+            emit(f'{i}_tread','tread',(x,z,top-.035),(sx,sz,.07),'Limestone' if loft['surface']%3==0 else 'Timber')
             sx,sz=footprint(.035,WIDTH)
-            emit(f'{i}_riser','riser',(x-ux*run/2,z-uz*run/2,top-.14),(sx,sz,.19))
+            emit(f'{i}_riser','riser',(x-ux*run/2,z-uz*run/2,top-.14),(sx,sz,.19),
+                 'Sandstone' if loft['surface']%3==0 else 'Timber')
+            if loft['surface']%3==1:
+                sx,sz=footprint(run-.012,1.05)
+                emit(f'{i}_runner','runner',(x,z,top+.006),(sx,sz,.012),'Terracotta' if loft['surface']%2 else 'Sage')
         # Bridge the final tread to the slab at the far end of the well.
         sx,sz=footprint(1.0,WIDTH)
         emit('landing','landing',(b[0]+ux*.5,b[1]+uz*.5,rise-.015),(sx,sz,.08))

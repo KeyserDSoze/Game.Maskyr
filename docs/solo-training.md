@@ -62,3 +62,19 @@ The preferred playable client is now the native main menu in the Windows package
 
 ## Difficulty and reproducible telemetry
 The standalone/browser diagnostic retains the original Standard policy. The native local allocation accepts Beginner/Standard/Expert and pins the policy for the session. Expert probes authored public climb and descent links without privileged target IDs or physics bypass. Run the nine-case benchmark as documented in [native training review](native-training-review.md). More deliberate behavior and parry timing are not evidence of human difficulty calibration; CPU reference and native physics are distinct.
+
+## Returning to the local test
+
+Escape returns to the menu. The client releases the local session and can
+recover an interrupted release with the previous session's ticket when
+starting again. Tickets are scoped to one session. A late socket close cannot
+release a newer session. Connection, admission, and frame rejection now have
+separate messages in the native client. Check the client log and the training
+service logs if the problem persists.
+
+The control legend is available while holding F1 when the legend option is
+enabled. Contextual prompts remain visible when an action is available.
+
+Sustained forward pressure on a resident triggers a short, collision-checked
+sidestep and a complaint. Residents do not move through walls or other bodies
+to make space.

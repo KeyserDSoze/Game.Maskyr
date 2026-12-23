@@ -457,9 +457,19 @@ void AMaskyrPracticeView::OnConnected()
     Ticket.Empty();
 }
 void AMaskyrPracticeView::OnError(const FString& Error)
-{check(IsInGameThread());UE_LOG(LogTemp,Warning,TEXT("Maskyr WebSocket connection failed"));if(!bTerminal)TransportLost();}
+{
+    check(IsInGameThread());
+    UE_LOG(LogTemp,Warning,TEXT("Maskyr WebSocket connection failed"));
+    if(!bTerminal){TransportLost();if(bFailed)Status=Local(TEXT("Local connection failed. Check the training service."),TEXT("Connessione locale fallita. Controlla il servizio di allenamento."));}
+}
 void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
-{check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);if(!bTerminal)TransportLost();}
+{check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);if(!bTerminal)
+    {
+        TransportLost();
+        if(bFailed)Status=Code==1008?Local(TEXT("Training admission rejected. Return to the menu and retry."),TEXT("Accesso al test rifiutato. Torna al menu e riprova.")):
+            Local(TEXT("Training connection closed. Return to the menu and retry."),TEXT("Connessione al test chiusa. Torna al menu e riprova."));
+    }
+}
 void AMaskyrPracticeView::Fail()
 {
     LeaveTraining();ResetTrainingResult();CancelReady();CancelMenu();Feedback.Reset();bResumePending=bResuming=false;bFailed=true;Ticket.Empty();PendingAbility=0;bPendingStrike=false;
@@ -744,7 +754,7 @@ namespace
     TAutoConsoleVariable<float> CVarIndoorMin(TEXT("maskyr.IndoorMinBrightness"),1.2f,TEXT("Auto exposure minimum brightness under cover."));
     TAutoConsoleVariable<float> CVarIndoorMax(TEXT("maskyr.IndoorMaxBrightness"),2.5f,TEXT("Auto exposure maximum brightness under cover."));
     TAutoConsoleVariable<float> CVarIndoorGreen(TEXT("maskyr.IndoorGainGreen"),.98f,TEXT("Colour gain of green under cover."));
-    TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.94f,TEXT("Colour gain of blue under cover."));
+    TAutoConsoleVariable<float> CVarIndoorBlue(TEXT("maskyr.IndoorGainBlue"),.82f,TEXT("Colour gain of blue under cover."));
 }
 // Adapt gently under cover while preserving detail and neutral daylight colors.
 void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)

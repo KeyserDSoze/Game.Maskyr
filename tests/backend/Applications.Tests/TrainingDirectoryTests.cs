@@ -25,6 +25,20 @@ public sealed class TrainingDirectoryTests
     }
 
     [Fact]
+    public void RestartCanReplaceOnlyItsOwnUnreleasedSession()
+    {
+        var directory=new TrainingDirectory();
+        var first=directory.Create("merchant",8)!;
+        Assert.Null(directory.Create("noble",6,"standard",first.MatchId,new string('0',64)));
+        Assert.Null(directory.Create("noble",6,"standard",Guid.NewGuid(),first.Ticket));
+        var second=directory.Create("noble",6,"standard",first.MatchId,first.Ticket);
+        Assert.NotNull(second);
+        Assert.NotEqual(first.MatchId,second!.MatchId);
+        directory.Release(first.MatchId);
+        Assert.True(directory.TryClaim(second.MatchId,second.Ticket,"noble",out _));
+    }
+
+    [Fact]
     public void AllocationIsBoundedAndReleasesOnlyTheMatchingSession()
     {
         var directory=new TrainingDirectory();

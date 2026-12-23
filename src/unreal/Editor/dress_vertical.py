@@ -28,6 +28,10 @@ shops=runpy.run_path(str(shop_source))
 furniture_source=root/"scripts/district-storey-furniture.py"
 stair_path_source=root/"scripts/district-stair-paths.py"
 storey_furniture=runpy.run_path(str(furniture_source))
+ornament_source=root/"scripts/district-room-ornaments.py"
+ornaments=runpy.run_path(str(ornament_source))
+enclosure_source=root/"scripts/district-stair-enclosures.py"
+enclosures=runpy.run_path(str(enclosure_source))
 rail_source=root/"scripts/district-stair-rails.py"
 rails=runpy.run_path(str(rail_source))
 upper_source=root/"scripts/district-upper-interiors.py"
@@ -68,6 +72,8 @@ interior_stair_parts=interior_stairs["plan"](data)
 furniture_parts=storey_furniture["plan"](data)
 shop_parts=shops["plan"](data)
 rail_parts=rails["plan"](data)
+ornament_parts=ornaments["plan"](data)
+enclosure_parts=enclosures["plan"](data)
 upper_parts=upper["plan"](data)+upper["fixtures"](data)
 ground_parts=ground["plan"](data)
 upper_lamps=upper["lanterns"](data)
@@ -319,6 +325,7 @@ for p in light_parts:
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
     if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
+    component.set_editor_property("use_temperature",False)
     component.set_editor_property("use_inverse_squared_falloff",True)
     component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
@@ -338,6 +345,7 @@ for p in parts:
     component=light.get_component_by_class(unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
     if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
+    component.set_editor_property("use_temperature",False)
     component.set_editor_property("use_inverse_squared_falloff",True)
     component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
     component.set_editor_property("intensity",preset["intensity"])
@@ -383,7 +391,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -433,6 +441,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "shopInteriorSourceSha256":hashlib.sha256(shop_source.read_bytes()).hexdigest(),"shopInteriorInstances":len(shop_parts),
     "storeyFurnitureSourceSha256":hashlib.sha256(furniture_source.read_bytes()).hexdigest(),"storeyFurnitureInstances":len(furniture_parts),
     "stairPathSourceSha256":hashlib.sha256(stair_path_source.read_bytes()).hexdigest(),
+    "roomOrnamentSourceSha256":hashlib.sha256(ornament_source.read_bytes()).hexdigest(),"roomOrnamentInstances":len(ornament_parts),
+    "stairEnclosureSourceSha256":hashlib.sha256(enclosure_source.read_bytes()).hexdigest(),"stairEnclosureInstances":len(enclosure_parts),
     "stairRailSourceSha256":hashlib.sha256(rail_source.read_bytes()).hexdigest(),"stairRailInstances":len(rail_parts),
     "planterReliefInstances":len(planter_relief_parts),
     "upperInteriorSourceSha256":hashlib.sha256(upper_source.read_bytes()).hexdigest(),
