@@ -95,14 +95,15 @@ public sealed class VerticalDistrictV3Tests
         for(int i=0;i<900;i++)a.Step();
         var after=a.PublicSnapshot().ToDictionary(b=>b.EntityId,b=>b.Position);
         int still=0;
-        foreach(var k in r.Keepers)
+        // Shopkeepers also work inside their shop: see VerticalActivityTests.
+        foreach(var k in r.Keepers.Where(k=>k.StallId>0))
         {
             var origin=r.Civilians[k.Ordinal];
             var body=a.PublicSnapshot().Single(b=>b.Position.Distance(origin)<.01f);
             Assert.True(body.FacingX==k.FacingX&&body.FacingZ==k.FacingZ,"keeper keeps facing its customers");
             still++;
         }
-        Assert.Equal(r.Keepers.Length,still);
+        Assert.Equal(4,still);
         Assert.True(before.Count==after.Count);
     }
     [Fact]

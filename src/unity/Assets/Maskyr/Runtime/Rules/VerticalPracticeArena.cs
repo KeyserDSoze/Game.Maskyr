@@ -61,12 +61,12 @@ namespace Maskyr.Rules
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
-            public VerticalPalaceRoutine? Household;
+            public VerticalRoundsRoutine? Rounds;
             public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
             public SpatialPoint SocialDestination;
             public int SocialWaypoint,SocialPlannedAt;
             public bool SocialMotion;
-            public bool Keeper,Scene;
+            public bool Keeper,Scene,Staff;
             public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
@@ -266,8 +266,8 @@ namespace Maskyr.Rules
                     if(home.Id>0)
                     {
                         bool noble=home.NobleOrdinal==ordinal;
-                        body.Household=new VerticalPalaceRoutine(district,home,noble);
-                        body.Scene=true;
+                        body.Rounds=new VerticalRoundsRoutine(district,home,noble);
+                        body.Scene=body.Staff=true;
                         if(!noble)
                         {
                             palaces.RegisterSteward(home.Id,id);
@@ -277,8 +277,11 @@ namespace Maskyr.Rules
                     }
                     else if(palaces.Palaces.Count>0&&rounds.Stops!=null)
                     {
-                        body.Household=new VerticalPalaceRoutine(district,rounds);body.Scene=true;
+                        body.Rounds=VerticalRoundsRoutine.Servant(district,rounds,spawn.Surface,spawn.Position);
+                        body.Scene=body.Staff=true;
                     }
+                    else if(body.Keeper&&VerticalRoundsRoutine.Shop(district,ordinal,spawn.Position,body.SpawnFx,body.SpawnFz) is {} shop)
+                        body.Rounds=shop;
                     else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
                 }
                 bodies.Add(body.Id,body);
@@ -295,7 +298,7 @@ namespace Maskyr.Rules
             int group=0;
             foreach(var ordinals in district.Roster.Groups)
             {
-                var members=ordinals.Select(i=>civilianBodies[i]).Where(b=>b.Household==null).ToArray();
+                var members=ordinals.Select(i=>civilianBodies[i]).Where(b=>b.Rounds==null).ToArray();
                 if(members.Length>=2&&members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
                 {
                     var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
@@ -307,7 +310,7 @@ namespace Maskyr.Rules
         }
         private static TraversalState Posture(Body b)=>b.Motion.CrossingWalkway?TraversalState.Grounded:b.Motion.State;
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Household==null));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Rounds==null));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -486,7 +489,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,b.Spawn.Surface,b.Spawn.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Household?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -551,7 +554,7 @@ namespace Maskyr.Rules
                 }
                 else if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
-                else if(b.Household!=null)b.Household.Step(b.Motion);
+                else if(b.Rounds!=null)b.Rounds.Step(b.Motion);
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {
@@ -627,12 +630,13 @@ namespace Maskyr.Rules
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
-                if(length<=.00001f&&b.Household!=null)
+                if(length<=.00001f&&b.Rounds!=null)
                 {
-                    var look=b.Household.Attention(b.Motion);
+                    var look=b.Rounds.Attention(b.Motion);
                     float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);
                     if(ll>.01f){b.FacingX=lx/ll;b.FacingZ=lz/ll;}
                 }
+                if(length<=.00001f&&!social.Contains(b.Id)&&b.Route?.Attention is SpatialPoint piece)Face(b,piece);
                 if(length>.00001f&&!b.Motion.OnStair)
                 {
                     // A step around an obstacle keeps the body looking where it is going.
@@ -725,7 +729,7 @@ namespace Maskyr.Rules
         private IEnumerable<(int id,int surface,SpatialPoint position)> PalaceStaff(Body visitor)
         {
             var p=visitor.Motion.Position;
-            foreach(var staff in civilianBodies.Where(b=>b.Household!=null&&Available(b)))
+            foreach(var staff in civilianBodies.Where(b=>b.Staff&&Available(b)))
             {
                 var q=staff.Motion.Position;
                 if(p.Distance(q)>VerticalPalaceHouseholds.RequestRange)continue;

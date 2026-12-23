@@ -11,11 +11,15 @@ class RenaissanceCharacterTests(unittest.TestCase):
     def test_plan_is_valid_and_keeps_the_client_contract(self):
         self.assertTrue(S["validate"]())
         self.assertEqual(S["NAMES"],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
-        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk"])
+        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink"])
 
     def test_the_jump_is_a_persons_jump(self):
         self.assertEqual([S["CLIPS"][c] for c in ("jump_start","jump","land")],
             [("UAL1","Jump_Start"),("UAL1","Jump_Loop"),("UAL1","Jump_Land")])
+
+    def test_furniture_is_used_with_matching_motions(self):
+        self.assertEqual([S["CLIPS"][c] for c in ("work","browse","kneel","drink")],
+            [("UAL1","PickUp_Table"),("UAL1","Interact"),("UAL1","Fixing_Kneeling"),("UAL2","Consume")])
 
     def test_every_identity_looks_different_without_a_role_marker(self):
         looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"]}

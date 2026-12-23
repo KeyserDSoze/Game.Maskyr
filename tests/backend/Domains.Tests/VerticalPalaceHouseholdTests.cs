@@ -164,7 +164,7 @@ public sealed class VerticalPalaceHouseholdTests
         var world=new SpatialBlockoutWorld(d);
         Assert.True(world.Register(1,start));
         var body=new TraversalBody(1,d.Map,world,home.Upper,start);
-        var routine=new VerticalPalaceRoutine(d,home,true);
+        var routine=new VerticalRoundsRoutine(d,home,true);
         bool moved=false;
         for(int i=0;i<600;i++)
         {

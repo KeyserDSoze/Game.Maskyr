@@ -7,7 +7,7 @@ from pathlib import Path
 
 VERSION=1
 PACK="GeneratedRenaissanceV1"
-# The fifteen client clips as the previous pack, each backed by one Quaternius action.
+# The client clips, each backed by one Quaternius action.
 CLIPS={
     "idle":("UAL1","Idle_Loop"),
     "walk":("UAL1","Walk_Loop"),
@@ -26,6 +26,11 @@ CLIPS={
     "stun":("UAL2","Hit_Knockback"),
     "talk_idle":("UAL1","Idle_Talking_Loop"),
     "talk_walk":("UAL1","Walk_Formal_Loop"),
+    # Using the furniture a figure stands at.
+    "work":("UAL1","PickUp_Table"),
+    "browse":("UAL1","Interact"),
+    "kneel":("UAL1","Fixing_Kneeling"),
+    "drink":("UAL2","Consume"),
 }
 # Bones whose base-body skin is hidden under each outfit part to avoid skin poking through cloth.
 COVERED={
@@ -121,5 +126,5 @@ def validate():
             raise ValueError("Invalid identity: "+i["name"])
         if i["outfit"] not in ("Peasant","Ranger") or "Body" not in i["parts"] or "Legs" not in i["parts"]:
             raise ValueError("Incomplete outfit: "+i["name"])
-    if len(CLIPS)!=15:raise ValueError("Fifteen clips required")
+    if len(CLIPS)!=19:raise ValueError("Nineteen clips required")
     return True

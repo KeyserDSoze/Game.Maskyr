@@ -2,7 +2,7 @@
 #include "CoreMinimal.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -152,6 +152,8 @@ public:
         if(To==C::Hit||To==C::Stun)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
         if(To==C::Down)return .15f;
+        // Getting down to the floor and up again takes longer than changing gait.
+        if(From==C::Kneel||To==C::Kneel)return .45f;
         if(From==C::JumpStart&&To==C::Jump)return .22f;
         if(To==C::Jump||To==C::JumpStart||To==C::Climb)return .1f;
         if(To==C::Land)return .06f;

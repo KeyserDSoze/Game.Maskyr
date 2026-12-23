@@ -1,4 +1,5 @@
 #pragma once
+#include "MaskyrActivity.h"
 #include "MaskyrCombatFx.h"
 #include "MaskyrMovables.h"
 #include "CoreMinimal.h"
@@ -97,6 +98,9 @@ private:
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
         double GhostUntil=0,ImpactAt=-1;
         float YawRate=0,HeadYaw=0,FallSpeed=0;
+        // Furniture this body stands at, and since when.
+        MaskyrActivity::Kind Activity=MaskyrActivity::Kind::None;
+        double ActivitySince=0;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -191,6 +195,8 @@ private:
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;
+    struct FActivitySpot{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;MaskyrActivity::Kind Use=MaskyrActivity::Kind::None;};
+    TArray<FActivitySpot> ActivitySpots;
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;

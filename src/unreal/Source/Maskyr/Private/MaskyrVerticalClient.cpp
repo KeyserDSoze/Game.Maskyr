@@ -56,6 +56,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
        !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
        !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>16384)return false;
     KeeperPosts.Reset();
+    ActivitySpots.Reset();
     ClimbHolds.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Holds=nullptr;
     if(Root->TryGetArrayField(TEXT("handholds"),Holds)&&Holds)
@@ -90,6 +91,30 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                !Item->AsObject()->TryGetNumberField(TEXT("z"),Z)||!FMath::IsFinite(X)||!FMath::IsFinite(Z)||
                FMath::Abs(X)>60||FMath::Abs(Z)>50)return false;
             KeeperPosts.Add(FVector2D(X,Z));
+        }
+    }
+    const TArray<TSharedPtr<FJsonValue>>* Spots=nullptr;
+    if(Root->TryGetArrayField(TEXT("activities"),Spots)&&Spots)
+    {
+        if(Spots->Num()>1024)return false;
+        for(const auto& Item:*Spots)
+        {
+            double X=0,Y=0,Z=0;FString Use;
+            const TArray<TSharedPtr<FJsonValue>>* Face=nullptr;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||
+               !Item->AsObject()->TryGetNumberField(TEXT("x"),X)||
+               !Item->AsObject()->TryGetNumberField(TEXT("z"),Y)||
+               !Item->AsObject()->TryGetNumberField(TEXT("height"),Z)||
+               !Item->AsObject()->TryGetStringField(TEXT("kind"),Use)||
+               !Item->AsObject()->TryGetArrayField(TEXT("face"),Face)||!Face||Face->Num()!=2||
+               !(*Face)[0].IsValid()||!(*Face)[1].IsValid()||
+               (*Face)[0]->Type!=EJson::Number||(*Face)[1]->Type!=EJson::Number)return false;
+            const FVector2D Toward((*Face)[0]->AsNumber(),(*Face)[1]->AsNumber());
+            const auto Kind=Use==TEXT("work")?MaskyrActivity::Kind::Work:Use==TEXT("browse")?MaskyrActivity::Kind::Browse:
+                Use==TEXT("kneel")?MaskyrActivity::Kind::Kneel:Use==TEXT("drink")?MaskyrActivity::Kind::Drink:MaskyrActivity::Kind::None;
+            if(Kind==MaskyrActivity::Kind::None||Toward.ContainsNaN()||!FMath::IsFinite(X)||!FMath::IsFinite(Y)||
+               !FMath::IsFinite(Z)||FMath::Abs(X)>60||FMath::Abs(Y)>50||Z< -2||Z>20)return false;
+            ActivitySpots.Add({FVector(X,Y,Z),Toward,Kind});
         }
     }
     TSet<int32> Ids;
@@ -387,6 +412,12 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
+            auto Use=MaskyrActivity::Kind::None;
+            if(Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B))
+                for(const auto& Spot:ActivitySpots)
+                    if(MaskyrActivity::AtSpot(B.Position.X-Spot.Stand.X,B.Position.Y-Spot.Stand.Y,B.Position.Z-Spot.Stand.Z,
+                        B.Facing.X,B.Facing.Y,Spot.Face.X,Spot.Face.Y,B.Speed)){Use=Spot.Use;break;}
+            if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
             if(Snap){V.WallFacing.Reset();V.HandLatches[0].Reset();V.HandLatches[1].Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
@@ -700,7 +731,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 for(const auto& Candidate:VerticalLatest->Bodies)
                     if(AudienceSpeakers.Contains(Candidate.Id)&&FMaskyrAudiencePresentation::Listens(B,Candidate))
                     {Listening=true;break;}
-            const bool Social=Running&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
+            // A moment to settle before the hands start on the furniture.
+            const double Held=Now-V->ActivitySince-.25;
+            const bool Busy=Running&&V->Activity!=MaskyrActivity::Kind::None&&Held>0.&&!Speaker;
+            const bool Social=Running&&!Busy&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
             const float SocialAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(4.,Dt));
             V->SocialBlend=FMath::Lerp(V->SocialBlend,Social?1.f:0.f,SocialAlpha);
             const double Activity=Speaker?1.:(V->bConversing&&!V->bWorking?.72:0.);
@@ -907,7 +941,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f,
+                    Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }

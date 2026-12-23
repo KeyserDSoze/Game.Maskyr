@@ -96,8 +96,10 @@ class StoreyTests(unittest.TestCase):
         for key in ("surfaces","links","windows"):
             compare(self.layout[key],exported[key][:len(self.layout[key])],"district."+key)
         for key,value in self.layout.items():
-            if key not in ("boxes","surfaces","links","windows"):
+            if key not in ("boxes","surfaces","links","windows","activities"):
                 compare(value,exported[key],"district."+key)
+        # Real window openings can change the side a table is used from, not how many are usable.
+        self.assertEqual(len(self.layout["activities"]),len(exported["activities"]))
 
 if __name__=='__main__': unittest.main()
 

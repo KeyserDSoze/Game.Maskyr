@@ -55,6 +55,19 @@ namespace Maskyr.Rules
         }
     }
 
+    internal static class VerticalRoutes
+    {
+        // Grid cells only join along the axes. Keep a corner only where the straight way is not open.
+        public static SpatialPoint[] Straighten(SpatialPoint from,List<SpatialPoint> cells,Func<SpatialPoint,SpatialPoint,bool> open)
+        {
+            var corners=new List<SpatialPoint>();var anchor=from;
+            for(int i=1;i<cells.Count;i++)
+                if(!open(anchor,cells[i])){anchor=cells[i-1];corners.Add(anchor);}
+            corners.Add(cells[cells.Count-1]);
+            return corners.ToArray();
+        }
+    }
+
     // Orthogonal ground routes use conservative clearance. Physical sweeps
     // still decide every step, including contacts with other residents.
     internal sealed class VerticalGroundGrid
@@ -91,6 +104,13 @@ namespace Maskyr.Rules
         }
         private SpatialPoint Point(int cell)=>new(x0+cell%width,z0+cell/width,0);
         public bool Clear(SpatialPoint a,SpatialPoint b)=>district.ClearForBody(a,b);
+        // A shortcut keeps a shoulder's width from corners, so there is room to pass someone.
+        private bool Wide(SpatialPoint a,SpatialPoint b)
+        {
+            foreach(var box in district.Boxes)
+                if(SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius+.15f,SpatialBlockoutWorld.Height))return false;
+            return !district.Map.StairBlocks(a,b);
+        }
         private int Nearest(SpatialPoint p)
         {
             int best=-1;float distance=float.MaxValue;
@@ -120,7 +140,7 @@ namespace Maskyr.Rules
             if(parent[end]<0)return Array.Empty<SpatialPoint>();
             var result=new List<SpatialPoint>{goal};
             for(int c=end;;c=parent[c]){result.Add(Point(c));if(c==start)break;}
-            result.Reverse();return result.ToArray();
+            result.Reverse();return VerticalRoutes.Straighten(from,result,Wide);
         }
     }
 
@@ -189,6 +209,9 @@ namespace Maskyr.Rules
             for(int i=0;i<=samples;i++)if(!Stand(a.Toward(b,(float)i/samples)))return false;
             return true;
         }
+        // A shortcut must not graze a corner, or rounding errors would catch on it.
+        private bool Shortcut(SpatialPoint a,SpatialPoint b)=>Clear(a,b)&&
+            !obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius+.05f,SpatialBlockoutWorld.Height));
         private int Nearest(SpatialPoint p)
         {
             int best=-1;float distance=float.MaxValue;
@@ -219,7 +242,7 @@ namespace Maskyr.Rules
             if(parent[end]<0)return Array.Empty<SpatialPoint>();
             var result=new List<SpatialPoint>{goal};
             for(int c=end;;c=parent[c]){result.Add(Point(c));if(c==start)break;}
-            result.Reverse();return result.ToArray();
+            result.Reverse();return VerticalRoutes.Straighten(from,result,Shortcut);
         }
     }
 
@@ -236,7 +259,11 @@ namespace Maskyr.Rules
         private SpatialPoint[] ground=Array.Empty<SpatialPoint>();
         private SpatialPoint groundGoal;
         private int groundIndex;
-        private bool hasGoal;
+        private bool hasGoal,lingering;
+        private VerticalActivitySpot? spot;
+        // The piece being used, while standing at it.
+        public SpatialPoint? Attention=>lingering&&spot is {} s?
+            new SpatialPoint(s.Stand.X+s.FaceX,s.Stand.Z+s.FaceZ,s.Stand.Height):(SpatialPoint?)null;
         public VerticalResidentRoutine(VerticalDistrict district,SpatialPoint origin,int ordinal)
         {
             this.district=district;this.origin=origin;this.ordinal=ordinal;
@@ -293,7 +320,7 @@ namespace Maskyr.Rules
                 }
                 outward=path.ToArray();homeward=VerticalResidentPaths.Find(district,end,1);
             }
-            phase=index=blocked=avoid=0;hasGoal=false;
+            phase=index=blocked=avoid=0;hasGoal=lingering=false;spot=null;
         }
         public void Reset(){cycle=0;wait=0;Prepare();}
         private bool Within(SpatialPoint p,float margin)=>p.Height<.05f&&
@@ -350,6 +377,23 @@ namespace Maskyr.Rules
             }
             return straight;
         }
+        // On the street floor only the furniture of the visited room; upstairs, the whole floor.
+        private VerticalActivitySpot? Choose(int surface)
+        {
+            var near=district.Activities.Where(a=>a.Surface==surface&&(surface!=1||Within(a.Stand,0))).ToArray();
+            return near.Length==0?(VerticalActivitySpot?)null:near[(int)(((long)ordinal*5+(long)cycle*3)%near.Length)];
+        }
+        // Walks to the chosen piece, stays at it for a while, then reports that it is done.
+        private bool Use(TraversalBody body)
+        {
+            if(!(spot is {} chosen))return true;
+            if(!lingering)
+            {
+                if(Move(body,chosen.Stand)){lingering=true;wait=150+(ordinal%5)*45;return false;}
+                if(blocked<40)return false; // Someone else may be standing there.
+            }
+            lingering=false;spot=null;blocked=0;hasGoal=false;return true;
+        }
         public void Step(TraversalBody body)
         {
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
@@ -362,12 +406,17 @@ namespace Maskyr.Rules
             }
             else if(phase==1)
             {
-                if(Move(body,Inside())){phase=2;index=0;hasGoal=false;}
+                if(Move(body,Inside())){spot=Choose(1);phase=spot==null?2:6;index=0;hasGoal=false;}
             }
+            else if(phase==6){if(Use(body)){phase=2;index=0;hasGoal=false;}}
             else if(phase==2||phase==4)
             {
                 var path=phase==2?outward:homeward;
-                if(index>=path.Length){phase=phase==2?3:5;index=0;hasGoal=false;if(phase==3)wait=90+(ordinal%5)*30;}
+                if(index>=path.Length)
+                {
+                    phase=phase==2?3:5;index=0;hasGoal=false;
+                    if(phase==3){spot=Choose(body.SurfaceId);if(spot==null)wait=90+(ordinal%5)*30;}
+                }
                 else if(district.Map.TryLink(path[index],out var link)&&link!=null)
                 {
                     if(body.SurfaceId!=link.From)
@@ -382,7 +431,7 @@ namespace Maskyr.Rules
                     }
                 }
             }
-            else if(phase==3){phase=4;index=0;hasGoal=false;}
+            else if(phase==3){if(Use(body)){phase=4;index=0;hasGoal=false;}}
             else if(Move(body,origin)){cycle++;Prepare();wait=60+(ordinal%7)*15;}
             if(blocked>=120)
             {

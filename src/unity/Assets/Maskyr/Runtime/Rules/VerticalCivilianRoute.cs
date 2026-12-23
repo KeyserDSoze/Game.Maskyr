@@ -14,6 +14,7 @@ namespace Maskyr.Rules
         private readonly VerticalResidentRoutine? resident;
         private int index,wait,blocked;
         private bool returning;
+        public SpatialPoint? Attention=>resident?.Attention;
         public VerticalCivilianRoute(VerticalDistrict district,SpatialPoint origin,int ordinal,bool stationary=false)
         {
             this.district=district;this.origin=origin;this.stationary=stationary;

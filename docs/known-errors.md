@@ -245,6 +245,9 @@ changes. See #261.
 - Residents stopped against stair flanks because path grids read only the
   collision boxes. Paths must use `VerticalDistrict.ClearForBody`, which also
   knows the solid flights. See #262.
+- A walker stopped dead at a wall corner after routes were straightened: the
+  shortcut touched the body-sized corner exactly, and rounding put a later step
+  inside it. Shortcuts need a few centimetres of margin. See #272.
 
 ## Presentation contracts follow managed code
 

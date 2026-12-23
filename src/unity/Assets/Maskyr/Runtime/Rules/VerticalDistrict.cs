@@ -58,6 +58,7 @@ namespace Maskyr.Rules
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
+        public IReadOnlyList<VerticalActivitySpot> Activities {get;}
         private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0,VerticalPalazzo? palazzo=null)
         {
             Palazzo=palazzo;
@@ -78,6 +79,7 @@ namespace Maskyr.Rules
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
+            Activities=VerticalActivities.Build(this).AsReadOnly();
         }
         // Whether a standing body can move straight between two points, ignoring other bodies.
         public bool ClearForBody(SpatialPoint from,SpatialPoint to)
