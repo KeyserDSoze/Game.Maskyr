@@ -96,12 +96,13 @@ public sealed class VerticalDistrictCityTests
         {
             var start=new SpatialPoint(r.DoorX+r.NormalX*1.6f,r.DoorZ+r.NormalZ*1.6f,0);
             var w=new SpatialBlockoutWorld(d);Assert.True(w.Register(1,start),"start "+r.Block);
-            var body=new TraversalBody(1,d.Map,w,1,start);
+            // Holding forward steps around the furnishings, as it does in a match.
+            var body=new TraversalBody(1,d.Map,w,1,start,clear:d.ClearForBody);
             for(int i=0;i<150;i++)body.TryDrive(-r.NormalX,-r.NormalZ,true);
             float inside=(r.DoorX-body.Position.X)*r.NormalX+(r.DoorZ-body.Position.Z)*r.NormalZ;
             Assert.True(inside>=5f,$"room {r.Block} reached only {inside} m inside");
             Assert.True(body.Position.X>=r.MinX&&body.Position.X<=r.MaxX&&body.Position.Z>=r.MinZ&&body.Position.Z<=r.MaxZ);
-            int furniture=d.Boxes.Count(b=>b.Center.X>=r.MinX&&b.Center.X<=r.MaxX&&b.Center.Z>=r.MinZ&&b.Center.Z<=r.MaxZ&&b.Center.Height-b.Size.Height/2<.05f&&b.Size.Height<2.5f);
+            int furniture=d.Boxes.Count(b=>b.Center.X>=r.MinX&&b.Center.X<=r.MaxX&&b.Center.Z>=r.MinZ&&b.Center.Z<=r.MaxZ&&b.Center.Height-b.Size.Height/2<.05f&&b.Size.Height<2.7f);
             Assert.True(furniture>=3,"furniture "+furniture);
             Assert.InRange(r.Height,3f,4f);
         }

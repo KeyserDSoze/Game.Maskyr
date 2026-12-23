@@ -77,6 +77,13 @@ namespace Maskyr.Rules
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
         }
+        // Whether a standing body can move straight between two points, ignoring other bodies.
+        public bool ClearForBody(SpatialPoint from,SpatialPoint to)
+        {
+            foreach(var box in Boxes)
+                if(SpatialBlockoutWorld.Segment(from,to,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))return false;
+            return !Map.StairBlocks(from,to);
+        }
         private static void Box(List<SpatialBox> boxes,float x,float z,float h,float w,float d,float height)=>
             boxes.Add(new SpatialBox(new SpatialPoint(x,z,h),new SpatialPoint(w,d,height)));
         // An enterable two-storey house: ground, upper deck and roof joined by authored doors, hatches and a side climb.
@@ -123,8 +130,8 @@ namespace Maskyr.Rules
                 // facing its first riser. A sideways segment here would stop
                 // a player holding forward at the foot of the stairs.
                 var start=P(0,-1.8f,0);var rim=P(0,2.05f,3);var landing=P(0,3.3f,3);
-                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,start,100,rim){IsStair=true,SolidHalfWidth=1.17f});
-                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,start,landing,100,rim){IsStair=true,SolidHalfWidth=1.17f});
+                links.Add(new TraversalLink(key+7,upper,ground,TraversalKind.Drop,landing,start,100,rim){IsStair=true,SolidHalfWidth=1.2f});
+                links.Add(new TraversalLink(key+8,ground,upper,TraversalKind.Climb,start,landing,100,rim){IsStair=true,SolidHalfWidth=1.2f});
             }
             else
             {
@@ -294,7 +301,7 @@ namespace Maskyr.Rules
                 boxes.Add(new SpatialBox(new SpatialPoint(x,20.55f,1.2f),new SpatialPoint(1.3f,.24f,2.4f)));
             int partitions=0;
             var windows=residential?VerticalResidential.Build(buildings,city.Rooms,city.Lofts,storeys,boxes,surfaces,links,out partitions):new List<VerticalWindow>();
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes,windows,partitions);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props,city.Rooms,boxes),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes,windows,partitions);
         }
     }
 

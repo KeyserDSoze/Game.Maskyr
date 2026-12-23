@@ -135,26 +135,23 @@ public sealed class VerticalPalaceHouseholdTests
     }
 
     [Fact]
-    public void StewardWalksThroughTheVestibuleAndReturnsToTheStreet()
+    public void GuardKeepsHisPostBesideTheDoorAndGrantsEntryOnRequest()
     {
         var d=VerticalDistrict.CreateV3();
         var home=new VerticalPalaceHouseholds(d).Palaces[0];
-        var start=d.Roster.Civilians[home.StewardOrdinal];
-        var world=new SpatialBlockoutWorld(d);
-        Assert.True(world.Register(1,start));
-        var body=new TraversalBody(1,d.Map,world,1,start);
-        var routine=new VerticalPalaceRoutine(d,home,false);
-        bool entered=false,returned=false;
-        for(int i=0;i<2400;i++)
-        {
-            var before=body.Position;
-            routine.Step(body);
-            Assert.InRange(before.Distance(body.Position),0f,.35f);
-            entered|=body.SurfaceId==home.Ground;
-            returned|=entered&&body.SurfaceId==1;
-        }
-        Assert.True(entered);
-        Assert.True(returned);
+        Assert.Equal(home.Post,d.Roster.Civilians[home.StewardOrdinal]);
+        var spawns=d.Roster.Spawns.ToArray();
+        // The visitor stands before the door and then runs straight at the guard.
+        spawns[0]=new SpatialSpawn(1,new SpatialPoint(home.X-.3f,home.Post.Z,0));
+        var arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,
+            spawns,d.Roster.Civilians,movingCrowd:true);
+        VerticalPublicBody Guard()=>arena.PublicSnapshot().Single(b=>b.Position.Distance(home.Post)<.01f);
+        int guard=Guard().EntityId;
+        Assert.Equal(PalaceHint.Request,arena.PrivateFor(1).Household);
+        for(int tick=1;tick<=60;tick++){arena.Submit(1,new VerticalIntent(tick,1,0,true));arena.Step();}
+        for(int i=0;i<900;i++)arena.Step();
+        Assert.Equal(guard,Guard().EntityId);
+        Assert.Equal((0f,-1f),(Guard().FacingX,Guard().FacingZ));
     }
 
     [Fact]

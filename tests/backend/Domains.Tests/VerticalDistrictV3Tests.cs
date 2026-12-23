@@ -14,7 +14,8 @@ public sealed class VerticalDistrictV3Tests
         Assert.Equal(120f,v3.Map.Bounds.MaxX-v3.Map.Bounds.MinX);
         Assert.Equal(100f,v3.Map.Bounds.MaxZ-v3.Map.Bounds.MinZ);
         Assert.InRange(v3.Boxes.Count,55,1600);
-        Assert.InRange(v3.Surfaces.Count,20,300);
+        // Window sills, balconies and furniture tops each add a standing surface.
+        Assert.InRange(v3.Surfaces.Count,20,600);
         Assert.Contains(v3.Boxes,b=>b.Center.X==0&&b.Center.Z==0&&b.Size.Height>.5f&&b.Size.Height<1.5f);
         // The piazza is enclosed: long frontages close both sides, so open ground stays reachable only through street mouths.
         Assert.Contains(v3.Buildings,b=>b.Kind=="block"&&b.MaxX==-17f&&b.MinZ==-13f);
@@ -78,9 +79,9 @@ public sealed class VerticalDistrictV3Tests
     public void StallKeepersStandBehindTheirTableAndNeverMove()
     {
         var d=VerticalDistrict.CreateV3();var r=d.Roster;
-        Assert.Equal(4,r.Keepers.Length);
         var stalls=d.Props.Where(p=>p.Kind=="stall").ToArray();
-        foreach(var k in r.Keepers)
+        Assert.Equal(4,r.Keepers.Count(k=>k.StallId>0));
+        foreach(var k in r.Keepers.Where(k=>k.StallId>0))
         {
             var stall=stalls.Single(s=>s.Id==k.StallId);
             Assert.InRange(r.Civilians[k.Ordinal].Distance(new SpatialPoint(stall.X,stall.Z,0)),1.2f,2.2f);
@@ -100,8 +101,25 @@ public sealed class VerticalDistrictV3Tests
             Assert.True(body.FacingX==k.FacingX&&body.FacingZ==k.FacingZ,"keeper keeps facing its customers");
             still++;
         }
-        Assert.Equal(4,still);
+        Assert.Equal(r.Keepers.Length,still);
         Assert.True(before.Count==after.Count);
+    }
+    [Fact]
+    public void EveryShopHasItsOwnKeeperFacingTheDoorFromInside()
+    {
+        var d=VerticalDistrict.CreateV3();var r=d.Roster;
+        var shops=r.Keepers.Where(k=>k.StallId==0).ToArray();
+        Assert.Equal(d.Rooms.Count,shops.Length);
+        foreach(var room in d.Rooms)
+        {
+            var keeper=Assert.Single(shops,k=>
+            {
+                var p=r.Civilians[k.Ordinal];
+                return p.X>room.MinX&&p.X<room.MaxX&&p.Z>room.MinZ&&p.Z<room.MaxZ;
+            });
+            Assert.Equal((room.NormalX,room.NormalZ),(keeper.FacingX,keeper.FacingZ));
+            Assert.DoesNotContain(r.Groups,g=>g.Contains(keeper.Ordinal));
+        }
     }
     private static (TraversalLink Climb,SpatialPoint Away,float NormalX,float NormalZ) StreetClimb(VerticalDistrict d)
     {
@@ -216,7 +234,8 @@ public sealed class VerticalDistrictV3Tests
     public void RosterSpawnsAndCiviliansAreSupportedAndSeparated()
     {
         var d=VerticalDistrict.CreateV3();var w=new SpatialBlockoutWorld(d);var r=d.Roster;
-        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
+        // 24 street civilians plus one keeper for each shop.
+        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24+d.Rooms.Count,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
         int id=1;
         foreach(var s in r.Spawns)Assert.True(w.Register(id++,s.Position));
         foreach(var c in r.Civilians)Assert.True(w.Register(id++,c));

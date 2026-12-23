@@ -78,7 +78,7 @@ class ParkourContractTests(unittest.TestCase):
         domain=read("src/unity/Assets/Maskyr/Runtime/Rules/VerticalTraversal.cs")
         pick=domain.split("private TraversalLink? PickClimb(",1)[1].split("public bool TryReleaseGrip(",1)[0]
         self.assertIn("link.Outward.X",pick)
-        self.assertIn("inward<minAlignment",pick)
+        self.assertIn("inward<required",pick)
         self.assertIn("if(input>.2f)",pick)
 
     def test_native_cadence_uses_snapshot_samples(self):
@@ -93,7 +93,7 @@ class ParkourContractTests(unittest.TestCase):
         self.assertIn("world.HasSupport(entity,next)",drive)
         self.assertIn("Sweep(Position,next)",drive)
         self.assertIn("(allowMove==null||allowMove(from,to))&&world.TrySweep(entity,from,to)",domain)
-        self.assertIn("TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst)",drive)
+        self.assertIn("TryDriveAxis(dt,xFirst,.35f)||TryDriveAxis(dt,!xFirst,.35f)",drive)
         client=read("src/unreal/Source/Maskyr/Private/MaskyrVerticalClient.cpp")
         math=read("src/unreal/Source/Maskyr/Public/MaskyrPresentationMath.h")
         self.assertIn("TraversalSegmentMatches(",client)

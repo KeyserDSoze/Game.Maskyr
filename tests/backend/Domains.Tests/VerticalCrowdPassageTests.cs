@@ -8,21 +8,23 @@ public sealed class VerticalCrowdPassageTests
     [Fact]
     public void EnclosedFlightsAreSelectedByDestination()
     {
-        Assert.True(StairEnclosure.Closed(12));
+        // The first palace shares its stair shaft with the roof hatch, so it stays open.
+        Assert.False(StairEnclosure.Closed(12));
+        Assert.True(StairEnclosure.Closed(15));
         Assert.False(StairEnclosure.Closed(22));
         Assert.False(StairEnclosure.Closed(0));
     }
 
     [Fact]
-    public void ContactMustBeSustainedAndInterruptedContactStartsAgain()
+    public void WalkersLeanBrieflyAndRunnersShoveAtOnce()
     {
         var passage=new CrowdPassage();
-        for(int tick=1;tick<=7;tick++)
+        for(int tick=1;tick<=2;tick++)
             Assert.Equal(0,passage.Observe(1,2,tick,0,1,.1f,.85f));
-        Assert.Equal(0,passage.Observe(1,2,9,0,1,.1f,.85f));
-        for(int tick=10;tick<16;tick++)
-            Assert.Equal(0,passage.Observe(1,2,tick,0,1,.1f,.85f));
-        Assert.NotEqual(0,passage.Observe(1,2,16,0,1,.1f,.85f));
+        Assert.Equal(0,passage.Observe(1,2,4,0,1,.1f,.85f));
+        Assert.Equal(0,passage.Observe(1,2,5,0,1,.1f,.85f));
+        Assert.NotEqual(0,passage.Observe(1,2,6,0,1,.1f,.85f));
+        Assert.NotEqual(0,passage.Observe(3,4,1,0,1,.1f,1.3f,true));
     }
 
     [Fact]

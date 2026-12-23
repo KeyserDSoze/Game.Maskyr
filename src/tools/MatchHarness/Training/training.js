@@ -106,7 +106,7 @@ async function start(){
  socket.onopen=()=>socket.send(JSON.stringify({version:2,ticket,catalog:"social-v2"}));
  socket.onmessage=e=>{
  try{
- const next=JSON.parse(e.data);if(next.version!==2||!next.self||!Array.isArray(next.entities)||next.entities.length!==28||frame&&next.tick<frame.tick)throw Error();
+ const next=JSON.parse(e.data);if(next.version!==2||!next.self||!Array.isArray(next.entities)||next.entities.length!==43||frame&&next.tick<frame.tick)throw Error();
  previous=frame;frame=next;receivedAt=performance.now();done=next.state==="finished";status(done?"Terminata":"Allenamento in corso");update();if(done){clear();void result();}
  }catch{status("Frame non valido");socket.close();}
  };

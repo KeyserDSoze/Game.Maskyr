@@ -68,22 +68,23 @@ namespace Maskyr.Rules
         public static bool Closed(int destination)=>destination>0&&destination!=12&&destination%3==0;
     }
 
-    // Tracks continuous forward pressure without treating a passing contact as a shove.
+    // Tracks forward pressure without treating a passing contact as a shove.
+    // A runner shoulders through at once; a walker after a short lean.
     public sealed class CrowdPassage
     {
         private readonly Dictionary<(int,int),(int Tick,int Count)> contacts=new();
-        public int Observe(int player,int resident,int tick,float x,float z,float dx,float dz)
+        public const float WalkReach=1f,RunReach=1.45f,Corridor=.8f;
+        public int Observe(int player,int resident,int tick,float x,float z,float dx,float dz,bool running=false)
         {
             float length=(float)Math.Sqrt(x*x+z*z);
-            float distance=(float)Math.Sqrt(dx*dx+dz*dz);
             var key=(player,resident);
-            if(length<.1f||distance<.001f||distance>1.08f||
-               (x*dx+z*dz)/(length*distance)<.7f)
+            float along=length<.1f?0:(x*dx+z*dz)/length;
+            float cross=length<.1f?0:(x*dz-z*dx)/length;
+            if(along<=.05f||along>(running?RunReach:WalkReach)||Math.Abs(cross)>=Corridor)
             {contacts.Remove(key);return 0;}
             int count=contacts.TryGetValue(key,out var last)&&last.Tick==tick-1?last.Count+1:1;
             contacts[key]=(tick,count);
-            if(count<8)return 0;
-            float cross=x*dz-z*dx;
+            if(count<(running?1:3))return 0;
             return Math.Abs(cross)>.12f?Math.Sign(cross):((player^resident)&1)==0?1:-1;
         }
         public void Prune(int tick)

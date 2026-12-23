@@ -178,9 +178,9 @@ See ADR 0133.
 
 ## Palace households
 
-The two piazza residences now have a steward who moves between the street
-and vestibule and a resident on the noble landing. Visitors can ask the
-steward for a temporary invitation with X when the private prompt appears.
+The two piazza residences have a guard who stays beside the door and a
+resident on the noble landing. Visitors can ask the guard for a temporary
+invitation with X when the private prompt appears.
 The upper rooms and roofs require an invitation to enter. Departures remain
 available after expiry. Each invitation applies to one palace.
 

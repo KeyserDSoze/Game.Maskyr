@@ -33,9 +33,9 @@ struct FMaskyrAirMotion
             if(bTakeoff&&Motion==TEXT("airborne")&&Age<.16f)Result.Clip=C::JumpStart;
             else if(Result.Clip==C::Jump)
             {
-                // Scrub the airborne pose across the longer jump instead of
-                // letting the non-looping clip freeze at its final frame.
-                const float T=FMath::Clamp((Age-.12f)/.98f,0.f,1.f);
+                // Scrub the airborne pose across the .89 s managed jump arc so the
+                // non-looping clip neither freezes nor lands before the body.
+                const float T=FMath::Clamp((Age-.12f)/.77f,0.f,1.f);
                 Result.JumpPhase=bTakeoff?.18f+.75f*T:.68f+.25f*T;
             }
             return Result;

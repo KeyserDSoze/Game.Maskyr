@@ -81,14 +81,16 @@ namespace Maskyr.Rules
                 int f=Math.Min(depth-1,(int)Math.Floor(c.Z+s.Z/2+margin)-z0);
                 for(int z=e;z<=f;z++)for(int x=a;x<=b;x++)blocked[z*width+x]=true;
             }
+            // The solid underside and flanks of a flight are not boxes.
+            for(int i=0;i<blocked.Length;i++)
+            {
+                var p=Point(i);
+                if(district.Map.StairBlocks(new SpatialPoint(p.X-.11f,p.Z,0),new SpatialPoint(p.X+.11f,p.Z,0))||
+                   district.Map.StairBlocks(new SpatialPoint(p.X,p.Z-.11f,0),new SpatialPoint(p.X,p.Z+.11f,0)))blocked[i]=true;
+            }
         }
         private SpatialPoint Point(int cell)=>new(x0+cell%width,z0+cell/width,0);
-        public bool Clear(SpatialPoint a,SpatialPoint b)
-        {
-            foreach(var box in district.Boxes)
-                if(SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))return false;
-            return true;
-        }
+        public bool Clear(SpatialPoint a,SpatialPoint b)=>district.ClearForBody(a,b);
         private int Nearest(SpatialPoint p)
         {
             int best=-1;float distance=float.MaxValue;
@@ -132,21 +134,36 @@ namespace Maskyr.Rules
             var floors=grids.GetValue(district,_=>new Dictionary<int,VerticalFloorGrid>());
             lock(floors)
             {
-                if(!floors.TryGetValue(surface,out var grid))floors.Add(surface,grid=new VerticalFloorGrid(district,surface));
+                if(!floors.TryGetValue(surface,out var grid))
+                    floors.Add(surface,grid=new VerticalFloorGrid(district,district.Surfaces.First(s=>s.Id==surface),.5f));
                 return grid;
             }
         }
-        private const float Step=.5f;
+        // A ground-floor room and its doorstep need finer cells than the street grid.
+        public const float Doorstep=2.5f;
+        public static VerticalFloorGrid ForRoom(VerticalDistrict district,VerticalRoom room)
+        {
+            var floors=grids.GetValue(district,_=>new Dictionary<int,VerticalFloorGrid>());
+            lock(floors)
+            {
+                int key=-1-room.Block;
+                if(!floors.TryGetValue(key,out var grid))floors.Add(key,grid=new VerticalFloorGrid(district,
+                    new WalkSurface(1,room.MinX-(room.NormalX<0?Doorstep:0),room.MaxX+(room.NormalX>0?Doorstep:0),
+                        room.MinZ-(room.NormalZ<0?Doorstep:0),room.MaxZ+(room.NormalZ>0?Doorstep:0),0),.25f));
+                return grid;
+            }
+        }
+        private readonly float step;
         private readonly VerticalDistrict district;
         private readonly WalkSurface floor;
         private readonly int width,depth;
         private readonly bool[] open;
         private readonly SpatialBox[] obstacles,supports;
-        private VerticalFloorGrid(VerticalDistrict district,int surface)
+        private VerticalFloorGrid(VerticalDistrict district,WalkSurface area,float step)
         {
-            this.district=district;floor=district.Surfaces.First(s=>s.Id==surface);
-            width=(int)Math.Ceiling((floor.MaxX-floor.MinX)/Step)+1;
-            depth=(int)Math.Ceiling((floor.MaxZ-floor.MinZ)/Step)+1;
+            this.district=district;this.step=step;floor=area;
+            width=(int)Math.Ceiling((floor.MaxX-floor.MinX)/step)+1;
+            depth=(int)Math.Ceiling((floor.MaxZ-floor.MinZ)/step)+1;
             obstacles=district.Boxes.Where(b=>b.Center.Height+b.Size.Height/2>floor.Height+.001f&&
                 b.Center.Height-b.Size.Height/2<floor.Height+SpatialBlockoutWorld.Height&&
                 b.Center.X+b.Size.X/2+.5f>=floor.MinX&&b.Center.X-b.Size.X/2-.5f<=floor.MaxX&&
@@ -157,16 +174,17 @@ namespace Maskyr.Rules
             open=new bool[width*depth];
             for(int i=0;i<open.Length;i++)open[i]=Stand(Point(i));
         }
-        private SpatialPoint Point(int i)=>new(floor.MinX+i%width*Step,floor.MinZ+i/width*Step,floor.Height);
+        private SpatialPoint Point(int i)=>new(floor.MinX+i%width*step,floor.MinZ+i/width*step,floor.Height);
         private bool Stand(SpatialPoint p)
         {
             const float r=SpatialBlockoutWorld.Radius;
-            return floor.Contains(p)&&SpatialBlockoutWorld.SupportsFootprint(supports,p)&&
+            return floor.Contains(p)&&SpatialBlockoutWorld.SupportsFootprint(supports,p)&&!district.Map.StairBlocks(p,p)&&
                 !obstacles.Any(b=>SpatialBlockoutWorld.Segment(p,p,b,r,SpatialBlockoutWorld.Height));
         }
         private bool Clear(SpatialPoint a,SpatialPoint b)
         {
-            if(obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)))return false;
+            if(district.Map.StairBlocks(a,b)||
+               obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)))return false;
             int samples=Math.Max(1,(int)Math.Ceiling(a.Distance(b)/.25f));
             for(int i=0;i<=samples;i++)if(!Stand(a.Toward(b,(float)i/samples)))return false;
             return true;
@@ -174,9 +192,10 @@ namespace Maskyr.Rules
         private int Nearest(SpatialPoint p)
         {
             int best=-1;float distance=float.MaxValue;
-            int x=(int)Math.Round((p.X-floor.MinX)/Step),z=(int)Math.Round((p.Z-floor.MinZ)/Step);
-            for(int j=Math.Max(0,z-4);j<=Math.Min(depth-1,z+4);j++)
-            for(int i=Math.Max(0,x-4);i<=Math.Min(width-1,x+4);i++)
+            int x=(int)Math.Round((p.X-floor.MinX)/step),z=(int)Math.Round((p.Z-floor.MinZ)/step);
+            int reach=(int)Math.Ceiling(2/step);
+            for(int j=Math.Max(0,z-reach);j<=Math.Min(depth-1,z+reach);j++)
+            for(int i=Math.Max(0,x-reach);i<=Math.Min(width-1,x+reach);i++)
             {
                 int cell=j*width+i;if(!open[cell])continue;
                 var q=Point(cell);float d=p.Distance(q);
@@ -277,15 +296,27 @@ namespace Maskyr.Rules
             phase=index=blocked=avoid=0;hasGoal=false;
         }
         public void Reset(){cycle=0;wait=0;Prepare();}
+        private bool Within(SpatialPoint p,float margin)=>p.Height<.05f&&
+            p.X>=room.MinX-(room.NormalX<0?margin:0)&&p.X<=room.MaxX+(room.NormalX>0?margin:0)&&
+            p.Z>=room.MinZ-(room.NormalZ<0?margin:0)&&p.Z<=room.MaxZ+(room.NormalZ>0?margin:0);
         private bool Move(TraversalBody body,SpatialPoint goal)
         {
             if(body.Position.Distance(goal)<=.10f)return true;
             var target=goal;
+            bool indoors=false;
+            if(body.SurfaceId==1&&room.Kind!=4)
+            {
+                // Leave through the doorway before taking to the street.
+                if(Within(body.Position,0)&&!Within(goal,VerticalFloorGrid.Doorstep))
+                    goal=new SpatialPoint(room.DoorX+room.NormalX*1.8f,room.DoorZ+room.NormalZ*1.8f,0);
+                indoors=Within(body.Position,VerticalFloorGrid.Doorstep)&&Within(goal,VerticalFloorGrid.Doorstep);
+            }
             if(body.SurfaceId>0)
             {
                 if(!hasGoal||!groundGoal.Equals(goal))
                 {
-                    ground=body.SurfaceId==1?VerticalGroundGrid.For(district).Path(body.Position,goal):
+                    ground=indoors?VerticalFloorGrid.ForRoom(district,room).Path(body.Position,goal):
+                        body.SurfaceId==1?VerticalGroundGrid.For(district).Path(body.Position,goal):
                         VerticalFloorGrid.For(district,body.SurfaceId).Path(body.Position,goal);
                     groundGoal=goal;groundIndex=0;hasGoal=true;
                 }
@@ -308,6 +339,17 @@ namespace Maskyr.Rules
             {if(avoid==0)avoid=8;blocked=0;return false;}
             blocked++;return false;
         }
+        // A stair or a furnishing may occupy the spot straight past the door.
+        private SpatialPoint Inside()
+        {
+            var straight=new SpatialPoint(room.DoorX-room.NormalX*2,room.DoorZ-room.NormalZ*2,0);
+            foreach(float side in new[]{0f,.75f,1.5f,-.75f,-1.5f})
+            {
+                var p=new SpatialPoint(straight.X-room.NormalZ*side,straight.Z+room.NormalX*side,0);
+                if(district.ClearForBody(p,p))return p;
+            }
+            return straight;
+        }
         public void Step(TraversalBody body)
         {
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
@@ -320,8 +362,7 @@ namespace Maskyr.Rules
             }
             else if(phase==1)
             {
-                var inside=new SpatialPoint(room.DoorX-room.NormalX*2,room.DoorZ-room.NormalZ*2,0);
-                if(Move(body,inside)){phase=2;index=0;hasGoal=false;}
+                if(Move(body,Inside())){phase=2;index=0;hasGoal=false;}
             }
             else if(phase==2||phase==4)
             {

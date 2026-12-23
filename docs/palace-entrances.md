@@ -1,7 +1,7 @@
 # Palace entrances
 
-The two piazza palaces have screened vestibules. Ask the steward for
-admission at the entrance, then walk around the screen. The central flight
+The two piazza palaces have screened vestibules. A guard stands beside each
+door and never leaves it. Ask him for admission, then walk around the screen. The central flight
 starts with ordinary forward movement and can be descended the same way.
 The usable width includes a bounded inward step at the edge.
 

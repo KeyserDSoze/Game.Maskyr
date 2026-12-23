@@ -80,6 +80,8 @@ namespace Maskyr.Rules
             Id=id;From=from;To=to;Kind=kind;Entry=entry;Exit=exit;DurationTicks=durationTicks;via=(SpatialPoint[])waypoints.Clone();
         }
         public SpatialPoint[] PathFrom(SpatialPoint start)=>new[]{start,Entry}.Concat(via).Append(Exit).ToArray();
+        // The point beside a ledge, at its height, from which the body steps onto it.
+        internal SpatialPoint? Rim=>via.Length>0&&Math.Abs(via[via.Length-1].Height-Exit.Height)<.05f?via[via.Length-1]:null;
         internal bool Inside(SpatialBounds bounds)=>bounds.Contains(Entry)&&bounds.Contains(Exit)&&via.All(bounds.Contains);
     }
     public sealed class TraversalMap
@@ -87,6 +89,8 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,WalkSurface> surfaces=new();
         private readonly Dictionary<int,TraversalLink> links=new();
         private readonly SolidStairFlight[] stairFlights;
+        // Wall climbs that a jump can catch in mid-air. Window routes keep their own sill hold.
+        internal readonly TraversalLink[] Catchable;
         public readonly string Id;
         public readonly SpatialBounds Bounds;
         public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions)
@@ -111,6 +115,9 @@ namespace Maskyr.Rules
             }
             stairFlights=links.Values.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
                 .Select(l=>new SolidStairFlight(l,Id==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
+            Catchable=links.Values.Where(l=>l.Kind==TraversalKind.Climb&&!l.IsStair&&l.WindowId==0&&!l.WindowExit&&
+                    l.Outward!=(0f,0f)&&l.Rim.HasValue)
+                .OrderBy(l=>l.Id).ToArray();
             // Reverse links share the identity of the ascending flight.
             var stairs=links.Values.Where(l=>l.IsStair).ToArray();
             foreach(var up in stairs.Where(l=>l.Exit.Height>l.Entry.Height))
@@ -119,6 +126,11 @@ namespace Maskyr.Rules
                 foreach(var down in stairs.Where(l=>l.From==up.To&&l.To==up.From&&l.Entry.Equals(up.Exit)&&l.Exit.Equals(up.Entry)))
                     down.StairId=up.Id;
             }
+        }
+        internal bool StairBlocks(SpatialPoint a,SpatialPoint b)
+        {
+            foreach(var flight in stairFlights)if(flight.Blocks(a,b))return true;
+            return false;
         }
         public bool Contains(int surface,SpatialPoint p)=>Bounds.Contains(p)&&surfaces.TryGetValue(surface,out var s)&&s.Contains(p);
         // Candidate support levels crossed during a descending sweep, highest first.
@@ -147,6 +159,8 @@ namespace Maskyr.Rules
     public sealed class TraversalBody
     {
         public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
+        private const float LowClimbRise=1.3f,LowReach=1.2f,RunLowReach=1.8f,StepDownLaunch=2.6f,CatchRise=1.9f,CatchReach=.9f;
+        private const int CatchTicks=18;
         private const float ClimbEntryRadius=.85f,DefaultEntryRadius=.4f,DropEntryRadius=1.1f,GrabReach=2.1f,RunGrabReach=3.4f,AutoClimbReach=1.6f,AutoDoorReach=.6f,GrabStandingReach=1.2f;
         private readonly int entity;
         private readonly TraversalMap map;
@@ -154,7 +168,11 @@ namespace Maskyr.Rules
         private readonly Func<TraversalLink,bool>? allowLink;
         private readonly Func<int,int,bool>? allowSurface;
         private readonly Func<SpatialPoint,SpatialPoint,bool>? allowMove;
-        private int lastSurface;
+        private readonly Func<SpatialPoint,SpatialPoint,bool>? clear;
+        private int lastSurface,roundSide;
+        // True while the body is stepping around an obstacle without losing its heading.
+        public bool Rounding {get;private set;}
+        public (float X,float Z) Heading {get{float s=HorizontalSpeed;return s>.01f?(velocityX/s,velocityZ/s):(0,0);}}
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private float[] cumulative=Array.Empty<float>();
         private int progress,duration,destination,jumpTick;
@@ -219,12 +237,12 @@ namespace Maskyr.Rules
         public TraversalState State {get;private set;}
         public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
         public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start,Func<TraversalLink,bool>? allowLink=null,Func<int,int,bool>? allowSurface=null,
-            Func<SpatialPoint,SpatialPoint,bool>? allowMove=null)
+            Func<SpatialPoint,SpatialPoint,bool>? allowMove=null,Func<SpatialPoint,SpatialPoint,bool>? clear=null)
         {
             this.map=map??throw new ArgumentNullException(nameof(map));
             this.world=world??throw new ArgumentNullException(nameof(world));
             if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
-            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;this.allowMove=allowMove;lastSurface=surface;
+            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;this.allowMove=allowMove;this.clear=clear;lastSurface=surface;
         }
         private bool Sweep(SpatialPoint from,SpatialPoint to)=>
             (allowMove==null||allowMove(from,to))&&world.TrySweep(entity,from,to);
@@ -261,22 +279,46 @@ namespace Maskyr.Rules
             else{velocityX+=dx/delta*limit;velocityZ+=dz/delta*limit;}
             if(targetSpeed==0&&HorizontalSpeed<.02f)Halt();
             var next=new SpatialPoint(Position.X+velocityX*dt,Position.Z+velocityZ*dt,Position.Height);
+            Rounding=false;
             if(next.Equals(Position))return false;
-            if(CanDriveTo(next)){Position=next;return true;}
+            if(CanDriveTo(next)){Position=next;roundSide=0;return true;}
             // A blocked diagonal step can still move along a wall. Sweep one
             // axis at a time, preferring the larger component and breaking ties
             // consistently. Never bypass support or collision for a slide.
-            if(Math.Abs(velocityX)>.00001f&&Math.Abs(velocityZ)>.00001f)
-            {
-                bool xFirst=Math.Abs(velocityX)>=Math.Abs(velocityZ);
-                if(TryDriveAxis(dt,xFirst)||TryDriveAxis(dt,!xFirst))return true;
-            }
+            bool diagonal=Math.Abs(velocityX)>.00001f&&Math.Abs(velocityZ)>.00001f;
+            bool xFirst=Math.Abs(velocityX)>=Math.Abs(velocityZ);
+            if(diagonal&&(TryDriveAxis(dt,xFirst,.35f)||TryDriveAxis(dt,!xFirst,.35f)))return true;
+            // A narrow obstacle is stepped around before settling for a crawl.
+            if(TryRound(dt))return true;
+            if(diagonal&&(TryDriveAxis(dt,xFirst,0)||TryDriveAxis(dt,!xFirst,0)))return true;
             Halt();return false;
+        }
+        private bool TryRound(float dt)
+        {
+            float speed=HorizontalSpeed;
+            if(clear==null||speed<.2f)return false;
+            float fx=velocityX/speed,fz=velocityZ/speed,h=Position.Height;
+            int first=roundSide!=0?roundSide:1;
+            for(float offset=.15f;offset<=1.11f;offset+=.15f)
+                for(int i=0;i<2;i++)
+                {
+                    int side=i==0?first:-first;
+                    float sx=-fz*side,sz=fx*side;
+                    var corner=new SpatialPoint(Position.X+sx*offset,Position.Z+sz*offset,h);
+                    var beyond=new SpatialPoint(corner.X+fx*.55f,corner.Z+fz*.55f,h);
+                    if(!clear(Position,corner)||!clear(corner,beyond))continue;
+                    float step=Math.Min(offset,Math.Max(WalkSpeed,speed*.7f)*dt);
+                    var next=new SpatialPoint(Position.X+sx*step,Position.Z+sz*step,h);
+                    if(!CanDriveTo(next))continue;
+                    Position=next;roundSide=side;Rounding=true;return true;
+                }
+            return false;
         }
         private bool CanDriveTo(SpatialPoint next)=>!next.Equals(Position)&&map.Contains(SurfaceId,next)&&
             world.HasSupport(entity,next)&&Sweep(Position,next);
-        private bool TryDriveAxis(float dt,bool alongX)
+        private bool TryDriveAxis(float dt,bool alongX,float minimumShare)
         {
+            if(Math.Abs(alongX?velocityX:velocityZ)<HorizontalSpeed*minimumShare)return false;
             var next=new SpatialPoint(Position.X+(alongX?velocityX*dt:0),
                 Position.Z+(alongX?0:velocityZ*dt),Position.Height);
             if(!CanDriveTo(next))return false;
@@ -297,7 +339,8 @@ namespace Maskyr.Rules
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             float input=(float)Math.Sqrt(x*x+z*z);
-            var best=PickClimb(x,z,input,running?RunGrabReach:GrabReach,input<=.2f?GrabStandingReach:float.MaxValue,.5f);
+            var best=PickClimb(x,z,input,running?RunGrabReach:GrabReach,input<=.2f?GrabStandingReach:float.MaxValue,.5f,
+                running?RunLowReach:LowReach);
             return best!=null&&Begin(best);
         }
         // Running straight at an authored climb commits to it without a jump press.
@@ -306,8 +349,54 @@ namespace Maskyr.Rules
             if(!running||State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             float input=(float)Math.Sqrt(x*x+z*z);
             if(input<.7f)return false;
-            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f);
+            // Furniture is never mounted by proximity alone: only walls commit by themselves.
+            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f,-1);
             return best!=null&&Begin(best);
+        }
+        // Walking off a table, crate or stall hops down; taller edges still need an explicit drop.
+        public bool TryStepDown(float x,float z)
+        {
+            if(State!=TraversalState.Grounded||Position.Height<.25f||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(input<.3f)return false;
+            float nx=x/input,nz=z/input;
+            var ahead=new SpatialPoint(Position.X+nx*.25f,Position.Z+nz*.25f,Position.Height);
+            if(map.Contains(SurfaceId,ahead)&&world.HasSupport(entity,ahead))return false;
+            var below=new SpatialPoint(Position.X+nx*1.1f,Position.Z+nz*1.1f,Math.Max(map.Bounds.MinHeight,Position.Height-LowClimbRise));
+            bool landing=map.LandingSurfaces(Position,below).Any(s=>s.Height<Position.Height-.2f&&
+                map.Contains(s.Id,new SpatialPoint(below.X,below.Z,s.Height))&&
+                world.HasSupport(entity,new SpatialPoint(below.X,below.Z,s.Height)));
+            if(!landing)return false;
+            float speed=Math.Max(WalkSpeed,Math.Min(RunSpeed,HorizontalSpeed))*speedScale;
+            jump=new JumpArc(Position,nx,nz,speed,StepDownLaunch);jumpTick=0;
+            jumpVelocityX=jump.VelocityX;jumpVelocityZ=jump.VelocityZ;
+            lastSurface=SurfaceId;Halt();State=TraversalState.Airborne;SurfaceId=0;return true;
+        }
+        // A jump toward a wall catches a ledge within arm's reach, so balconies chain.
+        private bool TryCatchLedge(float x,float z)
+        {
+            float input=(float)Math.Sqrt(x*x+z*z);
+            if(jumpTick<3||!(input>=.5f&&input<=1.5f))return false;
+            TraversalLink? best=null;float nearest=float.MaxValue;
+            foreach(var link in map.Catchable)
+            {
+                float rise=link.Exit.Height-Position.Height;
+                if(rise<.3f||rise>CatchRise)continue;
+                var rim=link.Rim!.Value;
+                float dx=rim.X-Position.X,dz=rim.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(d>CatchReach||d>=nearest||-(link.Outward.X*x+link.Outward.Z*z)/input<.8f||
+                   -(dx*link.Outward.X+dz*link.Outward.Z)<-.25f)continue;
+                if((allowLink!=null&&!allowLink(link))||(allowSurface!=null&&!allowSurface(lastSurface,link.To)))continue;
+                best=link;nearest=d;
+            }
+            if(best==null)return false;
+            var edge=best.Rim!.Value;
+            var hold=new TraversalLink(best.Id,best.From,best.To,TraversalKind.Climb,Position,best.Exit,CatchTicks,edge);
+            // The sweep must be open before committing, otherwise the jump simply continues.
+            if(clear!=null&&!clear(Position,edge))return false;
+            SurfaceId=lastSurface;
+            if(Begin(hold))return true;
+            SurfaceId=0;return false;
         }
         // A stair is a narrow authored walking path. Movement input advances or
         // reverses along it, and every segment still goes through the world sweep.
@@ -466,7 +555,7 @@ namespace Maskyr.Rules
             return best!=null&&Begin(best);
         }
         // Magnetism: among reachable climbs ahead of the input, prefer the best aligned one, then the nearest.
-        private TraversalLink? PickClimb(float x,float z,float input,float reach,float standingReach,float minAlignment)
+        private TraversalLink? PickClimb(float x,float z,float input,float reach,float standingReach,float minAlignment,float lowReach)
         {
             TraversalLink? best=null;float bestScore=float.MaxValue;
             foreach(var link in map.LinksFrom(SurfaceId))
@@ -475,18 +564,20 @@ namespace Maskyr.Rules
                    Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
                 float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(d>reach||d>standingReach)continue;
+                bool low=link.Exit.Height-link.Entry.Height<LowClimbRise;
+                if(low&&(d>lowReach||input<=.2f))continue;
+                float required=low?Math.Max(minAlignment,.82f):minAlignment;
                 float alignment=1;
                 if(input>.2f)
                 {
-                    // At the anchor the vector to Entry is undefined. The authored
-                    // wall normal still distinguishes inward, lateral and outward input.
-                    float nx=link.Outward.X,nz=link.Outward.Z,normal=(float)Math.Sqrt(nx*nx+nz*nz);
-                    if(normal>.5f)
-                    {
-                        float inward=-(nx*x+nz*z)/(normal*input);
-                        if(inward<minAlignment)continue;
-                    }
-                    if(d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<minAlignment)continue;}
+                    // At the anchor the vector to Entry is undefined. The wall normal,
+                    // or the side of the furniture, still tells inward from lateral input.
+                    float nx=link.Outward.X,nz=link.Outward.Z;
+                    if(nx==0&&nz==0){nx=link.Entry.X-link.Exit.X;nz=link.Entry.Z-link.Exit.Z;}
+                    float normal=(float)Math.Sqrt(nx*nx+nz*nz);
+                    float inward=normal>.05f?-(nx*x+nz*z)/(normal*input):1;
+                    if(inward<required)continue;
+                    if(d>.5f){alignment=(dx*x+dz*z)/(d*input);if(alignment<required)continue;}
                 }
                 float score=d*(2-alignment);
                 if(score<bestScore){best=link;bestScore=score;}
@@ -610,10 +701,11 @@ namespace Maskyr.Rules
         }
         // Air input changes horizontal velocity gradually. Releasing input keeps
         // momentum, while the ballistic height and every sweep remain server-owned.
-        public TraversalState StepAirborne(float x,float z,bool running)
+        public TraversalState StepAirborne(float x,float z,bool running,bool catchLedges=true)
         {
             if(State!=TraversalState.Airborne)return State;
             SteerAir(x,z,running);
+            if(catchLedges&&x>=-1&&x<=1&&z>=-1&&z<=1&&TryCatchLedge(x,z))return State;
             return StepJump();
         }
         // A jump may touch down between the ends of a flight. Join its

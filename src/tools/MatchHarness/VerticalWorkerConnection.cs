@@ -74,7 +74,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
             throw new InvalidDataException("Worker clock mismatch.");
         var entities=root.GetProperty("entities").EnumerateArray().ToArray();
         var own=root.GetProperty("own").EnumerateArray().ToArray();
-        if(entities.Length!=VerticalStudyRoster.Civilians().Length+4||own.Length!=4)throw new InvalidDataException("Invalid study roster.");
+        if(entities.Length!=VerticalFrameIntegrity.BodyCount||own.Length!=4)throw new InvalidDataException("Invalid study roster.");
         var ids=entities.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
         var slots=own.Select(e=>e.GetProperty("EntityId").GetInt32()).ToArray();
         if(ids.Any(i=>i<=0)||ids.Distinct().Count()!=entities.Length||slots.Distinct().Count()!=4||!slots.All(ids.Contains)||

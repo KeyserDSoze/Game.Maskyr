@@ -166,8 +166,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     USkeletalMeshComponent* C=Found?Found->Get():nullptr;
     if(!C)
     {
-        // Explicit vertical alpha roster only (28 bodies). Fail rather than silently switch styles.
-        if(SkinnedBodies.Num()>=32)return false;
+        // Explicit vertical alpha roster only. Fail rather than silently switch styles.
+        if(SkinnedBodies.Num()>=64)return false;
         C=NewObject<USkeletalMeshComponent>(this);
         if(!C)return false;
         AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());

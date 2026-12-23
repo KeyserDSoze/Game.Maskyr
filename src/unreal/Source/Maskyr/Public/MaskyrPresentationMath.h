@@ -53,6 +53,10 @@ namespace MaskyrPresentationMath
         const double Alignment=DirectionAlignment(DX,DY,DZ,BX-AX,BY-AY,BZ-AZ);
         return (Bidirectional?std::abs(Alignment):Alignment)>=.55;
     }
+    // Blend a little longer than the snapshot spacing: a late snapshot then finds
+    // the body still moving instead of parked on the previous position.
+    inline float BlendDuration(int Ticks)
+    {return Ticks>0?Ticks/30.f+.025f:0.f;}
     // Horizontal metres per second from two authoritative samples.
     inline float HorizontalSampleSpeed(double Dx,double Dy,double Seconds)
     {

@@ -5,7 +5,8 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    // A civilian who works a market stall: fixed post, fixed facing, never joins a conversation.
+    // A civilian who works a market stall or a shop (StallId 0): fixed post, fixed facing,
+    // never joins a conversation and cannot be shoved away.
     public readonly struct VerticalKeeper
     {
         public readonly int Ordinal,StallId;
@@ -70,7 +71,8 @@ namespace Maskyr.Rules
             return points;
         }
         // Piazza district: crowd gathers around the fountain and in the four access streets.
-        public static VerticalRoster Piazza(IReadOnlyList<VerticalProp> props)
+        public static VerticalRoster Piazza(IReadOnlyList<VerticalProp> props,IReadOnlyList<VerticalRoom>? rooms=null,
+            IReadOnlyList<SpatialBox>? boxes=null)
         {
             var groups=new[]{new[]{5,6,7,8,9},new[]{10,11,13},new[]{14,15},new[]{16,17,18,19}};
             var centers=new[]{new SpatialPoint(9,4,0),new SpatialPoint(0,-9,0),
@@ -84,7 +86,8 @@ namespace Maskyr.Rules
                     points[groups[g][i]]=new SpatialPoint(centers[g].X+radius*(float)Math.Cos(angle),
                         centers[g].Z+radius*(float)Math.Sin(angle),0);
                 }
-            points[0]=new SpatialPoint(-9,16.5f,0);points[12]=new SpatialPoint(9,16.5f,0);
+            // Ordinals 0 and 12 guard the two palace doors.
+            points[0]=new SpatialPoint(-7.3f,18.3f,0);points[12]=new SpatialPoint(7.3f,18.3f,0);
             points[11]=new SpatialPoint(-7.4f,26.4f,3);points[19]=new SpatialPoint(7.4f,26.4f,3);
             
             // The speaker stands on the existing climbable crate platform.
@@ -112,12 +115,32 @@ namespace Maskyr.Rules
                 points[ordinal]=new SpatialPoint(stall.X-stall.FaceX*1.5f,stall.Z-stall.FaceZ*1.5f,0);
                 keepers.Add(new VerticalKeeper(ordinal,stall.Id,stall.FaceX,stall.FaceZ));ordinal++;
             }
+            var crowd=points.ToList();
+            if(rooms!=null&&boxes!=null)
+                foreach(var room in rooms.OrderBy(r=>r.Block))
+                {
+                    keepers.Add(new VerticalKeeper(crowd.Count,0,room.NormalX,room.NormalZ));
+                    crowd.Add(ShopPost(room,boxes));
+                }
             var spawns=new[]{new SpatialSpawn(1,new SpatialPoint(-12,-8,0)),new SpatialSpawn(2,new SpatialPoint(12,-8,0)),
                 new SpatialSpawn(3,new SpatialPoint(-12,8,0)),new SpatialSpawn(4,new SpatialPoint(12,8,0))};
             var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
                 new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
                 new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
-            return new VerticalRoster(spawns,points,groups,patrol,keepers.ToArray(),scene.ToArray());
+            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray());
+        }
+        // Behind the working furniture, beyond the stair, in sight of the door.
+        private static SpatialPoint ShopPost(VerticalRoom room,IReadOnlyList<SpatialBox> boxes)
+        {
+            float tx=-room.NormalZ,tz=room.NormalX;
+            foreach(float depth in new[]{6.9f,6.6f,7.2f})
+                foreach(float along in new[]{.2f,1.2f,-.8f,2.2f,-1.8f,3.2f,-2.8f})
+                {
+                    var p=new SpatialPoint(room.DoorX+tx*along-room.NormalX*depth,room.DoorZ+tz*along-room.NormalZ*depth,0);
+                    if(p.X<room.MinX+.5f||p.X>room.MaxX-.5f||p.Z<room.MinZ+.5f||p.Z>room.MaxZ-.5f)continue;
+                    if(!boxes.Any(box=>SpatialBlockoutWorld.Segment(p,p,box,SpatialBlockoutWorld.Radius+.1f,SpatialBlockoutWorld.Height)))return p;
+                }
+            throw new InvalidOperationException($"No free post in the shop of block {room.Block}.");
         }
     }
 }

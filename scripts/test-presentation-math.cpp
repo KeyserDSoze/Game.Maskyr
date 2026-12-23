@@ -1,5 +1,6 @@
 // Portable checks for the same presentation math used by the Unreal client.
 #include "../src/unreal/Source/Maskyr/Public/MaskyrPresentationMath.h"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -36,6 +37,27 @@ int main()
     assert(SnapshotSpeedAtAge(4.f,.19333333f,1.f/30.f)>1.99f);
     assert(SnapshotSpeedAtAge(4.f,.19333333f,1.f/30.f)<2.01f);
     assert(HorizontalSampleSpeed(100.,100.,.01)==5.f);
+    assert(BlendDuration(0)==0.f&&BlendDuration(-3)==0.f);
+    {
+        // A 5 m/s body, 30 Hz snapshots arriving up to 12 ms early or late, 120 Hz frames:
+        // every frame advances, and never falls more than a quarter of a metre behind.
+        const double Jitter[]={0.,.012,-.008,.010,-.012,.004,-.003,.012,-.012,0.};
+        double Position=0.,Start=0.,Target=0.,Elapsed=0.,Duration=0.;
+        int Next=1;
+        for(int Frame=1;Frame<=600;++Frame)
+        {
+            const double Now=Frame/120.,Before=Position;
+            if(Now>=Next/30.+Jitter[Next%10])
+            {Start=Position;Target=5.*Next/30.;Elapsed=0.;Duration=BlendDuration(1);++Next;}
+            Elapsed=std::min(Duration,Elapsed+1./120.);
+            Position=Duration>0.?Start+(Target-Start)*Elapsed/Duration:Target;
+            if(Frame>60)
+            {
+                assert(Position-Before>.015);
+                assert(5.*Now-Position<.35);
+            }
+        }
+    }
     assert(SnapshotSpeedAtAge(10.f,0.f,.1f)==5.f);
     assert(SnapshotSpeedAtAge(4.f,-.1f,.1f)==0.f);
     assert(SnapshotSpeedAtAge(0.f,0.f,1.f/30.f)==0.f);

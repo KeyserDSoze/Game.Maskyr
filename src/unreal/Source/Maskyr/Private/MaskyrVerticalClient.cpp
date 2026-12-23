@@ -82,7 +82,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
     if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
     {
-        if(Keepers->Num()>8)return false;
+        if(Keepers->Num()>64)return false;
         for(const auto& Item:*Keepers)
         {
             double X=0,Z=0;
@@ -329,7 +329,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
             V.TargetRotation=Rotation;
             if(Snap){V.Rotation=Rotation;V.BodyHeading.Reset(Rotation.Rotator().Yaw);V.YawRate=0.;V.TorsoLean=FQuat::Identity;}
-            V.Elapsed=0;V.Duration=Snap?0:Gap/30.f;V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
+            V.Elapsed=0;V.Duration=Snap?0:MaskyrPresentationMath::BlendDuration(Gap);V.bVisible=B.bVisible;V.Appearance=B.Appearance;V.Speed=B.Speed;
             // Door links share the traversing state with climbs. Match the
             // public position to a level doorway for cosmetic grounded gait.
             const bool WasDoor=V.bDoorWalk,WasJump=V.bRouteJump,WasStair=V.bStairWalk;
@@ -357,7 +357,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             if(V.bRouteJump){V.bDoorWalk=false;V.bStairWalk=false;}
             V.MotionAge=0;
             V.MotionSampleSpeed=Snap?0:MaskyrPresentationMath::HorizontalSampleSpeed(
-                B.Position.X-Previous->Position.X,B.Position.Y-Previous->Position.Y,V.Duration);
+                B.Position.X-Previous->Position.X,B.Position.Y-Previous->Position.Y,Gap/30.f);
             V.bConversing=Frame.State==TEXT("running")&&Frame.Bodies.ContainsByPredicate([&B](const FMaskyrVerticalBody& Other){return FMaskyrSocialPresentation::Pair(B,Other);});
             V.bWorking=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&B.Speed<=.18f&&
                 KeeperPosts.ContainsByPredicate([&B](const FVector2D& Post){return FVector2D::Distance(Post,FVector2D(B.Position.X,B.Position.Y))<=.45f;});
@@ -916,7 +916,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
             DrawDebugCircle(GetWorld(),L->Position-FVector(0,0,96),48,24,FColor::Yellow,false,-1,0,2,FVector::ForwardVector,FVector::RightVector,false);
     if(!Running||!Own||!Own->bVisible||!Socket.IsValid()||Now<NextInput)return;
-    NextInput=Now+1.0/30;
+    // Keep a true 30 Hz: scheduling from the frame time would round up to 20 Hz at 60 fps.
+    NextInput=FMath::Max(NextInput+1.0/30,Now+1.0/60);
     const bool Active=Focused&&!Controls.bMenu&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick;
     auto Axes=Controls.Axes(Active?int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)):0,
         Active?int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)):0,Active,true);

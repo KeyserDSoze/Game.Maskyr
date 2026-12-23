@@ -3,9 +3,8 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    // Staff use the same physical doors and floor navigation as visitors.
-    // The resident stays on the piano nobile while the steward receives
-    // visitors in the vestibule and returns to the street.
+    // The resident walks the piano nobile with the same floor navigation as
+    // visitors while the steward guards the street door and receives requests.
     internal sealed class VerticalPalaceRoutine
     {
         private readonly VerticalDistrict district;
@@ -38,35 +37,17 @@ namespace Maskyr.Rules
             else if(++retry>=30){surface=retry=0;wait=30;}
             return false;
         }
-        private void Next(int next,int pause=0){phase=next;surface=0;wait=pause;}
         public void Step(TraversalBody body)
         {
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
             if(body.State!=TraversalState.Grounded){body.Step();return;}
             if(wait>0){wait--;return;}
-            if(noble)
-            {
-                var target=new SpatialPoint(home.X+(home.Id==1?(phase==0?-.65f:1.6f):(phase==0?.65f:-1.6f)),26.4f,3);
-                if(Move(body,target))Next(1-phase,150+home.Id*30);
-                return;
-            }
-            switch(phase)
-            {
-                case 0:
-                    if(Move(body,new SpatialPoint(home.X+1.6f,17.1f,0)))Next(1,90);
-                    break;
-                case 1:
-                    if(Move(body,new SpatialPoint(home.X,18,0))&&body.TryStart(home.Id*100+1))Next(2);
-                    break;
-                case 2:
-                    if(Move(body,new SpatialPoint(home.X+1.9f,21.2f,0)))Next(3,120);
-                    break;
-                case 3:
-                    if(Move(body,new SpatialPoint(home.X,20,0))&&body.TryStart(home.Id*100+2))Next(0,60);
-                    break;
-            }
+            // The guard never leaves the door of his lord's house.
+            if(!noble)return;
+            var target=new SpatialPoint(home.X+(home.Id==1?(phase==0?-.65f:1.6f):(phase==0?.65f:-1.6f)),26.4f,3);
+            if(Move(body,target)){phase=1-phase;surface=0;wait=150+home.Id*30;}
         }
         public SpatialPoint Attention(TraversalBody body)=>noble
-            ?new SpatialPoint(home.X,25,3):new SpatialPoint(home.X,16,0);
+            ?new SpatialPoint(home.X,25,3):new SpatialPoint(home.Post.X,16,0);
     }
 }

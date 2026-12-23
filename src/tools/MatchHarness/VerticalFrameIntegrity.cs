@@ -6,6 +6,8 @@ namespace Game.Maskyr.MatchHarness;
 // Validate all recipients before publishing any part of a worker frame.
 internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int appearanceLimit=6)
 {
+    // Four players and the district's civilians, shopkeepers included.
+    internal static readonly int BodyCount=VerticalDistrict.CreateV3().Roster.Civilians.Length+4;
     private int tick=-1;
     private int[] ids=[],appearances=[],owners=[],acks=[];
     internal void Accept(VerticalRoomFrame frame)
@@ -42,7 +44,7 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
             else if(commonMovables!=movableText)throw new InvalidDataException("Movables differ by recipient.");
             var entities=root.GetProperty("entities");
             var list=entities.EnumerateArray().ToArray();
-            if(list.Length!=VerticalStudyRoster.Civilians().Length+4)throw new InvalidDataException("Invalid body count.");
+            if(list.Length!=BodyCount)throw new InvalidDataException("Invalid body count.");
             if(slot==0)
             {
                 common=entities.GetRawText();

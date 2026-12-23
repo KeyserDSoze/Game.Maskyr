@@ -92,6 +92,8 @@ struct FMaskyrIncomingCue
 class FMaskyrPresentation
 {
 public:
+    // Four players and the district's civilians, shopkeepers included.
+    static constexpr int32 DistrictBodies=43;
     static EMaskyrContextHint Hint(const FMaskyrVerticalObservation& F,bool Social,bool Traverse,bool Strike)
     {
         using H=EMaskyrContextHint;
@@ -107,7 +109,7 @@ public:
     static bool TrainingCaptureReady(const FMaskyrVerticalObservation& F,int32 Look,int32 Palette,bool bSkinned,const FVector& Start)
     {
         if(!bSkinned||F.State!=TEXT("running")||!F.bAlive||F.Tick<120||F.Tick>600||F.Ack<20||
-           F.Bodies.Num()!=28||Look<0||Look>7||(Palette!=4&&Palette!=6&&Palette!=8)||Start.ContainsNaN())return false;
+           F.Bodies.Num()!=DistrictBodies||Look<0||Look>7||(Palette!=4&&Palette!=6&&Palette!=8)||Start.ContainsNaN())return false;
         const auto* Own=F.Bodies.FindByPredicate([&F](const FMaskyrVerticalBody& B){return B.Id==F.OwnId;});
         if(!Own||!Own->bVisible||Own->Appearance!=Look||Own->Position.ContainsNaN()||
            Own->Motion!=TEXT("grounded")||Own->Speed<4.9f||Own->Speed>5.1f||

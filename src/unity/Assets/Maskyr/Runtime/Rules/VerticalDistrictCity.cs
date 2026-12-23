@@ -221,9 +221,9 @@ namespace Maskyr.Rules
             var entry=f.P(su,-1.1f,0);var rise0=f.P(su,-1.5f,0);var rise1=f.P(su,-5.4f,LoftFloor);var exit=f.P(su,-6.6f,LoftFloor);
             var upPath=new[]{entry,rise0,rise1,exit};
             Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.3f,60),null,rise0,rise1);
-            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.17f;
+            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.2f;
             Link(loftLink++,surface,1,TraversalKind.Drop,exit,entry,Ticks(upPath,2.6f,50),null,rise1,rise0);
-            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.17f;
+            links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.2f;
             Lofts.Add(new VerticalLoft(blockIndex,surface,kind,x0+LoftWall,x1-LoftWall,z0+LoftWall,z1-LoftWall,LoftFloor,LoftCeiling,
                 rise0.X,rise0.Z,rise1.X,rise1.Z,f.NX,f.NZ));
         }

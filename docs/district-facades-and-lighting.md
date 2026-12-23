@@ -268,8 +268,9 @@ the first riser to ascend or descend. C releases a wall grip or starts an
 available drop. S remains backward movement.
 
 The contextual card is drawn only when it has text. The optional control
-legend remains available through the hints setting. Jump launch velocity is
-5.4 m/s, with an airborne pose scrubbed across the jump and a landing blend.
+legend remains available through the hints setting. The jump launches at
+4.8 m/s, rises about a metre and lands within 0.9 s, with an airborne pose
+scrubbed across it and a landing blend (ADR 0136).
 The contextual elimination timeline grants the actor two seconds of protection
 from eliminations after a confirmed elimination. Its camera and pose remain
 based on the public windup to avoid exposing hidden roles.

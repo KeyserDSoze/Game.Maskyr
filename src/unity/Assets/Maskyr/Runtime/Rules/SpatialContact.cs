@@ -57,11 +57,14 @@ namespace Maskyr.Rules
     // step and resolve support/landing, ceiling, ledge and fall contact before committing it.
     public readonly struct JumpArc
     {
-        public const float LaunchVelocity=5.4f,Gravity=9.81f;
+        // A real jump is about a metre high and falls a little faster than it rises.
+        public const float LaunchVelocity=4.8f,RiseGravity=10.5f,FallGravity=12f;
         public readonly SpatialPoint Origin;
         public readonly float VelocityX,VelocityZ;
-        public JumpArc(SpatialPoint origin,float x,float z,float speed)
+        private readonly float launch;
+        public JumpArc(SpatialPoint origin,float x,float z,float speed,float launchVelocity=LaunchVelocity)
         {
+            launch=launchVelocity;
             if(!origin.Finite||!(x>=-1&&x<=1&&z>=-1&&z<=1&&speed>=0&&speed<=TraversalBody.RunSpeed))
                 throw new ArgumentOutOfRangeException(nameof(speed));
             float length=(float)Math.Sqrt(x*x+z*z);
@@ -72,7 +75,9 @@ namespace Maskyr.Rules
         {
             if(elapsedTicks<0||elapsedTicks>90)throw new ArgumentOutOfRangeException(nameof(elapsedTicks));
             float t=elapsedTicks/(float)AuthoritativeArena.TickRate;
-            return new SpatialPoint(Origin.X+VelocityX*t,Origin.Z+VelocityZ*t,Origin.Height+LaunchVelocity*t-.5f*Gravity*t*t);
+            float apex=launch/RiseGravity,fall=t-apex;
+            float height=fall<=0?launch*t-.5f*RiseGravity*t*t:.5f*launch*apex-.5f*FallGravity*fall*fall;
+            return new SpatialPoint(Origin.X+VelocityX*t,Origin.Z+VelocityZ*t,Origin.Height+height);
         }
     }
 }

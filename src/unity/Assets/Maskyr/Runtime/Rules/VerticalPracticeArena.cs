@@ -55,8 +55,9 @@ namespace Maskyr.Rules
             public readonly SpatialSpawn Spawn;
             public TraversalBody Motion;
             public float FacingX,FacingZ=1,Speed,VelocityX,VelocityZ;
-            public int SocialAvoidSide,SocialAvoidUntil,YieldUntil;
-            public float YieldX,YieldZ;
+            public int SocialAvoidSide,SocialAvoidUntil,YieldUntil,PushUntil;
+            public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
+            public bool YieldFast,Immovable;
             public bool Visible=true;
             public int CivilianRespawn;
             public VerticalCivilianRoute? Route;
@@ -103,31 +104,70 @@ namespace Maskyr.Rules
                 }
             }
         }
+        // Anyone can shoulder anyone who is not holding a post, residents and
+        // players alike, so a shove never reveals who is controlled.
+        private const int ShoveTicks=12;
         private void UpdateCrowdPassage()
         {
             foreach(var slot in OrderedSlots())
             {
                 var player=players[slot];var input=inputs[slot];
-                if(!Available(player)||Tick-input.Received>8||input.X*input.X+input.Z*input.Z<.01f)continue;
+                if(!Available(player)||player.YieldUntil>Tick||Tick-input.Received>8||input.X*input.X+input.Z*input.Z<.01f)continue;
                 var p=player.Motion.Position;
-                foreach(var resident in civilianBodies)
+                foreach(var other in bodies.Values)
                 {
-                    if(!Available(resident)||resident.Motion.SurfaceId!=player.Motion.SurfaceId)continue;
-                    var q=resident.Motion.Position;
+                    if(other==player||other.Immovable||!Available(other)||other.Motion.SurfaceId!=player.Motion.SurfaceId)continue;
+                    var q=other.Motion.Position;
                     if(Math.Abs(q.Height-p.Height)>.1f)continue;
-                    int side=crowdPassage.Observe(player.Id,resident.Id,Tick,input.X,input.Z,q.X-p.X,q.Z-p.Z);
+                    int side=crowdPassage.Observe(player.Id,other.Id,Tick,input.X,input.Z,q.X-p.X,q.Z-p.Z,input.Run);
                     if(side==0)continue;
-                    float length=(float)Math.Sqrt(input.X*input.X+input.Z*input.Z);
-                    // Move the resident along the open side with a small forward component.
-                    resident.YieldX=(-input.Z*side+.35f*input.X)/length;
-                    resident.YieldZ=(input.X*side+.35f*input.Z)/length;
-                    resident.YieldUntil=Tick+20;
-                    Cue(player.Id,StairCueKind.Brush,side,30,90);
-                    Cue(resident.Id,StairCueKind.Complaint,-side,55,120);
+                    if(other.YieldUntil<=Tick)
+                    {
+                        float length=(float)Math.Sqrt(input.X*input.X+input.Z*input.Z);
+                        float x=input.X/length,z=input.Z/length;
+                        // Step along the open side with a small forward component.
+                        other.YieldX=-z*side+.25f*x;other.YieldZ=x*side+.25f*z;
+                        other.YieldForwardX=x;other.YieldForwardZ=z;
+                        other.YieldFast=input.Run;other.YieldUntil=Tick+ShoveTicks;
+                        player.PushUntil=Tick+ShoveTicks/2;
+                    }
+                    Cue(player.Id,StairCueKind.Brush,side,20,45);
+                    Cue(other.Id,StairCueKind.Complaint,-side,55,120);
                 }
             }
             crowdPassage.Prune(Tick);
         }
+        private static bool StepAside(Body b)
+        {
+            float pace=b.YieldFast?.55f:.75f;
+            bool Try(float x,float z)
+            {
+                float length=(float)Math.Sqrt(x*x+z*z);
+                return b.Motion.TryWalk(x/length*pace,z/length*pace,b.YieldFast);
+            }
+            // A wall or another person may block the preferred side.
+            return Try(b.YieldX,b.YieldZ)||
+                Try(2*b.YieldForwardX*.25f-b.YieldX,2*b.YieldForwardZ*.25f-b.YieldZ)||
+                Try(b.YieldForwardX,b.YieldForwardZ);
+        }
+        // Side-effect free probe used to choose a way around a narrow obstacle.
+        private bool ClearPath(int entity,SpatialPoint from,SpatialPoint to)
+        {
+            const float radius=SpatialBlockoutWorld.Radius,height=SpatialBlockoutWorld.Height;
+            if(!district.ClearForBody(from,to))return false;
+            foreach(var other in bodies.Values)
+            {
+                if(other.Id==entity||!Live(other))continue;
+                var p=other.Motion.Position;
+                var body=new SpatialBox(new SpatialPoint(p.X,p.Z,p.Height+height/2),new SpatialPoint(radius*2,radius*2,height));
+                if(SpatialBlockoutWorld.Segment(from,to,body,radius,height))return false;
+            }
+            return true;
+        }
+        private TraversalBody NewBody(int id,int surface,SpatialPoint position,bool player)=>
+            new TraversalBody(id,district.Map,world,surface,position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),
+                (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick),
+                player?(Func<SpatialPoint,SpatialPoint,bool>)((from,to)=>ClearPath(id,from,to)):null);
         private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
         private IReadOnlyDictionary<int,SocialPresence> socialPresence=new Dictionary<int,SocialPresence>();
         private readonly Dictionary<int,int> nextInitiative=new();
@@ -140,7 +180,18 @@ namespace Maskyr.Rules
             public int Target,Link;
             // A press in the last three airborne ticks can be used once on the next grounded tick.
             public int BufferedJumpUntil=-1;
-            public void Clear(){X=Z=0;Run=Yield=false;Action=VerticalAction.None;Target=Link=0;BufferedJumpUntil=-1;}
+            // Ticks the movement heading has stayed put; a turning runner never commits to a wall.
+            public int Steady;
+            private float headingX,headingZ;
+            public void Hold()
+            {
+                float length=(float)Math.Sqrt(X*X+Z*Z);
+                if(length<.7f){Steady=0;return;}
+                float x=X/length,z=Z/length;
+                if(Steady>0&&x*headingX+z*headingZ>=.978f){Steady++;return;}
+                Steady=1;headingX=x;headingZ=z;
+            }
+            public void Clear(){X=Z=0;Run=Yield=false;Action=VerticalAction.None;Target=Link=0;BufferedJumpUntil=-1;Steady=0;}
         }
         private readonly VerticalDistrict district;
         private readonly ISpatialArenaWorld world;
@@ -199,8 +250,7 @@ namespace Maskyr.Rules
                     throw new InvalidOperationException("Spatial registration blocked.");
                 int id=ids[i];
                 if(spawn.Slot>0)palaces.RegisterPlayer(id);
-                var body=new Body(id,spawn,i<4?selected[i]:palette[i-4],
-                    new TraversalBody(id,district.Map,this.world,spawn.Surface,spawn.Position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),(from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick)));
+                var body=new Body(id,spawn,i<4?selected[i]:palette[i-4],NewBody(id,spawn.Surface,spawn.Position,spawn.Slot>0));
                 if(body.Slot==0&&scene.Surface>0)
                 {
                     body.Scene=true;
@@ -210,14 +260,19 @@ namespace Maskyr.Rules
                 if(body.Slot==0&&movingCrowd)
                 {
                     foreach(var keeper in district.Roster.Keepers)
-                        if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
+                        if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=body.Immovable=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
                     var home=palaces.Palaces.FirstOrDefault(p=>p.StewardOrdinal==ordinal||p.NobleOrdinal==ordinal);
                     if(home.Id>0)
                     {
                         bool noble=home.NobleOrdinal==ordinal;
                         body.Household=new VerticalPalaceRoutine(district,home,noble);
                         body.Scene=true;
-                        if(!noble)palaces.RegisterSteward(home.Id,id);
+                        if(!noble)
+                        {
+                            palaces.RegisterSteward(home.Id,id);
+                            body.Immovable=true;
+                            body.SpawnFx=body.FacingX=0;body.SpawnFz=body.FacingZ=-1;
+                        }
                     }
                     else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
                 }
@@ -423,9 +478,9 @@ namespace Maskyr.Rules
             if(!world.TryPlace(b.Id,b.Spawn.Position))return;
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
-            b.Motion=new TraversalBody(b.Id,district.Map,world,b.Spawn.Surface,b.Spawn.Position,l=>windows.Allows(l)&&palaces.CanTraverse(b.Id,l,Tick),(from,to)=>palaces.CanLand(b.Id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(b.Id,from,to,Tick));
+            b.Motion=NewBody(b.Id,b.Spawn.Surface,b.Spawn.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Household?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Household?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -473,7 +528,8 @@ namespace Maskyr.Rules
             UpdateStairCues(stairTraffic);
             UpdateCrowdPassage();
             var stairDecisions=stairTraffic.ToDictionary(t=>t.Id,t=>StairTraffic.Decide(t,stairTraffic));
-            foreach(var b in bodies.Values)
+            // Shoved bodies move first so they clear the way within the same tick.
+            foreach(var b in bodies.Values.OrderByDescending(v=>v.YieldUntil>Tick).ToArray())
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
@@ -481,13 +537,11 @@ namespace Maskyr.Rules
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
                     b.Motion.TryShiftStair(stairDecision.Offset);
-                if(b.Slot==0&&b.YieldUntil>Tick&&b.Motion.State==TraversalState.Grounded)
+                if(b.YieldUntil>Tick&&b.Motion.State==TraversalState.Grounded)
                 {
                     social.Remove(b.Id,Tick);
                     b.Motion.Halt();
-                    // A wall or another person may block the preferred side.
-                    if(!b.Motion.TryWalk(b.YieldX*.7f,b.YieldZ*.7f,false)&&
-                       !b.Motion.TryWalk(-b.YieldX*.7f,-b.YieldZ*.7f,false))b.YieldUntil=0;
+                    if(!StepAside(b))b.YieldUntil=0;
                 }
                 else if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
@@ -514,7 +568,7 @@ namespace Maskyr.Rules
                     {
                         var input=inputs[b.Slot];
                         if(Tick-input.Received>8)input.Clear();
-                        b.Motion.StepAirborne(input.X,input.Z,input.Run);
+                        b.Motion.StepAirborne(input.X,input.Z,input.Run,movables?.Carrying(b.Id)!=true);
                     }
                     else b.Motion.Step();
                 }
@@ -531,7 +585,8 @@ namespace Maskyr.Rules
                             input.BufferedJumpUntil=-1;
                         }
                         bool carrying=movables?.Carrying(b.Id)==true;
-                        b.Motion.SpeedScale=movables?.SpeedScale(b.Id)??1f;
+                        b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick?.7f:1f);
+                        input.Hold();
                         if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)
                         {
@@ -547,7 +602,8 @@ namespace Maskyr.Rules
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
                         else if(b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
-                        else if(!(!carrying&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        else if(!(!carrying&&input.Steady>=5&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&
+                            !b.Motion.TryStepDown(input.X,input.Z)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
                 }
@@ -573,7 +629,9 @@ namespace Maskyr.Rules
                 }
                 if(length>.00001f&&!b.Motion.OnStair)
                 {
-                    if(social.Contains(b.Id))TurnSocial(b,dx,dz);
+                    // A step around an obstacle keeps the body looking where it is going.
+                    if(b.Motion.Rounding&&b.Motion.State==TraversalState.Grounded)(b.FacingX,b.FacingZ)=b.Motion.Heading;
+                    else if(social.Contains(b.Id))TurnSocial(b,dx,dz);
                     else {b.FacingX=dx/length;b.FacingZ=dz/length;}
                 }
             }

@@ -247,8 +247,8 @@ public sealed class VerticalTraversalTests
     }
 
     [Theory]
-    [InlineData(31,true)]
-    [InlineData(18,false)]
+    [InlineData(25,true)]
+    [InlineData(14,false)]
     public void JumpPressedNearLandingIsConsumedOnceAndOlderPressesExpire(int airborneTicks,bool expectRepeat)
     {
         var district=VerticalDistrict.Create();

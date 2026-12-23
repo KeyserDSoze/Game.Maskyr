@@ -214,3 +214,23 @@ The open-window decoder declared `Items` inside the scope of the entity
 array pointer with the same name. Unreal Build Tool treats C4456 as an error.
 Use a distinct name for each array and compile the native client after wire
 changes. See #261.
+
+## Movement space in generated geometry
+
+- Residents met head-on on stairs and never passed. The yield offset was
+  0.77 m, less than two body radii (0.8 m). A flight must allow 0.8 m of
+  lateral separation, and its shaft must be at least that wide.
+- Stair plus furniture closed the whole width of the 6 m shops. Run the
+  walk-in test for every room after placing furniture or flights.
+- Residents stopped against stair flanks because path grids read only the
+  collision boxes. Paths must use `VerticalDistrict.ClearForBody`, which also
+  knows the solid flights. See #262.
+
+## Presentation contracts follow managed code
+
+`scripts/test-parkour-continuity-contract.py` and
+`scripts/test-district-lighting.py` match exact source strings. Run the
+presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
+`scripts/fixtures/district-v3.json` comes from the non-residential layout
+(`VerticalStudyExport.LayoutV3Baseline`), not from `--vertical-layout-v3`.
+

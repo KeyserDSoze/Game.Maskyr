@@ -145,12 +145,13 @@ public sealed class VerticalMovablesTests
                 selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:solo);
         }
         var ranked=Make(false);
-        Assert.Empty(ranked.PublicMovables());
+        // Contact-pushed furnishings (ids from 10000) exist in every mode; only training adds carriable objects.
+        Assert.DoesNotContain(ranked.PublicMovables(),m=>m.Id<10000);
         var arena=Make(true);
         Assert.NotEmpty(arena.PublicMovables());
         var me=arena.PrivateFor(1);
         // Teleport-free: walk to the nearest object using the public snapshot and the player's own input.
-        var target=arena.PublicMovables().OrderBy(m=>m.Position.Distance(me.Position)).First();
+        var target=arena.PublicMovables().Where(m=>m.Id<10000).OrderBy(m=>m.Position.Distance(me.Position)).First();
         int seq=1;
         for(int i=0;i<900&&arena.PublicMovables().First(m=>m.Id==target.Id).State==MovableState.Resting;i++)
         {

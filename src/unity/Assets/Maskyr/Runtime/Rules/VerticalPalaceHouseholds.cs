@@ -18,6 +18,8 @@ namespace Maskyr.Rules
             X=x;FrontZ=frontZ;StewardOrdinal=steward;NobleOrdinal=noble;
         }
         public bool PrivateFloor(int surface)=>surface==Upper||surface==Roof;
+        // The guard stands beside the door, on the piazza side, clear of the threshold.
+        public SpatialPoint Post=>new SpatialPoint(X-Math.Sign(X)*1.7f,FrontZ-.7f,0);
         public bool PublicHall(int surface)=>surface==1||surface==Ground;
         public bool NearHall(SpatialPoint p)=>Math.Abs(p.X-X)<=3.5f&&
             p.Z>=FrontZ-4&&p.Z<=FrontZ+3&&Math.Abs(p.Height)<.1f;
