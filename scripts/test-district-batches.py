@@ -45,6 +45,31 @@ class BatchTests(unittest.TestCase):
             self.assertIn("primitiveBatches",result.stderr)
             self.assertIn("expected",result.stderr)
 
+    def test_facade_evidence_uses_the_current_layout(self):
+        expected=B["facade_evidence"](LAYOUT)
+        B["validate_facade_report"](LAYOUT,expected)
+        for field in expected:
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError,field):
+                B["validate_facade_report"](LAYOUT,{**expected,field:expected[field]-1})
+
+    def test_cli_validates_facade_evidence_without_a_fixed_instance_minimum(self):
+        parts=B["district_parts"](LAYOUT)
+        report={"primitiveDecorations":len(parts),"primitiveBatches":len(B["group"](parts)),
+                **B["facade_evidence"](LAYOUT)}
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"report.json"
+            command=[sys.executable,str(ROOT/"scripts/district-batches.py"),
+                     str(ROOT/"scripts/fixtures/district-v3.json"),str(path),"--facades"]
+            path.write_text(json.dumps(report))
+            self.assertEqual(subprocess.run(command,capture_output=True,text=True).returncode,0)
+            report["facadeInstances"]-=1
+            path.write_text(json.dumps(report))
+            result=subprocess.run(command,capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn("facadeInstances",result.stderr)
+            launcher=(ROOT/"scripts/unreal-dev.ps1").read_text()
+            self.assertIn("$layout $result --facades",launcher)
+
     def test_groups_share_render_settings(self):
         parts=P["plan"](LAYOUT)
         for group in B["group"](parts):

@@ -32,6 +32,23 @@ def district_parts(layout):
     boundaries=runpy.run_path(str(root/"district-boundaries.py"))["plan"]
     return piazza(layout)+boundaries(layout)
 
+def facade_evidence(layout):
+    from pathlib import Path
+    import runpy
+    source=Path(__file__).with_name("district-facades.py")
+    planner=runpy.run_path(str(source))
+    plan=planner["plan"](layout)
+    parts=plan["parts"]
+    return {"facadeRevision":planner["VERSION"],"facadeFaces":len(plan["faces"]),
+            "facadeInstances":len(parts),"facadeBatches":len({(p["tone"],p["shape"]) for p in parts}),
+            "facadeGripCount":plan["gripCount"],
+            "facadeGripCourses":sum(p["feature"]=="grip-course" for p in parts)}
+
+def validate_facade_report(layout,report):
+    for field,count in facade_evidence(layout).items():
+        if type(report.get(field)) is not int or report[field]!=count:
+            raise ValueError(f"{field}: reported {report.get(field)!r}, expected {count}")
+
 def validate_report(layout,report):
     parts=district_parts(layout)
     batches=group(parts)
@@ -48,11 +65,12 @@ if __name__=="__main__":
     import json
     import sys
     from pathlib import Path
-    if len(sys.argv)!=3:
-        sys.exit("Usage: district-batches.py <layout.json> <report.json>")
+    if len(sys.argv) not in (3,4) or (len(sys.argv)==4 and sys.argv[3]!="--facades"):
+        sys.exit("Usage: district-batches.py <layout.json> <report.json> [--facades]")
     try:
         layout=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
         report=json.loads(Path(sys.argv[2]).read_text(encoding="utf-8-sig"))
         validate_report(layout,report)
+        if len(sys.argv)==4:validate_facade_report(layout,report)
     except (OSError,ValueError,TypeError,KeyError) as error:
         sys.exit(f"Invalid district batch evidence: {error}")

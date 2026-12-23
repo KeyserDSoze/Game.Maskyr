@@ -277,8 +277,7 @@ switch($Action){
             if($e.districtMeshAssets -ne 8 -or
                $e.districtMeshSources.'scripts/district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/district-meshes.py')).Hash -or
                $e.districtMeshSources.'scripts/export-district-meshes.py' -ine (Get-FileHash (Join-Path $root 'scripts/export-district-meshes.py')).Hash -or
-               $e.facadeRevision -ne 7 -or $e.facadeFaces -lt 40 -or $e.facadeInstances -lt 10000 -or
-               $e.facadeBatches -lt 8 -or $e.facadeBatches -gt 32 -or
+               $e.facadeRevision -ne 7 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
                $e.lanternSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/renaissance-lanterns.py')).Hash -or
@@ -349,8 +348,8 @@ switch($Action){
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
                 throw 'Invalid architectural grip coverage'
             }
-            & python (Join-Path $root 'scripts/district-batches.py') $layout $result
-            if($LASTEXITCODE -ne 0){throw 'Invalid district batch evidence; see count details above'}
+            & python (Join-Path $root 'scripts/district-batches.py') $layout $result --facades
+            if($LASTEXITCODE -ne 0){throw 'Invalid district batch or facade evidence; see count details above'}
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or

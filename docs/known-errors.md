@@ -163,3 +163,13 @@ The native spatial ABI retained the smaller study bounds and a 256-box limit.
 The v3 district contains more than 800 boxes and reaches 60 by 50 metres.
 Use the shared native bounds contract for the complete district and validate
 the exported layout before starting a native worker. See #254.
+
+
+### Facade evidence after adding climb grips
+
+The district can generate fewer facade instances when windows and ornaments
+are omitted around climb grips. A fixed minimum of 10,000 rejected the valid
+9,325-instance plan even after Unreal reported zero errors. The dressing
+validator now compares facade counts and batches with the current layout
+and planner. After pulling the fix, run `scripts/start-maskyr.ps1 -RebuildGraphics`
+to regenerate the graphics and package.

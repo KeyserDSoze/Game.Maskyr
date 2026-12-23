@@ -1,1 +1,1 @@
-#254 compile refreshed district contract
+# Fix district facade evidence validation

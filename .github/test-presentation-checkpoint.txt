@@ -1,1 +1,1 @@
-#254 verify refreshed district contract
+# Verify district facade evidence validation
