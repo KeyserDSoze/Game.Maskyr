@@ -59,6 +59,14 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                         Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 }
                 const FString Clean=Wire.TrimEnd();
+                const FString WindowFrame=Clean.LeftChop(1)+TEXT(",\"openWindows\":[1,3]}");
+                if(TestTrue(TEXT("Open windows"),FMaskyrVerticalWire::Decode(WindowFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
+                {
+                    TestEqual(TEXT("Open window count"),Invalid.OpenWindows.Num(),2);
+                    if(Invalid.OpenWindows.Num()==2)TestEqual(TEXT("Second open window"),Invalid.OpenWindows[1],3);
+                }
+                TestFalse(TEXT("Duplicate window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[1,1]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestFalse(TEXT("Out of range window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[65]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 const FString Cue=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"request\",\"side\":1,\"until\":%d}"),Next.Bodies[0].Id,Next.Tick+30);
                 const FString WithCue=Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT("]}");
                 TestTrue(TEXT("Public stair cue"),FMaskyrVerticalWire::Decode(WithCue,Mode,nullptr,static_cast<int32>(Sent),Invalid));

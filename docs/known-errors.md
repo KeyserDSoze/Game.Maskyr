@@ -207,3 +207,10 @@ authored link and the exported window openings. See #261.
 
 Presentation source tests must cover the current stair runners and the
 optional F1 legend. Update their contracts when those features change.
+
+### Unreal vertical wire compilation
+
+The open-window decoder declared `Items` inside the scope of the entity
+array pointer with the same name. Unreal Build Tool treats C4456 as an error.
+Use a distinct name for each array and compile the native client after wire
+changes. See #261.
