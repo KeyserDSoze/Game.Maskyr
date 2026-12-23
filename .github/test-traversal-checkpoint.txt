@@ -1,1 +1,1 @@
-# Open stair traversal and local training re-entry 2026-12-23
+# Verify upper landing support in stair test fixture 2026-12-23

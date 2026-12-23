@@ -49,7 +49,7 @@ public sealed class VerticalStairWalkingTests
         public bool Register(int id,SpatialPoint p)=>true;
         public bool TryPlace(int id,SpatialPoint p)=>true;
         public bool TrySweep(int id,SpatialPoint a,SpatialPoint b)=>true;
-        public bool HasSupport(int id,SpatialPoint p)=>Math.Abs(p.Height)<.001f;
+        public bool HasSupport(int id,SpatialPoint p)=>Math.Abs(p.Height)<.001f||Math.Abs(p.Height-3)<.001f;
         public void SetVisible(int id,bool visible){}
         public bool ClearLine(int a,int b,SpatialPoint from,SpatialPoint to)=>true;
     }
