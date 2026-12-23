@@ -19,9 +19,10 @@ CLIPS={
     "respawn":("UAL2","LayToIdle"),
     "parry":("UAL2","Sword_Block"),
     "climb":("UAL2","ClimbUp_1m"),
-    "jump":("UAL2","NinjaJump_Idle_Loop"),
-    "jump_start":("UAL2","NinjaJump_Start"),
-    "land":("UAL2","NinjaJump_Land"),
+    # A person's jump: push off, tuck, fall with one leg leading, bend the knees.
+    "jump":("UAL1","Jump_Loop"),
+    "jump_start":("UAL1","Jump_Start"),
+    "land":("UAL1","Jump_Land"),
     "stun":("UAL2","Hit_Knockback"),
     "talk_idle":("UAL1","Idle_Talking_Loop"),
     "talk_walk":("UAL1","Walk_Formal_Loop"),

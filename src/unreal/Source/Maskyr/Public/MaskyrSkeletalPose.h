@@ -30,13 +30,13 @@ struct FMaskyrAirMotion
             if(!bAir){AirStart=Now;bTakeoff=bSawGround&&Motion==TEXT("airborne");}
             bAir=true;bSawGround=false;bLanding=false;
             const float Age=static_cast<float>(FMath::Max(0.,Now-AirStart));
-            if(bTakeoff&&Motion==TEXT("airborne")&&Age<.16f)Result.Clip=C::JumpStart;
+            // The push-off and tuck carry the rise of the .89 s managed jump arc.
+            if(bTakeoff&&Motion==TEXT("airborne")&&Age<.40f)Result.Clip=C::JumpStart;
             else if(Result.Clip==C::Jump)
             {
-                // Scrub the airborne pose across the .89 s managed jump arc so the
-                // non-looping clip neither freezes nor lands before the body.
-                const float T=FMath::Clamp((Age-.12f)/.77f,0.f,1.f);
-                Result.JumpPhase=bTakeoff?.18f+.75f*T:.68f+.25f*T;
+                // Then scrub the airborne loop on the way down, so it never freezes.
+                const float T=FMath::Clamp((Age-.40f)/.49f,0.f,1.f);
+                Result.JumpPhase=bTakeoff?.18f+.75f*T:.25f+.5f*T;
             }
             return Result;
         }
@@ -48,7 +48,7 @@ struct FMaskyrAirMotion
         if(bAir)
         {
             LandStrength=FMath::Clamp(static_cast<float>((Now-AirStart)/.35),.45f,1.f);
-            LandDuration=.18f+.10f*LandStrength;
+            LandDuration=.22f+.16f*LandStrength;
             LandStart=Now;bLanding=true;bAir=bTakeoff=false;
         }
         bSawGround=true;
@@ -59,9 +59,11 @@ struct FMaskyrAirMotion
             const float Phase=FMath::Clamp(static_cast<float>((Now-LandStart)/LandDuration),0.f,1.f);
             if(Phase>=1.f){bLanding=false;return Result;}
             const float SafeSpeed=FMath::IsFinite(Speed)?FMath::Clamp(Speed,0.f,5.f):0.f;
-            const float Ease=Phase*Phase*(3.f-2.f*Phase);
+            // Full weight while the knees give way, then ease out as the body rises.
+            const float Fade=FMath::Clamp((Phase-.3f)/.7f,0.f,1.f);
+            const float Ease=Fade*Fade*(3.f-2.f*Fade);
             Result.LandingWeight=LandStrength*(.85f-.07f*SafeSpeed)*(1.f-Ease);
-            Result.LandingPhase=.10f+.85f*Phase;
+            Result.LandingPhase=.05f+.65f*Phase;
         }
         return Result;
     }
@@ -137,7 +139,7 @@ public:
         using C=EMaskyrSkeletalClip;
         if(!FMath::IsFinite(Speed))return 1;
         if(bRenaissance&&Clip==C::Climb)return .85f*FMath::Clamp(Speed/1.8f,.3f,1.25f);
-        if(bRenaissance&&Clip==C::JumpStart)return 1.7f;
+        if(bRenaissance&&Clip==C::JumpStart)return 1.5f;
         if(bRenaissance&&Clip==C::Land)return 2.1f;
         const float WalkReference=bRenaissance?1.4f:2.2f;
         return (Clip==C::Walk||Clip==C::TalkWalk)?FMath::Clamp(Speed/WalkReference,.5f,1.7f):
@@ -150,6 +152,7 @@ public:
         if(To==C::Hit||To==C::Stun)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
         if(To==C::Down)return .15f;
+        if(From==C::JumpStart&&To==C::Jump)return .22f;
         if(To==C::Jump||To==C::JumpStart||To==C::Climb)return .1f;
         if(To==C::Land)return .06f;
         if(From==C::Strike||From==C::Parry||From==C::Jump||From==C::Climb||From==C::Down)return .2f;

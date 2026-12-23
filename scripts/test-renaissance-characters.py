@@ -13,6 +13,10 @@ class RenaissanceCharacterTests(unittest.TestCase):
         self.assertEqual(S["NAMES"],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
         self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk"])
 
+    def test_the_jump_is_a_persons_jump(self):
+        self.assertEqual([S["CLIPS"][c] for c in ("jump_start","jump","land")],
+            [("UAL1","Jump_Start"),("UAL1","Jump_Loop"),("UAL1","Jump_Land")])
+
     def test_every_identity_looks_different_without_a_role_marker(self):
         looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"]}
         self.assertEqual(len(looks),8)

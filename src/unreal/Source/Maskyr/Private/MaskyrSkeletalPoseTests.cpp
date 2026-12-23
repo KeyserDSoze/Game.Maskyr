@@ -96,18 +96,21 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
             {return Air.Update(Motion,Base,Speed,Time,Enabled);};
         Sample(TEXT("grounded"),C::Walk,2,10.);
         TestTrue(TEXT("Takeoff follows grounded movement"),Sample(TEXT("airborne"),C::Jump,2,10.02).Clip==C::JumpStart);
-        TestTrue(TEXT("Air pose follows takeoff"),Sample(TEXT("airborne"),C::Jump,2,10.3).Clip==C::Jump);
+        TestTrue(TEXT("Push-off and tuck play through"),Sample(TEXT("airborne"),C::Jump,2,10.32).Clip==C::JumpStart);
+        TestTrue(TEXT("Air pose follows takeoff"),Sample(TEXT("airborne"),C::Jump,2,10.45).Clip==C::Jump);
         const auto Mid=Sample(TEXT("airborne"),C::Jump,2,10.6);
-        TestTrue(TEXT("Air pose advances through the jump"),Mid.JumpPhase>.4f&&Mid.JumpPhase<.8f);
-        const auto Land=Sample(TEXT("grounded"),C::Run,5,10.5);
+        TestTrue(TEXT("Air pose advances through the jump"),Mid.JumpPhase>.3f&&Mid.JumpPhase<.8f);
+        const auto Land=Sample(TEXT("grounded"),C::Run,5,10.9);
         TestTrue(TEXT("Running landing keeps locomotion"),Land.Clip==C::Run&&Land.LandingWeight>0);
-        const auto Recover=Sample(TEXT("grounded"),C::Run,5,10.65);
-        TestTrue(TEXT("Landing fades while running"),Recover.LandingWeight<Land.LandingWeight);
-        TestEqual(TEXT("Landing expires"),Sample(TEXT("grounded"),C::Run,5,10.9).LandingWeight,0.f);
-        TestTrue(TEXT("Interrupted fall has no takeoff"),Sample(TEXT("interrupted"),C::Jump,1,11.).Clip==C::Jump);
-        TestEqual(TEXT("Traversal clears landing"),Sample(TEXT("traversing"),C::Climb,1,11.1).LandingWeight,0.f);
-        TestTrue(TEXT("Disabled pose resets"),Sample(TEXT("airborne"),C::Jump,1,12.,false).Clip==C::Jump);
-        TestTrue(TEXT("Midair observation does not fabricate takeoff"),Sample(TEXT("airborne"),C::Jump,1,12.1).Clip==C::Jump);
+        const auto Dip=Sample(TEXT("grounded"),C::Run,5,10.99);
+        TestTrue(TEXT("Knees absorb the weight"),Dip.LandingWeight>.9f*Land.LandingWeight&&Dip.LandingPhase>.12f&&Dip.LandingPhase<.3f);
+        const auto Recover=Sample(TEXT("grounded"),C::Run,5,11.15);
+        TestTrue(TEXT("Landing fades while running"),Recover.LandingWeight<Dip.LandingWeight);
+        TestEqual(TEXT("Landing expires"),Sample(TEXT("grounded"),C::Run,5,11.4).LandingWeight,0.f);
+        TestTrue(TEXT("Interrupted fall has no takeoff"),Sample(TEXT("interrupted"),C::Jump,1,12.).Clip==C::Jump);
+        TestEqual(TEXT("Traversal clears landing"),Sample(TEXT("traversing"),C::Climb,1,12.1).LandingWeight,0.f);
+        TestTrue(TEXT("Disabled pose resets"),Sample(TEXT("airborne"),C::Jump,1,13.,false).Clip==C::Jump);
+        TestTrue(TEXT("Midair observation does not fabricate takeoff"),Sample(TEXT("airborne"),C::Jump,1,13.1).Clip==C::Jump);
     }
     {
         const FQuat Start=FQuat::Identity;

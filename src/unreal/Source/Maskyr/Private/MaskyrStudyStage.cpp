@@ -193,8 +193,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=15&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
     const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled);
     Clip=Air.Clip;
-    // The authored takeoff starts with a crouch before leaving the ground.
-    if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.3f;
+    // The authored takeoff starts with a crouch, but the body leaves the ground at once: begin at the push-off.
+    if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.08f;
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
