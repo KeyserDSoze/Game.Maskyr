@@ -62,7 +62,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 - Multi-line `.Replace(...)` on source files silently does nothing when the file uses CRLF. Use the editor tool or a regex that tolerates `\r?\n`.
 - `Resolve-Path` and `Select-String -Path` interpret `[` and `]`. Use `-LiteralPath`.
-- Run Python tests with `PYTHONDONTWRITEBYTECODE=1` and delete `scripts/__pycache__` before committing.
+- Run Python tests with `PYTHONDONTWRITEBYTECODE=1`. Some `.pyc` files under `scripts/__pycache__` are tracked: remove only untracked ones (`git clean -X scripts/__pycache__`) and check `git status` for deletions before committing.
 - Do not judge a Python test run by its last output line (a trailing blank line hides `OK`); check the exit code.
 - Long runs (packaging, rebuild) run detached from the prompt; never start a second Unreal commandlet while one is running.
 
