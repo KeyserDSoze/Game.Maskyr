@@ -23,7 +23,7 @@ jobs:
       - name: Verify inhabited floors and traversal on the managed world
         run: >-
           dotnet test tests/backend/Domains.Tests/Domains.Tests.csproj -c Release --no-build --no-restore
-          --filter "FullyQualifiedName~VerticalResidentialTests|FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalStoreyTests|FullyQualifiedName~VerticalLoftTests|FullyQualifiedName~PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules|FullyQualifiedName~VerticalStairWalkingTests|FullyQualifiedName~VerticalExplicitReleaseTests|FullyQualifiedName~VerticalDistrictRuntimeTests|FullyQualifiedName~ContextualCombatTests|FullyQualifiedName~VerticalRhythmLockTests|FullyQualifiedName~EveryAuthoredLinkCompletesPhysicallyOnTheBlockoutWorld|FullyQualifiedName~EveryRoofAndInteriorIsReachableFromTheStreet"
+          --filter "FullyQualifiedName~VerticalResidentialTests|FullyQualifiedName~VerticalPalaceHouseholdTests|FullyQualifiedName~VerticalPalazzoTests|FullyQualifiedName~VerticalStoreyTests|FullyQualifiedName~VerticalLoftTests|FullyQualifiedName~PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules|FullyQualifiedName~VerticalStairWalkingTests|FullyQualifiedName~VerticalExplicitReleaseTests|FullyQualifiedName~VerticalDistrictRuntimeTests|FullyQualifiedName~ContextualCombatTests|FullyQualifiedName~VerticalRhythmLockTests|FullyQualifiedName~EveryAuthoredLinkCompletesPhysicallyOnTheBlockoutWorld|FullyQualifiedName~EveryRoofAndInteriorIsReachableFromTheStreet"
       - name: Verify explicit release wire contract
         run: dotnet test tests/backend/Applications.Tests/Applications.Tests.csproj -c Release --no-build --no-restore --filter "FullyQualifiedName~VerticalIntentWireTests|FullyQualifiedName~VerticalFrameIntegrityTests|FullyQualifiedName~VerticalRoomTests|FullyQualifiedName~VerticalStudyExportTests"
       - name: Verify social interaction rules
@@ -51,6 +51,7 @@ jobs:
           python3 scripts/test-district-shop-interiors.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-palaces.py
           python3 scripts/test-district-interior-stairs.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-palazzo.py
           python3 scripts/test-piazza-planter-reliefs.py
           python3 scripts/test-district-gallery-arches.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-storeys.py

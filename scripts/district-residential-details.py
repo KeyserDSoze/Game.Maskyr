@@ -3,6 +3,8 @@
 def plan(data):
     parts=[]
     for w in data.get("windows",[]):
+        # The palazzo frames its own windows and builds its own balconies.
+        if data["buildings"][w["block"]]["kind"]=="palazzo":continue
         x,z=w["x"],w["z"];nx,nz=w["normal"];floor=w["floor"]
         if abs(nx)+abs(nz)!=1 or nx*nz:raise ValueError("Cardinal window required")
         def emit(u,d,h,su,sd,sh,tone,feature):

@@ -1,4 +1,4 @@
-"""Stone stairs, carved portals and painted halls for the two piazza residences.
+"""Stone stairs, carved portals and painted halls for the second piazza residence.
 
 All dimensions follow the authored house geometry and its central stair links.
 These finishes are visual only. The district owns the openings and collision.
@@ -11,8 +11,10 @@ def plan(data):
     if (data.get("version"),data.get("map"))!=(3,"hollow-district-v3"):
         raise ValueError("District v3 required")
     parts=[]
-    houses=[(i,b) for i,b in enumerate(data["buildings"]) if b["kind"]=="house"]
+    # The palazzo has its own planner; it still counts for the stair link numbering.
+    houses=[(i,b) for i,b in enumerate(data["buildings"]) if b["kind"] in ("house","palazzo")]
     for number,(index,b) in enumerate(houses,1):
+        if b["kind"]=="palazzo":continue
         cx=(b["min"][0]+b["max"][0])/2
         cz=(b["min"][1]+b["max"][1])/2
         front=b["min"][1]

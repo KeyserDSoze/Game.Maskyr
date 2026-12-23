@@ -35,7 +35,7 @@ try{
  for(let i=0;i<100&&frames.length===0;i++)await delay(50);
  assert.ok(frames.length>0);
  const start=frames[0];
- assert.equal(start.tick,0);assert.equal(start.entities.length,43);assert.equal(new Set(start.entities.map(b=>b.appearance)).size,8);
+ assert.equal(start.tick,0);assert.equal(start.entities.length,45);assert.equal(new Set(start.entities.map(b=>b.appearance)).size,8);
  assert.equal(start.entities.find(b=>b.entityId===start.self.entityId).appearance,4);
  assertSoloSnapshotEnvelope(start);assert.equal(Object.keys(start.self).length,13);
  assert.ok(start.entities.every(b=>Object.keys(b).length===12&&!Object.hasOwn(b,"bot")&&!Object.hasOwn(b,"slot")));
@@ -52,7 +52,7 @@ try{
  assert.ok(frames.some(f=>f.self.ack>0));
  assert.ok(frames.at(-1).tick>20);
  assert.ok(frames.some(f=>Math.hypot(f.self.x-start.self.x,f.self.z-start.self.z)>.5));
- console.log("SOLO_TRAINING_SOCKET_OK one human, 43 bodies, eight appearances, movement ack, replay rejection, no private bot data");
+ console.log("SOLO_TRAINING_SOCKET_OK one human, 45 bodies, eight appearances, movement ack, replay rejection, no private bot data");
 }catch(error){console.error(error);process.exitCode=1;}
 finally{
  socket?.close();duplicate?.close();

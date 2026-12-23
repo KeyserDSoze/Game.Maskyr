@@ -58,9 +58,9 @@ namespace Maskyr.Rules
         private static SpatialBox Between(float x0,float x1,float z0,float z1,float h0,float h1)=>
             new SpatialBox(new SpatialPoint((x0+x1)/2,(z0+z1)/2,(h0+h1)/2),new SpatialPoint(x1-x0,z1-z0,h1-h0));
 
-        internal static List<VerticalWindow> Build(IReadOnlyList<VerticalBuilding> buildings,
+        internal static void Build(IReadOnlyList<VerticalBuilding> buildings,
             IReadOnlyList<VerticalRoom> rooms,IReadOnlyList<VerticalLoft> lofts,IReadOnlyList<VerticalStorey> storeys,
-            List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,out int partitions)
+            List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,List<VerticalWindow> windows,out int partitions)
         {
             int count=0;
             void Partition(int block,float floor,float ceiling,float nx,float nz,float x0,float x1,float z0,float z1)
@@ -88,7 +88,6 @@ namespace Maskyr.Rules
             foreach(var f in storeys)
                 Partition(f.Block,f.Floor,f.Ceiling,f.NormalX,f.NormalZ,f.MinX,f.MaxX,f.MinZ,f.MaxZ);
             partitions=count;
-            var windows=new List<VerticalWindow>();
             void AddWindow(int block,int surface,float floor,float nx,float nz,float cx,float cz,float half,bool house)
             {
                 // Prefer the middle, then move toward either side to avoid stairs and passages.
@@ -165,7 +164,6 @@ namespace Maskyr.Rules
                 if(b.Kind!="house")continue;
                 AddWindow(block,(block+1)*10+2,3,0,1,(b.MinX+b.MaxX)/2,b.MaxZ,(b.MaxX-b.MinX)/2,true);
             }
-            return windows;
         }
     }
 

@@ -48,6 +48,8 @@ palace_source=root/"scripts/district-palaces.py"
 palaces=runpy.run_path(str(palace_source))
 facade_source=root/"scripts/district-facades.py"
 facades=runpy.run_path(str(facade_source))
+palazzo_source=root/"scripts/district-palazzo.py"
+palazzo=runpy.run_path(str(palazzo_source))
 lighting_source=root/"scripts/district-lighting.py"
 lighting=runpy.run_path(str(lighting_source))
 plaster_source=root/"scripts/facade-surfaces.py"
@@ -82,6 +84,7 @@ upper_lamps=upper["lanterns"](data)
 gallery_parts=gallery["plan"](data)
 classical_parts=classical["plan"](data)
 residential_parts=residential["plan"](data)
+palazzo_parts=palazzo["plan"](data)
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
 digest=hashlib.sha256(raw).hexdigest()
@@ -317,7 +320,7 @@ def roof_instance(tint,size):
 # Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
 interior_lights=0
 light_parts=parts+[{"feature":"loft-light","center":[p["center"][0],p["center"][1],p["center"][2]-.43],"size":[.24,.24,.25]}
-                   for p in upper_lamps]
+                   for p in upper_lamps]+palazzo_parts
 for p in light_parts:
     if p.get("feature") not in ("interior-light","loft-light"):continue
     preset=lighting["lantern"](p["feature"])
@@ -398,7 +401,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts+residential_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts+residential_parts+palazzo_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -458,6 +461,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "galleryArchSourceSha256":hashlib.sha256(gallery_source.read_bytes()).hexdigest(),
     "galleryArchInstances":len(gallery_parts),
     "palaceSourceSha256":hashlib.sha256(palace_source.read_bytes()).hexdigest(),"palaceInstances":len(palace_parts),
+    "palazzoSourceSha256":hashlib.sha256(palazzo_source.read_bytes()).hexdigest(),"palazzoInstances":len(palazzo_parts),
+    "palazzoLights":sum(p["feature"]=="interior-light" for p in palazzo_parts),
     "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),
     "classicalBatches":len(detail_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),

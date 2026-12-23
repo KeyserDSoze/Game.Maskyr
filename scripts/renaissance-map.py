@@ -87,6 +87,7 @@ def roof_caps(data):
     """Thin terraces over every walkable roof: terracotta tile, pale stone, sandstone or a timber deck."""
     caps=[]
     for index,b in enumerate(data["buildings"]):
+        if b["kind"]=="palazzo":continue  # It has its own tiles and terrace.
         (x0,z0),(x1,z1)=b["min"],b["max"]
         caps.append({"name":f"Maskyr_Renaissance_RoofCap_{index:02d}","kind":b["kind"],"tint":roof_tint_for(index),
             "tone":ROOF_KINDS[(index*5+index//4)%len(ROOF_KINDS)] if b["kind"]=="block" else None,
@@ -145,7 +146,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3" or not data.get("buildings"):
         raise ValueError("Unexpected district layout")
     parts=[]
-    houses=sorted((b for b in data["buildings"] if b["kind"]=="house"),key=lambda b:b["min"][0])
+    houses=[b for b in data["buildings"] if b["kind"] in ("house","palazzo")]
     if len(houses)!=2:raise ValueError("Two enterable houses required")
     # Interior flights are generated from the authored stair wells by
     # district-interior-stairs.py. Imported mesh pivots vary by asset.

@@ -1,9 +1,30 @@
 # Palace entrances
 
-The two piazza palaces have screened vestibules. A guard stands beside each
-door and never leaves it. Ask him for admission, then walk around the screen. The central flight
-starts with ordinary forward movement and can be descended the same way.
-The usable width includes a bounded inward step at the edge.
+A guard stands beside each of the two piazza doors and never leaves it. Ask
+him for admission. The flights start with ordinary forward movement and can
+be descended the same way. The usable width includes a bounded inward step at
+the edge.
+
+## The noble house (west)
+
+It is the model for later buildings (#267, ADR 0137).
+
+- Ground floor: entrance hall, kitchen, storeroom, guard room and the grand
+  stone stair against the back wall.
+- Noble floor: great hall, the lord's chamber, studio and the narrow timber
+  stair to the roof.
+- Roof: pitched tiles to the front, a terrace with a pergola behind.
+- Outside: jump toward a balcony to climb from the street. From the side and
+  back balconies a second climb reaches the terrace. A drop returns to the
+  street behind the house. Windows open onto the balconies; going on from a
+  window into the house still needs the invitation.
+
+To review it in Unreal, rebuild the graphics, then compare the facade from the
+piazza, walk both stairs, open a window from each side and climb to the roof.
+
+## The second residence (east)
+
+It keeps the screened vestibule: walk around the screen to the central flight.
 
 The district layout remains authoritative for movement and access. Stair
 traversal advances along the authored path and sweeps each movement segment

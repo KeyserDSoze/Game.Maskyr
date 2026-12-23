@@ -6,8 +6,8 @@ namespace Game.Maskyr.Domains.Tests;
 public sealed class VerticalStairWalkingTests
 {
     [Theory]
-    [InlineData(1,-1.08f)]
     [InlineData(1,1.08f)]
+    [InlineData(1,-.7f)] // the noble stair runs beside the back wall
     [InlineData(2,-1.08f)]
     [InlineData(2,1.08f)]
     public void PalaceStairAcceptsForwardInputFromEitherEdgeWithoutAnInvitation(int number,float offset)
@@ -18,17 +18,19 @@ public sealed class VerticalStairWalkingTests
         var up=district.Links.Single(l=>l.Id==number*100+8);
         var down=district.Links.Single(l=>l.Id==number*100+7);
         var world=new SpatialBlockoutWorld(district);
-        var start=new SpatialPoint(up.Entry.X+offset,up.Entry.Z-.18f,0);
+        // The noble stair climbs westward, the other one away from its door.
+        float fx=number==1?-1:0,fz=number==1?0:1;
+        var start=new SpatialPoint(up.Entry.X-fx*.18f-fz*offset,up.Entry.Z-fz*.18f+fx*offset,0);
         Assert.True(world.Register(50,start));
         var body=new TraversalBody(50,district.Map,world,up.From,start,
             l=>homes.CanTraverse(50,l,0),(a,b)=>homes.CanLand(50,a,b,0),
             (a,b)=>homes.CanMove(50,a,b,0));
         for(int tick=0;tick<400&&body.SurfaceId!=up.To;tick++)
-            if(!body.TryDriveStair(0,1,false))body.TryDrive(0,1,false);
+            if(!body.TryDriveStair(fx,fz,false))body.TryDrive(fx,fz,false);
         Assert.Equal(up.To,body.SurfaceId);
         Assert.Equal(TraversalState.Grounded,body.State);
         for(int tick=0;tick<400&&body.SurfaceId!=down.To;tick++)
-            Assert.True(body.TryDriveStair(0,-1,false));
+            Assert.True(body.TryDriveStair(-fx,-fz,false));
         Assert.Equal(down.To,body.SurfaceId);
     }
 
@@ -37,7 +39,7 @@ public sealed class VerticalStairWalkingTests
     {
         var district=VerticalDistrict.CreateV3();
         var world=new SpatialBlockoutWorld(district);
-        var up=district.Links.Single(l=>l.Id==108);
+        var up=district.Links.Single(l=>l.Id==208);
         var beside=new SpatialPoint(up.Entry.X+1.8f,23,0);
         Assert.True(world.Register(1,beside));
         Assert.False(world.TrySweep(1,beside,new SpatialPoint(up.Entry.X+.7f,23,0)));
@@ -58,7 +60,7 @@ public sealed class VerticalStairWalkingTests
     public void OpenFlightAllowsPassageBelowButStillBlocksItsStructure()
     {
         var district=VerticalDistrict.CreateV3();
-        var up=district.Links.Single(l=>l.Id==108);
+        var up=district.Links.Single(l=>l.Id==208);
         var rim=up.PathFrom(up.Entry)[2];
         float x=up.Entry.X,z=up.Entry.Z+(rim.Z-up.Entry.Z)*.92f;
         var stairs=new VerticalStairWorld(district,new OpenWorld());
@@ -72,7 +74,7 @@ public sealed class VerticalStairWalkingTests
     public void JumpCanLandOnAnOpenFlightAndContinueAlongIt()
     {
         var district=VerticalDistrict.CreateV3();
-        var up=district.Links.Single(l=>l.Id==108);
+        var up=district.Links.Single(l=>l.Id==208);
         var world=new VerticalStairWorld(district,new OpenWorld());
         var body=new TraversalBody(1,district.Map,world,up.From,up.Entry);
         Assert.True(body.TryJump(0,1,true));
@@ -86,7 +88,7 @@ public sealed class VerticalStairWalkingTests
     public void APlayerCanJumpOffAFlightWithoutReachingItsEnd()
     {
         var district=VerticalDistrict.CreateV3();
-        var up=district.Links.Single(l=>l.Id==108);
+        var up=district.Links.Single(l=>l.Id==208);
         var world=new VerticalStairWorld(district,new OpenWorld());
         var body=new TraversalBody(1,district.Map,world,up.From,up.Entry);
         Assert.True(body.TryDriveStair(0,1,true));
@@ -141,10 +143,10 @@ public sealed class VerticalStairWalkingTests
     }
 
     [Fact]
-    public void PiazzaPalacesHaveWalkableCentralStairsAndScreenedVestibules()
+    public void TheSecondPalaceHasAWalkableCentralStairAndScreenedVestibule()
     {
         var district=VerticalDistrict.CreateV3();
-        foreach(int number in new[]{1,2})
+        foreach(int number in new[]{2})
         {
             int ground=number*10+1,upper=number*10+2;
             var up=Assert.Single(district.Links,l=>l.From==ground&&l.To==upper);
@@ -159,7 +161,7 @@ public sealed class VerticalStairWalkingTests
             // After passing the screen on the side, ordinary forward input
             // must start the flight without a sideways stair input.
             var approachWorld=new SpatialBlockoutWorld(district);
-            var sideStart=new SpatialPoint(up.Entry.X+(number==1?-1.9f:1.9f),up.Entry.Z,0);
+            var sideStart=new SpatialPoint(up.Entry.X+1.9f,up.Entry.Z,0);
             Assert.True(approachWorld.Register(3,sideStart));
             var approaching=new TraversalBody(3,district.Map,approachWorld,ground,sideStart);
             for(int tick=0;tick<60&&Math.Abs(approaching.Position.X-up.Entry.X)>.001f;tick++)
@@ -173,7 +175,7 @@ public sealed class VerticalStairWalkingTests
             for(int tick=0;tick<300&&approaching.SurfaceId!=upper;tick++)
                 Assert.True(approaching.TryDriveStair(0,1,false));
             Assert.Equal(upper,approaching.SurfaceId);
-            float x=number==1?-9:9;
+            float x=9;
             var vestibule=new SpatialBlockoutWorld(district);
             var inside=new SpatialPoint(x,20,0);
             Assert.True(vestibule.Register(2,inside));

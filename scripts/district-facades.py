@@ -76,6 +76,7 @@ def plan(data):
     grips=face_grips(data)
     rooms={r["block"]:r for r in data["rooms"]}
     for index,b in enumerate(data["buildings"]):
+        if b["kind"]=="palazzo":continue
         height=b["height"]
         for side,lo,hi,plane in faces(b):
             if not visible(side,plane):continue

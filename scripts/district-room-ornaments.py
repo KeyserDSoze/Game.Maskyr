@@ -7,8 +7,9 @@ def rooms(data):
     for kind in ("lofts","storeys"):
         for r in data[kind]:
             yield f"{kind[:-1]}-{r['surface']}",r
-    houses=[b for b in data["buildings"] if b["kind"]=="house"]
+    houses=[b for b in data["buildings"] if b["kind"] in ("house","palazzo")]
     for i,b in enumerate(houses,1):
+        if b["kind"]=="palazzo":continue
         for level in (0,1):
             yield f"palace-{i}-{level}",dict(min=[v+.1 for v in b["min"]],
                 max=[v-.1 for v in b["max"]],floor=level*3,ceiling=(level+1)*3)

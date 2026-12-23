@@ -1,4 +1,4 @@
-"""Original classical stonework for the piazza's sixteen arcade columns."""
+"""Original classical stonework for the piazza's fourteen arcade columns."""
 import math
 
 VERSION=2
@@ -8,7 +8,7 @@ def plan(data):
         raise ValueError("District v3 required")
     columns=sorted((b["center"] for b in data["boxes"]
         if all(abs(a-v)<.01 for a,v in zip(b["size"],(.8,.8,4.5)))),key=lambda p:(p[1],p[0]))
-    if len(columns)!=16:raise ValueError("Expected sixteen arcade columns")
+    if len(columns)!=14:raise ValueError("Expected fourteen arcade columns")
     parts=[]
     def add(name,center,size,tone,feature,shape="Cube",yaw=0,pitch=0):
         parts.append({"name":name,"center":center,"size":size,"tone":tone,"feature":feature,

@@ -48,7 +48,7 @@ public sealed class VerticalPalaceHouseholdTests
         bool allowed=false;
         var body=new TraversalBody(50,d.Map,w,link.From,link.Entry,l=>allowed);
         Assert.False(body.TryStart(link.Id));
-        Assert.False(body.TryDriveStair(0,1,false));
+        Assert.False(body.TryDriveStair(-1,0,false));
         allowed=true;
         Assert.True(body.TryStart(link.Id));
     }

@@ -262,6 +262,7 @@ namespace Maskyr.Rules
                     foreach(var keeper in district.Roster.Keepers)
                         if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=body.Immovable=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
                     var home=palaces.Palaces.FirstOrDefault(p=>p.StewardOrdinal==ordinal||p.NobleOrdinal==ordinal);
+                    var rounds=district.Roster.Rounds.FirstOrDefault(r=>r.Ordinal==ordinal);
                     if(home.Id>0)
                     {
                         bool noble=home.NobleOrdinal==ordinal;
@@ -273,6 +274,10 @@ namespace Maskyr.Rules
                             body.Immovable=true;
                             body.SpawnFx=body.FacingX=0;body.SpawnFz=body.FacingZ=-1;
                         }
+                    }
+                    else if(palaces.Palaces.Count>0&&rounds.Stops!=null)
+                    {
+                        body.Household=new VerticalPalaceRoutine(district,rounds);body.Scene=true;
                     }
                     else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
                 }

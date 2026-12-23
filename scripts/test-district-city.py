@@ -74,7 +74,7 @@ class CityTests(unittest.TestCase):
         self.assertIn('"nativeReview":"pending"',editor)
         self.assertIn('"arcadePillars":sum("PillarShaft" in p["name"] for p in parts)',editor)
         self.assertIn("$e.artRevision -ne 8",launcher)
-        self.assertIn("$e.cityFeatures.arcadePillars -ne 16",launcher)
+        self.assertIn("$e.cityFeatures.arcadePillars -ne 14",launcher)
         self.assertIn("test-district-city.py",workflow)
 
 if __name__=="__main__":unittest.main()

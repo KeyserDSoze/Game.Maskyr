@@ -47,7 +47,7 @@ class RenaissanceDetailTests(unittest.TestCase):
     def test_arcade_details_stay_close_to_existing_columns(self):
         columns=[b['center'] for b in self.data['boxes'] if all(abs(a-v)<.01 for a,v in zip(b['size'],(.8,.8,4.5)))]
         details=[p for p in self.parts if p['feature'].startswith('column-')]
-        self.assertEqual(len(columns),16)
+        self.assertEqual(len(columns),14)
         for p in details:
             x,z,_=p['center']
             self.assertTrue(any(abs(x-c[0])<.6 and abs(z-c[1])<.6 for c in columns))

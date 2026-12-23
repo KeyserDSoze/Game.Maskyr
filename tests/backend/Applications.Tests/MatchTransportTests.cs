@@ -165,7 +165,7 @@ public sealed class MatchTransportTests
             foreach(var frame in frames)
             {
                 Assert.Equal(2,frame.GetProperty("version").GetInt32());
-                Assert.Equal(43,frame.GetProperty("entities").GetArrayLength());
+                Assert.Equal(45,frame.GetProperty("entities").GetArrayLength());
                 Assert.False(frame.TryGetProperty("own",out _));
                 foreach(var e in frame.GetProperty("entities").EnumerateArray())
                 {

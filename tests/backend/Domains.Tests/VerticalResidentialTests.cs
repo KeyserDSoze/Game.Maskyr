@@ -57,7 +57,8 @@ public sealed class VerticalResidentialTests
     [Fact]
     public void WindowExitHoldsUntilJumpOrRelease()
     {
-        var d=VerticalDistrict.CreateV3();var link=d.Links.First(l=>l.WindowExit);
+        // Windows with their balcony offset to one side hold the player on the sill.
+        var d=VerticalDistrict.CreateV3();var link=d.Links.First(l=>l.WindowExit&&l.WindowHang.HasValue);
         var world=new SpatialBlockoutWorld(d);Assert.True(world.Register(1,link.Entry));
         var body=new TraversalBody(1,d.Map,world,link.From,link.Entry);
         Assert.True(body.TryStart(link.Id));

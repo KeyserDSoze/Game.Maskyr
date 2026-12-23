@@ -92,10 +92,11 @@ class StoreyTests(unittest.TestCase):
         # Windows split wall boxes and append surfaces and links. The original
         # geometry is checked separately by the managed baseline test.
         self.assertGreaterEqual(len(exported["boxes"]),len(self.layout["boxes"]))
-        for key in ("surfaces","links"):
+        # The baseline already holds the palazzo's authored windows.
+        for key in ("surfaces","links","windows"):
             compare(self.layout[key],exported[key][:len(self.layout[key])],"district."+key)
         for key,value in self.layout.items():
-            if key not in ("boxes","surfaces","links"):
+            if key not in ("boxes","surfaces","links","windows"):
                 compare(value,exported[key],"district."+key)
 
 if __name__=='__main__': unittest.main()

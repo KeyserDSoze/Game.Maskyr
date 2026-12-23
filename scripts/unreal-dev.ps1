@@ -290,6 +290,10 @@ switch($Action){
                $e.palaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-palaces.py')).Hash){
                 throw 'Invalid palace dressing evidence'
             }
+            if($e.palazzoInstances -lt 1500 -or $e.palazzoInstances -gt 4000 -or $e.palazzoLights -ne 8 -or
+               $e.palazzoSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-palazzo.py')).Hash){
+                throw 'Invalid palazzo dressing evidence'
+            }
             if($e.boundarySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-boundaries.py')).Hash -or
                $e.boundaryParts -lt 100 -or $e.boundaryParts -gt 3000){throw 'Invalid district boundary evidence'}
             if($e.streetPavingRevision -ne 1 -or $e.streetPavingInstances -lt 100 -or $e.streetPavingInstances -gt 3000 -or
@@ -359,9 +363,9 @@ switch($Action){
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or
                $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
-               $e.cityFeatures.arcadePillars -ne 16 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings).Count -or
+               $e.cityFeatures.arcadePillars -ne 14 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings | Where-Object kind -ne 'palazzo').Count -or
                $e.streetLights -ne 4 -or
-               $e.interiorLights -ne (@($district.rooms).Count+4+2*@($district.lofts).Count+$e.upperInteriorLights)){
+               $e.interiorLights -ne (@($district.rooms).Count+2+$e.palazzoLights+2*@($district.lofts).Count+$e.upperInteriorLights)){
                 throw 'Invalid piazza dressing evidence'
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 30 -or

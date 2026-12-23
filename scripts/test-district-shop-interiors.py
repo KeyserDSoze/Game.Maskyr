@@ -21,7 +21,7 @@ class ShopInteriors(unittest.TestCase):
     def test_house_furniture_collision_is_hidden_beneath_detailed_objects(self):
         indices=DATA["houseFurnitureBoxes"]
         self.assertGreaterEqual(len(indices),10)
-        for i in indices:
+        for i in indices+DATA["palazzo"]["hiddenBoxes"]:
             self.assertTrue(HIDDEN(DATA["boxes"][i],DATA,False),i)
 
     def test_trade_specific_details(self):
@@ -70,7 +70,7 @@ class ShopInteriors(unittest.TestCase):
         parts=[]
         piazza["_house_interiors"](parts,DATA)
         boxes=[DATA["boxes"][i] for i in DATA["houseFurnitureBoxes"]]
-        for name in ("House0_Console","House1_Console","House0_Chest","House1_Wardrobe"):
+        for name in ("House1_Console","House1_Wardrobe"):
             part=next(p for p in parts if p["name"]=="Maskyr_City_"+name)
             x,z=part["center"][:2];w,d=part["size"][:2]
             self.assertTrue(any(abs(b["center"][0]-x)<.001 and abs(b["center"][1]-z)<.001 and

@@ -39,10 +39,12 @@ namespace Maskyr.Rules
             int houseIndex=0;
             foreach(var b in buildings)
             {
-                if(b.Kind!="house")continue;
+                if(b.Kind!="house"&&b.Kind!="palazzo")continue;
                 int firstBox=boxes.Count;
                 float x=(b.MinX+b.MaxX)/2,z=(b.MinZ+b.MaxZ)/2;
                 bool workshop=houseIndex++%2==1;
+                // The noble house is furnished by its own builder.
+                if(b.Kind=="palazzo")continue;
                 float X(float dx)=>x+(workshop?-dx:dx);
                 void LocalBox(float a,float c,float d,float e,float bottom,float top)=>
                     Box(Math.Min(X(a),X(c)),Math.Max(X(a),X(c)),z+d,z+e,bottom,top);

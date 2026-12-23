@@ -8,7 +8,7 @@ public sealed class VerticalCrowdPassageTests
     [Fact]
     public void EnclosedFlightsAreSelectedByDestination()
     {
-        // The first palace shares its stair shaft with the roof hatch, so it stays open.
+        // The noble house has an open grand stair.
         Assert.False(StairEnclosure.Closed(12));
         Assert.True(StairEnclosure.Closed(15));
         Assert.False(StairEnclosure.Closed(22));

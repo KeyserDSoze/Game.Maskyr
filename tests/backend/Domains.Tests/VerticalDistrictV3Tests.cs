@@ -20,7 +20,8 @@ public sealed class VerticalDistrictV3Tests
         // The piazza is enclosed: long frontages close both sides, so open ground stays reachable only through street mouths.
         Assert.Contains(v3.Buildings,b=>b.Kind=="block"&&b.MaxX==-17f&&b.MinZ==-13f);
         Assert.Contains(v3.Buildings,b=>b.Kind=="block"&&b.MinX==17f&&b.MaxZ==13f);
-        Assert.Equal(2,v3.Buildings.Count(b=>b.Kind=="house"));
+        Assert.Single(v3.Buildings,b=>b.Kind=="house");
+        Assert.Single(v3.Buildings,b=>b.Kind=="palazzo");
     }
     [Fact]
     public void ChimneysAreRealObstaclesThatNeverBlockALinkOrSpawn()
@@ -234,8 +235,8 @@ public sealed class VerticalDistrictV3Tests
     public void RosterSpawnsAndCiviliansAreSupportedAndSeparated()
     {
         var d=VerticalDistrict.CreateV3();var w=new SpatialBlockoutWorld(d);var r=d.Roster;
-        // 24 street civilians plus one keeper for each shop.
-        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24+d.Rooms.Count,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
+        // 24 street civilians, one keeper for each shop and two servants of the noble house.
+        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24+d.Rooms.Count+2,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
         int id=1;
         foreach(var s in r.Spawns)Assert.True(w.Register(id++,s.Position));
         foreach(var c in r.Civilians)Assert.True(w.Register(id++,c));

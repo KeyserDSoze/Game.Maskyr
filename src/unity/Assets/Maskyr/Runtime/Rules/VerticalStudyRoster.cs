@@ -23,6 +23,16 @@ namespace Maskyr.Rules
         public VerticalSceneMember(int ordinal,int surface,float facingX,float facingZ)
         {Ordinal=ordinal;Surface=surface;FacingX=facingX;FacingZ=facingZ;}
     }
+    // Where a member of a household walks on the floor where they start, how long
+    // they pause at each stop and what they look at there.
+    public readonly struct VerticalRounds
+    {
+        public readonly int Ordinal,Rest;
+        public readonly SpatialPoint Look;
+        public readonly SpatialPoint[] Stops;
+        public VerticalRounds(int ordinal,int rest,SpatialPoint look,params SpatialPoint[] stops)
+        {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;}
+    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -32,8 +42,10 @@ namespace Maskyr.Rules
         public SpatialPoint[] Patrol{get;}
         public VerticalKeeper[] Keepers{get;}
         public VerticalSceneMember[] SceneMembers{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null)
+        public VerticalRounds[] Rounds{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null)
         {
+            Rounds=rounds??Array.Empty<VerticalRounds>();
             Keepers=keepers??Array.Empty<VerticalKeeper>();
             SceneMembers=sceneMembers??Array.Empty<VerticalSceneMember>();
             Spawns=spawns??throw new ArgumentNullException(nameof(spawns));
@@ -88,8 +100,8 @@ namespace Maskyr.Rules
                 }
             // Ordinals 0 and 12 guard the two palace doors.
             points[0]=new SpatialPoint(-7.3f,18.3f,0);points[12]=new SpatialPoint(7.3f,18.3f,0);
-            points[11]=new SpatialPoint(-7.4f,26.4f,3);points[19]=new SpatialPoint(7.4f,26.4f,3);
-            
+            points[11]=new SpatialPoint(-7.6f,20.6f,VerticalPalazzo.Upper);points[19]=new SpatialPoint(7.4f,26.4f,3);
+
             // The speaker stands on the existing climbable crate platform.
             // Listeners remain on the street and face the speaker.
             var platform=props.Single(p=>p.Id==4&&p.Kind=="crate");
@@ -122,12 +134,36 @@ namespace Maskyr.Rules
                     keepers.Add(new VerticalKeeper(crowd.Count,0,room.NormalX,room.NormalZ));
                     crowd.Add(ShopPost(room,boxes));
                 }
+            // The lord of the noble house and his servants stay on their own floors.
+            var rounds=new List<VerticalRounds>
+            {
+                new VerticalRounds(11,180,new SpatialPoint(-9,18,VerticalPalazzo.Upper),
+                    new SpatialPoint(-13,20.4f,VerticalPalazzo.Upper),new SpatialPoint(-10.4f,20.9f,VerticalPalazzo.Upper),points[11]),
+                new VerticalRounds(19,210,new SpatialPoint(9,25,3),new SpatialPoint(9.65f,26.4f,3),new SpatialPoint(7.4f,26.4f,3))
+            };
+            void Servant(SpatialPoint start,int surface,int rest,SpatialPoint look,params SpatialPoint[] stops)
+            {
+                int servant=crowd.Count;
+                crowd.Add(start);
+                scene.Add(new VerticalSceneMember(servant,surface,0,-1));
+                rounds.Add(new VerticalRounds(servant,rest,look,stops));
+            }
+            if(rooms!=null&&boxes!=null)
+            {
+                // The cook works between the hearth and the storeroom; the maid keeps the noble floor.
+                var cook=new SpatialPoint(-13.1f,22.2f,0);
+                Servant(cook,VerticalPalazzo.Ground,120,new SpatialPoint(-14.4f,22.1f,0),
+                    new SpatialPoint(-13.2f,20.4f,0),new SpatialPoint(-12.6f,25.4f,0),cook);
+                var maid=new SpatialPoint(-10.5f,23.6f,VerticalPalazzo.Upper);
+                Servant(maid,VerticalPalazzo.UpperSurface,150,new SpatialPoint(-4.2f,23.3f,VerticalPalazzo.Upper),
+                    new SpatialPoint(-5.2f,21.4f,VerticalPalazzo.Upper),maid);
+            }
             var spawns=new[]{new SpatialSpawn(1,new SpatialPoint(-12,-8,0)),new SpatialSpawn(2,new SpatialPoint(12,-8,0)),
                 new SpatialSpawn(3,new SpatialPoint(-12,8,0)),new SpatialSpawn(4,new SpatialPoint(12,8,0))};
             var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
                 new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
                 new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
-            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray());
+            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray(),rounds.ToArray());
         }
         // Behind the working furniture, beyond the stair, in sight of the door.
         private static SpatialPoint ShopPost(VerticalRoom room,IReadOnlyList<SpatialBox> boxes)

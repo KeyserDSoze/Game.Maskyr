@@ -116,7 +116,7 @@ def _floor(parts):
 def _arcade(parts,data):
     pillars=sorted((b["center"] for b in data["boxes"] if abs(b["size"][0]-.8)<.01 and abs(b["size"][1]-.8)<.01 and abs(b["size"][2]-4.5)<.01),
         key=lambda c:(c[1],c[0]))
-    if len(pillars)!=16:raise ValueError("Expected sixteen arcade pillars")
+    if len(pillars)!=14:raise ValueError("Expected fourteen arcade pillars")
     for n,(x,z,_) in enumerate(pillars):
         _part(parts,f"PillarBase_{n:02d}",[x,z,.15],[1.0,1.0,.3],"Limestone",feature="arcade")
         _part(parts,f"PillarShaft_{n:02d}",[x,z,2.3],[.62,.62,4.0],"Sandstone","Cylinder",feature="arcade")
@@ -322,7 +322,9 @@ def _bridges(parts,data):
                 _part(parts,f"BridgePost_{k}_{side}_{i}",pos,[.12,.12,1.0],"Timber","Cylinder",feature="bridge")
 
 def _house_interiors(parts,data):
-    for k,b in enumerate(x for x in data["buildings"] if x["kind"]=="house"):
+    # The palazzo has its own planner; numbering keeps the second residence as it was.
+    for k,b in enumerate(x for x in data["buildings"] if x["kind"] in ("house","palazzo")):
+        if b["kind"]=="palazzo":continue
         cx=(b["min"][0]+b["max"][0])/2;dz=(b["min"][1]+b["max"][1])/2;p=f"House{k}"
         rear_window=any(w["block"]==k for w in data.get("windows",[]))
         def box(name,x,z,sx,sz,z0,z1,tone,shape="Cube",feature="house-interior"):
@@ -618,7 +620,7 @@ def _roofs(parts,data):
 def hidden_canonical_box(box,data,kit_active):
     """Hide only collision meshes with an explicit visual replacement."""
     center,size=box["center"],box["size"]
-    for index in data.get("houseFurnitureBoxes",[]):
+    for index in data.get("houseFurnitureBoxes",[])+data.get("palazzo",{}).get("hiddenBoxes",[]):
         item=data["boxes"][index]
         if center==item["center"] and size==item["size"]:return True
     # Storey furniture has a detailed replacement with the same collision box.

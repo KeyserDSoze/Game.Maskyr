@@ -179,7 +179,7 @@ namespace Maskyr.Rules
         private TraversalKind activeKind;
         private bool activeWindowExit,windowContinued;
         private int windowHoldTick;
-        public bool HangingAtWindow=>State==TraversalState.Traversing&&activeWindowExit&&!windowContinued&&progress>=windowHoldTick;
+        public bool HangingAtWindow=>State==TraversalState.Traversing&&activeWindowExit&&windowHoldTick>0&&!windowContinued&&progress>=windowHoldTick;
         private SpatialPoint activeEntry,activeExit;
         private (float X,float Z) activeOutward;
         private JumpArc jump;

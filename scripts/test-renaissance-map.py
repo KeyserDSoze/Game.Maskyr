@@ -14,10 +14,11 @@ class RenaissanceMapTests(unittest.TestCase):
     def test_fixture_is_the_authoritative_v3_contract(self):
         self.assertEqual(LAYOUT["version"],3)
         self.assertEqual(LAYOUT["map"],"hollow-district-v3")
-        self.assertEqual(len(LAYOUT["boxes"]),1054)
-        self.assertEqual(len(LAYOUT["links"]),1335)
+        self.assertEqual(len(LAYOUT["boxes"]),1093)
+        self.assertEqual(len(LAYOUT["links"]),1360)
         self.assertEqual(sum(b["kind"]=="block" for b in LAYOUT["buildings"]),15)
-        self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),2)
+        self.assertEqual(sum(b["kind"]=="house" for b in LAYOUT["buildings"]),1)
+        self.assertEqual(sum(b["kind"]=="palazzo" for b in LAYOUT["buildings"]),1)
 
     def test_every_chimney_stands_on_a_roof_box_and_is_unique(self):
         stacks=S["chimneys"](LAYOUT)
@@ -58,7 +59,7 @@ class RenaissanceMapTests(unittest.TestCase):
             for piece in ("Floor","PanelR","PanelB","Lantern","Awning","Sign","SignEmblem0"):
                 self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
         lights=[p for p in parts if p["feature"]=="interior-light"]
-        self.assertEqual(len(lights),len(LAYOUT["rooms"])+2*2)
+        self.assertEqual(len(lights),len(LAYOUT["rooms"])+2)
         self.assertFalse(any(p["feature"] in ("route-course","route-pilaster") for p in parts))
         self.assertEqual(len([p for p in parts if p["name"].startswith("Maskyr_City_BridgeDeck_")]),len(LAYOUT["bridges"]))
 
@@ -120,8 +121,9 @@ class RenaissanceMapTests(unittest.TestCase):
 
     def test_roof_caps_cover_every_walkable_roof(self):
         caps=S["roof_caps"](LAYOUT)
-        self.assertEqual(len(caps),17)
-        for cap,b in zip(caps,LAYOUT["buildings"]):
+        roofs=[b for b in LAYOUT["buildings"] if b["kind"]!="palazzo"]
+        self.assertEqual(len(caps),len(roofs))
+        for cap,b in zip(caps,roofs):
             self.assertAlmostEqual(cap["center"][2],b["height"]+.03)
             self.assertLess(cap["size"][2],.1)
 

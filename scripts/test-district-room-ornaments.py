@@ -15,7 +15,8 @@ class RoomOrnaments(unittest.TestCase):
         expected={f"shop-{r['block']}" for r in DATA["rooms"]}
         expected.update(f"loft-{r['surface']}" for r in DATA["lofts"])
         expected.update(f"storey-{r['surface']}" for r in DATA["storeys"])
-        expected.update(f"palace-{i}-{floor}" for i in (1,2) for floor in (0,1))
+        # The palazzo hangs its own tapestries; only the second residence is left.
+        expected.update(f"palace-2-{floor}" for floor in (0,1))
         self.assertEqual(expected,rooms)
 
     def test_parts_are_shallow_supported_and_do_not_collide(self):

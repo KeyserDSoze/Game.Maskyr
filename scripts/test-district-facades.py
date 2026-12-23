@@ -17,14 +17,16 @@ class FacadeTests(unittest.TestCase):
         faces=self.plan["faces"]
         self.assertEqual(len(faces),len({(f["building"],f["side"]) for f in faces}))
         self.assertGreater(len(faces),40)
-        self.assertEqual({f["building"] for f in faces},set(range(len(LAYOUT["buildings"]))))
+        # The palazzo is faced by its own planner.
+        self.assertEqual({f["building"] for f in faces},
+            {i for i,b in enumerate(LAYOUT["buildings"]) if b["kind"]!="palazzo"})
         for f in faces:
             pieces=[p for p in self.plan["parts"] if (p["building"],p["side"])==(f["building"],f["side"])]
             self.assertTrue(any(p["feature"]=="plaster" for p in pieces))
             self.assertTrue(any(p["feature"]=="window" for p in pieces))
 
     def test_openings_are_preserved_by_every_surface_and_ornament(self):
-        self.assertEqual(len(self.plan["openings"]),len(LAYOUT["rooms"])+2+2*len(LAYOUT["passages"]))
+        self.assertEqual(len(self.plan["openings"]),len(LAYOUT["rooms"])+1+2*len(LAYOUT["passages"]))
         for o in self.plan["openings"]:
             for p in self.plan["parts"]:
                 if (p["building"],p["side"])!=(o["building"],o["side"]):continue

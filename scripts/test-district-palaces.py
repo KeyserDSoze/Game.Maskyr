@@ -25,10 +25,10 @@ class PalaceTests(unittest.TestCase):
                     lo,hi=max(lo,x),min(hi,y)
                     if lo>hi:return False
             return True
-        for number in (1,2):
+        for number in (2,):
             up=next(l for l in DATA["links"] if l["from"]==number*10+1 and l["to"]==number*10+2)
             door=next(l for l in DATA["links"] if l["from"]==1 and l["to"]==number*10+1)
-            side_x=up["entry"][0]+(-1.9 if number==1 else 1.9)
+            side_x=up["entry"][0]+1.9
             side=[side_x,door["exit"][1],0]
             rear=[side_x,up["entry"][1],0]
             approach=[door["exit"],side,rear,up["entry"]]
@@ -56,7 +56,7 @@ class PalaceTests(unittest.TestCase):
         self.assertGreaterEqual(len(DATA["boxes"]),len(fixture["boxes"]))
 
     def test_central_stairs_connect_street_and_upper_floor(self):
-        for number in (1,2):
+        for number in (2,):
             ground,upper=number*10+1,number*10+2
             up=next(l for l in DATA["links"] if l["from"]==ground and l["to"]==upper)
             down=next(l for l in DATA["links"] if l["from"]==upper and l["to"]==ground)
@@ -76,34 +76,26 @@ class PalaceTests(unittest.TestCase):
                     self.assertFalse(abs(c[0]-x)<s[0]/2-.01 and abs(c[1]-z)<s[1]/2-.01,
                         f"Slab covers palace {number} stair")
 
-    def test_palace_dressing_follows_stairs_and_distinguishes_residences(self):
+    def test_palace_dressing_follows_stairs_and_leaves_the_palazzo_alone(self):
         plan=runpy.run_path(str(ROOT/"scripts/district-palaces.py"))["plan"](DATA)
         self.assertEqual(len(plan),len({p["name"] for p in plan}))
         self.assertTrue(all(not p["collision"] for p in plan))
-        for number in (1,2):
-            pieces=[p for p in plan if p["palace"]==number]
-            self.assertEqual(sum(p["feature"]=="palace-tread" for p in pieces),18)
-            self.assertTrue(any(p["feature"]=="palace-crest" for p in pieces))
-            self.assertTrue(any(p["feature"]=="palace-handrail" for p in pieces))
-        self.assertNotEqual({p["tone"] for p in plan if p["palace"]==1},
-                            {p["tone"] for p in plan if p["palace"]==2})
+        self.assertEqual({p["palace"] for p in plan},{2})
+        self.assertEqual(sum(p["feature"]=="palace-tread" for p in plan),18)
+        self.assertTrue(any(p["feature"]=="palace-crest" for p in plan))
+        self.assertTrue(any(p["feature"]=="palace-handrail" for p in plan))
 
-    def test_palaces_have_distinct_noble_hall_wall_furnishings(self):
+    def test_second_residence_keeps_its_library(self):
         plan=runpy.run_path(str(ROOT/"scripts/district-palaces.py"))["plan"](DATA)
-        audience={p["feature"] for p in plan if p["palace"]==1}
-        study={p["feature"] for p in plan if p["palace"]==2}
-        self.assertIn("palace-portrait",audience)
-        self.assertIn("palace-library",study)
-        self.assertNotIn("palace-library",audience)
-        self.assertNotIn("palace-portrait",study)
-        for part in plan:
-            if part["feature"] in ("palace-portrait","palace-library"):
-                self.assertGreater(part["center"][2],3.2)
-                self.assertFalse(part["collision"])
+        library=[p for p in plan if p["feature"]=="palace-library"]
+        self.assertTrue(library)
+        for part in library:
+            self.assertGreater(part["center"][2],3.2)
+            self.assertFalse(part["collision"])
 
     def test_upper_inlays_leave_the_stairwell_open(self):
         plan=runpy.run_path(str(ROOT/"scripts/district-palaces.py"))["plan"](DATA)
-        for number in (1,2):
+        for number in (2,):
             up=next(l for l in DATA["links"] if l["from"]==number*10+1 and l["to"]==number*10+2)
             cx=up["path"][1][0]
             for p in plan:

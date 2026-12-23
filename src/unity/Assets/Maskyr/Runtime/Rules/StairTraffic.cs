@@ -64,7 +64,7 @@ namespace Maskyr.Rules
 {
     public static class StairEnclosure
     {
-        // The first palace shares its stair shaft with the roof hatch.
+        // The noble house has an open grand stair.
         public static bool Closed(int destination)=>destination>0&&destination!=12&&destination%3==0;
     }
 

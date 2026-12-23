@@ -40,7 +40,7 @@ internal static class VerticalStudyExport
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
             keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });
-        if(d.Windows.Count==0)return original;
+        if(d.Windows.Count==0&&d.Palazzo==null)return original;
         using var doc=JsonDocument.Parse(original);
         using var stream=new MemoryStream();
         using(var writer=new Utf8JsonWriter(stream))
@@ -50,6 +50,23 @@ internal static class VerticalStudyExport
             writer.WritePropertyName("windows");
             JsonSerializer.Serialize(writer,d.Windows.Select(w=>new{id=w.Id,block=w.Block,surface=w.Surface,
                 balcony=w.BalconySurface,offset=w.BalconyOffset,x=w.X,z=w.Z,floor=w.Floor,normal=new[]{w.NormalX,w.NormalZ}}));
+            if(d.Palazzo is { } house)
+            {
+                (float x0,float x1,float z0,float z1) lower=house.LowerStairwell,upper=house.UpperStairwell;
+                writer.WritePropertyName("palazzo");
+                JsonSerializer.Serialize(writer,new
+                {
+                    min=new[]{VerticalPalazzo.MinX,VerticalPalazzo.MinZ},max=new[]{VerticalPalazzo.MaxX,VerticalPalazzo.MaxZ},
+                    upper=VerticalPalazzo.Upper,roof=VerticalPalazzo.Roof,
+                    door=new[]{VerticalPalazzo.CenterX,VerticalPalazzo.DoorHalfWidth,VerticalPalazzo.DoorHeight},
+                    lowerStairwell=new[]{lower.x0,lower.x1,lower.z0,lower.z1},
+                    upperStairwell=new[]{upper.x0,upper.x1,upper.z0,upper.z1},
+                    balconies=house.Balconies.Select(b=>new{window=b.Window,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ},floor=b.Floor,normal=new[]{b.NormalX,b.NormalZ}}),
+                    partitions=house.Partitions.Select(p=>new{center=Point(p.Center),size=Point(p.Size)}),
+                    furniture=house.Furniture.Select(f=>new{surface=f.Surface,kind=f.Kind,center=Point(f.Center),size=Point(f.Size),yaw=f.Yaw}),
+                    hiddenBoxes=house.HiddenBoxes
+                });
+            }
             writer.WriteEndObject();
         }
         return stream.ToArray();
@@ -129,6 +146,7 @@ internal static class VerticalStudyExport
     internal static void WriteFixtures(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Fixtures());
     internal static void WriteLayout(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Layout());
     internal static void WriteLayoutV3(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3());
+    internal static void WriteLayoutV3Baseline(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3Baseline());
     internal static void Probe()
     {
         var d=VerticalDistrict.Create();var evidence=VerticalStudyScenario.Run(d,new SpatialBlockoutWorld(d),()=>{});

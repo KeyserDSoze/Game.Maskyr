@@ -243,8 +243,8 @@ namespace Maskyr.Rules
             var destinations=district.Rooms.ToList();
             for(int i=0;i<district.Buildings.Count;i++)
             {
-                var b=district.Buildings[i];if(b.Kind!="house")continue;
-                destinations.Add(new VerticalRoom(i,4,b.MinX,b.MaxX,b.MinZ,b.MaxZ,3,
+                var b=district.Buildings[i];if(b.Kind!="house"&&b.Kind!="palazzo")continue;
+                destinations.Add(new VerticalRoom(i,4,b.MinX,b.MaxX,b.MinZ,b.MaxZ,b.Kind=="palazzo"?VerticalPalazzo.Upper:3,
                     (b.MinX+b.MaxX)/2,b.MinZ,0,-1,0,b.MaxX-b.MinX));
             }
             rooms=destinations.ToArray();Prepare();

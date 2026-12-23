@@ -53,12 +53,14 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalPassage> Passages {get;}
         public IReadOnlyList<VerticalTower> Towers {get;}
         public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
+        public VerticalPalazzo? Palazzo {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0,VerticalPalazzo? palazzo=null)
         {
+            Palazzo=palazzo;
             Windows=(windows??new List<VerticalWindow>()).AsReadOnly();
             ResidentialPartitionCount=residentialPartitions;
             HouseFurnitureBoxes=(houseFurnitureBoxes??new List<int>()).AsReadOnly();
@@ -167,12 +169,14 @@ namespace Maskyr.Rules
             // Fountain basin and two arcade rows frame the piazza without blocking the four streets.
 
             // Arcade rows sit before the facades; house doors at x=+-9 stay clear.
+            // Only the corner columns stand before the noble house, so it shows its whole front.
             foreach(float x in new[]{-15f,-12f,-6f,-3f,3f,6f,12f,15f})
-            {Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
-            AddHouse(boxes,surfaces,links,1,-9,23,true,true);AddHouse(boxes,surfaces,links,2,9,23,true,true);
+            {if(x!=-12f&&x!=-6f)Box(boxes,x,17.5f,2.25f,.8f,.8f,4.5f);Box(boxes,x,-17.5f,2.25f,.8f,.8f,4.5f);}
+            AddHouse(boxes,surfaces,links,2,9,23,true,true);
             var buildings=new List<VerticalBuilding>
             {
-                new("house",-13.1f,-4.9f,18.9f,27.1f,6,"NegZ"),new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
+                new("palazzo",VerticalPalazzo.MinX,VerticalPalazzo.MaxX,VerticalPalazzo.MinZ,VerticalPalazzo.MaxZ,VerticalPalazzo.Roof,"NegZ"),
+                new("house",4.9f,13.1f,18.9f,27.1f,6,"NegZ")
             };
             int roofId=40,linkId=300;
             var city=new VerticalCityBuilder(boxes,surfaces,links);
@@ -295,13 +299,14 @@ namespace Maskyr.Rules
             var storeys=VerticalStoreys.Build(buildings,city.Lofts,boxes,surfaces,links);
             var shops=VerticalFurnishings.Build(buildings,city.Rooms,boxes,surfaces,links,out var houseFurnitureBoxes,residential);
             var furniture=VerticalStoreyFurnishings.Build(storeys,boxes,links);
-            // Freestanding stone screens turn the entrance into a short vestibule.
-            // Both sides remain open to the central stairs.
-            foreach(float x in new[]{-9f,9f})
-                boxes.Add(new SpatialBox(new SpatialPoint(x,20.55f,1.2f),new SpatialPoint(1.3f,.24f,2.4f)));
+            // A freestanding stone screen turns the second entrance into a short vestibule.
+            // Both sides remain open to the central stair.
+            boxes.Add(new SpatialBox(new SpatialPoint(9,20.55f,1.2f),new SpatialPoint(1.3f,.24f,2.4f)));
+            var windows=new List<VerticalWindow>();
+            var palazzo=VerticalPalazzo.Build(0,boxes,surfaces,links,windows);
             int partitions=0;
-            var windows=residential?VerticalResidential.Build(buildings,city.Rooms,city.Lofts,storeys,boxes,surfaces,links,out partitions):new List<VerticalWindow>();
-            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props,city.Rooms,boxes),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes,windows,partitions);
+            if(residential)VerticalResidential.Build(buildings,city.Rooms,city.Lofts,storeys,boxes,surfaces,links,windows,out partitions);
+            return new VerticalDistrict(IdV3,bounds,boxes,surfaces,links,VerticalStudyRoster.Piazza(props,city.Rooms,boxes),buildings,props,city,movables,storeys,furniture,shops,houseFurnitureBoxes,windows,partitions,palazzo);
         }
     }
 
