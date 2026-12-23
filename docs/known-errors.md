@@ -185,3 +185,10 @@ Enclosing the entire approach blocked the stair entry capsule at the edge,
 including palace residents. Set side walls back from the entrance and exit
 so the existing swept centring step can run. Test both edges and the steward's
 round trip. See #258.
+
+### Interior dressing counts after adding runners
+
+A successful Unreal dressing pass could be rejected by the PowerShell
+validator because it assumed 36 pieces per storey and 63 per loft flight.
+Selected flights now include 18 runner pieces. Validate counts and source
+hashes against the current planners and report the mismatched fields. See #260.

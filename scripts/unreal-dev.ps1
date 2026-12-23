@@ -302,16 +302,10 @@ switch($Action){
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
                 throw 'Invalid interior floorboard evidence'
             }
-            if($e.storeyInstances -ne @($district.storeys).Count * 36 -or $e.classicalInstances -lt 250 -or
-               $e.classicalBatches -lt 1 -or
-               $e.storeySourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-storeys.py')).Hash -or
-               $e.classicalSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-renaissance-detail.py')).Hash){
-                throw 'Invalid upper-storey or classical detail evidence'
-            }
-            if($e.interiorStairInstances -ne @($district.lofts).Count * 63 -or
-               $e.interiorStairSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-interior-stairs.py')).Hash){
-                throw 'Invalid interior stair evidence'
-            }
+            # Counts follow the current planners, including optional stair runners.
+            & python (Join-Path $root 'scripts/validate-district-interior-evidence.py') $layout $result
+            if($LASTEXITCODE -ne 0){throw 'Invalid district interior evidence; see field details above'}
+            if($e.classicalBatches -lt 1){throw 'Invalid classical detail batch evidence'}
             if($e.shopInteriorInstances -lt @($district.shopFixtures).Count * 4 -or
                $e.shopInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-shop-interiors.py')).Hash){
                 throw 'Invalid shop interior evidence'

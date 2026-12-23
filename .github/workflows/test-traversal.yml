@@ -32,6 +32,7 @@ jobs:
           python3 scripts/test-district-room-ornaments.py
           python3 scripts/test-district-stair-enclosures.py
           python3 scripts/test-district-stair-rails.py
+          python3 scripts/test-district-interior-evidence.py
 
       - name: Verify local restart over WebSocket
         run: |
