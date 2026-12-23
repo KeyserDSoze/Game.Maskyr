@@ -537,14 +537,14 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
     }
     if(Lights.IsEmpty())
     {
-        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(-38,-48,0):FRotator(-55,-35,0));
+        auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector(0,0,800),bScene?FRotator(MaskyrDaylight::SunPitch,-48,0):FRotator(-55,-35,0));
         if(Sun)
         {
             auto* Light=Sun->GetLightComponent();
             Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?MaskyrDaylight::SunIntensity:4.f);
             // Late-afternoon sun: warm key light, long shadows between the facades.
-            Light->SetLightColor(bScene?FLinearColor(1,.94f,.84f):FLinearColor(1,.91f,.8f));
-            // One atmospheric sun for the public scene; softer penumbra and neutral daylight.
+            Light->SetLightColor(bScene?FLinearColor(MaskyrDaylight::SunRed,MaskyrDaylight::SunGreen,MaskyrDaylight::SunBlue):FLinearColor(1,.91f,.8f));
+            // One atmospheric sun for the public scene; softer penumbra.
             if(auto* Directional=Cast<UDirectionalLightComponent>(Light))
             {
                 Directional->SetAtmosphereSunLight(true);
@@ -558,7 +558,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
         {
             auto* Light=Sky->GetLightComponent();
             Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?MaskyrDaylight::SkyIntensity:1.0f);
-            // Keep sky capture from washing stone and plaster in cyan.
+            // Keep the sky capture from washing shadows and interiors in blue.
             if(bScene)Light->SetLightColor(FLinearColor(MaskyrDaylight::SkyRed,MaskyrDaylight::SkyGreen,MaskyrDaylight::SkyBlue));
             Lights.Add(Sky);
         }
@@ -582,6 +582,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 // Preserve warm plaster and neutral shadow detail.
                 S.bOverride_ColorGainHighlights=true;S.ColorGainHighlights=FVector4(1.02,1.0,.96,1);
                 S.bOverride_ColorGainShadows=true;S.ColorGainShadows=FVector4(MaskyrDaylight::ShadowRed,MaskyrDaylight::ShadowGreen,MaskyrDaylight::ShadowBlue,1);
+                S.bOverride_WhiteTemp=true;S.WhiteTemp=MaskyrDaylight::WhiteTemperature;
                 S.bOverride_VignetteIntensity=true;S.VignetteIntensity=.12f;
                 S.bOverride_BloomIntensity=true;S.BloomIntensity=MaskyrDaylight::Bloom;
                 S.bOverride_BloomThreshold=true;S.BloomThreshold=MaskyrDaylight::BloomThreshold;

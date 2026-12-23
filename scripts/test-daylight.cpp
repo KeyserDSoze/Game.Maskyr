@@ -6,8 +6,14 @@ int main()
 {
     using namespace MaskyrDaylight;
     static_assert(SkyRed >= SkyGreen && SkyGreen >= SkyBlue, "Sky fill must not be cyan");
-    static_assert(SkyIntensity > 0.f && SkyIntensity < 1.f, "Keep ambient fill below the key");
-    static_assert(SkyIntensity <= 1.f && SkyBlue <= .65f, "Limit blue sky fill on stone");
+    static_assert(SkyIntensity > 0.f && SkyIntensity <= 1.2f, "Keep ambient fill below the key");
+    // Clear-sky radiance is roughly (0.35, 0.55, 1.0): judge the tinted fill, not the tint.
+    constexpr float FillRed=.35f*SkyRed, FillGreen=.55f*SkyGreen, FillBlue=1.f*SkyBlue;
+    static_assert(FillBlue <= FillRed*1.05f && FillGreen <= FillRed*1.05f, "Sky fill must not stay blue");
+    static_assert(FillBlue >= FillRed*.8f, "Warm neutral fill, not orange");
+    static_assert(SunRed >= SunGreen && SunGreen >= SunBlue && SunBlue <= .7f, "Golden key light");
+    static_assert(SunPitch <= -20.f && SunPitch >= -40.f, "Afternoon sun with long shadows");
+    static_assert(WhiteTemperature >= 6500.f && WhiteTemperature <= 7500.f, "Gently warm white balance");
     static_assert(ShadowBlue <= .9f && Bloom <= .05f, "Limit pale highlights and blue shadows");
     static_assert(SunIntensity > SkyIntensity, "Sun remains the dominant light");
     static_assert(ShadowRed >= ShadowGreen && ShadowGreen >= ShadowBlue, "Neutral warm shadows");

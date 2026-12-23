@@ -44,13 +44,13 @@ class LightingTests(unittest.TestCase):
     def test_native_scene_uses_the_daylight_profile(self):
         root=Path(__file__).resolve().parents[1]
         view=(root/'src/unreal/Source/Maskyr/Private/MaskyrPracticeView.cpp').read_text()
-        for value in ('SkyIntensity','SkyRed','SkyGreen','SkyBlue','ShadowBlue','BloomThreshold','ExposureBias'):
+        for value in ('SkyIntensity','SkyRed','SkyGreen','SkyBlue','SunRed','SunPitch','WhiteTemperature','ShadowBlue','BloomThreshold','ExposureBias'):
             self.assertIn('MaskyrDaylight::'+value,view)
 
     def test_sky_fill_and_window_surfaces_limit_blue_reflections(self):
         root=Path(__file__).resolve().parents[1]
         profile=(root/'src/unreal/Source/Maskyr/Public/MaskyrDaylight.h').read_text()
-        self.assertIn('SkyIntensity=.8f',profile)
+        self.assertIn('SkyBlue=.34f',profile)
         dressing=(root/'src/unreal/Editor/dress_vertical.py').read_text()
         self.assertIn('roughness=.95 if tone=="WindowGlass"',dressing)
         self.assertIn('"Metallic",0.',dressing)

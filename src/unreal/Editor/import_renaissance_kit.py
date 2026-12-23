@@ -68,7 +68,7 @@ def build_material(name,spec):
         if not edit.connect_material_property(node,output,prop):raise RuntimeError("Kit material connection failed: "+name)
     if spec.get("glass"):
         color=edit.create_material_expression(material,unreal.MaterialExpressionVectorParameter,-400,0)
-        color.set_editor_property("parameter_name","Color");color.set_editor_property("default_value",unreal.LinearColor(.025,.04,.055,1))
+        color.set_editor_property("parameter_name","Color");color.set_editor_property("default_value",unreal.LinearColor(.045,.032,.022,1))
         bind(color,"",unreal.MaterialProperty.MP_BASE_COLOR)
         rough=edit.create_material_expression(material,unreal.MaterialExpressionConstant,-400,200)
         rough.set_editor_property("r",.6);bind(rough,"",unreal.MaterialProperty.MP_ROUGHNESS)
