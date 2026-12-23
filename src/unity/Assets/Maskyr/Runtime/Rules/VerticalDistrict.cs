@@ -350,7 +350,7 @@ namespace Maskyr.Rules
         {
             if(!enclosed)return false;
             float radius=SpatialBlockoutWorld.Radius;
-            bool Intersects(float sideMin,float sideMax,float gapMin,float gapMax)
+            bool Intersects(float sideMin,float sideMax,float gapMin,float gapMax,float setback)
             {
                 float lo=0,hi=1;
                 bool Clip(float from,float to,float min,float max)
@@ -362,13 +362,13 @@ namespace Maskyr.Rules
                     lo=Math.Max(lo,t);hi=Math.Min(hi,u);return lo<=hi;
                 }
                 float aa=Along(a),ab=Along(b),rise=rim.Height-start.Height;
-                return Clip(aa,ab,-radius,length+radius)&&Clip(Side(a),Side(b),sideMin,sideMax)&&
+                return Clip(aa,ab,setback-radius,length-setback+radius)&&Clip(Side(a),Side(b),sideMin,sideMax)&&
                     Clip(a.Height-(start.Height+rise*aa/length),b.Height-(start.Height+rise*ab/length),gapMin,gapMax);
             }
             float low=-SpatialBlockoutWorld.Height-.15f,high=2.5f;
-            return Intersects(1.25f-radius,1.35f+radius,low,high)||
-                Intersects(-1.35f-radius,-1.25f+radius,low,high)||
-                Intersects(-1.35f-radius,1.35f+radius,2.42f-SpatialBlockoutWorld.Height,2.54f);
+            return Intersects(1.25f-radius,1.35f+radius,low,high,.9f)||
+                Intersects(-1.35f-radius,-1.25f+radius,low,high,.9f)||
+                Intersects(-1.35f-radius,1.35f+radius,2.42f-SpatialBlockoutWorld.Height,2.54f,0);
         }
         public bool Blocks(SpatialPoint a,SpatialPoint b)
         {

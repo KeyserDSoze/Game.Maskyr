@@ -26,7 +26,8 @@ def plan(data):
             t=(i+.5)/18
             x,z=a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t
             top=a[2]+(b[2]-a[2])*(i+1)/18
-            for side in (-1,1):
+            # Keep the approach clear so walkers can centre before entering.
+            for side in (-1,1) if .9<=length*t<=length-.9 else ():
                 emit(f"{i}_{side}","wall",x-dz*side*1.30,z+dx*side*1.30,
                      top+1.12,length/18,.10,2.50,"Limestone")
             emit(f"{i}_ceiling","ceiling",x,z,top+2.46,length/18,2.7,.08,"PlasterOchre")

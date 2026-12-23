@@ -1,1 +1,1 @@
-# #257 #258 #259 fix stair compilation 2026-12-23
+# #257 #258 #259 clear enclosed stair approaches 2026-12-23

@@ -180,3 +180,8 @@ The first enclosure build failed with CS1673 because a local function in a
 readonly struct accessed instance members. A third stair-flight construction
 site also lacked the enclosure argument. Keep shared flight geometry immutable
 and update all construction sites when changing its contract. See #258.
+
+Enclosing the entire approach blocked the stair entry capsule at the edge,
+including palace residents. Set side walls back from the entrance and exit
+so the existing swept centring step can run. Test both edges and the steward's
+round trip. See #258.
