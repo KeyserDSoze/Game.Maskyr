@@ -55,6 +55,7 @@ public:
     bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
     bool CanRetryTrainingResult() const{return !ResultKey.IsEmpty()&&ResultAttempts<3&&!TrainingResultRequest.IsValid()&&!SoloResult.IsSet();}
     bool TrainingEnded() const{return bTerminal||bFailed;}
+    bool CanRestartTraining() const{return bNativeGame&&bSoloTraining&&!bInMenu&&!bGameMenu;}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
@@ -239,6 +240,8 @@ private:
     void CloseSocket();
     void TransportLost();
     void ReturnToMenu();
+    void ResetMatchState();
+    void RestartTraining();
     void PollReady();
     void OnReadyResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     bool ConnectMatch(const FString& Match,const FString& InTicket);

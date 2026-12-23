@@ -65,12 +65,17 @@ The standalone/browser diagnostic retains the original Standard policy. The nati
 
 ## Returning to the local test
 
-Escape returns to the menu. The client releases the local session and can
+Escape returns to the menu at any time, and Enter does the same on the final
+card or the error screen. Backspace starts the test again from scratch with the
+same character and difficulty. The client releases the local session and can
 recover an interrupted release with the previous session's ticket when
 starting again. Tickets are scoped to one session. A late socket close cannot
 release a newer session. Connection, admission, and frame rejection now have
 separate messages in the native client. Check the client log and the training
 service logs if the problem persists.
+
+A finished match never blocks the next one; its result stays readable for a
+minute. See ADR 0138.
 
 The control legend is available while holding F1 when the legend option is
 enabled. Contextual prompts remain visible when an action is available.

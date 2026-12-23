@@ -276,19 +276,19 @@ void AMaskyrPracticeView::MenuTick(double Now)
     if(bInMenu)
     {
         // Preview only: no server identity or gameplay role attached to this model.
+        // The stage keeps one mesh per id, so a different look needs a fresh body.
+        if(PreviewChoice!=Menu.Appearance()){Stage->ResetMatchBodies();PreviewChoice=Menu.Appearance();}
         Stage->BeginBodies();
+        bool bShown=true;
         const FTransform Preview(FRotator(0,bNativeGame?175.:-135.,0),bNativeGame?FVector(400,-600,100):FVector(-400,-400,100));
-        if(Stage->HasSkinned())
-        {
-            if(!Stage->AddSkinnedBody(1,Menu.Appearance(),TEXT("grounded"),0,false,false,true,Preview))
-            {Fail();return;}
-        }
+        if(Stage->HasSkinned())bShown=Stage->AddSkinnedBody(1,Menu.Appearance(),TEXT("grounded"),0,false,false,true,Preview);
         else
         {
             FMaskyrGait Gait;
             Stage->AddBody(Menu.Appearance(),Gait.Sample(1,0,Now),true,Preview);
         }
-        if(!Stage->EndBodies()){Fail();return;}
+        // A preview that cannot be drawn is dropped; the menu must keep reading input.
+        if(!bShown||!Stage->EndBodies()){Stage->ResetMatchBodies();PreviewChoice=-1;}
         if(bNativeGame)SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
         else
         {
@@ -379,20 +379,37 @@ void AMaskyrPracticeView::TransportLost()
     }
     Fail();
 }
+// Everything one test leaves behind, so the next one starts from an empty world.
+void AMaskyrPracticeView::ResetMatchState()
+{
+    VerticalLatest.Reset();Latest.Reset();Visuals.Empty();LooseVisuals.Reset();LastStairSpeech.Empty();Feedback.Reset();
+    HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=NearbyWindow=0;
+    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;
+    bPendingStrike=bStrikeHint=bLooseNearby=bCarryingLoose=bNearbyWindowOpen=bWindowHang=false;
+    bTerminal=bFailed=bResumePending=bResuming=bResumeAttempted=false;
+    Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bCameraOriginReady=false;
+    if(IsValid(Stage))Stage->ResetMatchBodies();
+    PreviewChoice=-1;
+    if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
+}
 void AMaskyrPracticeView::ReturnToMenu()
 {
-    LeaveTraining();ResetTrainingResult();CloseSocket();CancelTraining();CancelReady();CancelMenu();Latest.Reset();Visuals.Empty();Feedback.Reset();LockedId=0;bStrikeHint=false;
-    if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
-    if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
-    bTerminal=bFailed=bRanked=bResumePending=bResuming=bResumeAttempted=false;
+    LeaveTraining();ResetTrainingResult();CloseSocket();CancelTraining();CancelReady();CancelMenu();
     MatchPort=ProfileMatchPort;
-    bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();VerticalLatest.Reset();
-    HighestSent=PendingAbility=0;bPendingStrike=false;Controls.bMenu=false;NextInput=0;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;ActiveMatch.Empty();
+    bRanked=bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();ActiveMatch.Empty();
+    ResetMatchState();
+    if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
     ConfigureGameMenuPresentation(true);
     SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
     if(Menu.State==TEXT("match")&&!SendMenu(TEXT("{\"action\":\"return\"}")))Menu.bError=true;
+}
+// Leaves the current test and asks for a new one with the same character and difficulty.
+void AMaskyrPracticeView::RestartTraining()
+{
+    if(!CanRestartTraining()||TrainingRequest.IsValid())return;
+    if(bMenuMode)ReturnToMenu();else EnterGameMenu();
+    RequestTraining();
 }
 
 void AMaskyrPracticeView::PollReady()
@@ -787,7 +804,10 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     {
         if(bGameMenu){if(bReviewTraining)ReviewTrainingTick(Now);else GameMenuTick();return;}
         auto* PlayerController=GetWorld()->GetFirstPlayerController();
-        if(PlayerController&&FApp::HasFocus()&&((bTerminal||bFailed)&&PlayerController->WasInputKeyJustPressed(EKeys::Enter)||PlayerController->WasInputKeyJustPressed(EKeys::Escape)))
+        if(PlayerController&&FApp::HasFocus()&&CanRestartTraining()&&PlayerController->WasInputKeyJustPressed(EKeys::BackSpace))
+        {RestartTraining();return;}
+        // The Home menu reads its own keys: Escape there leaves a lobby or a queue.
+        if(PlayerController&&FApp::HasFocus()&&!bInMenu&&((bTerminal||bFailed)&&PlayerController->WasInputKeyJustPressed(EKeys::Enter)||PlayerController->WasInputKeyJustPressed(EKeys::Escape)))
         {if(bMenuMode)ReturnToMenu();else EnterGameMenu();return;}
         if(PlayerController&&FApp::HasFocus()&&bTerminal&&PlayerController->WasInputKeyJustPressed(EKeys::R))RequestTrainingResult();
     }

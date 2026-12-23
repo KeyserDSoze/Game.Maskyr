@@ -65,13 +65,9 @@ void AMaskyrPracticeView::OnTrainingLeave(FHttpRequestPtr Request,FHttpResponseP
 }
 void AMaskyrPracticeView::EnterGameMenu()
 {
-    LeaveTraining();CancelTraining();ResetTrainingResult();CloseSocket();VerticalLatest.Reset();Visuals.Empty();LastStairSpeech.Empty();HighestSent=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=0;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bOptionsOpen=false;bCameraOriginReady=false;
+    LeaveTraining();CancelTraining();ResetTrainingResult();CloseSocket();ResetMatchState();
     Controls.Distance=650;Controls.Pitch=30;
-    bTerminal=bFailed=false;bGameMenu=true;
-    if(IsValid(Stage))Stage->ResetMatchBodies();
-    PreviewChoice=-1;
-    if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
+    bOptionsOpen=false;bGameMenu=true;
     VerticalCharacter=Choices[TrainingChoice];
     ConfigureGameMenuPresentation(true);
     SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
@@ -231,11 +227,8 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
         return;
     }
     PreviousTrainingMatch.Empty();PreviousTrainingTicket.Empty();
-    // Every allocation starts with a fresh input and observation stream.
-    CloseSocket();VerticalLatest.Reset();Latest.Reset();Visuals.Empty();
-    HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=0;
-    NextInput=0;bPendingStrike=bFailed=bTerminal=bResumePending=bResuming=bResumeAttempted=false;
-    VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;Controls.bMenu=false;
+    // Every allocation starts with a fresh world, input and observation stream.
+    CloseSocket();ResetMatchState();
     Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;ActiveMatch=Match;
     ConfigureGameMenuPresentation(false);
     if(bFromProfile)
@@ -246,7 +239,6 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
         if(!LoadVerticalLayout())
         {ReturnToMenu();Status=L(TEXT("Local map unavailable. Rebuild graphics and retry."),TEXT("Mappa locale non disponibile. Rigenera la grafica e riprova."));return;}
     }
-    if(IsValid(Stage))Stage->ResetMatchBodies();PreviewChoice=-1;
     if(!BuildMap(TEXT("hollow-district-v2-study"))||!ConnectMatch(Match,Key))
     {
         if(bMenuMode){ReturnToMenu();Status=L(TEXT("Unable to start local test"),TEXT("Impossibile avviare il test locale"));}

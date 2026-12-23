@@ -150,11 +150,14 @@ void AMaskyrPracticeHUD::DrawHUD()
             return;
         }
         const auto* F=View->VerticalFrame();
+        const FString ReturnHint=View->CanRestartTraining()?
+            Local(TEXT("ENTER  Return to menu  |  BACKSPACE  Restart"),TEXT("INVIO  Torna al menu  |  BACKSPACE  Ricomincia")):
+            Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu"));
         if(!F||(View->IsNativeGame()&&View->TrainingEnded()&&F->State!=TEXT("finished")))
         {
             Center(View->DisplayStatus(),H*.42f,1.15f,Ivory);
             if(View->IsNativeGame()&&View->TrainingEnded())
-                Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),H*.52f,1.f,Muted);
+                Center(ReturnHint,H*.52f,1.f,Muted);
             return;
         }
         const float Side=FMath::Min(P,W*.3f);
@@ -214,7 +217,7 @@ void AMaskyrPracticeHUD::DrawHUD()
                         Local(TEXT("Final scoreboard unavailable"),TEXT("Classifica finale non disponibile")),Y+136*U,.95f,Muted);
                     if(View->CanRetryTrainingResult())Center(Local(TEXT("R  Retry scoreboard"),TEXT("R  Riprova classifica")),Y+175*U,.95f,Gold);
                 }
-                Center(Local(TEXT("ENTER  Return to menu"),TEXT("INVIO  Torna al menu")),Y+290*U,1.f,Muted);
+                Center(ReturnHint,Y+290*U,1.f,Muted);
             }
             else
             {
@@ -288,7 +291,9 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
             Card(W*.2f,H*.3f,W*.6f,88*U);
             Center(Local(TEXT("MATCH CONTINUES"),TEXT("LA PARTITA CONTINUA")),H*.3f+14*U,1.2f,Gold);
-            Center(Local(TEXT("TAB  Resume"),TEXT("TAB  Riprendi")),H*.3f+48*U,1.f,Ivory);
+            Center(View->CanRestartTraining()?
+                Local(TEXT("TAB  Resume  |  BACKSPACE  Restart  |  ESC  Menu"),TEXT("TAB  Riprendi  |  BACKSPACE  Ricomincia  |  ESC  Menu")):
+                Local(TEXT("TAB  Resume"),TEXT("TAB  Riprendi")),H*.3f+48*U,1.f,Ivory);
         }
         return;
     }

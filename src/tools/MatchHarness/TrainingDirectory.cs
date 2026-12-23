@@ -28,6 +28,8 @@ internal sealed class TrainingDirectory
             // A late socket release remains scoped to the old match ID.
             if(current is { } active&&previous==active.MatchId&&active.Cancel(previousTicket))
                 Release(active.MatchId);
+            // A finished match is only waiting for its socket to close: keep its receipt and free the slot.
+            if(current is { } done&&done.Finished)Release(done.MatchId);
             if(current!=null&&(connected||!AllocationExpired))return null;
             var id=Guid.NewGuid();var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
             current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level);

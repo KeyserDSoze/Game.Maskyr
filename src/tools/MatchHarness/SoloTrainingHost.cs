@@ -89,6 +89,8 @@ internal static class SoloTrainingHost
                 {
                     using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(2));
                     await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"training ended",closing.Token);
+                    // Aborting now can reset the connection while the client still has the final frame unread.
+                    await reader.WaitAsync(closing.Token);
                 }
             }
             catch(Exception e) when(e is IOException or WebSocketException or JsonException or InvalidDataException or OperationCanceledException or DecoderFallbackException){}

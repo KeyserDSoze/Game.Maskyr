@@ -77,6 +77,7 @@ jobs:
           "${RUNNER_TEMP}/maskyr-daylight"
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py
+          python3 scripts/test-native-session-flow-contract.py
           python3 scripts/test-fountain-water.py
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-presentation-math.cpp -o "${RUNNER_TEMP}/maskyr-presentation-math"
           "${RUNNER_TEMP}/maskyr-presentation-math"

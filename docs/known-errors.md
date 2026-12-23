@@ -43,6 +43,8 @@ Mistakes already made in this repository, with the cause and the rule that preve
 - `C2872: 'Projection': ambiguous symbol` in `MaskyrWorldABI.cpp`: `Projection` exists in several scopes after `using namespace`. Qualify it as `MaskyrSpatial::SurfaceSupport::Projection`.
 - Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.
 - Cosmetic code (poses, effects, indoor grade, grab hints) must derive only from public data; nothing client-side may tell a player from a civilian.
+- After leaving a test, Home showed "Connection or protocol failed" and ignored every key: the match bodies stayed in the stage and the preview reused one of their ids with another look, which `AddSkinnedBody` refuses (#257). Call `ResetMatchState` on every way out of a match, and never `Fail()` for a menu preview.
+- A bug fixed only from its description came back: re-entry was first treated as a server allocation problem. Follow the on-screen message back to each `Fail()` call before changing the host.
 
 ## C# and tests
 
