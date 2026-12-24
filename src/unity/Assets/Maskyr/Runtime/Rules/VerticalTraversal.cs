@@ -908,10 +908,16 @@ namespace Maskyr.Rules
             if(next.Equals(Position)||!Sweep(Position,next)){fallVelocity=0;return TryNudgeClear();}
             Position=next;fallNudgeDirection=-1;return true;
         }
-        // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
+        private const int StuckAfter=12;
+        private float stuckHeight;
+        private int stuckTicks;
         private static readonly (float X,float Z)[] NudgeDirections={(1,0),(-1,0),(0,1),(0,-1),(.7071f,.7071f),(-.7071f,.7071f),(.7071f,-.7071f),(-.7071f,-.7071f)};
+        // A body resting over a solid that has no walk surface slides off it instead of hanging forever.
         private bool TryNudgeClear()
         {
+            // A body that stopped losing height is going nowhere by sliding flat.
+            if(Position.Height>stuckHeight+.05f||Position.Height<stuckHeight-1.5f){stuckHeight=Position.Height;stuckTicks=0;}
+            else if(++stuckTicks>StuckAfter&&(TryLeaveRim()||TryStepDownhill()||TryScrambleOut()))return true;
             // Keep the chosen direction until it is blocked. Restarting at
             // +X every tick oscillates on furniture beside a wall.
             for(int attempt=0;attempt<NudgeDirections.Length;attempt++)
@@ -923,6 +929,70 @@ namespace Maskyr.Rules
                 Position=next;fallNudgeDirection=index;return true;
             }
             return false;
+        }
+        // Off a sloped cover, such as the top of a stairwell, the way out is downhill,
+        // sometimes by less than a whole nudge under an overhang.
+        private bool TryStepDownhill()
+        {
+            foreach(float step in new[]{.2f,.1f,.05f})
+                foreach(var (x,z) in NudgeDirections)
+                {
+                    var down=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height-step*.5f);
+                    if(!map.Bounds.Contains(down)||!Sweep(Position,down))continue;
+                    Position=down;fallNudgeDirection=-1;return true;
+                }
+            return false;
+        }
+        // A stairwell opening is a pit once a body is on the cover inside it: scramble
+        // back onto the floor around it.
+        private bool TryScrambleOut()
+        {
+            var above=new SpatialPoint(Position.X,Position.Z,Position.Height+1f);
+            var floors=map.LandingSurfaces(above,Position).Where(s=>s.Height>=Position.Height+.05f&&
+                (allowSurface==null||allowSurface(lastSurface,s.Id))).ToArray();
+            // The walk surface runs across the opening, so look for where it is solid again.
+            WalkSurface? nearest=null;SpatialPoint over=default;
+            for(float reach=.2f;nearest==null&&reach<1.55f;reach+=.1f)
+                foreach(var (x,z) in NudgeDirections)
+                {
+                    foreach(var surface in floors)
+                    {
+                        var at=new SpatialPoint(Position.X+x*reach,Position.Z+z*reach,surface.Height);
+                        if(!map.Contains(surface.Id,at)||!world.HasSupport(entity,at))continue;
+                        nearest=surface;over=at;break;
+                    }
+                    if(nearest!=null)break;
+                }
+            if(nearest==null)return false;
+            var up=new SpatialPoint(Position.X,Position.Z,nearest.Value.Height);
+            path=new[]{Position,up,over};
+            cumulative=new float[path.Length];
+            for(int i=1;i<path.Length;i++)cumulative[i]=cumulative[i-1]+path[i-1].Distance(path[i]);
+            progress=0;duration=15;destination=nearest.Value.Id;climbEntryRatio=0;
+            activeKind=TraversalKind.Climb;activeEntry=Position;activeExit=over;activeOutward=default;
+            activeWindowExit=windowContinued=activeWalkway=false;windowHoldTick=0;
+            fallVelocity=0;stuckTicks=0;ForgetEdge();Halt();State=TraversalState.Traversing;return true;
+        }
+        // Solids reach past their walk surface. A body resting on that rim steps back
+        // onto the surface when it is barely off it, and pushes away otherwise.
+        private bool TryLeaveRim()
+        {
+            var below=new SpatialPoint(Position.X,Position.Z,Position.Height-.35f);
+            WalkSurface? nearest=null;float least=.95f,nx=0,nz=0;
+            foreach(var surface in map.LandingSurfaces(Position,below))
+            {
+                float x=Math.Max(surface.MinX,Math.Min(surface.MaxX,Position.X)),z=Math.Max(surface.MinZ,Math.Min(surface.MaxZ,Position.Z));
+                float away=new SpatialPoint(x,z,0).Distance(new SpatialPoint(Position.X,Position.Z,0));
+                if(away<=.0001f||away>=least)continue;
+                nearest=surface;least=away;nx=x;nz=z;
+            }
+            if(nearest==null)return false;
+            var next=new SpatialPoint(nx,nz,nearest.Value.Height);
+            // Stepping back is only worth it where the surface would hold the body.
+            if(least>.45f||!world.HasSupport(entity,next))
+                next=new SpatialPoint(Position.X+(Position.X-nx)/least*.2f,Position.Z+(Position.Z-nz)/least*.2f,Position.Height);
+            if(!map.Bounds.Contains(next)||!Sweep(Position,next))return false;
+            Position=next;fallNudgeDirection=-1;return true;
         }
         // No teleport on interruption. Engine must establish support at the actual position.
         public bool TryRecover(int surface)

@@ -265,3 +265,11 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   `BodyRotation.RotateVector({1,0,0})` as right. Choose sides from the heading
   with `BodyMotion::LeftOf` or `NearerSide`, never from the component X axis.
   See #282.
+
+## A walk surface is not the floor
+
+- Jumping off some roofs left the body in mid air. Walk surfaces are inset from
+  the solid under them, so a body can rest on a rim with no surface, and they run
+  across stair openings, so a surface does not prove there is floor. Ask
+  `HasSupport` about the actual point, and after changing traversal or district
+  geometry check that jumps still end on something. See #285.

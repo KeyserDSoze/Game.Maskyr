@@ -209,6 +209,31 @@ public sealed class VerticalHangingTests
         Assert.True(tried>500,$"only {tried} drops");
         Assert.True(stuck.Count==0,"stuck below edges "+string.Join(",",stuck.Distinct()));
     }
+    // Jumps that used to leave the body in mid air (#285): off the rim of a roof,
+    // and onto the sloped cover of an enclosed stairwell.
+    [Theory]
+    [InlineData(17.77f,-8.19f,11.5f,0,-1)]
+    [InlineData(-38.03f,21.51f,3.6f,1,0)]
+    [InlineData(-7.43f,32.31f,3.6f,1,0)]
+    [InlineData(-24.53f,7.11f,7.2f,1,0)]
+    public void EveryJumpEndsStandingOnSomething(float px,float pz,float height,float x,float z)
+    {
+        var district=VerticalDistrict.CreateV3();
+        var world=new VerticalStairWorld(district,new SpatialBlockoutWorld(district));
+        var start=new SpatialPoint(px,pz,height);
+        Assert.True(world.Register(7,district.Roster.Spawns[0].Position));
+        Assert.True(world.TryPlace(7,start));
+        var floor=district.Surfaces.First(s=>district.Map.Contains(s.Id,start));
+        var body=new TraversalBody(7,district.Map,world,floor.Id,start);
+        Assert.True(body.TryJump(x,z,true));
+        for(int i=0;i<150&&body.State!=TraversalState.Grounded;i++)
+        {
+            if(body.State==TraversalState.Airborne)body.StepAirborne(x,z,true,false);
+            else if(body.State==TraversalState.Interrupted)body.TryRecoverFall();
+            else body.Step();
+        }
+        Assert.Equal(TraversalState.Grounded,body.State);
+    }
     [Fact]
     public void DistrictEdgesLeaveRoomForTheHangingBodyAndAFloorAbove()
     {
