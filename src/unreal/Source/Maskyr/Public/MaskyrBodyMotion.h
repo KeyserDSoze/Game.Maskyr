@@ -307,7 +307,8 @@ namespace MaskyrPresentationMath::BodyMotion
         const double Drop=From.Z-Target.Z;
         const Vec To=Sub(Target,From);
         const double Across=std::hypot(To.X,To.Y);
-        return Drop>=1.8&&Drop<=9.&&Across<=4.5&&(Locked||Across<=.8||Dot(Flat(To),Flat(Facing))>=.4);
+        // The server reaches further for a marked target than for whoever is below.
+        return Drop>=1.8&&Drop<=(Locked?14.5:9.)&&Across<=(Locked?7.:4.5)&&(Locked||Across<=.8||Dot(Flat(To),Flat(Facing))>=.4);
     }
     // A committed drop: one hand reaches for the target, the other raises the blade.
     inline Limbs PlungePose(Vec Feet,Vec Forward)

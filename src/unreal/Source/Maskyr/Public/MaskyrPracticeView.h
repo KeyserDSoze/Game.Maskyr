@@ -53,6 +53,11 @@ public:
     const FString& TrainingCharacter() const{return VerticalCharacter;}
     int32 TrainingChoiceValue() const{return TrainingChoice;}
     int32 TrainingDifficultyValue() const{return TrainingDifficulty;}
+    int32 TrainingModeValue() const{return TrainingMode;}
+    double CameraYaw() const{return Controls.Yaw;}
+    const FMaskyrTargetNotice& TargetNoticeCue() const{return TargetNotice;}
+    // 0 none, 1 a pulley ready to kick, 2 one still hauling its weight back.
+    int32 PulleyHint() const{return NearbyPulley>0?(bPulleyReady?1:2):0;}
     const FMaskyrTrainingResult* TrainingResult() const{return SoloResult.IsSet()?&SoloResult.GetValue():nullptr;}
     bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
     bool CanRetryTrainingResult() const{return !ResultKey.IsEmpty()&&ResultAttempts<3&&!TrainingResultRequest.IsValid()&&!SoloResult.IsSet();}
@@ -155,7 +160,7 @@ private:
     bool bVertical=false,bSocialCatalog=false,bSoloTraining=false;
     FString VerticalCharacter;
     bool bNativeGame=false,bGameMenu=false;
-    int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1,TrainingDifficulty=1;
+    int32 TrainingPalette=6,TrainingChoice=0,PreviewChoice=-1,TrainingDifficulty=1,TrainingMode=0;
     void UpdateTrainingPreview(double Now);
     FHttpRequestPtr TrainingRequest;
     FHttpRequestPtr TrainingLeaveRequest;
@@ -217,6 +222,16 @@ private:
     bool bDropStrikeHint=false;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
+    struct FPulley{int32 Id=0;FVector Foot=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;double Top=0,RiderHeight=-1,RiddenAt=-100;};
+    TArray<FPulley> Pulleys; // metres
+    int32 NearbyPulley=0;
+    bool bPulleyReady=false;
+    void RenderPulleys(double Now);
+    // A mark holds a moment out of sight, with the camera on where it was last seen.
+    double LockSeenAt=0;
+    bool bLockInSight=false;
+    FVector LockSeenPosition=FVector::ZeroVector;
+    FMaskyrTargetNotice TargetNotice;
     bool LoadVerticalLayout();
     void OnVerticalMessage(const FString& Message);
     void VerticalTick(float DeltaSeconds,double Now);

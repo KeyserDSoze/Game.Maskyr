@@ -1,5 +1,6 @@
 #include "MaskyrPracticeHUD.h"
 #include "MaskyrPracticeView.h"
+#include "MaskyrPursuit.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/Engine.h"
@@ -127,7 +128,9 @@ void AMaskyrPracticeHUD::DrawHUD()
             Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
             Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
             Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
-            Text(Local(TEXT("1 player | 3 AI | 8 minutes"),TEXT("1 giocatore | 3 IA | 8 minuti")),X+20*U,Y+155*U,.9f,Muted);
+            Text(View->TrainingModeValue()==1?
+                Local(TEXT("One target, one hunter | 8 minutes"),TEXT("Un bersaglio, un inseguitore | 8 minuti")):
+                Local(TEXT("1 player | 3 AI | 8 minutes"),TEXT("1 giocatore | 3 IA | 8 minuti")),X+20*U,Y+155*U,.9f,Muted);
             Text(Local(TEXT("CLICK ARROWS OR USE LEFT / RIGHT"),TEXT("FRECCE CLICCABILI O SINISTRA / DESTRA")),X+20*U,Y+188*U,.7f,Muted);
             Button(GameMenu.PreviousCharacter,EMaskyrGameMenuAction::PreviousCharacter,TEXT("<"),1.2f);
             Button(GameMenu.NextCharacter,EMaskyrGameMenuAction::NextCharacter,TEXT(">"),1.2f);
@@ -141,6 +144,9 @@ void AMaskyrPracticeHUD::DrawHUD()
             const int32 Difficulty=View->TrainingDifficultyValue();
             Button(GameMenu.Difficulty,EMaskyrGameMenuAction::Difficulty,
                 FString::Printf(TEXT("D  |  %s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolta")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),.88f);
+            Button(GameMenu.Mode,EMaskyrGameMenuAction::Mode,
+                FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mode"),TEXT("Modalita")),
+                    View->TrainingModeValue()==1?*Local(TEXT("Contract"),TEXT("Contratto")):TEXT("Deathmatch")),.88f);
             Button(GameMenu.Start,EMaskyrGameMenuAction::StartTraining,
                 View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):
                     Local(TEXT("CLICK / ENTER  START TRAINING"),TEXT("CLIC / INVIO  INIZIA ALLENAMENTO")),1.f,true);
@@ -177,6 +183,35 @@ void AMaskyrPracticeHUD::DrawHUD()
             Text(Local(TEXT("TARGET LOOK"),TEXT("ASPETTO BERSAGLIO")),M+78*U,M+103*U,.68f,Muted);
             Text(LookName(A),M+78*U,M+124*U,1.05f,Ivory);
         }
+        // Pursuit radar: a wide crescent toward the target that warms up and blinks as you close in.
+        if(F->RadarBand>=0&&F->State==TEXT("running")&&!View->TrainingEnded())
+        {
+            const double Seconds=FPlatformTime::Seconds();
+            const float Radius=38*U,CX=W*.5f,CY=M+Radius+10*U;
+            const float Cell=FMath::Max(1.f,1.5f*U);
+            const auto Rows=[&](const MaskyrPursuit::Radar& Moon,double Thick,const FLinearColor& Tone)
+            {
+                MaskyrPursuit::RadarRuns(Moon,Radius,Thick,Cell,[&](double X,double Y,double Width)
+                    {DrawRect(Tone,CX+static_cast<float>(X),CY+static_cast<float>(Y),static_cast<float>(Width),Cell);});
+            };
+            // A faint ring is the dial itself.
+            Rows(MaskyrPursuit::RadarArc(-1,3,0,0),2*U,FLinearColor(.9f,.86f,.74f,.22f));
+            // The mark at the top is where the camera looks.
+            DrawRect(FLinearColor(.9f,.86f,.74f,.6f),CX-U,CY-Radius-7*U,2*U,6*U);
+            const auto Fix=MaskyrPursuit::RadarArc(F->RadarSector,F->RadarBand,View->CameraYaw(),Seconds);
+            FLinearColor Glow(static_cast<float>(Fix.Red),static_cast<float>(Fix.Green),static_cast<float>(Fix.Blue),
+                static_cast<float>(Fix.Alpha));
+            Rows(Fix,12*U,Glow);
+            Glow.A=1;
+            const TCHAR* EnBand[]={TEXT("Far"),TEXT("Somewhere near"),TEXT("Close"),TEXT("Right here!")};
+            const TCHAR* ItBand[]={TEXT("Lontano"),TEXT("Nei paraggi"),TEXT("Vicino"),TEXT("E' qui!")};
+            Center(Local(EnBand[F->RadarBand],ItBand[F->RadarBand]),CY+Radius+8*U,.8f,
+                F->RadarBand==0?Muted:Glow);
+        }
+        if(const float Fresh=View->TargetNoticeCue().Opacity(FPlatformTime::Seconds());
+           Fresh>0&&F->TargetAppearance>=0&&F->State==TEXT("running"))
+            Center(FString::Printf(TEXT("%s: %s"),*Local(TEXT("New target"),TEXT("Nuovo bersaglio")),*LookName(F->TargetAppearance)),
+                H*.63f,1.15f,FLinearColor(.95f,.8f,.45f,Fresh));
         const auto& Pulse=View->ScoreFeedback();const float Alpha=Pulse.Opacity(FPlatformTime::Seconds());
         if(Alpha>0)
         {
@@ -259,6 +294,11 @@ void AMaskyrPracticeHUD::DrawHUD()
             else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
             else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));
         }
+        if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick&&View->LooseHint()!=2)
+        {
+            if(View->PulleyHint()==1)Hint=Local(TEXT("X   Kick the pulley"),TEXT("X   Calcia la carrucola"));
+            else if(View->PulleyHint()==2)Hint=Local(TEXT("The counterweight is coming back..."),TEXT("Il contrappeso sta tornando su..."));
+        }
         const int32 StairHint=View->StairCueHint();
         if(StairHint==1)Hint=Local(TEXT("Excuse me! Hold Left Ctrl to make room"),TEXT("Permesso! Tieni Ctrl sinistro per spostarti"));
         if(StairHint==2)Hint=Local(TEXT("Hey, watch where you're going!"),TEXT("Ehi, fai attenzione!"));
@@ -290,7 +330,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
-        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi")),H-M-39*U,.82f,Ivory);
+        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take / Pulley"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi / Carrucola")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  C  Hang / Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  C  Appenditi / Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())

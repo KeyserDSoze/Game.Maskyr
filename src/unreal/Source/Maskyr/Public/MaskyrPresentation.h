@@ -10,7 +10,7 @@ struct FMaskyrHudLayout
 };
 enum class EMaskyrGameMenuAction:uint8
 {
-    None,PreviousCharacter,NextCharacter,Palette,Difficulty,StartTraining,Options,Exit,
+    None,PreviousCharacter,NextCharacter,Palette,Difficulty,Mode,StartTraining,Options,Exit,
     Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions
 };
 enum class EMaskyrHomeMenuAction:uint8 {None,SignIn,LocalTest};
@@ -26,7 +26,7 @@ struct FMaskyrGameMenuLayout
 {
     float Scale=1,Margin=16,PanelX=0,PanelY=0,PanelWidth=0,PanelHeight=0;
     float OptionsWidth=0,OptionsHeight=0;
-    FMaskyrMenuRect PreviousCharacter,NextCharacter,Palette,Difficulty,Start,Options,Exit;
+    FMaskyrMenuRect PreviousCharacter,NextCharacter,Palette,Difficulty,Mode,Start,Options,Exit;
     FMaskyrMenuRect Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions;
     EMaskyrGameMenuAction MainActionAt(float X,float Y)const
     {
@@ -34,6 +34,7 @@ struct FMaskyrGameMenuLayout
         if(NextCharacter.Contains(X,Y))return EMaskyrGameMenuAction::NextCharacter;
         if(Palette.Contains(X,Y))return EMaskyrGameMenuAction::Palette;
         if(Difficulty.Contains(X,Y))return EMaskyrGameMenuAction::Difficulty;
+        if(Mode.Contains(X,Y))return EMaskyrGameMenuAction::Mode;
         if(Start.Contains(X,Y))return EMaskyrGameMenuAction::StartTraining;
         if(Options.Contains(X,Y))return EMaskyrGameMenuAction::Options;
         if(Exit.Contains(X,Y))return EMaskyrGameMenuAction::Exit;
@@ -75,6 +76,21 @@ struct FMaskyrScorePulse
     }
     float Opacity(double Now)const
     {return Delta&&Now>=Started?static_cast<float>(FMath::Clamp(1.-(Now-Started)/2.5,0.,1.)):0.f;}
+};
+// Tells the owner when the contract moves to somebody else.
+struct FMaskyrTargetNotice
+{
+    int32 Look=-1;
+    double Started=-100;
+    void Reset(){*this=FMaskyrTargetNotice();}
+    void Observe(int32 Appearance,double Now)
+    {
+        if(Appearance<0)return;
+        if(Look>=0&&Appearance!=Look)Started=Now;
+        Look=Appearance;
+    }
+    float Opacity(double Now)const
+    {return Now>=Started?static_cast<float>(FMath::Clamp(Started+3.5-Now,0.,1.)):0.f;}
 };
 struct FMaskyrIncomingCue
 {
@@ -162,15 +178,16 @@ public:
         {return FMaskyrMenuRect{X,Y,RectWidth,RectHeight};};
         FMaskyrGameMenuLayout Result;
         Result.Scale=U;Result.Margin=Hud.Margin;Result.PanelX=Left;Result.PanelY=Top;
-        Result.PanelWidth=Width;Result.PanelHeight=430*U;
+        Result.PanelWidth=Width;Result.PanelHeight=464*U;
         Result.OptionsWidth=FMath::Min(RowWidth,500*U);Result.OptionsHeight=350*U;
         Result.PreviousCharacter=Rect(Left+20*U,Top+207*U,ButtonWidth,32*U);
         Result.NextCharacter=Rect(Left+Width-20*U-ButtonWidth,Top+207*U,ButtonWidth,32*U);
         Result.Palette=Rect(Left+20*U,Top+248*U,Width-40*U,30*U);
         Result.Difficulty=Rect(Left+20*U,Top+282*U,Width-40*U,30*U);
-        Result.Start=Rect(Left+20*U,Top+325*U,Width-40*U,38*U);
-        Result.Options=Rect(Left+20*U,Top+375*U,BottomWidth,34*U);
-        Result.Exit=Rect(Left+20*U+BottomWidth+Gap,Top+375*U,BottomWidth,34*U);
+        Result.Mode=Rect(Left+20*U,Top+316*U,Width-40*U,30*U);
+        Result.Start=Rect(Left+20*U,Top+359*U,Width-40*U,38*U);
+        Result.Options=Rect(Left+20*U,Top+409*U,BottomWidth,34*U);
+        Result.Exit=Rect(Left+20*U+BottomWidth+Gap,Top+409*U,BottomWidth,34*U);
         const float OptionsX=Left+14*U,OptionsW=Result.OptionsWidth-28*U;
         Result.Quality=Rect(OptionsX,Top+58*U,OptionsW,34*U);
         Result.FrameLimit=Rect(OptionsX,Top+97*U,OptionsW,34*U);

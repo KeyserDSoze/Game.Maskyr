@@ -16,7 +16,7 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     if(!TestTrue(TEXT("Generated v2 fixtures required"),!Path.IsEmpty()&&FFileHelper::LoadFileToString(Content,*Path)))return false;
     TArray<TSharedPtr<FJsonValue>> Cases;
     if(!TestTrue(TEXT("Fixture array"),Content.Len()<4*1024*1024&&FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Content),Cases)&&Cases.Num()==8))return false;
-    bool bSawParry=false,bSawStun=false,bSawAirborne=false;
+    bool bSawParry=false,bSawStun=false,bSawAirborne=false,bSawRadar=false;
     for(const auto& Entry:Cases)
     {
         if(!Entry.IsValid()||Entry->Type!=EJson::Object)return false;
@@ -31,6 +31,12 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
             if(!Sample->TryGetStringField(TEXT("json"),Wire)||!Sample->TryGetNumberField(TEXT("highestSent"),Sent)||Sent<0||Sent>MAX_int32||Sent!=static_cast<int32>(Sent))return false;
             FMaskyrVerticalObservation Next;
             if(!TestTrue(TEXT("Real C# study frame"),FMaskyrVerticalWire::Decode(Wire,Mode,First?nullptr:&Previous,static_cast<int32>(Sent),Next)))return false;
+            if(Next.RadarBand>=0)
+            {
+                bSawRadar=true;
+                FMaskyrVerticalObservation Vague;
+                TestFalse(TEXT("Radar band out of range"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"band\":"),TEXT("\"band\":1")),Mode,nullptr,static_cast<int32>(Sent),Vague));
+            }
             if(Next.IncomingUntil>Next.Tick)bSawParry=true;
             if(Next.StunnedUntil>Next.Tick+100)bSawStun=true;
             for(const auto& B:Next.Bodies)if(B.Motion==TEXT("airborne")&&B.Position.Z>0)bSawAirborne=true;
@@ -79,6 +85,7 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Incoming attack telegraph"),bSawParry);
     TestTrue(TEXT("Escape stun"),bSawStun);
     TestTrue(TEXT("Airborne public height"),bSawAirborne);
+    TestTrue(TEXT("Radar fix in fixtures"),bSawRadar);
     const FString Waiting=TEXT("{\"version\":2,\"map\":\"hollow-district-v2-study\",\"mode\":\"deathmatch\",\"tick\":0,\"remainingMs\":480000,\"state\":\"waiting\",\"entities\":[],\"self\":null}");
     FMaskyrVerticalObservation Wait,Abort,Live;
     TestTrue(TEXT("Redacted waiting"),FMaskyrVerticalWire::Decode(Waiting,TEXT("deathmatch"),nullptr,0,Wait));

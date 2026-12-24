@@ -31,11 +31,15 @@ struct FMaskyrViewControls
     static double LookOffset(double BodyYaw,double CameraYaw,double Limit=100.0);
     void Adjust(double OrbitAxis,double Zoom,double Seconds);
     FVector2D Axes(double Forward,double Right,bool bFocused,bool bRun=true) const;
-    static int32 ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates);
+    // Choose is how far somebody can be marked; Keep is how far the mark holds.
+    static int32 ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates,
+        double Choose=12.,double Keep=16.);
     static int32 ChooseSocial(int32 Own,const FVector2D& Position,double Yaw,int32 Locked,TArrayView<const FMaskyrLockCandidate> Candidates);
-    static bool RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& Candidate);
+    static bool RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& Candidate,double Keep=16.);
     FVector LockFocus(const FVector& Own,const FVector& Target) const;
     void AssistYaw(const FVector& Own,const FVector& Target,double Dt);
+    // Tips the camera down toward a mark below, or up toward one above.
+    void AssistPitch(const FVector& Own,const FVector& Target,double Dt);
     FVector Camera(const FVector& Focus) const;
 };
 

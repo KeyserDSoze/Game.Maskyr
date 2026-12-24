@@ -47,15 +47,17 @@ void AMaskyrPracticeView::LoadTrainingPreferences()
     GConfig->GetInt(TEXT("Maskyr.Training"),TEXT("Choice"),Preferences.Choice,GGameUserSettingsIni);
     GConfig->GetInt(TEXT("Maskyr.Training"),TEXT("Palette"),Preferences.Palette,GGameUserSettingsIni);
     GConfig->GetInt(TEXT("Maskyr.Training"),TEXT("Difficulty"),Preferences.Difficulty,GGameUserSettingsIni);
+    GConfig->GetInt(TEXT("Maskyr.Training"),TEXT("Mode"),Preferences.Mode,GGameUserSettingsIni);
     Preferences.Normalize();
-    TrainingChoice=Preferences.Choice;TrainingPalette=Preferences.Palette;TrainingDifficulty=Preferences.Difficulty;
+    TrainingChoice=Preferences.Choice;TrainingPalette=Preferences.Palette;TrainingDifficulty=Preferences.Difficulty;TrainingMode=Preferences.Mode;
 }
 void AMaskyrPracticeView::SaveTrainingPreferences()
 {
     if(!GConfig||!ReviewCaptureFile.IsEmpty())return;
-    FMaskyrTrainingPreferences Preferences{TrainingChoice,TrainingPalette,TrainingDifficulty};Preferences.Normalize();
+    FMaskyrTrainingPreferences Preferences{TrainingChoice,TrainingPalette,TrainingDifficulty,TrainingMode};Preferences.Normalize();
     GConfig->SetInt(TEXT("Maskyr.Training"),TEXT("Choice"),Preferences.Choice,GGameUserSettingsIni);
     GConfig->SetInt(TEXT("Maskyr.Training"),TEXT("Palette"),Preferences.Palette,GGameUserSettingsIni);
     GConfig->SetInt(TEXT("Maskyr.Training"),TEXT("Difficulty"),Preferences.Difficulty,GGameUserSettingsIni);
+    GConfig->SetInt(TEXT("Maskyr.Training"),TEXT("Mode"),Preferences.Mode,GGameUserSettingsIni);
     GConfig->Flush(false,GGameUserSettingsIni);
 }

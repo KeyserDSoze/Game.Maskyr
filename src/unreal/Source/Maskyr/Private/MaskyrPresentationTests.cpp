@@ -37,6 +37,7 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Next character click"),MainAction(Menu.NextCharacter),EMaskyrGameMenuAction::NextCharacter);
     TestEqual(TEXT("Palette click"),MainAction(Menu.Palette),EMaskyrGameMenuAction::Palette);
     TestEqual(TEXT("Difficulty click"),MainAction(Menu.Difficulty),EMaskyrGameMenuAction::Difficulty);
+    TestEqual(TEXT("Mode click"),MainAction(Menu.Mode),EMaskyrGameMenuAction::Mode);
     TestEqual(TEXT("Start click"),MainAction(Menu.Start),EMaskyrGameMenuAction::StartTraining);
     TestEqual(TEXT("Options click"),MainAction(Menu.Options),EMaskyrGameMenuAction::Options);
     TestEqual(TEXT("Exit click"),MainAction(Menu.Exit),EMaskyrGameMenuAction::Exit);
@@ -51,6 +52,11 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Home sign in click"),Home.ActionAt(Home.SignIn.X+1,Home.SignIn.Y+1),EMaskyrHomeMenuAction::SignIn);
     TestEqual(TEXT("Home local test click"),Home.ActionAt(Home.LocalTest.X+1,Home.LocalTest.Y+1),EMaskyrHomeMenuAction::LocalTest);
     TestEqual(TEXT("Home outside hit"),Home.ActionAt(0,0),EMaskyrHomeMenuAction::None);
+    FMaskyrTargetNotice Notice;Notice.Observe(2,10);
+    TestEqual(TEXT("The first target is not news"),Notice.Opacity(10),0.f);
+    Notice.Observe(5,20);
+    TestTrue(TEXT("A new target is announced"),Notice.Opacity(21)>.9f);
+    TestEqual(TEXT("The notice fades away"),Notice.Opacity(24),0.f);
     FMaskyrScorePulse P;P.Observe(0,0);P.Observe(120,1);
     TestEqual(TEXT("Own score event"),P.Delta,120);
     TestTrue(TEXT("Visible pulse"),P.Opacity(1.5)>0);

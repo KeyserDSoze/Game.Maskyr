@@ -78,6 +78,7 @@ jobs:
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-florentine-interiors.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-dress-vertical-run.py
           python3 scripts/test-contextual-hud.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-pulley-clearance.py
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-native-spatial-bounds.cpp -o "${RUNNER_TEMP}/maskyr-spatial-bounds"
           "${RUNNER_TEMP}/maskyr-spatial-bounds"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-daylight.cpp -o "${RUNNER_TEMP}/maskyr-daylight"
@@ -103,6 +104,8 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-body-motion.cpp -o "${RUNNER_TEMP}/maskyr-body-motion"
           "${RUNNER_TEMP}/maskyr-body-motion"
           python3 scripts/test-climb-routes-layout.py "${RUNNER_TEMP}/maskyr-body-motion"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-pursuit.cpp -o "${RUNNER_TEMP}/maskyr-pursuit"
+          "${RUNNER_TEMP}/maskyr-pursuit"
           python3 scripts/test-native-air-motion-contract.py
           python3 scripts/test-native-climb-contract.py
           python3 scripts/test-parkour-continuity-contract.py

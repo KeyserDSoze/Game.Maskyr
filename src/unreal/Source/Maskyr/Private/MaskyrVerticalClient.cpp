@@ -1,4 +1,5 @@
 #include "MaskyrPracticeView.h"
+#include "MaskyrPursuit.h"
 #include "MaskyrDoorMotion.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -81,6 +82,28 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
        !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>16384)return false;
     KeeperPosts.Reset();
     ActivitySpots.Reset();
+    Pulleys.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Hoists=nullptr;
+    if(Root->TryGetArrayField(TEXT("pulleys"),Hoists)&&Hoists)
+    {
+        if(Hoists->Num()>8)return false;
+        for(const auto& Item:*Hoists)
+        {
+            double Id=0,X=0,Z=0,Height=0;
+            const TArray<TSharedPtr<FJsonValue>>* Out=nullptr;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||
+               !Item->AsObject()->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>8||Id!=static_cast<int32>(Id)||
+               !Item->AsObject()->TryGetNumberField(TEXT("x"),X)||!Item->AsObject()->TryGetNumberField(TEXT("z"),Z)||
+               !Item->AsObject()->TryGetNumberField(TEXT("height"),Height)||
+               !Item->AsObject()->TryGetArrayField(TEXT("outward"),Out)||!Out||Out->Num()!=2||
+               !(*Out)[0].IsValid()||!(*Out)[1].IsValid()||
+               (*Out)[0]->Type!=EJson::Number||(*Out)[1]->Type!=EJson::Number)return false;
+            const FVector2D Toward((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
+            if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Height)||FMath::Abs(X)>60||FMath::Abs(Z)>50||
+               Height<=0||Height>20||Toward.ContainsNaN()||FMath::Abs(Toward.SizeSquared()-1)>.01)return false;
+            Pulleys.Add({static_cast<int32>(Id),FVector(X,Z,0),Toward,Height});
+        }
+    }
     ClimbHolds.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Holds=nullptr;
     if(Root->TryGetArrayField(TEXT("handholds"),Holds)&&Holds)
@@ -398,6 +421,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         Fail();Status=LocalV(TEXT("Training data rejected. Check client and service versions."),TEXT("Dati del test rifiutati. Controlla le versioni del client e del servizio."));return;}
     LastReceive=FPlatformTime::Seconds();
     if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
+    if(Frame.State==TEXT("running"))TargetNotice.Observe(Frame.TargetAppearance,LastReceive);
     if(IsValid(Audio)&&Frame.State==TEXT("running")&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running"))
     {
         if(Frame.bAlive&&Frame.IncomingUntil>Frame.Tick&&Frame.IncomingUntil!=VerticalLatest->IncomingUntil)Audio->PlayOwnCue(0);
@@ -499,6 +523,51 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
     VerticalLatest=MoveTemp(Frame);
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
 }
+// The hoists are drawn from the layout; rider and counterweight follow public positions only.
+void AMaskyrPracticeView::RenderPulleys(double Now)
+{
+    for(const auto& Pulley:Pulleys)
+    {
+        // Frame of the rope: X toward the street, Y along the wall, .2 m from the foot toward the wall.
+        const FVector Inward(-Pulley.Outward.X,-Pulley.Outward.Y,0);
+        const FTransform Frame(FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Pulley.Outward.Y,Pulley.Outward.X)),0),
+            (Pulley.Foot+Inward*.2)*100.);
+        const double Top=Pulley.Top*100.,Wheel=Top+215.,WallX=-(MaskyrPursuit::PulleyWall-.2)*100.;
+        const auto Piece=[&](EMaskyrStudyShape Shape,EMaskyrStudyTone Tone,const FVector& At,const FVector& SizeCm,const FRotator& Turn)
+        {
+            FMaskyrStudyPart Part;Part.Shape=Shape;Part.Tone=Tone;
+            Part.Transform=FTransform(Turn,At,SizeCm/100.)*Frame;
+            Stage->AddPart(Part);
+        };
+        const auto Box=[&](EMaskyrStudyTone Tone,const FVector& At,const FVector& SizeCm)
+        {Piece(EMaskyrStudyShape::Box,Tone,At,SizeCm,FRotator::ZeroRotator);};
+        const auto Rope=[&](double Y,double From,double To)
+        {
+            if(To>From)Piece(EMaskyrStudyShape::Cylinder,EMaskyrStudyTone::Linen,FVector(0,Y,(From+To)*.5),
+                FVector(3.5,3.5,To-From),FRotator::ZeroRotator);
+        };
+        // A post on the eaves, a long jib over the street with its brace, and a wheel for each rope.
+        const double Post=WallX-20.,Reach=10.-Post;
+        Box(EMaskyrStudyTone::Wood,FVector(Post,0,Top+117),FVector(16,16,235));
+        Box(EMaskyrStudyTone::Wood,FVector(Post+Reach*.5,0,Top+232),FVector(Reach+16,16,16));
+        Box(EMaskyrStudyTone::Wood,FVector(0,22,Top+232),FVector(10,58,10));
+        const double Run=Reach*.6,Rise=150.;
+        Piece(EMaskyrStudyShape::Box,EMaskyrStudyTone::Wood,FVector(Post+Run*.5,0,Top+227-Rise*.5),
+            FVector(FMath::Sqrt(Run*Run+Rise*Rise),9,9),FRotator(FMath::RadiansToDegrees(FMath::Atan2(Rise,Run)),0,0));
+        for(const double Y:{0.,45.})
+            Piece(EMaskyrStudyShape::Cylinder,EMaskyrStudyTone::Metal,FVector(0,Y,Wheel),FVector(30,30,7),FRotator(0,0,90));
+        const bool bRidden=Pulley.RiderHeight>=0;
+        const double Stirrup=bRidden?Pulley.RiderHeight*100.+10.:25.;
+        Rope(0,FMath::Min(Stirrup,Wheel),Wheel);
+        Piece(EMaskyrStudyShape::Cylinder,EMaskyrStudyTone::Metal,FVector(0,0,Stirrup),FVector(18,18,5),FRotator::ZeroRotator);
+        // The wedge at the foot that a kick knocks free.
+        Box(EMaskyrStudyTone::Wood,FVector(-20,0,9),FVector(22,26,18));
+        const double Weight=MaskyrPursuit::CounterweightHeight(Pulley.Top,Pulley.RiderHeight,Now-Pulley.RiddenAt)*100.;
+        Box(EMaskyrStudyTone::Stone,FVector(0,45,Weight),FVector(32,32,42));
+        Box(EMaskyrStudyTone::Metal,FVector(0,45,Weight+24),FVector(10,10,8));
+        Rope(45,Weight+28,Wheel);
+    }
+}
 // Draws every loose object from the latest public frame and a shard burst the moment one breaks.
 void AMaskyrPracticeView::RenderLoose(double Now)
 {
@@ -558,6 +627,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
+    NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -579,15 +649,25 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
     {
         namespace Move=MaskyrPresentationMath::BodyMotion;
+        // People far across the square, or well above and below, can be marked.
+        auto Reachable=[&](const FMaskyrVerticalBody& B)
+        {
+            const double Above=Own->Position.Z-B.Position.Z;
+            return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<=MaskyrPursuit::LockKeep&&
+                Above>=-12&&Above<=14.5;
+        };
         auto Line=[&](const FMaskyrVerticalBody& B)
         {
-            // Bodies well below can be marked too, for a strike from above; look over the rim at them.
-            const double Above=Own->Position.Z-B.Position.Z;
-            return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<=16&&Above>=-.75&&Above<=9&&
-                !GetWorld()->LineTraceTestByChannel(Center(*Own)+FVector(0,0,Above>.75?70:0),Center(B),ECC_Visibility);
+            if(!Reachable(B))return false;
+            // Eye to head at a distance, over heads and stalls; chest to chest at arm's length.
+            const bool Far=FVector::Dist(Own->Position,B.Position)>2.4;
+            return !GetWorld()->LineTraceTestByChannel(Center(*Own)+FVector(0,0,Far||Own->Position.Z-B.Position.Z>.75?70:0),
+                Center(B)+FVector(0,0,Far?60:0),ECC_Visibility);
         };
         const auto* Locked=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
-        if(!Locked||!Line(*Locked))LockedId=0;
+        bLockInSight=Locked&&Line(*Locked);
+        if(bLockInSight)LockSeenAt=Now;
+        if(!Locked||!Reachable(*Locked)||Now-LockSeenAt>MaskyrPursuit::LockGrace)LockedId=0;
         if(Focused&&PC->WasInputKeyJustPressed(EKeys::Q))
         {
             if(LockedId)LockedId=0;
@@ -596,7 +676,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 TArray<FMaskyrLockCandidate> Candidates;
                 for(const auto& B:VerticalLatest->Bodies)
                     if(Line(B))Candidates.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
-                LockedId=FMaskyrViewControls::ChooseLock(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,Candidates);
+                LockedId=FMaskyrViewControls::ChooseLock(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,Candidates,
+                    MaskyrPursuit::LockReach,MaskyrPursuit::LockKeep);
+                if(LockedId){bLockInSight=true;LockSeenAt=Now;}
             }
         }
         const auto* StrikeBody=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
@@ -648,6 +730,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Best=Distance;NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);
             }
         }
+        if(Own->Motion==TEXT("grounded"))
+            for(const auto& Pulley:Pulleys)
+                if(FVector::Dist(Own->Position,Pulley.Foot)<=1.2)
+                {NearbyPulley=Pulley.Id;bPulleyReady=Now-Pulley.RiddenAt>=MaskyrPursuit::RecoverySeconds;break;}
         double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max(),NearestDrop=TNumericLimits<double>::Max();
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
@@ -670,7 +756,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0))||
+                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0))||
                         (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
                     {VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(Own->Motion==TEXT("traversing")&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
@@ -726,7 +812,11 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Focus=Follow+FVector(0,0,45);
             FVector LockAim=FVector::ZeroVector;bool bLocked=false;
             if(const auto* L=Visuals.Find(LockedId);L&&L->bVisible)
-            {Controls.AssistYaw(Origin,L->Position,Dt);LockAim=Controls.LockFocus(Pivot,L->Position);bLocked=true;}
+            {
+                if(bLockInSight)LockSeenPosition=L->Position;
+                Controls.AssistYaw(Origin,LockSeenPosition,Dt);Controls.AssistPitch(Origin,LockSeenPosition,Dt);
+                LockAim=Controls.LockFocus(Pivot,LockSeenPosition);bLocked=true;
+            }
             const float StrikePhase=Running?V->Strike.Sample(VerticalLatest->Tick+FMath::Min(1.f,V->Elapsed*30.f)):-1.f;
             const float Confirmed=FMaskyrPresentation::EliminationPhase(VerticalLatest->Tick,VerticalLatest->ProtectedUntil,FMath::Min(1.f,V->Elapsed*30.f));
             const float Cinematic=FMath::Max(FMaskyrPresentation::StrikeCameraPulse(StrikePhase),
@@ -779,6 +869,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(FMaskyrAudiencePresentation::Speaker(Candidate,VerticalLatest->Bodies))
                 AudienceSpeakers.Add(Candidate.Id);
     Stage->BeginBodies();
+    for(auto& Pulley:Pulleys)Pulley.RiderHeight=-1;
     if(VerticalLatest.IsSet())
         for(const auto& B:VerticalLatest->Bodies)
         {
@@ -818,7 +909,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 bAtWindow|=Out>-150&&Out<140&&FMath::Abs(Side)<120&&FMath::Abs(P.Z)<110;
                 if(B.Motion==TEXT("traversing")&&Out>=30&&Out<=120&&FMath::Abs(Side)<=70&&P.Z>=-100&&P.Z<=-45){Sill=&W;break;}
             }
-            if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump&&!Sill&&Rising&&
+            // Somebody on a pulley rides the rope up and swings in over the eaves.
+            MaskyrPursuit::Ride Hoist;const FPulley* Rig=nullptr;
+            if(Running&&B.Motion==TEXT("traversing"))
+                for(auto& Pulley:Pulleys)
+                {
+                    const FVector2D From(Stood.X-Pulley.Foot.X,Stood.Y-Pulley.Foot.Y);
+                    Hoist=MaskyrPursuit::OnPulley(-FVector2D::DotProduct(From,Pulley.Outward),
+                        From.X*Pulley.Outward.Y-From.Y*Pulley.Outward.X,Stood.Z,Pulley.Top);
+                    if(!Hoist.Stage)continue;
+                    Rig=&Pulley;Pulley.RiderHeight=Stood.Z;Pulley.RiddenAt=Now;Sill=nullptr;break;
+                }
+            if(Running&&!Rig&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump&&!Sill&&Rising&&
                V->FallSpeed>=-30.f&&FindClimb(Stood,Climb,ClimbOut))
             {
                 // Coming back over the edge is the way down, not a mantle.
@@ -984,7 +1086,28 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             float MantlePhase=-1.f;
             FVector Shift=FVector::ZeroVector;
             const Move::Vec At{Stood.X,Stood.Y,Stood.Z};
-            if(Climb.Where==Move::Stage::Wall&&!B.bStaggered)
+            bool bOnRope=false;
+            if(Rig&&!B.bStaggered)
+            {
+                BodyRotation=V->WallFacing.Update(BodyRotation,Rig->Outward,Dt);
+                bFacingWall=true;
+                if(Hoist.Stage==2)MantlePhase=static_cast<float>(Hoist.Phase);
+                else
+                {
+                    bOnRope=true;
+                    const FVector Inward(-Rig->Outward.X,-Rig->Outward.Y,0);
+                    const Move::Vec Left=Move::LeftOf({Inward.X,Inward.Y,0});
+                    const FVector Rope=Rig->Foot+Inward*.2+FVector(0,0,Stood.Z);
+                    const auto Grip=[&](double Side,double Up)
+                    {return Move::Vec{Rope.X+Left.X*Side,Rope.Y+Left.Y*Side,Rope.Z+Up};};
+                    Wanted.Hand[0]=Grip(.03,1.55);Wanted.Hand[1]=Grip(-.03,1.8);
+                    Wanted.Foot[0]=Grip(.07,.12);Wanted.Foot[1]=Grip(-.07,.2);
+                    // The first stretch still shows the kick that freed the counterweight.
+                    if(Stood.Z<.8)Wanted.Foot[1]={Rig->Foot.X+Inward.X*.35,Rig->Foot.Y+Inward.Y*.35,.35};
+                    for(int32 I=0;I<2;++I)Wanted.HandWeight[I]=Wanted.FootWeight[I]=1.;
+                }
+            }
+            else if(Climb.Where==Move::Stage::Wall&&!B.bStaggered)
             {
                 const FVector2D Out(ClimbOut.X,ClimbOut.Y);
                 if(!Out.IsNearlyZero())
@@ -1107,7 +1230,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);
             const FString Motion=bPlunging?FString(TEXT("plunge")):V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
-                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge))?FString(TEXT("wall")):
+                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge||bOnRope))?FString(TEXT("wall")):
                 B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
@@ -1117,6 +1240,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }
     Dust.Prune(Now);
+    RenderPulleys(Now);
     if(Running&&bNativeGame)RenderLoose(Now);
     if(Running&&bNativeGame&&Own&&Own->Motion==TEXT("grounded")&&Focused&&!Controls.bMenu&&VerticalLatest->bAlive)
     {

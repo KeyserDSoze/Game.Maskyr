@@ -247,7 +247,10 @@ static void Drops()
     const Vec Roof{0,0,6},Street{0,2.5,0},Ahead{0,1,0};
     assert(DropTarget(Roof,Ahead,Street,false));
     assert(!DropTarget(Roof,{0,-1,0},Street,false)&&DropTarget(Roof,{0,-1,0},Street,true));
-    assert(!DropTarget(Roof,Ahead,{0,2.5,5},true)&&!DropTarget(Roof,Ahead,{0,5,0},true)&&!DropTarget({0,0,12},Ahead,Street,true));
+    // Marking somebody stretches the reach, as on the server: 7 m across and 14.5 m down.
+    assert(!DropTarget(Roof,Ahead,{0,2.5,5},true)&&DropTarget(Roof,Ahead,{0,6,0},true)&&!DropTarget(Roof,Ahead,{0,6,0},false));
+    assert(!DropTarget(Roof,Ahead,{0,7.5,0},true)&&DropTarget({0,0,12},Ahead,Street,true)&&!DropTarget({0,0,12},Ahead,Street,false));
+    assert(!DropTarget({0,0,15},Ahead,Street,true));
     const Limbs Dive=PlungePose({0,0,3},{1,0,0});
     // The blade hand is raised over the head and the other reaches for the target.
     assert(Dive.Hand[1].Z>3+1.8&&Dive.Hand[0].X>.4&&Dive.Hand[0].Z<3+1.5);

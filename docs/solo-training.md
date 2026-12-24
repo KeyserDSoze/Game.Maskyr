@@ -77,6 +77,14 @@ service logs if the problem persists.
 A finished match never blocks the next one; its result stays readable for a
 minute. See ADR 0138.
 
+## Pursuit controls and modes
+
+The main menu chooses Deathmatch or Contract (M). In Contract everyone has one
+target and one pursuer, and a mistake hands out a new target. The radar at the
+top shows a rough direction and, by colour and blinking, how near the target is.
+Q marks a person up to 45 m away; X kicks one of the two pulleys; holding Shift
+into a wall climbs it. See ADR 0147.
+
 The control legend is available while holding F1 when the legend option is
 enabled. Contextual prompts remain visible when an action is available.
 

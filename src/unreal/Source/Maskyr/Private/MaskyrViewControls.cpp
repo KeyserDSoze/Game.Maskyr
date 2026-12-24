@@ -1,5 +1,6 @@
 #include "MaskyrViewControls.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrPursuit.h"
 
 void FMaskyrViewControls::MouseOrbit(double X,double Y)
 {
@@ -84,27 +85,28 @@ FVector FMaskyrViewControls::Camera(const FVector& Focus) const
     return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*FMath::Tan(FMath::DegreesToRadians(Pitch)));
 }
 
-bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C)
+bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C,double Keep)
 {
     if(Own<=0||C.Id<=0||C.Id==Own||!C.bVisible||Position.ContainsNaN()||C.Position.ContainsNaN())return false;
     const double Distance=(C.Position-Position).SizeSquared();
-    return Distance>=.000001&&Distance<=16.0*16.0;
+    return Distance>=.000001&&Distance<=Keep*Keep;
 }
-int32 FMaskyrViewControls::ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates)
+int32 FMaskyrViewControls::ChooseLock(int32 Own,const FVector2D& Position,double Yaw,TArrayView<const FMaskyrLockCandidate> Candidates,
+    double Choose,double Keep)
 {
     if(!FMath::IsFinite(Yaw))return 0;
     const double A=FMath::DegreesToRadians(Yaw);
     const FVector2D Forward(FMath::Cos(A),FMath::Sin(A));
-    int32 Id=0;double Best=-1,Nearest=0;
+    int32 Id=0;double Best=0;
     for(const auto& C:Candidates)
     {
-        if(!RetainLock(Own,Position,C))continue;
+        if(!RetainLock(Own,Position,C,Keep))continue;
         const FVector2D Delta=C.Position-Position;const double Distance=Delta.Size();
-        if(Distance>12.0)continue;
+        if(Distance>Choose)continue;
         const double Alignment=FVector2D::DotProduct(Delta/Distance,Forward);
         if(Alignment<.65)continue;
-        if(!Id||Alignment>Best||(Alignment==Best&&(Distance<Nearest||(Distance==Nearest&&C.Id<Id))))
-        {Id=C.Id;Best=Alignment;Nearest=Distance;}
+        const double Score=MaskyrPursuit::LockScore(Alignment,Distance);
+        if(!Id||Score<Best||(Score==Best&&C.Id<Id)){Id=C.Id;Best=Score;}
     }
     return Id;
 }
@@ -132,4 +134,15 @@ void FMaskyrViewControls::AssistYaw(const FVector& Own,const FVector& Target,dou
     const double Desired=FMath::RadiansToDegrees(FMath::Atan2(Delta.Y,Delta.X));
     const double Limit=120*FMath::Min(Dt,.25);
     Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(FMath::FindDeltaAngleDegrees(Yaw,Desired),-Limit,Limit));
+}
+void FMaskyrViewControls::AssistPitch(const FVector& Own,const FVector& Target,double Dt)
+{
+    if(bMenu||!Orbit.CanAssist()||Own.ContainsNaN()||Target.ContainsNaN()||!FMath::IsFinite(Dt)||Dt<=0)return;
+    const FVector Delta=Target-Own;
+    // On the same level the player keeps the pitch chosen with the mouse.
+    if(FMath::Abs(Delta.Z)<200)return;
+    const double Down=FMath::RadiansToDegrees(FMath::Atan2(-Delta.Z,FMath::Max(100.,Delta.Size2D())));
+    const double Desired=FMath::Clamp(30.+Down*.6,15.,65.);
+    const double Limit=60*FMath::Min(Dt,.25);
+    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Desired-Pitch,-Limit,Limit),15.,65.);
 }

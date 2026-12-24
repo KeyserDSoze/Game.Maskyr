@@ -61,7 +61,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     }
     if(F.State!=(F.Tick==14400?TEXT("finished"):TEXT("running"))||(Prev&&F.Tick<Prev->Tick))return false;
     const FObject* Self=nullptr;FVector OwnPos;
-    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=13+int32((*Self)->HasField(TEXT("household")))+int32((*Self)->HasField(TEXT("protectedUntilTick")))||
+    if(!O->TryGetObjectField(TEXT("self"),Self)||!Self||!Self->IsValid()||(*Self)->Values.Num()!=13+int32((*Self)->HasField(TEXT("household")))+int32((*Self)->HasField(TEXT("protectedUntilTick")))+int32((*Self)->HasField(TEXT("radar")))||
        !Int(*Self,TEXT("entityId"),1,MAX_int32,F.OwnId)||!Int(*Self,TEXT("ack"),0,HighestSent,F.Ack)||
        !Int(*Self,TEXT("score"),-48000,72000,F.Score)||!Pos(*Self,OwnPos)||!Bool(*Self,TEXT("alive"),F.bAlive)||
        !Int(*Self,TEXT("incomingUntilTick"),0,F.Tick+9,F.IncomingUntil)||
@@ -70,6 +70,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
        !Bool(*Self,TEXT("hunter"),F.bHunter)||!Bool(*Self,TEXT("social"),F.bSocial))return false;
     if((*Self)->HasField(TEXT("protectedUntilTick"))&&
        (!Int(*Self,TEXT("protectedUntilTick"),F.Tick+1,F.Tick+60,F.ProtectedUntil)||!F.bAlive))return false;
+    if((*Self)->HasField(TEXT("radar")))
+    {
+        const FObject* Radar=nullptr;
+        if(!(*Self)->TryGetObjectField(TEXT("radar"),Radar)||!Radar||!Radar->IsValid()||(*Radar)->Values.Num()!=2||!F.bAlive||
+           !Int(*Radar,TEXT("sector"),-1,11,F.RadarSector)||!Int(*Radar,TEXT("band"),0,3,F.RadarBand)||
+           (F.RadarSector<0)!=(F.RadarBand==3))return false;
+    }
     if((*Self)->HasField(TEXT("household")))
     {
         FString Hint;

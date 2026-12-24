@@ -18,11 +18,12 @@ struct FMaskyrClientOptions
  // Local practice defaults only; never authentication, progression or an unlock authority.
 struct FMaskyrTrainingPreferences
 {
-    int32 Choice=0,Palette=6,Difficulty=1;
+    int32 Choice=0,Palette=6,Difficulty=1,Mode=0; // Mode: 0 deathmatch, 1 contract
     void Normalize()
     {
         if(Choice<0||Choice>7)Choice=0;
         if(Palette!=4&&Palette!=6&&Palette!=8)Palette=6;
         if(Difficulty<0||Difficulty>2)Difficulty=1;
+        if(Mode<0||Mode>1)Mode=0;
     }
 };

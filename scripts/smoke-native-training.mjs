@@ -4,8 +4,8 @@ import {setTimeout as delay} from "node:timers/promises";
 const port=process.env.MASKYR_TRAINING_SMOKE_PORT??"8099";
 assert.match(port,/^\d{4,5}$/);assert.ok(Number(port)>=1024&&Number(port)<=65535);
 const base="http://127.0.0.1:"+port;
-async function allocate(character,palette,headers={},difficulty){
- return fetch(base+"/training/session",{method:"POST",headers:{"Content-Type":"application/json","X-Maskyr-Local":"1",...headers},body:JSON.stringify({character,palette,...(difficulty===undefined?{}:{difficulty})})});
+async function allocate(character,palette,headers={},difficulty,mode){
+ return fetch(base+"/training/session",{method:"POST",headers:{"Content-Type":"application/json","X-Maskyr-Local":"1",...headers},body:JSON.stringify({character,palette,...(difficulty===undefined?{}:{difficulty}),...(mode===undefined?{}:{mode})})});
 }
 async function result(id,ticket,headers={}){
  return fetch(base+"/training/result/"+id,{headers:{...(ticket?{Authorization:"Bearer "+ticket}:{}),...headers}});
@@ -54,6 +54,17 @@ try{
    assert.equal((await leave(second)).status,404);
    const fresh=await connect(thirdSession,"artisan");
    try{assert.equal((await leave(thirdSession)).status,204);}finally{fresh.socket.close();}
+   assert.equal((await allocate("noble",8,{},undefined,"manhunt")).status,409);
+   const contract=await allocate("scholar",8,{},undefined,"contract");assert.equal(contract.status,200);
+   const contractSession=await contract.json();assert.equal(contractSession.mode,"contract");
+   const hunt=await connect(contractSession,"scholar");
+   try{
+     for(let i=0;i<100&&!hunt.frames.some(f=>f.self?.radar);i++)await delay(30);
+     const fix=hunt.frames.find(f=>f.self?.radar);
+     assert.ok(fix);assert.equal(fix.mode,"contract");assert.ok(fix.self.targetAppearance>=0);
+     assert.ok(fix.self.radar.band>=0&&fix.self.radar.band<=3&&fix.self.radar.sector>=-1&&fix.self.radar.sector<=11);
+     assert.equal((await leave(contractSession)).status,204);
+   }finally{hunt.socket.close();}
  }finally{current.socket.close();}
 }finally{old.socket.close();}
 console.log("NATIVE_TRAINING_TRANSPORT_OK allocated, connected, replaced, released, restarted");

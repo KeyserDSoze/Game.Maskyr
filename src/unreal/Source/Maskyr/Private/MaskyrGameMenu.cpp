@@ -24,6 +24,7 @@ namespace
 {
     const TCHAR* Choices[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
     const TCHAR* Difficulties[]={TEXT("beginner"),TEXT("standard"),TEXT("expert")};
+    const TCHAR* TrainingModes[]={TEXT("deathmatch"),TEXT("contract")};
     FString L(const TCHAR* En,const TCHAR* It)
     {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
 }
@@ -122,6 +123,8 @@ bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
             TrainingPalette=TrainingPalette==8?4:TrainingPalette+2;bSelectionChanged=true;break;
         case EMaskyrGameMenuAction::Difficulty:
             TrainingDifficulty=(TrainingDifficulty+1)%3;bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::Mode:
+            TrainingMode=(TrainingMode+1)%2;bSelectionChanged=true;break;
         case EMaskyrGameMenuAction::StartTraining:RequestTraining();return true;
         case EMaskyrGameMenuAction::Options:bOptionsOpen=true;return true;
         case EMaskyrGameMenuAction::Exit:
@@ -179,6 +182,7 @@ void AMaskyrPracticeView::GameMenuTick()
     else if(PC->WasInputKeyJustPressed(EKeys::Right))HandleGameMenuAction(EMaskyrGameMenuAction::NextCharacter);
     else if(PC->WasInputKeyJustPressed(EKeys::P))HandleGameMenuAction(EMaskyrGameMenuAction::Palette);
     else if(PC->WasInputKeyJustPressed(EKeys::D))HandleGameMenuAction(EMaskyrGameMenuAction::Difficulty);
+    else if(PC->WasInputKeyJustPressed(EKeys::M))HandleGameMenuAction(EMaskyrGameMenuAction::Mode);
     else if(PC->WasInputKeyJustPressed(EKeys::Enter))HandleGameMenuAction(EMaskyrGameMenuAction::StartTraining);
     else if(PC->WasInputKeyJustPressed(EKeys::Escape))HandleGameMenuAction(EMaskyrGameMenuAction::Exit);
 }
@@ -193,6 +197,7 @@ void AMaskyrPracticeView::RequestTraining()
     }
     if(VerticalCharacter.IsEmpty())VerticalCharacter=Choices[TrainingChoice];
     auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
+    Json->SetStringField(TEXT("mode"),TrainingModes[TrainingMode]);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
     TrainingRequest=FHttpModule::Get().CreateRequest();
     TrainingRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session"));
@@ -217,7 +222,7 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
     if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContentAsString().Len()>2048||
        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Root)||!Root.IsValid()||
        !Root->TryGetStringField(TEXT("matchId"),Match)||!Root->TryGetStringField(TEXT("ticket"),Key)||
-       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TEXT("deathmatch")||
+       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TrainingModes[TrainingMode]||
        !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
     {
         const int32 Code=Response.IsValid()?Response->GetResponseCode():0;

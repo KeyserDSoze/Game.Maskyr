@@ -27,6 +27,8 @@ struct FMaskyrVerticalObservation
     FString Mode,State;
     int32 Tick=0,RemainingMs=480000,OwnId=0,Ack=0,Score=0,IncomingUntil=0,StunnedUntil=0,ProtectedUntil=0,TargetAppearance=-1,Round=0,HouseholdHint=0;
     bool bAlive=false,bHunter=false,bSocial=false;
+    // Pursuit radar: one of twelve directions (-1 when at hand) and how near, 0 far to 3; band -1 without a target.
+    int32 RadarSector=-1,RadarBand=-1;
     TArray<FMaskyrVerticalBody> Bodies;
     TArray<FMaskyrVerticalMovable> Movables;
     TArray<FMaskyrStairCue> StairCues;

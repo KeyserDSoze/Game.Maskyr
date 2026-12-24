@@ -387,9 +387,10 @@ void AMaskyrPracticeView::ResetMatchState()
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;
     bPendingStrike=bStrikeHint=bLooseNearby=bCarryingLoose=bNearbyWindowOpen=bWindowHang=false;
     bTerminal=bFailed=bResumePending=bResuming=bResumeAttempted=false;
-    Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();IncomingCue.Reset();Dust.Reset();bCameraOriginReady=false;
+    Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();TargetNotice.Reset();NearbyPulley=0;bLockInSight=false;LockSeenAt=0;IncomingCue.Reset();Dust.Reset();bCameraOriginReady=false;
     if(IsValid(Stage))Stage->ResetMatchBodies();
     PreviewChoice=-1;
+    for(auto& Pulley:Pulleys){Pulley.RiderHeight=-1;Pulley.RiddenAt=-100;}
     if(IsValid(Audio)){Audio->Destroy();Audio=nullptr;}
 }
 void AMaskyrPracticeView::ReturnToMenu()

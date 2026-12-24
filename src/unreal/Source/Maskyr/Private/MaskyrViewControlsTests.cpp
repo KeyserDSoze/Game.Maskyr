@@ -35,6 +35,10 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Retains within release range"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(13,0),true}));
     TestFalse(TEXT("Occluded loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(3,0),false}));
     TestFalse(TEXT("Too far loses lock"),FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(17,0),true}));
+    TestTrue(TEXT("Vertical client marks from far away"),
+        FMaskyrViewControls::RetainLock(7,FVector2D::ZeroVector,{9,FVector2D(47,0),true},48.));
+    const FMaskyrLockCandidate Distant[]={{9,FVector2D(40,0),true}};
+    TestEqual(TEXT("Lock across the piazza"),FMaskyrViewControls::ChooseLock(7,FVector2D::ZeroVector,0,MakeArrayView(Distant),45.,48.),9);
     TestTrue(TEXT("Focus bounded"),FVector::Dist(C.LockFocus(FVector::ZeroVector,FVector(1200,0,0)),FVector::ZeroVector)<=300.001);
     const FMaskyrLockCandidate Social[]={{7,FVector2D(0,0),true},{8,FVector2D(6,0),true},
         {9,FVector2D(1.7,.1),true},{10,FVector2D(1,0),false},{11,FVector2D(-1,0),true}};
@@ -46,6 +50,14 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
         FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,11,MakeArrayView(Social)),11);
     TestEqual(TEXT("Hidden lock does not silently select another figure"),
         FMaskyrViewControls::ChooseSocial(7,FVector2D::ZeroVector,0,10,MakeArrayView(Social)),0);
+    {
+        FMaskyrViewControls Above;Above.Pitch=22;
+        for(int32 I=0;I<120;++I)Above.AssistPitch(FVector(0,0,900),FVector(600,0,0),1./60.);
+        TestTrue(TEXT("Camera tips down to a mark below"),Above.Pitch>40&&Above.Pitch<=65);
+        const double Held=Above.Pitch;
+        Above.AssistPitch(FVector::ZeroVector,FVector(600,0,0),.1);
+        TestEqual(TEXT("Level marks leave the pitch alone"),Above.Pitch,Held);
+    }
     C.Yaw=0;C.Pitch=35;C.Distance=650;
     C.MouseOrbit(20,-10);
     TestTrue(TEXT("Mouse orbit changes yaw"),C.Yaw>0);
