@@ -22,6 +22,8 @@ public sealed class VerticalPulleyTests
         {
             Assert.True(p.Ride.Exit.Height>=9,$"pulley {p.Id} only reaches {p.Ride.Exit.Height}");
             Assert.True(d.Map.Contains(p.Ride.From,p.Ride.Entry)&&d.Map.Contains(p.Ride.To,p.Ride.Exit));
+            // The rope hangs clear of balconies and ledges; the client draws the swing over the eaves to match.
+            Assert.Equal(2.4f,Math.Abs(p.Ride.Entry.Z-p.Ride.Exit.Z),2);
         }
         Assert.True(d.Pulleys[0].Ride.Entry.Distance(d.Pulleys[1].Ride.Entry)>40);
     }

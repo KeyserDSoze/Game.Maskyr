@@ -20,15 +20,17 @@ namespace Maskyr.Rules
         // The counterweight has to be hauled back before the next ride.
         public const int RecoveryTicks=150;
         private const float Speed=7;
-        // Two in the whole district, on opposite sides of the piazza.
+        // Balconies and ledges stick out about a metre, so the jib reaches past them.
+        private const float Stand=1.5f;
+        // Two in the whole district, on the streets west and east of the piazza.
         internal static List<VerticalPulley> Build(IReadOnlyList<WalkSurface> surfaces)
         {
             var result=new List<VerticalPulley>();
-            foreach(var (x,wall,outward) in new[]{(-9f,-19f,1f),(31.5f,19f,-1f)})
+            foreach(var (x,wall,outward) in new[]{(-25f,-19f,1f),(25f,19f,-1f)})
             {
                 float inside=wall-outward*.9f;
                 var roof=surfaces.Where(s=>s.Contains(new SpatialPoint(x,inside,s.Height))).OrderByDescending(s=>s.Height).First();
-                var foot=new SpatialPoint(x,wall+outward*.55f,0);
+                var foot=new SpatialPoint(x,wall+outward*Stand,0);
                 var rim=new SpatialPoint(x,foot.Z,roof.Height);
                 var top=new SpatialPoint(x,inside,roof.Height);
                 int ticks=(int)Math.Ceiling((foot.Distance(rim)+rim.Distance(top))*AuthoritativeArena.TickRate/Speed);
