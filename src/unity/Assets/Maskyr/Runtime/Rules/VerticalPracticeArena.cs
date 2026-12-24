@@ -596,7 +596,7 @@ namespace Maskyr.Rules
             match.AdvanceTo((long)(Tick+1)*1000/AuthoritativeArena.TickRate);
             if(match.Round!=round||match.Finished)
             {
-                combat.ResetRound();
+                combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
@@ -695,7 +695,8 @@ namespace Maskyr.Rules
                         }
                         else if(input.Action==VerticalAction.Interact)
                         {
-                            if(!windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
+                            if(!(!carrying&&TryPulley(b))&&
+                               !windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
                                !TryPalaceInvite(b)&&movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
                             input.Action=VerticalAction.None;
@@ -773,6 +774,18 @@ namespace Maskyr.Rules
             }
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
         }
+        private readonly Dictionary<int,int> pulleyReady=new();
+        private bool TryPulley(Body b)
+        {
+            foreach(var pulley in district.Pulleys)
+            {
+                if(pulleyReady.TryGetValue(pulley.Id,out int ready)&&ready>Tick||!b.Motion.TryRide(pulley.Ride))continue;
+                pulleyReady[pulley.Id]=Tick+pulley.Ride.DurationTicks+VerticalPulleys.RecoveryTicks;
+                b.FacingX=-pulley.OutwardX;b.FacingZ=-pulley.OutwardZ;
+                return true;
+            }
+            return false;
+        }
         private void StepOnEdge(Body b,Input input)
         {
             if(Tick-input.Received>8)input.Clear();
@@ -783,6 +796,8 @@ namespace Maskyr.Rules
             b.Motion.StepHanging(input.X,input.Z,input.Run);
         }
         private const float DropReach=4.5f,DropLimit=9f,DropAlignment=.4f,DropLandingGap=.9f;
+        // Somebody marked can be picked out from any roof of the district.
+        private const float LockedDropReach=7f,LockedDropLimit=14.5f;
         private static readonly float[] DropAngles={0,.87f,-.87f,1.75f,-1.75f,(float)Math.PI};
         // A strike with nobody within reach, from above: drop onto a visible body below.
         // Selection reads public geometry only, exactly as for a strike on the ground.
@@ -799,7 +814,8 @@ namespace Maskyr.Rules
                    locked!=0&&other.Id!=locked)continue;
                 var p=other.Motion.Position;
                 float drop=from.Height-p.Height,dx=p.X-from.X,dz=p.Z-from.Z,distance=(float)Math.Sqrt(dx*dx+dz*dz);
-                if(drop<TraversalBody.PlungeMinimumDrop||drop>DropLimit||distance>DropReach||
+                if(drop<TraversalBody.PlungeMinimumDrop||drop>(locked!=0?LockedDropLimit:DropLimit)||
+                   distance>(locked!=0?LockedDropReach:DropReach)||
                    locked==0&&distance>.8f&&(dx*aheadX+dz*aheadZ)/distance<DropAlignment)continue;
                 below.Add((other,distance));
             }

@@ -378,6 +378,9 @@ namespace Maskyr.Rules
                !world.HasSupport(entity,Position))return false;
             return link.IsStair?StartStair(link):Begin(link);
         }
+        // A kicked counterweight carries the body up the rope onto the roof.
+        public bool TryRide(TraversalLink pulley)=>State==TraversalState.Grounded&&pulley.From==SurfaceId&&
+            Position.Distance(pulley.Entry)<=VerticalPulleys.Reach&&world.HasSupport(entity,Position)&&Begin(pulley);
         // A jump toward a nearby authored ledge grabs it instead of leaping: only explicit climb links, never free-climb.
         public bool TryGrab(float x,float z,bool running=false)
         {

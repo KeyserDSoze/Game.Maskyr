@@ -12,7 +12,7 @@ namespace Maskyr.Rules
         private int plungeTick,plungeTicks,plungeSurface;
         public bool Plunging=>State==TraversalState.Airborne&&plungeTicks>0;
         public static int PlungeTicks(SpatialPoint from,SpatialPoint to)=>
-            (int)Math.Ceiling(Math.Max(.5f,Math.Min(.9f,.35f+.07f*(from.Height-to.Height)))*AuthoritativeArena.TickRate);
+            (int)Math.Ceiling(Math.Max(.5f,Math.Min(1.2f,.35f+.07f*(from.Height-to.Height)))*AuthoritativeArena.TickRate);
         private static SpatialPoint PlungeAt(SpatialPoint from,SpatialPoint to,float hop,float t)
         {
             // Carry out past the edge early, then fall faster and faster.
