@@ -112,7 +112,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrTrainingResultTest,"Maskyr.Native.Traini
     EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
 bool FMaskyrTrainingResultTest::RunTest(const FString& Parameters)
 {
-    const FString Wire=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"merchant\",\"score\":100,\"bot\":false},{\"slot\":2,\"character\":\"noble\",\"score\":100,\"bot\":true},{\"slot\":3,\"character\":\"merchant\",\"score\":-100,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2]}");
+    const FString Wire=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"merchant\",\"score\":100,\"bot\":false},{\"slot\":2,\"character\":\"noble\",\"score\":100,\"bot\":true},{\"slot\":3,\"character\":\"merchant\",\"score\":-100,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2],\"you\":1}");
     FMaskyrTrainingResult R,Invalid;
     if(!TestTrue(TEXT("Valid tied result"),FMaskyrVerticalWire::DecodeTrainingResult(Wire,100,4,R)))return false;
     TestEqual(TEXT("Four entries"),R.Rows.Num(),4);
@@ -130,6 +130,14 @@ bool FMaskyrTrainingResultTest::RunTest(const FString& Parameters)
     TestFalse(TEXT("No bot in human slot"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("false"),TEXT("true")),100,4,Invalid));
     TestFalse(TEXT("No extra entity mapping"),FMaskyrVerticalWire::DecodeTrainingResult(Wire.Replace(TEXT("\"slot\":4"),TEXT("\"entityId\":99,\"slot\":4")),100,4,Invalid));
     TestEqual(TEXT("Failed decode leaves output untouched"),Invalid.Rows.Num(),0);
+    const FString Friends=TEXT("{\"scores\":[{\"slot\":1,\"character\":\"noble\",\"score\":50,\"bot\":false,\"name\":\"marco\"},{\"slot\":2,\"character\":\"scholar\",\"score\":0,\"bot\":false},{\"slot\":3,\"character\":\"artisan\",\"score\":200,\"bot\":true},{\"slot\":4,\"character\":\"pilgrim\",\"score\":0,\"bot\":true}],\"winners\":[1,2],\"you\":2}");
+    FMaskyrTrainingResult Team;
+    if(!TestTrue(TEXT("A friend reads a team win"),FMaskyrVerticalWire::DecodeTrainingResult(Friends,0,5,Team,true)))return false;
+    TestEqual(TEXT("Own seat"),Team.You,2);
+    TestTrue(TEXT("Team winners need not be the best score"),!Team.Rows[0].bWinner&&Team.Rows[0].Slot==3);
+    TestFalse(TEXT("Alone the best score wins"),FMaskyrVerticalWire::DecodeTrainingResult(Friends,0,5,Invalid));
+    TestFalse(TEXT("Half a team cannot win"),FMaskyrVerticalWire::DecodeTrainingResult(Friends.Replace(TEXT("[1,2]"),TEXT("[1,3]")),0,5,Invalid,true));
+    TestFalse(TEXT("The computer has no name"),FMaskyrVerticalWire::DecodeTrainingResult(Friends.Replace(TEXT("\"bot\":true}"),TEXT("\"bot\":true,\"name\":\"x\"}")),0,5,Invalid,true));
     return true;
 }
 #endif

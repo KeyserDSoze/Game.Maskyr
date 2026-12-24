@@ -1,4 +1,5 @@
 #include "MaskyrMenuState.h"
+#include "MaskyrRoomState.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 
@@ -50,6 +51,35 @@ bool FMaskyrMenuTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Training look"),Menu.History[0].Look,7);
     TestFalse(TEXT("Training never gives XP"),Menu.Read(Account.Replace(TEXT("\"xp\":0,\"totalXpAfter\":null"),TEXT("\"xp\":5,\"totalXpAfter\":null"))));
     TestFalse(TEXT("Malformed grant"),Menu.Read(Account.Replace(TEXT("cccc"),TEXT("zzzz"))));
+    for(const TCHAR* Kept:{TEXT("wanted"),TEXT("assassinate"),TEXT("manhunt")})
+        TestTrue(TEXT("Every mode against the computer is counted"),Menu.Read(Account.Replace(TEXT("contract"),Kept)));
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrRoomTest,"Maskyr.Native.RoomState",
+    EAutomationTestFlags_ApplicationContextMask|EAutomationTestFlags::EngineFilter)
+bool FMaskyrRoomTest::RunTest(const FString& Parameters)
+{
+    FString Code,Ticket;
+    const FString Secret=FString::ChrN(64,TEXT('a'));
+    TestTrue(TEXT("Room ticket"),FMaskyrRoomState::ReadTicket(TEXT("{\"code\":\"FWRSYU\",\"ticket\":\"")+Secret+TEXT("\"}"),Code,Ticket));
+    TestEqual(TEXT("Code"),Code,FString(TEXT("FWRSYU")));
+    TestFalse(TEXT("Short ticket"),FMaskyrRoomState::ReadTicket(TEXT("{\"code\":\"FWRSYU\",\"ticket\":\"aa\"}"),Code,Ticket));
+
+    const FString Waiting=TEXT("{\"code\":\"FWRSYU\",\"mode\":\"wanted\",\"difficulty\":\"beginner\",\"palette\":8,\"playing\":false,\"matchId\":null,\"host\":false,\"members\":[{\"name\":\"marco\",\"character\":\"noble\",\"host\":true,\"you\":false},{\"name\":\"\",\"character\":\"scholar\",\"host\":false,\"you\":true}]}");
+    FMaskyrRoomState Room;
+    if(!TestTrue(TEXT("Waiting room"),FMaskyrRoomState::Read(Waiting,Room)))return false;
+    TestEqual(TEXT("Two members"),Room.Members.Num(),2);
+    TestEqual(TEXT("Own look"),Room.Own()->Character,FString(TEXT("scholar")));
+    const FString Playing=Waiting.Replace(TEXT("\"playing\":false,\"matchId\":null"),TEXT("\"playing\":true,\"matchId\":\"e49d01b8-8ee8-48d0-bda9-61be3226300a\""));
+    TestTrue(TEXT("Match under way"),FMaskyrRoomState::Read(Playing,Room));
+    TestTrue(TEXT("Its match is named"),Room.bPlaying&&!Room.MatchId.IsEmpty());
+    FMaskyrRoomState Refused;
+    TestFalse(TEXT("No match while playing"),FMaskyrRoomState::Read(Waiting.Replace(TEXT("\"playing\":false"),TEXT("\"playing\":true")),Refused));
+    TestFalse(TEXT("Unknown look"),FMaskyrRoomState::Read(Waiting.Replace(TEXT("scholar"),TEXT("stranger")),Refused));
+    TestFalse(TEXT("Unknown mode"),FMaskyrRoomState::Read(Waiting.Replace(TEXT("wanted"),TEXT("tag")),Refused));
+    TestFalse(TEXT("Exactly one member is you"),FMaskyrRoomState::Read(Waiting.Replace(TEXT("\"you\":true"),TEXT("\"you\":false")),Refused));
+    TestEqual(TEXT("A refused view leaves the output alone"),Refused.Members.Num(),0);
     return true;
 }
 #endif

@@ -68,6 +68,11 @@ Mistakes already made in this repository, with the cause and the rule that preve
   field from the native worker. A new frame field goes into both, into
   `VerticalStudyExport`, the client decoder and `NativeFrameContract`; then run
   the whole Applications suite, not only the training tests. See #299.
+- Two signed-in players shared a match and only one kept the result:
+  `maskyr_training_matches` still had `match_id` alone as its key, from when a
+  training match had one human (#310). When something goes from one to many,
+  look for keys, "already saved" checks and caches that assume one, and test
+  with two accounts.
 - `test-district-palaces.py` and `test-district-storeys.py` fail against an old
   export. Write `MASKYR_EXPORTED_DISTRICT` again with `--vertical-layout-v3`
   after every layout change.

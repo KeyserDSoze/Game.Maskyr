@@ -161,12 +161,14 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     Out=MoveTemp(F);return true;
 }
 
-bool FMaskyrVerticalWire::DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out)
+bool FMaskyrVerticalWire::DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out,
+    bool bTeams)
 {
     if(Json.IsEmpty()||Json.Len()>4096||OwnAppearance<0||OwnAppearance>7)return false;
     FObject O;FMaskyrTrainingResult Result;
     const TArray<TSharedPtr<FJsonValue>> *Scores=nullptr,*Winners=nullptr;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=2||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=3||
+       !Int(O,TEXT("you"),1,4,Result.You)||
        !O->TryGetArrayField(TEXT("scores"),Scores)||!Scores||Scores->Num()!=4||
        !O->TryGetArrayField(TEXT("winners"),Winners)||!Winners||Winners->Num()<1||Winners->Num()>4)return false;
     const TCHAR* Looks[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
@@ -175,12 +177,14 @@ bool FMaskyrVerticalWire::DecodeTrainingResult(const FString& Json,int32 OwnScor
     for(const auto& Item:*Scores)
     {
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
-        const auto Entry=Item->AsObject();FMaskyrTrainingScore Row;FString Character;bool Bot=false;
-        if(!Entry.IsValid()||Entry->Values.Num()!=4||!Int(Entry,TEXT("slot"),1,4,Row.Slot)||Slots.Contains(Row.Slot)||
-           !Int(Entry,TEXT("score"),-48000,72000,Row.Score)||!Bool(Entry,TEXT("bot"),Bot)||Bot!=(Row.Slot!=1)||
+        const auto Entry=Item->AsObject();FMaskyrTrainingScore Row;FString Character;
+        const bool bNamed=Entry.IsValid()&&Entry->HasField(TEXT("name"));
+        if(!Entry.IsValid()||Entry->Values.Num()!=4+int32(bNamed)||!Int(Entry,TEXT("slot"),1,4,Row.Slot)||Slots.Contains(Row.Slot)||
+           !Int(Entry,TEXT("score"),-48000,72000,Row.Score)||!Bool(Entry,TEXT("bot"),Row.bBot)||
            !Str(Entry,TEXT("character"),Character))return false;
+        if(bNamed&&(Row.bBot||!Str(Entry,TEXT("name"),Row.Name)||Row.Name.IsEmpty()||Row.Name.Len()>20))return false;
         for(int32 I=0;I<8;++I)if(Character==Looks[I]){Row.Appearance=I;break;}
-        if(Row.Appearance<0||(Row.Slot==1&&(Row.Score!=OwnScore||Row.Appearance!=OwnAppearance)))return false;
+        if(Row.Appearance<0||(Row.Slot==Result.You&&(Row.bBot||Row.Score!=OwnScore||Row.Appearance!=OwnAppearance)))return false;
         Slots.Add(Row.Slot);Best=FMath::Max(Best,Row.Score);Result.Rows.Add(Row);
     }
     for(const auto& Item:*Winners)
@@ -190,7 +194,12 @@ bool FMaskyrVerticalWire::DecodeTrainingResult(const FString& Json,int32 OwnScor
         if(!FMath::IsFinite(N)||N<1||N>4||N!=static_cast<int32>(N)||WinnerSlots.Contains(static_cast<int32>(N)))return false;
         WinnerSlots.Add(static_cast<int32>(N));
     }
-    for(const auto& Row:Result.Rows)if(WinnerSlots.Contains(Row.Slot)!=(Row.Score==Best))return false;
+    for(auto& Row:Result.Rows)
+    {
+        Row.bWinner=WinnerSlots.Contains(Row.Slot);
+        // Alone, the best score wins; in teams the pair does, or both draw.
+        if(bTeams?Row.bWinner!=WinnerSlots.Contains(Row.Slot<=2?3-Row.Slot:7-Row.Slot):Row.bWinner!=(Row.Score==Best))return false;
+    }
     Result.Rows.Sort([](const FMaskyrTrainingScore& A,const FMaskyrTrainingScore& B)
     {return A.Score!=B.Score?A.Score>B.Score:A.Slot<B.Slot;});
     for(int32 I=0;I<Result.Rows.Num();++I)

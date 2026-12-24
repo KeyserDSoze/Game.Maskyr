@@ -96,10 +96,15 @@ void AMaskyrPracticeView::BeginPlay()
     FPlatformMisc::SetEnvironmentVar(TEXT("MASKYR_CLIENT_READY_KEY"),TEXT(""));
     MatchPort=PortText.IsEmpty()?8090:FCString::Atoi(*PortText);
     bMenuMode=FParse::Param(FCommandLine::Get(),TEXT("MaskyrMenu"));
+    // Opened by itself, the game has its own sign-in and home. The development companion
+    // (-MaskyrMenu) and the review captures of the older training screen keep their own way.
+    bDirect=bNativeGame&&!bMenuMode&&!FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureMenu"))&&
+        !FParse::Param(FCommandLine::Get(),TEXT("MaskyrCaptureTraining"));
+    if(bDirect)bMenuMode=true;
     bVertical=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrVertical"));
     bSocialCatalog=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSocialCatalog"));
     bSoloTraining=(bNativeGame&&!bMenuMode)||FParse::Param(FCommandLine::Get(),TEXT("MaskyrSoloTraining"));
-    if(bNativeGame&&!bMenuMode){Mode=TEXT("deathmatch");MatchPort=8099;}
+    if(bNativeGame&&(bDirect||!bMenuMode)){Mode=TEXT("deathmatch");MatchPort=8099;}
     if(bSoloTraining&&(!bVertical||!bSocialCatalog||bMenuMode)){Fail();return;}
     FParse::Value(FCommandLine::Get(),TEXT("MaskyrCharacter="),VerticalCharacter);
     const TArray<FString> SocialCharacters={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),
@@ -158,7 +163,12 @@ void AMaskyrPracticeView::BeginPlay()
         if(!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
         EnterGameMenu();return;
     }
-    if(bMenuMode)
+    if(bDirect)
+    {
+        if(!BuildMap(TEXT("hollow-district-v2-study"))){Fail();return;}
+        LoadServer();
+    }
+    else if(bMenuMode)
     {
         const FString Port=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_MENU_PORT"));
         MenuKey=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_MENU_KEY"));
@@ -168,6 +178,9 @@ void AMaskyrPracticeView::BeginPlay()
            !InitialTicket.IsEmpty()||!Match.IsEmpty()||!BrokerText.IsEmpty()||!ReadyKey.IsEmpty()||
            !BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1")))
         {Fail();return;}
+    }
+    if(bMenuMode)
+    {
         ProfileMatchPort=MatchPort;
         bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
         SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
@@ -202,8 +215,9 @@ bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTic
     ActiveMatch=Match;Ticket=InTicket;Status=bResuming?Local(TEXT("Reconnecting"),TEXT("Riconnessione")):Local(TEXT("Connecting"),TEXT("Connessione"));
     TMap<FString,FString> UpgradeHeaders;
     UpgradeHeaders.Add(TEXT("X-Maskyr-Native"),TEXT("1"));
+    // Matches against the computer and with friends are played on the chosen server.
     Socket=FWebSocketsModule::Get().CreateWebSocket(
-        FString::Printf(TEXT("ws://127.0.0.1:%d%s%s"),MatchPort,bVertical?TEXT("/vertical/match/"):bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)),
+        FString::Printf(TEXT("ws://%s:%d%s%s"),bSoloTraining?*ServerHost:TEXT("127.0.0.1"),MatchPort,bVertical?TEXT("/vertical/match/"):bRanked?TEXT("/ranked/match/"):TEXT("/match/"),*MatchId.ToString(EGuidFormats::DigitsWithHyphens)),
         FString(),UpgradeHeaders);
     Socket->OnConnected().AddUObject(this,&AMaskyrPracticeView::OnConnected);
     Socket->OnMessage().AddUObject(this,&AMaskyrPracticeView::OnMessage);
@@ -215,6 +229,7 @@ bool AMaskyrPracticeView::ConnectMatch(const FString& Match,const FString& InTic
 
 bool AMaskyrPracticeView::SendMenu(const FString& Command)
 {
+    if(bDirect)return SendAccount(Command);
     if(MenuRequest.IsValid()||Command.IsEmpty()||MenuKey.IsEmpty())return false;
     MenuRequest=FHttpModule::Get().CreateRequest();
     MenuRequest->SetURL(FString::Printf(TEXT("http://127.0.0.1:%d/menu"),MenuPort));
@@ -257,6 +272,8 @@ void AMaskyrPracticeView::CancelMenu()
     {
         MenuRequest->OnProcessRequestComplete().Unbind();
         MenuRequest->CancelRequest();MenuRequest.Reset();
+        // No companion will report the end of a cancelled request.
+        if(bDirect)Menu.bBusy=false;
     }
 }
 void AMaskyrPracticeView::MenuTick(double Now)
@@ -368,7 +385,7 @@ void AMaskyrPracticeView::MenuTick(double Now)
     {Command=MoveTemp(PendingMenuCommand);PendingMenuCommand.Empty();}
     if(!Command.IsEmpty())
     {if(!SendMenu(Command))Menu.bError=true;}
-    else if(Now>=NextMenu&&!MenuRequest.IsValid())
+    else if(!bDirect&&Now>=NextMenu&&!MenuRequest.IsValid())
     {if(!SendMenu(TEXT("{\"action\":\"poll\"}"))){if(bResuming)Fail();else Menu.bError=true;}}
 }
 void AMaskyrPracticeView::CloseSocket()
@@ -413,7 +430,7 @@ void AMaskyrPracticeView::ReturnToMenu()
 {
     LeaveTraining();ResetTrainingResult();CloseSocket();CancelTraining();CancelReady();CancelMenu();
     MatchPort=ProfileMatchPort;
-    bRanked=bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();ActiveMatch.Empty();
+    bRanked=bVertical=bSocialCatalog=bSoloTraining=bRoomMatch=false;VerticalLinks.Empty();ActiveMatch.Empty();
     ResetMatchState();
     bRefreshProfile=Menu.State==TEXT("ready");
     if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
@@ -501,7 +518,10 @@ void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
 {check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);if(!bTerminal)
     {
         TransportLost();
-        if(bFailed)Status=Code==1008?Local(TEXT("Training admission rejected. Return to the menu and retry."),TEXT("Accesso al test rifiutato. Torna al menu e riprova.")):
+        if(bFailed)Status=Code==1008&&bRoomMatch?
+            Local(TEXT("The match started without you. Press Enter to go back to the room."),
+                TEXT("La partita \u00E8 cominciata senza di te. Premi Invio per tornare alla stanza.")):
+            Code==1008?Local(TEXT("Training admission rejected. Return to the menu and retry."),TEXT("Accesso al test rifiutato. Torna al menu e riprova.")):
             Local(TEXT("Training connection closed. Return to the menu and retry."),TEXT("Connessione al test chiusa. Torna al menu e riprova."));
     }
 }
@@ -815,7 +835,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     UpdateIndoorGrade(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
-    if(bMenuMode)UpdateStartScreen();
+    if(bMenuMode){UpdateStartScreen();if(UpdateFriends(Now))return;}
     if(bNativeGame)
         if(auto* PlayerController=GetWorld()->GetFirstPlayerController();PlayerController&&FApp::HasFocus()&&PlayerController->WasInputKeyJustPressed(EKeys::F9))
             FScreenshotRequest::RequestScreenshot(false);
@@ -937,6 +957,8 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
     LeaveTraining();
     if(TrainingLeaveRequest.IsValid()){TrainingLeaveRequest->OnProcessRequestComplete().Unbind();TrainingLeaveRequest.Reset();}
     CancelTraining();ResetTrainingResult();CancelReady();CancelMenu();RemoveStartScreen();PendingMenuCommand.Empty();
+    // Closing the game leaves the room and ends the session.
+    LeaveRoom();RemoveFriendsScreen();EndSession();
     MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()

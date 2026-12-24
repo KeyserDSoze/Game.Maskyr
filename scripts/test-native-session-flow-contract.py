@@ -24,7 +24,10 @@ class SessionFlowContractTests(unittest.TestCase):
         self.assertIn("bTerminal=bFailed=",reset)
         self.assertIn("ResetMatchState();",body(view,"void AMaskyrPracticeView::ReturnToMenu()"))
         self.assertIn("ResetMatchState();",body(menu,"void AMaskyrPracticeView::EnterGameMenu()"))
-        self.assertIn("ResetMatchState();",body(menu,"void AMaskyrPracticeView::OnTrainingResponse("))
+        # A test against the computer and a match with friends start through the same door.
+        self.assertIn("EnterMatch(",body(menu,"void AMaskyrPracticeView::OnTrainingResponse("))
+        self.assertIn("EnterMatch(",body(read("MaskyrFriends.cpp"),"bool AMaskyrPracticeView::UpdateFriends("))
+        self.assertIn("ResetMatchState();",body(menu,"void AMaskyrPracticeView::EnterMatch("))
 
     def test_home_preview_never_locks_the_menu(self):
         tick=body(read("MaskyrPracticeView.cpp"),"void AMaskyrPracticeView::MenuTick(double Now)")

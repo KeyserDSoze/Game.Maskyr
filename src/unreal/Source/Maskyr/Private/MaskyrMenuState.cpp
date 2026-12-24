@@ -83,7 +83,7 @@ namespace
         if(!O.IsValid()||!O->TryGetStringField(TEXT("mode"),S.Mode)||!O->TryGetStringField(TEXT("kind"),S.Kind))return false;
         const bool bTraining=S.Kind==TEXT("training");
         if(!bTraining&&S.Kind!=TEXT("practice")&&S.Kind!=TEXT("ranked"))return false;
-        if(bTraining?S.Mode!=TEXT("deathmatch")&&S.Mode!=TEXT("contract"):!FMaskyrPracticeWire::Mode(S.Mode))return false;
+        if(!FMaskyrPracticeWire::Mode(S.Mode)||(!bTraining&&S.Mode==TEXT("contract")))return false;
         if(!Integer(O,TEXT("completed"),MenuLargest,S.Completed)||!Integer(O,TEXT("victories"),MenuLargest,S.Victories)||
            !Integer(O,TEXT("defeats"),MenuLargest,S.Defeats)||!Integer(O,TEXT("draws"),MenuLargest,S.Draws)||
            !MenuWhole(O,TEXT("totalScore"),S.TotalScore)||!Integer(O,TEXT("targets"),MenuLargest,S.Targets)||
@@ -124,7 +124,7 @@ namespace
         if(O->HasField(TEXT("statistics")))
         {
             const TArray<TSharedPtr<FJsonValue>>* Rows=nullptr;TSet<FString> Keys;
-            if(!O->TryGetArrayField(TEXT("statistics"),Rows)||!Rows||Rows->Num()>8)return false;
+            if(!O->TryGetArrayField(TEXT("statistics"),Rows)||!Rows||Rows->Num()>16)return false;
             for(const auto& Row:*Rows)
             {
                 FMaskyrMenuStatistic Value;

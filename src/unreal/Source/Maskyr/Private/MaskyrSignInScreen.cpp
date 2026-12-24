@@ -121,7 +121,8 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
                         ]
                     ]
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,4.f)
-                    [SignInButton(SignInText(TEXT("Local test without an account"),TEXT("Test locale senza account")),Actions.PlayAsGuest)]
+                    [SignInButton(SignInText(TEXT("Local test without an account"),TEXT("Test locale senza account")),
+                        [this]{if(UseServer()&&Actions.PlayAsGuest)Actions.PlayAsGuest();})]
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,4.f)
                     [
                         SNew(SHorizontalBox)
@@ -129,6 +130,25 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
                         [SignInButton(SignInText(TEXT("Italiano"),TEXT("English")),Actions.ToggleLanguage)]
                         +SHorizontalBox::Slot().FillWidth(1.f).Padding(4.f,0.f,0.f,0.f)
                         [SignInButton(SignInText(TEXT("Quit game"),TEXT("Esci dal gioco")),Actions.Quit)]
+                    ]
+                    +SVerticalBox::Slot().AutoHeight().Padding(0.f,14.f,0.f,0.f)
+                    [
+                        SNew(SVerticalBox)
+                        .Visibility(Actions.SetServer?EVisibility::Visible:EVisibility::Collapsed)
+                        +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,4.f)
+                        [
+                            SNew(STextBlock)
+                            .Text_Lambda(SignInText(TEXT("Server address (this PC: 127.0.0.1; a friend's: ask them)"),
+                                TEXT("Indirizzo del server (questo PC: 127.0.0.1; di un amico: chiedilo)")))
+                            .AutoWrapText(true)
+                            .Font(SignInFont(TEXT("Regular"),11)).ColorAndOpacity(SignInMuted)
+                        ]
+                        +SVerticalBox::Slot().AutoHeight()
+                        [
+                            SAssignNew(ServerField,SEditableTextBox)
+                            .Font(SignInFont(TEXT("Regular"),14))
+                            .Text(FText::FromString(Actions.Server))
+                        ]
                     ]
                 ]
             ]
@@ -141,9 +161,20 @@ TSharedPtr<SWidget> SMaskyrSignIn::FirstField() const
     return NameField;
 }
 
+bool SMaskyrSignIn::UseServer()
+{
+    if(!Actions.SetServer)return true;
+    const FString Address=ServerField->GetText().ToString().TrimStartAndEnd();
+    if(!MaskyrAccountForm::ServerAddress(*Address,Address.Len()))
+    {FormProblem=MaskyrAccountForm::Problem::Server;return false;}
+    FormProblem=MaskyrAccountForm::Problem::None;
+    Actions.SetServer(Address);
+    return true;
+}
+
 void SMaskyrSignIn::Send()
 {
-    if(Actions.Busy&&Actions.Busy())return;
+    if((Actions.Busy&&Actions.Busy())||!UseServer())return;
     const FString User=NameField->GetText().ToString().TrimStartAndEnd();
     const FString Secret=PasswordField->GetText().ToString(),Repeated=RepeatField->GetText().ToString();
     const auto Problem=MaskyrAccountForm::Check(bCreating,*User,User.Len(),*Secret,Secret.Len(),*Repeated,Repeated.Len());
@@ -169,6 +200,9 @@ FText SMaskyrSignIn::Message() const
                 MaskyrLanguage::Pick(TEXT("Write your password."),TEXT("Scrivi la password.")));
         case MaskyrAccountForm::Problem::Mismatch:
             return FText::FromString(MaskyrLanguage::Pick(TEXT("The two passwords differ."),TEXT("Le due password sono diverse.")));
+        case MaskyrAccountForm::Problem::Server:
+            return FText::FromString(MaskyrLanguage::Pick(TEXT("Write the server address as four numbers, for example 192.168.1.20."),
+                TEXT("Scrivi l'indirizzo del server come quattro numeri, per esempio 192.168.1.20.")));
         case MaskyrAccountForm::Problem::None:break;
     }
     return FText::FromString(Actions.Status?Actions.Status():FString());

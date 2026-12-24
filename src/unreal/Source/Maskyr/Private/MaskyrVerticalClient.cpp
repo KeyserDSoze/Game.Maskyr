@@ -432,7 +432,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         Visuals.Empty();Freeze();bTerminal=true;NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");
         Status=LocalV(TEXT("Match aborted"),TEXT("Partita interrotta"));
     }
-    else if(Frame.State==TEXT("waiting"))Status=LocalV(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
+    else if(Frame.State==TEXT("waiting"))Status=bRoomMatch?LocalV(TEXT("Waiting for your friends"),TEXT("In attesa dei tuoi amici")):
+        LocalV(TEXT("Waiting for four players"),TEXT("In attesa di quattro giocatori"));
     else
     {
         const int32 Gap=VerticalLatest.IsSet()?Frame.Tick-VerticalLatest->Tick:0;
@@ -513,7 +514,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
         }
         bTerminal=Frame.State==TEXT("finished");
-        Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*(bSoloTraining?LocalV(TEXT("Solo training"),TEXT("Allenamento in solitaria")):LocalV(TEXT("Vertical study"),TEXT("Studio verticale"))),
+        Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*(bRoomMatch?LocalV(TEXT("With friends"),TEXT("Con amici")):
+            bSoloTraining?LocalV(TEXT("Solo training"),TEXT("Allenamento in solitaria")):LocalV(TEXT("Vertical study"),TEXT("Studio verticale"))),
             Frame.RemainingMs/60000,(Frame.RemainingMs/1000)%60,*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score);
         if(Frame.Mode==TEXT("manhunt"))Status+=Frame.bHunter?LocalV(TEXT(" | Hunter"),TEXT(" | Cacciatore")):LocalV(TEXT(" | Runner"),TEXT(" | Fuggitivo"));
         if(Frame.TargetAppearance>=0)Status+=FString::Printf(TEXT(" | %s %s"),*LocalV(TEXT("Target appearance"),TEXT("Aspetto bersaglio")),*Look(Frame.TargetAppearance));

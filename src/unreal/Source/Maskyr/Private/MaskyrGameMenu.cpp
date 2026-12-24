@@ -27,7 +27,6 @@ namespace
 {
     const TCHAR* Choices[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
     const TCHAR* Difficulties[]={TEXT("beginner"),TEXT("standard"),TEXT("expert")};
-    const TCHAR* TrainingModes[]={TEXT("deathmatch"),TEXT("contract")};
     FString L(const TCHAR* En,const TCHAR* It)
     {return MaskyrLanguage::Pick(En,It);}
 }
@@ -39,11 +38,12 @@ void AMaskyrPracticeView::CancelTraining()
 void AMaskyrPracticeView::LeaveTraining()
 {
     FGuid Id;
-    if(!bSoloTraining||TrainingLeaveRequest.IsValid()||!FMaskyrPracticeWire::Ticket(ResultKey)||
+    // A seat with friends is given up by closing the connection; there is no allocation to free.
+    if(!bSoloTraining||bRoomMatch||TrainingLeaveRequest.IsValid()||!FMaskyrPracticeWire::Ticket(ResultKey)||
        !FGuid::ParseExact(ActiveMatch,EGuidFormats::DigitsWithHyphens,Id)||!Id.IsValid())return;
     PreviousTrainingMatch=ActiveMatch;PreviousTrainingTicket=ResultKey;
     TrainingLeaveRequest=FHttpModule::Get().CreateRequest();
-    TrainingLeaveRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session/")+Id.ToString(EGuidFormats::DigitsWithHyphens)+TEXT("/leave"));
+    TrainingLeaveRequest->SetURL(ServerUrl(8099,TEXT("/training/session/")+Id.ToString(EGuidFormats::DigitsWithHyphens)+TEXT("/leave")));
     TrainingLeaveRequest->SetVerb(TEXT("POST"));
     TrainingLeaveRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+ResultKey);
     TrainingLeaveRequest->SetHeader(TEXT("X-Maskyr-Local"),TEXT("1"));
@@ -127,8 +127,12 @@ bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
         case EMaskyrGameMenuAction::Difficulty:
             TrainingDifficulty=(TrainingDifficulty+1)%3;bSelectionChanged=true;break;
         case EMaskyrGameMenuAction::Mode:
-            TrainingMode=(TrainingMode+1)%2;bSelectionChanged=true;break;
-        case EMaskyrGameMenuAction::StartTraining:RequestTraining();return true;
+            TrainingMode=(TrainingMode+1)%MaskyrTrainingModeCount;bSelectionChanged=true;break;
+        case EMaskyrGameMenuAction::StartTraining:
+            // In a room the same button starts the match for everyone, and only its host may.
+            if(!InRoom())RequestTraining();
+            else if(Room.IsSet()&&Room->bHost&&!Room->bPlaying)bStartRoom=true;
+            return true;
         case EMaskyrGameMenuAction::Options:bOptionsOpen=true;CurrentTab=EMaskyrHomeTab::Settings;return true;
         case EMaskyrGameMenuAction::Exit:
             if(auto* PC=GetWorld()->GetFirstPlayerController())PC->ConsoleCommand(TEXT("quit"));
@@ -208,12 +212,12 @@ void AMaskyrPracticeView::RequestTraining()
     }
     if(VerticalCharacter.IsEmpty())VerticalCharacter=Choices[TrainingChoice];
     auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
-    Json->SetStringField(TEXT("mode"),TrainingModes[TrainingMode]);
+    Json->SetStringField(TEXT("mode"),MaskyrTrainingModeId(TrainingMode));
     // Names the signed-in account, so the training server can save the result to it.
     if(!Menu.Grant.IsEmpty())Json->SetStringField(TEXT("profileGrant"),Menu.Grant);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
     TrainingRequest=FHttpModule::Get().CreateRequest();
-    TrainingRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session"));
+    TrainingRequest->SetURL(ServerUrl(8099,TEXT("/training/session")));
     TrainingRequest->SetVerb(TEXT("POST"));TrainingRequest->SetHeader(TEXT("Content-Type"),TEXT("application/json"));
     TrainingRequest->SetHeader(TEXT("X-Maskyr-Local"),TEXT("1"));TrainingRequest->SetContentAsString(Body);TrainingRequest->SetTimeout(5);
     if(!PreviousTrainingMatch.IsEmpty()&&FMaskyrPracticeWire::Ticket(PreviousTrainingTicket))
@@ -235,19 +239,26 @@ void AMaskyrPracticeView::OnTrainingResponse(FHttpRequestPtr Request,FHttpRespon
     if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContentAsString().Len()>2048||
        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Response->GetContentAsString()),Root)||!Root.IsValid()||
        !Root->TryGetStringField(TEXT("matchId"),Match)||!Root->TryGetStringField(TEXT("ticket"),Key)||
-       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=TrainingModes[TrainingMode]||
+       !Root->TryGetStringField(TEXT("mode"),ReceivedMode)||ReceivedMode!=MaskyrTrainingModeId(TrainingMode)||
        !Root->TryGetStringField(TEXT("difficulty"),ReceivedDifficulty)||ReceivedDifficulty!=Difficulties[TrainingDifficulty])
     {
         const int32 Code=Response.IsValid()?Response->GetResponseCode():0;
         UE_LOG(LogTemp,Warning,TEXT("Maskyr training allocation failed (HTTP %d)"),Code);
         Status=Code==409?L(TEXT("Previous test is still closing. Retry local test."),TEXT("Il test precedente si sta chiudendo. Riprova il test locale.")):
-            L(TEXT("Training unavailable. Check Docker or retry."),TEXT("Allenamento non disponibile. Controlla Docker o riprova."));
+            L(TEXT("Training unavailable. Check the server and retry."),TEXT("Allenamento non disponibile. Controlla il server e riprova."));
         return;
     }
     PreviousTrainingMatch.Empty();PreviousTrainingTicket.Empty();
+    EnterMatch(Match,Key,ReceivedMode,false);
+}
+
+// Leaves the menu for a match on the game server: alone against the computer, or with friends.
+void AMaskyrPracticeView::EnterMatch(const FString& Match,const FString& Key,const FString& ReceivedMode,bool bFriends)
+{
+    const bool bFromProfile=bMenuMode&&bInMenu;
     // Every allocation starts with a fresh world, input and observation stream.
     CloseSocket();ResetMatchState();
-    Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;ActiveMatch=Match;
+    Mode=ReceivedMode;bGameMenu=false;ResultKey=Key;ActiveMatch=Match;bRoomMatch=bFriends;
     ConfigureGameMenuPresentation(false);
     if(bFromProfile)
     {
@@ -339,7 +350,7 @@ void AMaskyrPracticeView::RequestTrainingResult()
     if(!FGuid::ParseExact(ActiveMatch,EGuidFormats::DigitsWithHyphens,MatchId)||!MatchId.IsValid())return;
     ++ResultAttempts;
     TrainingResultRequest=FHttpModule::Get().CreateRequest();
-    TrainingResultRequest->SetURL(TEXT("http://127.0.0.1:8099/training/result/")+MatchId.ToString(EGuidFormats::DigitsWithHyphens));
+    TrainingResultRequest->SetURL(ServerUrl(8099,TEXT("/training/result/")+MatchId.ToString(EGuidFormats::DigitsWithHyphens)));
     TrainingResultRequest->SetVerb(TEXT("GET"));
     TrainingResultRequest->SetHeader(TEXT("Authorization"),TEXT("Bearer ")+ResultKey);
     TrainingResultRequest->SetTimeout(5);
@@ -358,7 +369,8 @@ void AMaskyrPracticeView::OnTrainingResult(FHttpRequestPtr Request,FHttpResponse
     {ResultKey.Empty();return;}
     FMaskyrTrainingResult Result;
     if(bSuccess&&Response.IsValid()&&Response->GetResponseCode()==200&&Response->GetContent().Num()<=4096&&
-       FMaskyrVerticalWire::DecodeTrainingResult(Response->GetContentAsString(),VerticalLatest->Score,TrainingChoice,Result))
+       FMaskyrVerticalWire::DecodeTrainingResult(Response->GetContentAsString(),VerticalLatest->Score,TrainingChoice,Result,
+           VerticalLatest->Mode==TEXT("manhunt")))
     {SoloResult=MoveTemp(Result);ResultKey.Empty();}
     else if(ResultAttempts>=3)ResultKey.Empty();
 }
@@ -424,6 +436,11 @@ void AMaskyrPracticeView::UpdateStartScreen()
     Actions.Submit=[Weak](bool bRegister,const FString& Name,const FString& Password)
     {if(Weak.IsValid())Weak->SubmitAccount(bRegister,Name,Password);};
     Actions.PlayAsGuest=[Weak]{if(Weak.IsValid()){Weak->bGuest=true;Weak->Menu.bError=false;}};
+    if(bDirect)
+    {
+        Actions.Server=ServerHost;
+        Actions.SetServer=[Weak](const FString& Address){if(Weak.IsValid())Weak->SetServer(Address);};
+    }
     Actions.ToggleLanguage=[Weak]{if(Weak.IsValid())Weak->ToggleLanguage();};
     Actions.Quit=[Weak]{if(Weak.IsValid())Weak->HandleGameMenuAction(EMaskyrGameMenuAction::Exit);};
     Actions.Status=[Weak]{return Weak.IsValid()?Weak->AccountMessage():FString();};
@@ -459,6 +476,9 @@ FString AMaskyrPracticeView::AccountMessage() const
         TEXT("Nome: da 3 a 20 lettere, cifre, punto, trattino o trattino basso."));
     if(Code==TEXT("locked"))return L(TEXT("Too many attempts. Wait a minute."),TEXT("Troppi tentativi. Aspetta un minuto."));
     if(Code==TEXT("expired"))return L(TEXT("Your session ended. Sign in again."),TEXT("La sessione \u00E8 scaduta. Accedi di nuovo."));
+    if(bDirect&&Code==TEXT("offline"))
+        return FString::Printf(TEXT("%s %s. %s"),*L(TEXT("No server answers at"),TEXT("Nessun server risponde a")),*ServerHost,
+            *L(TEXT("Check the address and that it has been started."),TEXT("Controlla l'indirizzo e che sia avviato.")));
     return L(TEXT("Service unavailable. Check that Docker is running."),TEXT("Servizio non raggiungibile. Controlla che Docker sia avviato."));
 }
 void AMaskyrPracticeView::ToggleLanguage()
@@ -475,6 +495,7 @@ void AMaskyrPracticeView::OpenHomeTab(EMaskyrHomeTab Next)
 {
     if(Next==EMaskyrHomeTab::Account)
     {
+        LeaveRoom();
         // A guest goes back to the start screen; an account signs out.
         if(bGuest)bGuest=false;
         else PendingMenuCommand=TEXT("{\"action\":\"logout\"}");

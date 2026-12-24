@@ -26,6 +26,8 @@ bool FMaskyrClientOptionsTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Invalid difficulty"),Training.Difficulty,1);
     Training.Choice=7;Training.Palette=8;Training.Difficulty=2;Training.Normalize();
     TestTrue(TEXT("All valid local choices are preserved"),Training.Choice==7&&Training.Palette==8&&Training.Difficulty==2);
+    Training.Mode=4;Training.Normalize();TestEqual(TEXT("Fifth mode kept"),Training.Mode,4);
+    Training.Mode=5;Training.Normalize();TestEqual(TEXT("Invalid mode"),Training.Mode,0);
     FMaskyrIncomingCue Cue;Cue.Observe(10,20,true);
     TestEqual(TEXT("New attack cue starts full"),Cue.Fraction(10),1.f);
     TestEqual(TEXT("Half window"),Cue.Fraction(15),.5f);

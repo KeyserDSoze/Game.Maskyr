@@ -152,10 +152,11 @@ $metadata=@{version=$Version;configuration='Development';platform='Win64';commit
 $metadata | ConvertTo-Json | Set-Content (Join-Path $game.Directory.FullName 'Maskyr-build.json') -Encoding utf8
 @'
 MASKYR - Local MVP preview (Windows x64)
-Start from the repository with scripts\start-maskyr.ps1. It starts the local stack and the same Home screen used by the installed game: sign in for the optional profile, or click Local Test without an account.
-In Local Test, use WASD to walk, Shift to run, Space to jump or climb, C to drop from a ledge, E to strike and ESC to return to Home.
-The profile broker keeps OIDC tokens outside the Unreal process. Training is local and never awards XP or rating.
-Running Maskyr.exe directly is the no-broker training fallback and skips Home sign-in.
+Host: start from the repository with scripts\start-maskyr.ps1 (add -Lan to play with friends on your network). It starts the server and then the game.
+Friend: run Maskyr.exe and write the host's address under "Server address" on the start screen. Nothing else to install.
+The game does everything itself: sign in or create an account (or play as a guest), choose a mode, play against the computer, or create a room and share its code.
+In a match use WASD to walk, Shift to run, Space to jump or climb, C to drop from a ledge, E to strike and ESC to return to Home.
+Training, alone or with friends, never awards XP or rating. The server is a development server for your own network: do not expose it to the internet.
 This is a portable Development package, not a signed installer or production multiplayer release.
 '@ | Set-Content (Join-Path $game.Directory.FullName 'README-PLAY.txt') -Encoding utf8
 $zip="$Output.zip"

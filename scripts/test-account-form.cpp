@@ -30,6 +30,15 @@ int main()
     assert(Check(true,"ezio",std::string(64,'a'),std::string(64,'a'))==Problem::None);
     assert(Check(true,"ezio","12345678","12345679")==Problem::Mismatch);
     assert(Check(true,"ezio","12345678","")==Problem::Mismatch);
+    // The server is reached by an address written in full, and a room by its six-character code.
+    const auto Server=[](const std::string& Text){return MaskyrAccountForm::ServerAddress(Text.c_str(),static_cast<int>(Text.size()));};
+    assert(Server("127.0.0.1")&&Server("192.168.1.20")&&Server("10.0.0.255"));
+    for(const char* Bad:{"","localhost","10.1","1.2.3","1.2.3.4.5","1.2.3.256","1.2.3.","..1.2.3","1.2.3.4:80","http://1.2.3.4","1111.2.3.4"," 127.0.0.1"})
+        assert(!Server(Bad));
+    const auto Room=[](const std::string& Text){return MaskyrAccountForm::RoomCode(Text.c_str(),static_cast<int>(Text.size()));};
+    assert(Room("ABC234")&&Room("abc234")&&Room("ZZZZZZ"));
+    for(const char* Bad:{"","ABC23","ABC2345","ABC 23","ABC/23","ABCDE0","ABCDE1","ABCDEI","ABCDEL","ABCDEO"})
+        assert(!Room(Bad));
     std::puts("account-form ok");
     return 0;
 }

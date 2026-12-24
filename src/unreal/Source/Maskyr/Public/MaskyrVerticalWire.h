@@ -37,10 +37,15 @@ struct FMaskyrVerticalObservation
 struct FMaskyrTrainingScore
 {
     int32 Slot=0,Appearance=-1,Score=0,Rank=0;
+    bool bBot=false,bWinner=false;
+    // The name a friend signed in with; empty for the computer and for guests.
+    FString Name;
 };
 struct FMaskyrTrainingResult
 {
     TArray<FMaskyrTrainingScore> Rows;
+    // The seat of this player.
+    int32 You=1;
 };
 // Experimental offline v2 contract; never reinterpret an accepted v1 frame.
 class FMaskyrVerticalWire
@@ -48,6 +53,8 @@ class FMaskyrVerticalWire
 public:
     static bool Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Previous,
         int32 HighestSent,FMaskyrVerticalObservation& Out,int32 CatalogSize=4);
-    static bool DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out);
+    // bTeams: seats 1-2 and 3-4 win together, as in Manhunt.
+    static bool DecodeTrainingResult(const FString& Json,int32 OwnScore,int32 OwnAppearance,FMaskyrTrainingResult& Out,
+        bool bTeams=false);
     static bool Input(int32& HighestSent,int32 Ack,float X,float Z,bool bRun,const FString& Action,int32 Target,int32 Link,FString& Out);
 };

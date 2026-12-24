@@ -18,6 +18,7 @@
 #include "MaskyrAudioStudy.h"
 #include "MaskyrViewControls.h"
 #include "MaskyrMenuState.h"
+#include "MaskyrRoomState.h"
 #include "MaskyrPrivateFeedback.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
@@ -31,6 +32,9 @@ class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
 class SMaskyrSignIn;
+class SMaskyrFriends;
+// The request about a room that is on its way.
+enum class EMaskyrRoomCall:uint8 {None,Create,Join,View,Settings,Start};
 
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
@@ -64,7 +68,10 @@ public:
     bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
     bool CanRetryTrainingResult() const{return !ResultKey.IsEmpty()&&ResultAttempts<3&&!TrainingResultRequest.IsValid()&&!SoloResult.IsSet();}
     bool TrainingEnded() const{return bTerminal||bFailed;}
-    bool CanRestartTraining() const{return bNativeGame&&bSoloTraining&&!bInMenu&&!bGameMenu;}
+    bool CanRestartTraining() const{return bNativeGame&&bSoloTraining&&!bRoomMatch&&!bInMenu&&!bGameMenu;}
+    bool InRoom() const{return !RoomTicket.IsEmpty();}
+    bool IsRoomMatch() const{return bRoomMatch;}
+    const FMaskyrRoomState* FriendsRoom() const{return Room.GetPtrOrNull();}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
@@ -180,6 +187,35 @@ private:
     void GameMenuTick();
     void GameMenuKeys(APlayerController* PC);
     bool HandleGameMenuAction(EMaskyrGameMenuAction Action);
+    // The packaged game signs in and reads its home from the server itself; no companion.
+    bool bDirect=false;
+    FString ServerHost=TEXT("127.0.0.1"),SessionToken;
+    int32 ApiPort=8080;
+    void LoadServer();
+    void SetServer(const FString& Address);
+    FString ServerUrl(int32 Port,const FString& Path) const;
+    bool SendAccount(const FString& Command);
+    bool CallAccount(const TCHAR* Verb,const TCHAR* Path,const FString& Body);
+    void OnAccountResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    void RefuseAccount(const FString& Code);
+    void EndSession();
+    // Playing with friends: a room on the game server, shared by its invite code.
+    TSharedPtr<SMaskyrFriends> FriendsScreen;
+    FHttpRequestPtr RoomRequest;
+    EMaskyrRoomCall RoomAsked=EMaskyrRoomCall::None;
+    TOptional<FMaskyrRoomState> Room;
+    FString RoomTicket,SentRoomChoice,PlayedRoomMatch,RoomNotice;
+    double NextRoom=0;
+    bool bStartRoom=false,bRoomMatch=false;
+    bool UpdateFriends(double Now);
+    void RemoveFriendsScreen();
+    void OpenRoom(const FString& Code);
+    void LeaveRoom();
+    void ForgetRoom();
+    FString RoomChoice() const;
+    bool CallRoom(EMaskyrRoomCall Asked,const TCHAR* Verb,const FString& Path,const FString& Body);
+    void OnRoomResponse(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
+    void EnterMatch(const FString& Match,const FString& Key,const FString& ReceivedMode,bool bFriends);
     TSharedPtr<SMaskyrSignIn> SignInScreen;
     // A command from the start or home screen, sent once no other request is in flight.
     FString PendingMenuCommand;

@@ -50,7 +50,7 @@ Compile check only (editor and game client; the `MaskyrServer` target is not sup
 .\scripts\unreal-dev.ps1 build
 ```
 
-Build the package and start the local services, then open the game. Sign in with the test account `user1` / `user1`, create your own (no email), or choose the local test without an account:
+Build the package and start the local services, then open the game. Sign in with the test account `user1` / `user1`, create your own (no email), or choose the local test without an account. Add `-Lan` to play with friends on your network through a room code (see [docs/native-game-mvp.md](docs/native-game-mvp.md#playing-with-friends)):
 
 ```powershell
 .\scripts\start-maskyr.ps1 -BuildPackage

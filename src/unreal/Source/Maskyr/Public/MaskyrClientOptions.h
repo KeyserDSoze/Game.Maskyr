@@ -15,15 +15,30 @@ struct FMaskyrClientOptions
     double MouseScale()const{return Sensitivity==0?.65:Sensitivity==2?1.5:1.;}
 };
 
+// The eight looks a player can choose, in selection order.
+inline const TCHAR* MaskyrLookId(int32 Index)
+{
+    const TCHAR* Ids[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+    return Ids[Index>=0&&Index<8?Index:0];
+}
+
+// The matches that can be played against the computer and with friends, in selection order.
+constexpr int32 MaskyrTrainingModeCount=5;
+inline const TCHAR* MaskyrTrainingModeId(int32 Index)
+{
+    const TCHAR* Ids[]={TEXT("deathmatch"),TEXT("contract"),TEXT("wanted"),TEXT("assassinate"),TEXT("manhunt")};
+    return Ids[Index>=0&&Index<MaskyrTrainingModeCount?Index:0];
+}
+
  // Local practice defaults only; never authentication, progression or an unlock authority.
 struct FMaskyrTrainingPreferences
 {
-    int32 Choice=0,Palette=6,Difficulty=1,Mode=0; // Mode: 0 deathmatch, 1 contract
+    int32 Choice=0,Palette=6,Difficulty=1,Mode=0; // Mode: see MaskyrTrainingModeId
     void Normalize()
     {
         if(Choice<0||Choice>7)Choice=0;
         if(Palette!=4&&Palette!=6&&Palette!=8)Palette=6;
         if(Difficulty<0||Difficulty>2)Difficulty=1;
-        if(Mode<0||Mode>1)Mode=0;
+        if(Mode<0||Mode>=MaskyrTrainingModeCount)Mode=0;
     }
 };
