@@ -1,4 +1,4 @@
-"""Assemble eight Renaissance characters and thirteen clips from the CC0 Quaternius packs.
+"""Assemble the Renaissance characters (players and townsfolk) and their clips from the CC0 Quaternius packs.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python build_pack.py -- OUTPUT_DIRECTORY [--preview PNG_DIRECTORY]
 All Quaternius rigs share one 65-bone skeleton, so outfits, hair and animations need no retargeting.

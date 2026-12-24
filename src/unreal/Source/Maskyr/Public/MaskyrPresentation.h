@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MaskyrVerticalWire.h"
+#include "MaskyrLooks.h"
 
 enum class EMaskyrContextHint:uint8 {None,Explore,Social,Leave,Traverse,Strike,Parry,Stunned,Respawn};
 struct FMaskyrHudLayout
@@ -117,7 +118,11 @@ public:
         const double Distance=FVector::Dist(Start,Own->Position);
         if(Distance<.3||Distance>15)return false;
         TSet<int32> Looks;
-        for(const auto& B:F.Bodies){if(B.Appearance<0||B.Appearance>7)return false;Looks.Add(B.Appearance);}
+        for(const auto& B:F.Bodies)
+        {
+            if(!MaskyrLooks::Allowed(B.Appearance,8))return false;
+            if(!MaskyrLooks::IsRole(B.Appearance))Looks.Add(B.Appearance);
+        }
         return Looks.Num()==Palette;
     }
     static FString Clock(int32 Ms)

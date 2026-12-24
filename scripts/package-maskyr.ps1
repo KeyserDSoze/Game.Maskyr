@@ -113,7 +113,7 @@ if(Test-Path $characterTextures){
     foreach($entry in @($rc.buildSha256.PSObject.Properties)){
         if((Get-FileHash (Join-Path $root $entry.Name) -Algorithm SHA256).Hash -ine $entry.Value){throw 'Renaissance character build scripts changed; use -RebuildGraphics'}
     }
-    foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim')){
+    foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim','keeper','shopwoman','lord','guard','preacher')){
         if(!(Test-Path (Join-Path $rcMeshes "$name/SK_$name.uasset"))){throw "Missing Renaissance mesh: $name"}
     }
     foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','jump_start','land','stun','talk_idle','talk_walk','work','browse','kneel','drink','roll')){

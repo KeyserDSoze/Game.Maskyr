@@ -68,6 +68,8 @@ bool FMaskyrTrainingCaptureTest::RunTest(const FString& Parameters)
     for(int32 I=0;I<FMaskyrPresentation::DistrictBodies;++I){FMaskyrVerticalBody B;B.Id=I+1;B.Appearance=I%6;B.bVisible=true;B.Motion=TEXT("grounded");B.Position=FVector(1,0,0);if(I==0){B.Speed=5;B.Facing=FVector2D(1,0);}F.Bodies.Add(B);}
     const FVector Origin=FVector::ZeroVector;
     TestTrue(TEXT("Real frame conditions"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
+    F.Bodies.Last().Appearance=11;TestTrue(TEXT("Townsfolk looks are outside the palette"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));
+    F.Bodies.Last().Appearance=13;TestFalse(TEXT("Unknown look"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,true,Origin));F.Bodies.Last().Appearance=0;
     TestFalse(TEXT("No rigid fallback"),FMaskyrPresentation::TrainingCaptureReady(F,0,6,false,Origin));
     TestFalse(TEXT("Wrong selected appearance"),FMaskyrPresentation::TrainingCaptureReady(F,1,6,true,Origin));
     TestFalse(TEXT("Wrong palette"),FMaskyrPresentation::TrainingCaptureReady(F,0,8,true,Origin));

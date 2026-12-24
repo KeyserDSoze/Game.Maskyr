@@ -47,12 +47,14 @@ OUTFIT_LIFT={("Peasant",1):(2.7,2.7,2.7),("Peasant",2):(3.1,3.1,3.1),("Peasant",
              ("Ranger",1):(2.9,2.9,2.9),("Ranger",2):(3.9,3.9,3.9),("Ranger",3):(2.9,2.9,2.9)}
 SLOTS=("Skin","Eyes","Hair1","Hair2","Outfit")
 
-def _identity(name,sex,skin_tint,outfit,variant,parts,hair,hair_tint):
+def _identity(name,sex,skin_tint,outfit,variant,parts,hair,hair_tint,cloth_tint=None):
     # The packs' "Light"/"Dark" skins differ only in underwear colour, so skin tone is a material tint.
     return {"name":name,"sex":sex,"skin":"Light","skinTint":tuple(skin_tint),"outfit":outfit,"variant":variant,
-            "parts":tuple(parts),"hair":hair,"hairTint":tuple(hair_tint)}
+            "parts":tuple(parts),"hair":hair,"hairTint":tuple(hair_tint),
+            "clothTint":tuple(cloth_tint) if cloth_tint else OUTFIT_LIFT[(outfit,variant)]}
 
-IDENTITIES=(
+# The looks a player can choose; most townsfolk in the street wear them too.
+PLAYER_IDENTITIES=(
     _identity("noble","Male",(1.0,.9,.84),"Ranger",3,("Body","Legs","Feet_Boots","Arms"),"Hair_SimpleParted",(.12,.07,.04)),
     _identity("alchemist","Female",(.95,.82,.72),"Peasant",3,("Body","Legs","Feet","Arms"),"Hair_Buns",(.45,.16,.06)),
     _identity("mercenary","Male",(.62,.45,.35),"Ranger",1,("Body","Body_Belts","Legs","Feet_Boots","Feet_KneePads","Arms_Bracer","Acc_Pauldron"),"Hair_Buzzed",(.03,.025,.02)),
@@ -62,6 +64,20 @@ IDENTITIES=(
     _identity("artisan","Male",(.72,.55,.42),"Peasant",3,("Body","Legs","Feet","Arms"),"Hair_Buzzed",(.05,.04,.03)),
     _identity("pilgrim","Female",(1.0,.88,.8),"Ranger",3,("Body","Legs","Feet_Boots","Arms","Head_Hood"),None,(.3,.2,.1)),
 )
+# Townsfolk with a fixed role, in the order of appearance indexes 8 to 12. No player can wear these.
+ROLE_IDENTITIES=(
+    # Cream linen behind the counter, grey-haired.
+    _identity("keeper","Male",(.85,.68,.56),"Peasant",1,("Body","Legs","Feet","Arms"),"Hair_Buzzed",(.3,.29,.27),(4.4,4.0,3.0)),
+    # Madder red.
+    _identity("shopwoman","Female",(.9,.74,.64),"Peasant",2,("Body","Legs","Feet","Arms"),"Hair_Buns",(.14,.07,.03),(4.4,1.5,1.2)),
+    # Crimson and purple, the dearest dyes.
+    _identity("lord","Male",(.98,.86,.8),"Ranger",3,("Body","Legs","Feet_Boots","Arms","Acc_Pauldron"),"Hair_SimpleParted",(.55,.52,.48),(4.4,1.0,2.6)),
+    # A household livery in blue, with belt, pauldron and bracer.
+    _identity("guard","Male",(.78,.6,.48),"Ranger",1,("Body","Body_Belts","Legs","Feet_Boots","Arms_Bracer","Acc_Pauldron"),"Hair_Buzzed",(.06,.04,.03),(1.2,2.0,4.4)),
+    # A brown friar's habit with the hood.
+    _identity("preacher","Male",(.82,.66,.55),"Ranger",2,("Body","Legs","Feet_Boots","Arms","Head_Hood"),None,(.2,.16,.12),(4.4,2.8,1.6)),
+)
+IDENTITIES=PLAYER_IDENTITIES+ROLE_IDENTITIES
 NAMES=tuple(i["name"] for i in IDENTITIES)
 
 def part_stem(identity,part):
@@ -118,11 +134,12 @@ def slot_textures(identity):
         "Hair2":{"base":"Hair2_Base","normal":"Hair2_Normal","tint":identity["hairTint"]},
         # The pack's albedo averages about 70/255 and expects a bright grade, so outfits are lifted by a tint.
         "Outfit":{"base":f"{family}_Base{identity['variant']}","normal":f"{family}_Normal","orm":f"{family}_ORM",
-                  "tint":OUTFIT_LIFT[(identity["outfit"],identity["variant"])]},
+                  "tint":identity["clothTint"]},
     }
 
 def validate():
-    if len(NAMES)!=8 or len(set(NAMES))!=8:raise ValueError("Eight unique identities required")
+    if len(PLAYER_IDENTITIES)!=8 or len(ROLE_IDENTITIES)!=5 or len(set(NAMES))!=13:
+        raise ValueError("Eight player and five townsfolk identities required")
     for i in IDENTITIES:
         if i["sex"] not in ("Male","Female") or i["skin"]!="Light" or i["variant"] not in (1,2,3):
             raise ValueError("Invalid identity: "+i["name"])

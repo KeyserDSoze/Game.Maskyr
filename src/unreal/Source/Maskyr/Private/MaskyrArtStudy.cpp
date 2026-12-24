@@ -1,4 +1,5 @@
 #include "MaskyrArtStudy.h"
+#include "MaskyrLooks.h"
 
 namespace
 {
@@ -67,6 +68,8 @@ float FMaskyrArtStudy::Roughness(T Tone)
 void FMaskyrArtStudy::Avatar(int32 Appearance,const FMaskyrGaitPose& P,bool Detail,TArray<FMaskyrStudyPart>& Out)
 {
     Out.Reset();
+    // The block figures have no townsfolk costumes.
+    Appearance=MaskyrLooks::Borrow(Appearance,8);
     const T Coat=Appearance>=4&&Appearance<8?static_cast<T>(static_cast<int32>(T::Merchant)+Appearance-4):static_cast<T>(FMath::Clamp(Appearance,0,3));
     const double B=P.Bob+P.Breath;
     // Fixed human proportions for all roles; origin at capsule centre (100cm).

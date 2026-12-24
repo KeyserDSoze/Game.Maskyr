@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/PackageName.h"
 #include "MaskyrBlendAnimInstance.h"
+#include "MaskyrLooks.h"
 
 AMaskyrStudyStage::AMaskyrStudyStage()
 {
@@ -107,6 +108,22 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
         Skeleton=Mesh->GetSkeleton();Meshes.Add(Mesh);
     }
+    // Townsfolk with a fixed role have looks of their own; a pack without them lends a player look.
+    const TCHAR* RoleNames[]={TEXT("keeper"),TEXT("shopwoman"),TEXT("lord"),TEXT("guard"),TEXT("preacher")};
+    TArray<TObjectPtr<USkeletalMesh>> Roles;
+    for(int32 I=0;I<MaskyrLooks::Roles;++I)
+    {
+        const TCHAR* Name=RoleNames[I];
+        USkeletalMesh* Mesh=Meshes[MaskyrLooks::Borrow(MaskyrLooks::FirstRole+I,Meshes.Num())];
+        if(bRenaissance&&FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/Maskyr/Characters/%s/%s/SK_%s"),Pack,Name,Name)))
+        {
+            Mesh=LoadObject<USkeletalMesh>(nullptr,*FString::Printf(TEXT("/Game/Maskyr/Characters/%s/%s/SK_%s.SK_%s"),Pack,Name,Name,Name));
+            if(!Mesh||Mesh->GetSkeleton()!=Skeleton||Mesh->GetRefSkeleton().GetNum()<21)return false;
+            const double Height=Mesh->GetBounds().BoxExtent.Z*2;
+            if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
+        }
+        Roles.Add(Mesh);
+    }
     for(int32 I=0;I<(bRenaissance?20:bExpanded?13:11);++I)
     {
         const TCHAR* Name=Clips[I];
@@ -115,7 +132,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
         Animations.Add(Clip);
     }
-    SkinnedMeshes=MoveTemp(Meshes);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
+    SkinnedMeshes=MoveTemp(Meshes);RoleMeshes=MoveTemp(Roles);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
 void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
     UMaskyrBlendAnimInstance* Blend)
@@ -161,7 +178,9 @@ void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Compon
 }
 bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate,MaskyrActivity::Kind Activity,float ActivityPhase,const FMaskyrLimbTargets& Limbs,float MantlePhase)
 {
-    if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
+    const auto& Cast=MaskyrLooks::IsRole(Appearance)?RoleMeshes:SkinnedMeshes;
+    const int32 Member=MaskyrLooks::IsRole(Appearance)?Appearance-MaskyrLooks::FirstRole:Appearance;
+    if(!bSkinned||Id<=0||!Cast.IsValidIndex(Member)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
     USkeletalMeshComponent* C=Found?Found->Get():nullptr;
     if(!C)
@@ -171,7 +190,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         C=NewObject<USkeletalMeshComponent>(this);
         if(!C)return false;
         AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());
-        C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(SkinnedMeshes[Appearance]);
+        C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(Cast[Member]);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
         C->SetCanEverAffectNavigation(false);
         // The custom instance cross-fades clips; a single-node instance would pop on every state change.

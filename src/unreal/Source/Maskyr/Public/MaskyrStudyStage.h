@@ -63,6 +63,8 @@ private:
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
     bool bSmokeMaterial=false,bSkinned=false,bRenaissancePack=false;
     UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> SkinnedMeshes;
+    // Keeper, shopwoman, lord, guard and preacher, in appearance order from MaskyrLooks::FirstRole.
+    UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> RoleMeshes;
     UPROPERTY() TArray<TObjectPtr<UAnimSequence>> SkinnedClips;
     UPROPERTY() TMap<int32,TObjectPtr<USkeletalMeshComponent>> SkinnedBodies;
     // Local axis of the hand bone that points along the fingers; fixed by the character import.

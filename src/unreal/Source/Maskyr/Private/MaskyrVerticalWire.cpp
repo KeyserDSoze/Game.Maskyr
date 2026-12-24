@@ -1,5 +1,6 @@
 #include "MaskyrVerticalWire.h"
 #include "MaskyrPracticeWire.h"
+#include "MaskyrLooks.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonWriter.h"
@@ -25,7 +26,8 @@ namespace
     bool Body(const FObject& O,FMaskyrVerticalBody& B,int32 CatalogSize)
     {
         double X=0,Y=0,S=0;
-        if(!O.IsValid()||O->Values.Num()!=12||!Int(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Int(O,TEXT("appearance"),0,CatalogSize-1,B.Appearance)||
+        if(!O.IsValid()||O->Values.Num()!=12||!Int(O,TEXT("entityId"),1,MAX_int32,B.Id)||!Int(O,TEXT("appearance"),0,MaskyrLooks::FirstRole+MaskyrLooks::Roles-1,B.Appearance)||
+           !MaskyrLooks::Allowed(B.Appearance,CatalogSize)||
            !Pos(O,B.Position)||!Num(O,TEXT("facingX"),-1.001,1.001,X)||!Num(O,TEXT("facingZ"),-1.001,1.001,Y)||
            !Num(O,TEXT("speed"),0,32,S)||!Bool(O,TEXT("visible"),B.bVisible)||!Str(O,TEXT("motion"),B.Motion)||
            !Bool(O,TEXT("windup"),B.bWindup)||!Bool(O,TEXT("staggered"),B.bStaggered))return false;

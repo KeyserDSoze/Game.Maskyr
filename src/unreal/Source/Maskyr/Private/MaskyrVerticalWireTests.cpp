@@ -42,7 +42,8 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 const FString Expanded=Wire.Replace(TEXT("\"appearance\":0"),TEXT("\"appearance\":7"));
                 TestFalse(TEXT("Legacy rejects expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 TestTrue(TEXT("Opt-in accepts expanded look"),FMaskyrVerticalWire::Decode(Expanded,Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
-                TestFalse(TEXT("Expanded rejects ninth look"),FMaskyrVerticalWire::Decode(Expanded.Replace(TEXT("\"appearance\":7"),TEXT("\"appearance\":8")),Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
+                TestTrue(TEXT("Townsfolk look in any catalog"),FMaskyrVerticalWire::Decode(Wire.Replace(TEXT("\"appearance\":0"),TEXT("\"appearance\":12")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestFalse(TEXT("Unknown look"),FMaskyrVerticalWire::Decode(Expanded.Replace(TEXT("\"appearance\":7"),TEXT("\"appearance\":13")),Mode,nullptr,static_cast<int32>(Sent),Invalid,8));
             }
             if(Next.State==TEXT("running")&&Next.Bodies.Num()>0)
             {

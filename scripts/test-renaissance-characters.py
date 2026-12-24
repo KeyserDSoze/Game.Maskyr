@@ -10,7 +10,8 @@ TEXTURES=S["textures"](ROOT/"art/local/characters")
 class RenaissanceCharacterTests(unittest.TestCase):
     def test_plan_is_valid_and_keeps_the_client_contract(self):
         self.assertTrue(S["validate"]())
-        self.assertEqual(S["NAMES"],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
+        self.assertEqual(S["NAMES"][:8],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
+        self.assertEqual(S["NAMES"][8:],("keeper","shopwoman","lord","guard","preacher"))
         self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink","roll"])
 
     def test_the_jump_is_a_persons_jump(self):
@@ -34,9 +35,27 @@ class RenaissanceCharacterTests(unittest.TestCase):
             [("UAL1","PickUp_Table"),("UAL1","Interact"),("UAL1","Fixing_Kneeling"),("UAL2","Consume")])
 
     def test_every_identity_looks_different_without_a_role_marker(self):
-        looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"]}
+        looks={(i["sex"],i["outfit"],i["variant"],i["skinTint"],i["hair"],i["parts"]) for i in S["IDENTITIES"][:8]}
         self.assertEqual(len(looks),8)
         for i in S["IDENTITIES"]:self.assertNotIn(i["name"],("npc","player"))
+
+    def test_townsfolk_with_a_fixed_role_are_dressed_apart_from_players(self):
+        def cloth(identity):
+            return (identity["sex"],S["slot_textures"](identity)["Outfit"]["base"],tuple(S["slot_textures"](identity)["Outfit"]["tint"]))
+        worn=[cloth(i) for i in S["IDENTITIES"]]
+        self.assertEqual(len(set(worn)),13)
+        # The order is the appearance index the server sends, 8 to 12.
+        catalog=(ROOT/"src/unity/Assets/Maskyr/Runtime/Rules/AvatarCatalog.cs").read_text(encoding="utf-8")
+        self.assertIn("KeeperLook=8,ShopwomanLook=9,LordLook=10,GuardLook=11,PreacherLook=12",catalog)
+
+    def test_client_and_packaging_expect_every_townsfolk_look(self):
+        stage=(ROOT/"src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp").read_text(encoding="utf-8")
+        roles=stage.split("const TCHAR* RoleNames[]={",1)[1].split("};",1)[0]
+        self.assertEqual(tuple(part[6:-2] for part in roles.split(",")),S["NAMES"][8:])
+        package=(ROOT/"scripts/package-maskyr.ps1").read_text(encoding="utf-8")
+        self.assertIn("'pilgrim','keeper','shopwoman','lord','guard','preacher'",package)
+        self.assertIn(f'.characters.PSObject.Properties).Count -ne {len(S["NAMES"])} ',
+            (ROOT/"scripts/unreal-dev.ps1").read_text(encoding="utf-8"))
 
     def test_outfit_parts_follow_the_pack_naming(self):
         self.assertEqual(S["part_stem"]({"sex":"Female","outfit":"Ranger"},"Acc_Pauldron"),"Female_Ranger_Acc_Pauldrons")
