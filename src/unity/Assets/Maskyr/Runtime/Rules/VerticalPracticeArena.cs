@@ -55,7 +55,7 @@ namespace Maskyr.Rules
             public readonly SpatialSpawn Spawn;
             public TraversalBody Motion;
             public float FacingX,FacingZ=1,Speed,VelocityX,VelocityZ;
-            public int SocialAvoidSide,SocialAvoidUntil,YieldUntil,PushUntil;
+            public int SocialAvoidSide,SocialAvoidUntil,YieldUntil,PushUntil,SqueezeUntil,Stalled;
             public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
             public bool YieldFast,Immovable;
             public bool Visible=true;
@@ -111,6 +111,24 @@ namespace Maskyr.Rules
         private const int ShoveTicks=12;
         private void UpdateCrowdPassage()
         {
+            // Whoever is landed on or squeezed past steps straight away.
+            foreach(var slot in OrderedSlots())
+            {
+                var player=players[slot];
+                if(!Available(player)||player.Motion.State!=TraversalState.Grounded)continue;
+                var p=player.Motion.Position;
+                foreach(var other in bodies.Values)
+                {
+                    // Someone steering is never taken over; they walk out of it themselves.
+                    if(other==player||other.Immovable||!Available(other)||other.YieldUntil>Tick||
+                       other.Slot>0&&Steering(other.Slot)||!VerticalCrowdWorld.Overlap(p,other.Motion.Position))continue;
+                    float x=other.Motion.Position.X-p.X,z=other.Motion.Position.Z-p.Z,d=(float)Math.Sqrt(x*x+z*z);
+                    if(d<.001f){x=-player.FacingZ;z=player.FacingX;d=1;}
+                    other.YieldX=other.YieldForwardX=x/d;other.YieldZ=other.YieldForwardZ=z/d;
+                    other.YieldFast=false;other.YieldUntil=Tick+ShoveTicks;
+                    Cue(other.Id,StairCueKind.Complaint,1,55,120);
+                }
+            }
             foreach(var slot in OrderedSlots())
             {
                 var player=players[slot];var input=inputs[slot];
@@ -139,6 +157,8 @@ namespace Maskyr.Rules
             }
             crowdPassage.Prune(Tick);
         }
+        private bool Steering(int slot)
+        {var input=inputs[slot];return Tick-input.Received<=8&&input.X*input.X+input.Z*input.Z>=.01f;}
         private static bool StepAside(Body b)
         {
             float pace=b.YieldFast?.55f:.75f;
@@ -169,7 +189,37 @@ namespace Maskyr.Rules
         private TraversalBody NewBody(int id,int surface,SpatialPoint position,bool player)=>
             new TraversalBody(id,district.Map,world,surface,position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),
                 (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick),
+                player?(Func<SpatialPoint,SpatialPoint,bool>)district.ClearForBody:null,
                 player?(Func<SpatialPoint,SpatialPoint,bool>)((from,to)=>ClearPath(id,from,to)):null);
+        // Off the ground nothing in the crowd stops a body; on it only a player
+        // squeezing past, and never through somebody holding a post.
+        private bool Passes(int entity,int other)
+        {
+            if(!bodies.TryGetValue(entity,out var b))return false;
+            if(b.Motion.State!=TraversalState.Grounded&&!b.Motion.OnStair)return true;
+            return b.SqueezeUntil>Tick&&bodies.TryGetValue(other,out var o)&&!o.Immovable;
+        }
+        // A player held back by people, not by walls, slips through them.
+        private const int SqueezeTicks=8,WalkPatience=10,RunPatience=2;
+        private void Squeeze(Body b,Input input,SpatialPoint before)
+        {
+            float length=(float)Math.Sqrt(input.X*input.X+input.Z*input.Z);
+            if(length<.3f||b.Motion.State!=TraversalState.Grounded){b.Stalled=0;return;}
+            var p=b.Motion.Position;
+            float expected=(input.Run?TraversalBody.RunSpeed:TraversalBody.WalkSpeed)*Math.Min(1,length)/AuthoritativeArena.TickRate;
+            bool held=false,inside=false;
+            foreach(var other in bodies.Values)
+            {
+                if(other==b||other.Immovable||!Live(other))continue;
+                var q=other.Motion.Position;
+                if(Math.Abs(q.Height-p.Height)>=1)continue;
+                float dx=q.X-p.X,dz=q.Z-p.Z,distance=(float)Math.Sqrt(dx*dx+dz*dz);
+                inside|=VerticalCrowdWorld.Overlap(p,q);
+                held|=distance<1.3f&&dx*input.X+dz*input.Z>.3f*distance*length;
+            }
+            b.Stalled=held&&before.Distance(p)<expected*.5f?b.Stalled+1:0;
+            if(b.Stalled>=(input.Run?RunPatience:WalkPatience)||b.SqueezeUntil>Tick&&inside)b.SqueezeUntil=Tick+SqueezeTicks;
+        }
         private SocialNeighbor[] walkingNeighbors=Array.Empty<SocialNeighbor>();
         private IReadOnlyDictionary<int,SocialPresence> socialPresence=new Dictionary<int,SocialPresence>();
         private readonly Dictionary<int,int> nextInitiative=new();
@@ -197,6 +247,7 @@ namespace Maskyr.Rules
         }
         private readonly VerticalDistrict district;
         private readonly ISpatialArenaWorld world;
+        private readonly VerticalFurnishingWorld? furnishings;
         private readonly string mode;
         private readonly MatchSession match;
         private readonly ContextualCombat combat;
@@ -223,7 +274,8 @@ namespace Maskyr.Rules
             this.district=district??throw new ArgumentNullException(nameof(district));
             if(world==null)throw new ArgumentNullException(nameof(world));
             var stairs=new VerticalStairWorld(district,world);
-            this.world=district.Rooms.Count>0?new VerticalFurnishingWorld(district,stairs):stairs;this.mode=mode;
+            furnishings=district.Rooms.Count>0?new VerticalFurnishingWorld(district,stairs):null;
+            this.world=new VerticalCrowdWorld((ISpatialArenaWorld?)furnishings??stairs){Passes=Passes};this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
@@ -633,7 +685,7 @@ namespace Maskyr.Rules
                             input.BufferedJumpUntil=-1;
                         }
                         bool carrying=movables?.Carrying(b.Id)==true;
-                        b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick?.7f:1f);
+                        b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick||b.SqueezeUntil>Tick?.7f:1f);
                         input.Hold();
                         if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)
@@ -659,6 +711,7 @@ namespace Maskyr.Rules
                             !b.Motion.TryStepDown(input.X,input.Z)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
+                    Squeeze(b,input,before);
                 }
                 var after=b.Motion.Position;
                 float dx=after.X-before.X,dz=after.Z-before.Z;
@@ -798,7 +851,7 @@ namespace Maskyr.Rules
         public VerticalMovable[] PublicMovables()
         {
             var loose=movables?.Snapshot()??Array.Empty<VerticalMovable>();
-            return world is VerticalFurnishingWorld furnishings?loose.Concat(furnishings.Snapshot()).ToArray():loose.ToArray();
+            return furnishings!=null?loose.Concat(furnishings.Snapshot()).ToArray():loose.ToArray();
         }
         public MovableBreak[] DrainMovableBreaks()=>movables?.DrainBreaks()??Array.Empty<MovableBreak>();
         // A loose object is a point against the authoritative boxes; the ground slab is a box too, so it counts as support.

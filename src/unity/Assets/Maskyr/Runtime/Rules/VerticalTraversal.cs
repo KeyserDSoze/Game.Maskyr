@@ -196,7 +196,7 @@ namespace Maskyr.Rules
         private readonly Func<TraversalLink,bool>? allowLink;
         private readonly Func<int,int,bool>? allowSurface;
         private readonly Func<SpatialPoint,SpatialPoint,bool>? allowMove;
-        private readonly Func<SpatialPoint,SpatialPoint,bool>? clear;
+        private readonly Func<SpatialPoint,SpatialPoint,bool>? clear,around;
         private int lastSurface,roundSide;
         // True while the body is stepping around an obstacle without losing its heading.
         public bool Rounding {get;private set;}
@@ -265,12 +265,13 @@ namespace Maskyr.Rules
         public TraversalState State {get;private set;}
         public float HorizontalSpeed=>(float)Math.Sqrt(velocityX*velocityX+velocityZ*velocityZ);
         public TraversalBody(int id,TraversalMap map,ISpatialTraversalWorld world,int surface,SpatialPoint start,Func<TraversalLink,bool>? allowLink=null,Func<int,int,bool>? allowSurface=null,
-            Func<SpatialPoint,SpatialPoint,bool>? allowMove=null,Func<SpatialPoint,SpatialPoint,bool>? clear=null)
+            Func<SpatialPoint,SpatialPoint,bool>? allowMove=null,Func<SpatialPoint,SpatialPoint,bool>? clear=null,
+            Func<SpatialPoint,SpatialPoint,bool>? around=null)
         {
             this.map=map??throw new ArgumentNullException(nameof(map));
             this.world=world??throw new ArgumentNullException(nameof(world));
             if(id<=0||!map.Contains(surface,start)||!world.HasSupport(id,start))throw new ArgumentException("Invalid supported spawn.");
-            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;this.allowMove=allowMove;this.clear=clear;lastSurface=surface;
+            entity=id;SurfaceId=surface;Position=start;this.allowLink=allowLink;this.allowSurface=allowSurface;this.allowMove=allowMove;this.clear=clear;this.around=around??clear;lastSurface=surface;
         }
         private bool Sweep(SpatialPoint from,SpatialPoint to)=>
             (allowMove==null||allowMove(from,to))&&world.TrySweep(entity,from,to);
@@ -339,7 +340,7 @@ namespace Maskyr.Rules
         private bool TryRound(float dt)
         {
             float speed=HorizontalSpeed;
-            if(clear==null||speed<.2f)return false;
+            if(around==null||speed<.2f)return false;
             float fx=velocityX/speed,fz=velocityZ/speed,h=Position.Height;
             int first=roundSide!=0?roundSide:1;
             for(float offset=.15f;offset<=1.11f;offset+=.15f)
@@ -349,7 +350,7 @@ namespace Maskyr.Rules
                     float sx=-fz*side,sz=fx*side;
                     var corner=new SpatialPoint(Position.X+sx*offset,Position.Z+sz*offset,h);
                     var beyond=new SpatialPoint(corner.X+fx*.55f,corner.Z+fz*.55f,h);
-                    if(!clear(Position,corner)||!clear(corner,beyond))continue;
+                    if(!around(Position,corner)||!around(corner,beyond))continue;
                     float step=Math.Min(offset,Math.Max(WalkSpeed,speed*.7f)*dt);
                     var next=new SpatialPoint(Position.X+sx*step,Position.Z+sz*step,h);
                     if(!CanDriveTo(next))continue;
