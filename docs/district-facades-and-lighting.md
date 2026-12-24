@@ -313,9 +313,10 @@ must be rebuilt to observe the new geometry and light colors. See issue #261.
 
 ## Period lighting and Florentine interiors
 
-Every local light has a visible source. Facade windows of inhabited floors are
-repeated inside with a stone surround, an oiled-linen frame and shutters, and
-let daylight in; shops are also lit by their open door. Flames are oil lamps,
+Every local light has a visible source. Upper-floor facade windows are repeated
+inside with a stone surround, an oiled-linen frame and shutters, and let
+daylight in, except where a partition, stair or doorway meets the wall. Shops
+are lit by their open door. Flames are oil lamps,
 candle crowns, hearth fire, table candles, devotional lamps and street
 tabernacles. Glass globes, ceiling chain lamps and lamp posts are gone.
 

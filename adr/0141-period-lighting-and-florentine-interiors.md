@@ -17,10 +17,12 @@ Light (#274)
   Flames are brass oil lamps on iron arms, iron candle crowns, hearth fire,
   table candles, devotional lamps and street shrines. There are no glass
   globes, chain lamps or lamp posts.
-- Every facade window of an inhabited floor is also a window from inside: a
-  pietra serena surround, an impannata (oiled linen on a timber frame), wooden
+- A facade window of an upper floor is also a window from inside: a pietra
+  serena surround, an impannata (oiled linen on a timber frame), wooden
   shutters and a window seat. Fittings stand against the wall, at most .35 m
-  deep and without collision.
+  deep and without collision. In the game district 154 of 186 are; the other 32
+  fall where a partition, stair or doorway meets the wall, which the facade
+  planner does not know about.
 - Daylight uses at most two lit openings per wall, weighted by the openings
   they stand for and scaled down in small rooms.
 - `scripts/district-light-meter.py` estimates illuminance from the planned
