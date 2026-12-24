@@ -1,5 +1,25 @@
 # Local development game stack overlay; no public training or production endpoints.
 services:
+  # User name and password accounts exist only in this local stack; user1 / user1 is the test player.
+  seed-accounts:
+    build:
+      context: ..
+      dockerfile: src/backend/Applications/Dockerfile
+    command: ["--seed-test-account"]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Accounts__Local: "true"
+      ConnectionStrings__Maskyr: "Host=postgres;Port=5432;Database=maskyr;Username=maskyr"
+      Postgres__Password: ${MASKYR_DB_PASSWORD:-maskyr-local-dev-only}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  api:
+    environment:
+      Accounts__Local: "true"
+    depends_on:
+      seed-accounts:
+        condition: service_completed_successfully
   training:
     build:
       context: ..

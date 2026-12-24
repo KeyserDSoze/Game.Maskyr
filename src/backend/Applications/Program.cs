@@ -12,6 +12,7 @@ using Game.Maskyr.Infrastructures.Operations;
 using Game.Maskyr.Infrastructures.Persistence;
 using Game.Maskyr.Infrastructures.Players;
 using Game.Maskyr.Infrastructures.Progression;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
@@ -20,10 +21,14 @@ var migrate = args is ["--migrate"];
 var seasonCommand=args.Length>0&&args[0]=="--create-season";
 if(seasonCommand&&args.Length!=4)
     throw new ArgumentException("Usage: --create-season <key> <UTC start> <UTC end>");
+var seedCommand=args is ["--seed-test-account"];
 var reconcileCommand=args.Length>0&&args[0]=="--reconcile-ranked";
 if(reconcileCommand&&args.Length!=2)
     throw new ArgumentException("Usage: --reconcile-ranked <batch size 1-100>");
-var builder = WebApplication.CreateBuilder(migrate||seasonCommand||reconcileCommand ? [] : args);
+var builder = WebApplication.CreateBuilder(migrate||seasonCommand||reconcileCommand||seedCommand ? [] : args);
+var localAccounts=builder.Configuration.GetValue<bool>("Accounts:Local");
+if(localAccounts&&!builder.Environment.IsDevelopment())
+    throw new InvalidOperationException("Local accounts are Development only.");
 
 builder.Services.AddSingleton(services =>
 {
@@ -32,6 +37,8 @@ builder.Services.AddSingleton(services =>
 });
 builder.Services.AddSingleton<IDatabaseProbe, PostgresDatabaseProbe>();
 builder.Services.AddSingleton<IPlayerStore, PostgresPlayerStore>();
+builder.Services.AddSingleton<IAccountStore, PostgresAccountStore>();
+builder.Services.AddSingleton<LocalAccounts>();
 builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMatchmakingStore,PostgresMatchmakingStore>();
@@ -44,7 +51,7 @@ builder.Services.AddSingleton(new ServerAdmissionCredential(builder.Configuratio
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"], timeout: TimeSpan.FromSeconds(5));
 
-var identity = migrate||seasonCommand||reconcileCommand
+var identity = migrate||seasonCommand||reconcileCommand||seedCommand
     ? IdentityConfiguration.Resolve(null, null, false, false, null)
     : IdentityConfiguration.Resolve(builder.Configuration["Identity:Authority"], builder.Configuration["Identity:Audience"],
         builder.Configuration.GetValue<bool>("Identity:LocalOidc"), builder.Environment.IsDevelopment(),
@@ -70,7 +77,16 @@ builder.Services.AddSingleton<IRankedRatingReader,PostgresRankedRatingStore>();
 builder.Services.AddSingleton<ILoadoutStore,PostgresLoadoutStore>();
 builder.Services.AddSingleton<IRankedLoadoutPinning,PostgresRankedLoadoutPinning>();
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
+var authentication=builder.Services.AddAuthentication(localAccounts?"Maskyr":JwtBearerDefaults.AuthenticationScheme);
+if(localAccounts)
+{
+    // Session tokens carry their own prefix; everything else is an OIDC access token.
+    authentication.AddPolicyScheme("Maskyr","Maskyr",options=>options.ForwardDefaultSelector=context=>
+        context.Request.Headers.Authorization.ToString().StartsWith("Bearer "+LocalAccounts.TokenPrefix,StringComparison.Ordinal)
+            ?LocalSessionHandler.SchemeName:JwtBearerDefaults.AuthenticationScheme);
+    authentication.AddScheme<AuthenticationSchemeOptions,LocalSessionHandler>(LocalSessionHandler.SchemeName,null);
+}
+authentication.AddJwtBearer(options =>
 {
     // With no authority and no signing keys, authentication fails closed.
     options.Authority = identity.Authority;
@@ -103,7 +119,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
     {
         OnTokenValidated = context =>
         {
-            if (!PlayerEndpoints.TryIdentity(context.Principal, out _))
+            if (!PlayerEndpoints.TryIdentity(context.Principal, out var player) || player.Issuer == LocalAccounts.Issuer)
                 context.Fail("Invalid player identity.");
             return Task.CompletedTask;
         }
@@ -132,6 +148,14 @@ if(seasonCommand)
     return;
 }
 
+if(seedCommand)
+{
+    if(!localAccounts)throw new InvalidOperationException("The test account needs local accounts.");
+    await app.Services.GetRequiredService<LocalAccounts>().SeedTestAccountAsync(CancellationToken.None);
+    Console.WriteLine("Test account ready.");
+    return;
+}
+
 if(reconcileCommand)
 {
     if(!app.Environment.IsDevelopment())throw new InvalidOperationException("Ranked reconciliation CLI is local development only.");
@@ -150,6 +174,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapPlayers();
+if(localAccounts)app.MapAccounts();
 app.MapProgression();
 app.MapSeason();
 app.MapRating();

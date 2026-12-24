@@ -237,6 +237,23 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 ADD CHECK(ranked_resume_ticket_until IS NULL OR
                     (ranked_resume_until IS NOT NULL AND ranked_resume_ticket_until<=ranked_resume_until)),
                 ADD CHECK(NOT ranked_resume_used OR (ranked_resume_until IS NULL AND ranked_resume_hash IS NULL));
+            """),
+        (19, """
+            CREATE TABLE maskyr_accounts (
+                id uuid PRIMARY KEY,
+                user_name varchar(20) NOT NULL,
+                name_key varchar(20) COLLATE "C" NOT NULL UNIQUE,
+                password_hash varchar(256) NOT NULL,
+                failures integer NOT NULL DEFAULT 0 CHECK (failures >= 0),
+                locked_until timestamptz,
+                created_at timestamptz NOT NULL DEFAULT now()
+            );
+            CREATE TABLE maskyr_account_sessions (
+                token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+                account_id uuid NOT NULL REFERENCES maskyr_accounts(id) ON DELETE CASCADE,
+                expires_at timestamptz NOT NULL
+            );
+            CREATE INDEX maskyr_account_sessions_account_idx ON maskyr_account_sessions(account_id);
             """)
     ];
 
