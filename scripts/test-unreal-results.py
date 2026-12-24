@@ -30,4 +30,19 @@ class ResultTests(unittest.TestCase):
     def test_unconfirmed_is_not_a_receipt(self):
         value=receipt();value["state"]="unconfirmed"
         with self.assertRaises(ValueError):m.receipt(value,MATCH,True)
+    def test_training_matches_are_listed_without_xp_and_never_awaited(self):
+        value=receipt();value.update(kind="training",mode="contract",awardedXp=0,totalXpAfter=None,hasTotalXpAfter=False,
+            training=dict(difficulty="expert",character="pilgrim",placement=2,targets=3,mistakes=0,falls=1))
+        view=m.receipt(value)
+        self.assertEqual((view["kind"],view["placement"],view["character"],view["xp"]),("training",2,"pilgrim",0))
+        with self.assertRaises(ValueError):m.receipt(value,MATCH,False)
+        for changes in (dict(awardedXp=1),dict(mode="manhunt"),dict(training=None),
+                        dict(training=dict(value["training"],placement=5)),dict(training=dict(value["training"],character="x"))):
+            with self.assertRaises(ValueError):m.receipt(dict(value,**changes))
+    def test_statistics_rows_are_exact(self):
+        row=dict(mode="contract",kind="training",completed=2,aborted=0,scored=2,victories=1,defeats=1,draws=0,
+                 totalScore=-100,bestScore=None,awardedXp=0,targets=3,mistakes=2,falls=4)
+        self.assertEqual(m.statistics({"modes":[row]})[0]["totalScore"],-100)
+        for bad in ([row,row],[dict(row,kind="practice")],[dict(row,completed=-1)],[dict(row,bestScore="1")]):
+            with self.assertRaises(ValueError):m.statistics({"modes":bad})
 if __name__=="__main__":unittest.main()

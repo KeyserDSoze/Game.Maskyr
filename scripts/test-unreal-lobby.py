@@ -9,11 +9,16 @@ MATCH="e49d01b8-8ee8-48d0-bda9-61be3226300a"
 LOBBY="e49d01b8-8ee8-48d0-bda9-61be3226300b"
 class Api:
     def __init__(self):self.owner=True;self.count=1;self.started=False;self.calls=[]
-    def login(self):pass
+    def login(self,user,password):pass
     def call(self,path,method="GET",body=None):
         self.calls.append((path,method,body))
         lobby=dict(lobbyId=LOBBY,mode="wanted",memberCount=self.count,isOwner=self.owner,expiresAt=(datetime.now(timezone.utc)+timedelta(minutes=5)).isoformat())
-        if path.endswith("/progression"):return dict(level=1,totalXp=0,unlockedCharacters=["noble"],unlockedSkills=["smoke"])
+        if path.endswith("/progression"):return dict(level=1,totalXp=0,currentLevelXp=0,nextLevelXp=250,characterLevels={"noble":1},
+                                                     unlockedCharacters=["noble"],unlockedSkills=["smoke"])
+        if path.endswith("/account"):return dict(userName="user1")
+        if path.endswith("/statistics"):return dict(modes=[])
+        if "/matches?limit=" in path:return dict(items=[])
+        if path.endswith("/training-grants"):return dict(grant="c"*64)
         if path.endswith("/loadout"):return dict(characterId="noble",skills=["smoke"])
         if path=="/api/lobbies":return dict(lobby=lobby,inviteCode="a"*32)
         if path=="/api/lobbies/join":return lobby
@@ -24,7 +29,7 @@ class Api:
         raise AssertionError(path)
 class LobbyTests(unittest.TestCase):
     def setUp(self):
-        self.api=Api();self.menu=m.Menu(self.api);self.menu.execute({"action":"login"})
+        self.api=Api();self.menu=m.Menu(self.api);self.menu.execute({"action":"login","userName":"user1","password":"user1"})
     def test_owner_full_start(self):
         self.menu.execute({"action":"create-lobby","mode":"wanted"})
         self.assertEqual(self.menu.snapshot()["lobby"]["invite"],"a"*32)

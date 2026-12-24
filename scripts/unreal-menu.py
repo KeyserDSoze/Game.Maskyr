@@ -1,4 +1,4 @@
-"""Local development companion: browser OIDC, own profile, queue and one-shot ticket handoff."""
+"""Local development companion: account sign-in, own profile, queue and one-shot ticket handoff."""
 import argparse
 from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
@@ -30,6 +30,8 @@ results=load("results","unreal-results.py")
 MODES=("deathmatch","wanted","assassinate","manhunt")
 CHARACTERS=("noble","alchemist","mercenary","phantom")
 SKILLS=("disguise","smoke","decoy","morph","reveal","poison","silence","blink")
+# Refusals the start screen can explain; anything else is reported without details.
+REFUSALS=("invalid-credentials","name-taken","weak-password","invalid-user-name","locked")
 
 def require(condition):
     if not condition:
@@ -47,40 +49,10 @@ def valid_match(value):
         return False
 
 class PlayerApi:
+    """Holds the session token of the signed-in player; the game never receives it."""
     def __init__(self):
         self.access=None
-        self.refresh=None
-        self.until=0
-    def accept(self,reply):
-        require(isinstance(reply.get("access_token"),str) and bool(reply["access_token"]) and
-                type(reply.get("expires_in")) is int and reply["expires_in"]>0)
-        self.access=reply["access_token"]
-        self.refresh=reply.get("refresh_token") or self.refresh
-        self.until=time.monotonic()+min(3600,reply["expires_in"])
-    def login(self):
-        login.wait_provider()
-        self.access=self.refresh=None
-        self.until=0
-        self.accept(login.exchange(*login.authorize()))
-        profile=self.call("/api/players/me","POST")
-        require(valid_match(profile.get("id")))
-    def token(self):
-        require(bool(self.access))
-        if time.monotonic()+30>=self.until:
-            require(bool(self.refresh))
-            request=login.post_form(login.ISSUER+"/protocol/openid-connect/token",
-                {"grant_type":"refresh_token","client_id":login.CLIENT,"refresh_token":self.refresh})
-            with local.smoke.http.open(request,timeout=10) as response:
-                raw=response.read(65537)
-                require(len(raw)<=65536)
-                self.accept(json.loads(raw))
-        return self.access
-    def call(self,path,method="GET",body=None):
-        data=b"" if method=="POST" else None
-        headers={"Authorization":"Bearer "+self.token()}
-        if body is not None:
-            data=json.dumps(body).encode()
-            headers["Content-Type"]="application/json"
+    def send(self,path,method,data,headers):
         request=urllib.request.Request(login.API+path,data=data,headers=headers,method=method)
         with local.smoke.http.open(request,timeout=10) as response:
             if response.status==204:
@@ -88,16 +60,53 @@ class PlayerApi:
             raw=response.read(65537)
             require(len(raw)<=65536)
             return json.loads(raw)
+    def enter(self,path,user,password):
+        self.access=None
+        reply=self.send(path,"POST",json.dumps({"userName":user,"password":password}).encode(),
+            {"Content-Type":"application/json"})
+        token=reply.get("accessToken")
+        require(isinstance(token,str) and re.fullmatch(r"mk1_[0-9a-f]{64}",token))
+        self.access=token
+    def login(self,user,password):
+        self.enter("/api/sessions",user,password)
+    def register(self,user,password):
+        self.enter("/api/accounts",user,password)
+    def logout(self):
+        try:
+            if self.access:
+                self.call("/api/sessions/current","DELETE")
+        finally:
+            self.access=None
+    def call(self,path,method="GET",body=None):
+        require(bool(self.access))
+        data=b"" if method=="POST" else None
+        headers={"Authorization":"Bearer "+self.access}
+        if body is not None:
+            data=json.dumps(body).encode()
+            headers["Content-Type"]="application/json"
+        return self.send(path,method,data,headers)
 
 class Menu:
-    """Only one serialized command at a time; snapshots contain no OAuth token."""
+    """Only one serialized command at a time; snapshots contain no password or session token."""
     def __init__(self,api,ranked=False,resume=False):
         self.api=api
         self.ranked_enabled=ranked
         self.resume_enabled=resume
+        self.error=False
+        self.code=""
+        self.forget()
+
+    def forget(self):
+        # Nothing of the previous player survives signing out.
         self.state="signed-out"
+        self.user=""
         self.level=0
         self.xp=0
+        self.level_xp=0
+        self.next_xp=None
+        self.unlock_levels={}
+        self.statistics=None
+        self.grant=None
         self.characters=[]
         self.skills=[]
         self.character=""
@@ -108,7 +117,6 @@ class Menu:
         self.resumed=False
         self.heartbeat=0
         self.handoff=None
-        self.error=False
         self.lobby=None
         self.last_match=None
         self.last_ranked=False
@@ -116,10 +124,35 @@ class Menu:
         self.rating=None
         self.history=None
 
+    def fail(self,error):
+        self.error=True
+        self.code="failed"
+        if isinstance(error,urllib.error.HTTPError):
+            if error.code==401 and self.state!="signed-out":
+                self.forget()
+                self.code="expired"
+                return
+            try:
+                code=json.loads(error.read(1024)).get("code")
+            except Exception:
+                return
+            if code in REFUSALS:
+                self.code=code
+        elif isinstance(error,OSError):
+            self.code="offline"
+
     def snapshot(self):
-        view={"state":self.state,"busy":False,"error":self.error,"level":self.level,"xp":self.xp,
+        view={"state":self.state,"busy":False,"error":self.error,"errorCode":self.code,"user":self.user,
+              "level":self.level,"xp":self.xp,
               "characters":self.characters[:],"skills":self.skills[:],"character":self.character,
               "equipped":self.equipped[:],"rankedEnabled":self.ranked_enabled,"resumeEnabled":self.resume_enabled}
+        if self.state!="signed-out":
+            view["levelXp"],view["nextXp"]=self.level_xp,self.next_xp
+            view["unlockLevels"]=dict(self.unlock_levels)
+        if self.statistics is not None:
+            view["statistics"]=[dict(v) for v in self.statistics]
+        if self.grant is not None:
+            view["grant"]=self.grant
         if self.lobby is not None:
             view["lobby"]=dict(self.lobby)
         if self.last_match is not None:
@@ -144,9 +177,29 @@ class Menu:
         require(type(p["level"]) is int and 1<=p["level"]<=10000 and
                 type(p["totalXp"]) is int and 0<=p["totalXp"]<=9007199254740991 and
                 selection["characterId"] in characters and len(equipped)<=2)
+        start,following,levels=p["currentLevelXp"],p["nextLevelXp"],p["characterLevels"]
+        require(type(start) is int and 0<=start<=p["totalXp"] and
+                (following is None or type(following) is int and p["totalXp"]<following<=9007199254740991))
+        require(isinstance(levels,dict) and all(k in CHARACTERS and type(v) is int and 1<=v<=10000 for k,v in levels.items()))
         self.level,self.xp=p["level"],p["totalXp"]
+        self.level_xp,self.next_xp,self.unlock_levels=start,following,dict(levels)
         self.characters,self.skills=characters,skills
         self.character,self.equipped=selection["characterId"],equipped
+
+    def past_matches(self):
+        return results.history(self.api.call("/api/players/me/matches?limit=8"))
+
+    def reload(self):
+        # Everything the home screen shows, read again from the server.
+        self.profile()
+        user=self.api.call("/api/players/me/account").get("userName")
+        require(isinstance(user,str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,20}",user))
+        statistics=results.statistics(self.api.call("/api/players/me/statistics"))
+        history=self.past_matches()
+        # Lets the training server save this player's matches against the computer.
+        grant=self.api.call("/api/players/me/training-grants","POST").get("grant")
+        require(isinstance(grant,str) and re.fullmatch(r"[0-9a-f]{64}",grant))
+        self.user,self.statistics,self.history,self.grant=user,statistics,history,grant
 
     def ticket(self,value,expected=None):
         match=value.get("matchId")
@@ -242,17 +295,30 @@ class Menu:
     def execute(self,command):
         require(isinstance(command,dict))
         action=command.get("action")
-        shapes={"login":{"action"},"poll":{"action"},"save":{"action","character","skills"},
+        shapes={"login":{"action","userName","password"},"register":{"action","userName","password"},
+                "logout":{"action"},"refresh":{"action"},"poll":{"action"},"save":{"action","character","skills"},
                 "join":{"action","mode"},"ranked":{"action"},"leave":{"action"},
                 "resume":{"action"},"return":{"action"},"history":{"action"},"result":{"action"},
                 "create-lobby":{"action","mode"},"join-lobby":{"action","invite"},"start-lobby":{"action"}}
         require(isinstance(action,str) and action in shapes and set(command)==shapes[action])
         self.error=False
-        if action=="login":
+        self.code=""
+        if action in ("login","register"):
             require(self.state=="signed-out")
-            self.api.login()
-            self.profile()
+            user,password=command["userName"],command["password"]
+            require(isinstance(user,str) and 0<len(user)<=20 and isinstance(password,str) and 0<len(password)<=64)
+            (self.api.login if action=="login" else self.api.register)(user,password)
+            self.reload()
             self.state="ready"
+        elif action=="logout":
+            require(self.state=="ready")
+            try:
+                self.api.logout()
+            finally:
+                self.forget()
+        elif action=="refresh":
+            require(self.state=="ready")
+            self.reload()
         elif action=="save":
             require(self.state=="ready" and command["character"] in self.characters)
             equipped=catalog(command["skills"],self.skills)
@@ -277,11 +343,11 @@ class Menu:
             self.assigned(self.api.call("/api/lobbies/start","POST"))
         elif action=="history":
             require(self.state=="ready")
-            self.history=results.history(self.api.call("/api/players/me/matches?limit=5"))
+            self.history=self.past_matches()
         elif action=="result":
             require(self.state=="ready")
             self.refresh_result()
-            self.profile()
+            self.reload()
         elif action in ("join","ranked"):
             require(self.state=="ready")
             ranked=action=="ranked"
@@ -328,10 +394,10 @@ class Menu:
             self.match=self.handoff=None
             self.state="ready"
             self.refresh_result()
-            self.profile()
+            self.reload()
 
 class Controller:
-    """Serialize potentially slow browser/API operations away from the polling handler."""
+    """Serialize potentially slow API operations away from the polling handler."""
     def __init__(self,menu):
         self.menu=menu
         self.pool=ThreadPoolExecutor(max_workers=1)
@@ -344,8 +410,8 @@ class Controller:
             if completed:
                 try:
                     self.future.result()
-                except Exception:
-                    self.menu.error=True
+                except Exception as error:
+                    self.menu.fail(error)
                 self.future=None
                 self.last=self.menu.snapshot()
             if self.future is not None:
@@ -367,6 +433,12 @@ class Controller:
         if self.menu.state in ("queued","lobby"):
             try:
                 self.menu.execute({"action":"leave"})
+            except Exception:
+                pass
+        # Closing the game signs out; the token is never stored.
+        if self.menu.state!="signed-out":
+            try:
+                self.menu.api.logout()
             except Exception:
                 pass
 
