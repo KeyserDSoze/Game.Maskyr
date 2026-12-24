@@ -277,6 +277,11 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 completed_at timestamptz NOT NULL
             );
             CREATE INDEX maskyr_training_matches_player_idx ON maskyr_training_matches(player_id, completed_at DESC);
+            """),
+        (21, """
+            ALTER TABLE maskyr_training_matches DROP CONSTRAINT maskyr_training_matches_mode_check;
+            ALTER TABLE maskyr_training_matches ADD CONSTRAINT maskyr_training_matches_mode_check
+                CHECK (mode IN ('deathmatch', 'wanted', 'assassinate', 'manhunt', 'contract'));
             """)
     ];
 

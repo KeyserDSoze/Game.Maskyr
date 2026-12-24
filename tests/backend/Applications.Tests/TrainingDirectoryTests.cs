@@ -24,11 +24,27 @@ public sealed class TrainingDirectoryTests
         Assert.Equal(expected,NativeTrainingHost.AllowsRequest(context.Request));
     }
 
-    [Fact]
-    public void TrainingOffersDeathmatchAndContractOnly()
+    [Theory]
+    [InlineData("deathmatch")]
+    [InlineData("contract")]
+    [InlineData("wanted")]
+    [InlineData("assassinate")]
+    [InlineData("manhunt")]
+    public void TrainingOffersEveryMode(string mode)
     {
         var directory=new TrainingDirectory();
-        Assert.Null(directory.Create("merchant",8,mode:"manhunt"));
+        var allocation=directory.Create("merchant",8,mode:mode)!;
+        Assert.Equal(mode,allocation.Mode);
+        Assert.True(directory.TryClaim(allocation.MatchId,allocation.Ticket,"merchant",out var session));
+        using var frame=System.Text.Json.JsonDocument.Parse(session!.Initial());
+        Assert.Equal(mode,frame.RootElement.GetProperty("mode").GetString());
+    }
+
+    [Fact]
+    public void ContractNamesATargetAndUnknownModesAreRefused()
+    {
+        var directory=new TrainingDirectory();
+        Assert.Null(directory.Create("merchant",8,mode:"tag"));
         var allocation=directory.Create("merchant",8,mode:"contract")!;
         Assert.Equal("contract",allocation.Mode);
         Assert.True(directory.TryClaim(allocation.MatchId,allocation.Ticket,"merchant",out var session));

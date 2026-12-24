@@ -931,6 +931,7 @@ namespace Maskyr.Rules
             return false;
         }
         public MatchTally TallyFor(int slot)=>match.TallyOf(slot);
+        public int[] Winners()=>match.Winners();
         public VerticalPrivateBody PrivateFor(int slot)
         {
             var b=players[slot];int target=match.TargetOf(slot);

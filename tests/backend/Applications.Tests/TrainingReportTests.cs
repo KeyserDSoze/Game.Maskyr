@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Game.Maskyr.Domains.Matchmaking;
 using Game.Maskyr.MatchHarness;
 using Xunit;
 
@@ -28,6 +29,32 @@ public sealed class TrainingReportTests
         Assert.Equal(1+scores.Count(s=>s>scores[0]),report.Placement);
         Assert.Equal(report.Placement>1?"Defeat":scores.Count(s=>s==scores[0])>1?"Draw":"Victory",report.Outcome);
         Assert.True(report.Targets>=0&&report.Mistakes>=0&&report.Falls>=0);
+    }
+
+    [Theory]
+    [InlineData("deathmatch")]
+    [InlineData("wanted")]
+    [InlineData("assassinate")]
+    [InlineData("manhunt")]
+    public void EveryModeEndsWithAResultTheApiAccepts(string mode)
+    {
+        var key=new string('c',64);
+        var session=new SoloTrainingSession(Guid.NewGuid(),key,"noble",19,8,mode:mode,profileGrant:Grant);
+        Assert.True(session.TryClaim(session.MatchId,key));
+        while(!session.Finished)session.Advance();
+
+        var report=session.Report()!;
+        Assert.True(new TrainingMatch(report.MatchId,report.Mode,report.Difficulty,report.Character,report.Score,
+            report.Placement,report.Outcome,report.Targets,report.Mistakes,report.Falls).IsValid);
+        // The computer players hunt in every mode, not only in the two they started with.
+        Assert.True(Enumerable.Range(2,3).Sum(slot=>session.Tally(slot).Targets)>0);
+        var result=session.Result(key)!;
+        int side=mode=="manhunt"?2:1;
+        Assert.Equal(!result.Winners.Contains(1)?"Defeat":result.Winners.Length>side?"Draw":"Victory",report.Outcome);
+        if(mode!="manhunt")return;
+        // Manhunt is won by a team: the two seats that share it are placed together.
+        Assert.Contains(string.Join(',',result.Winners),new[]{"1,2","3,4","1,2,3,4"});
+        Assert.Equal(result.Winners.Contains(1)?1:2,report.Placement);
     }
 
     [Fact]

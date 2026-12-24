@@ -8,7 +8,7 @@ public sealed record TrainingMatch(Guid MatchId, string Mode, string Difficulty,
 
     public bool IsValid =>
         MatchId != Guid.Empty &&
-        Mode is "deathmatch" or "contract" &&
+        (Mode=="contract" || PracticeModes.Supports(Mode)) &&
         Difficulty is "beginner" or "standard" or "expert" &&
         Character is "noble" or "alchemist" or "mercenary" or "phantom" or "merchant" or "scholar" or "artisan" or "pilgrim" &&
         Score is >= -48000 and <= 72000 &&

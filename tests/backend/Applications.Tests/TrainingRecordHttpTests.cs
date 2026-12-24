@@ -140,7 +140,7 @@ public sealed class TrainingRecordHttpTests
         Assert.Equal(HttpStatusCode.NotFound, await Report(client, Result(new string('d', 64), match)));
         foreach (var (field, value) in new (string, object)[]
         {
-            ("mode", "manhunt"), ("difficulty", "impossible"), ("character", "stranger"), ("score", 1000000),
+            ("mode", "tag"), ("difficulty", "impossible"), ("character", "stranger"), ("score", 1000000),
             ("placement", 5), ("outcome", "Defeat"), ("targets", -1), ("matchId", Guid.Empty), ("grant", "short")
         })
         {
@@ -154,6 +154,22 @@ public sealed class TrainingRecordHttpTests
 
         clock.Now += TimeSpan.FromHours(13);
         Assert.Equal(HttpStatusCode.NotFound, await Report(client, Result(grant, Guid.NewGuid())));
+    }
+
+    [Fact]
+    public async Task EveryModeIsKept()
+    {
+        using var factory = await Factory();
+        using var client = factory.CreateClient();
+        var token = await SignUp(client);
+        var grant = await Grant(client, token);
+        foreach (var mode in new[] { "deathmatch", "contract", "wanted", "assassinate", "manhunt" })
+        {
+            var body = Result(grant, Guid.NewGuid());
+            body["mode"] = mode;
+            Assert.Equal(HttpStatusCode.NoContent, await Report(client, body));
+        }
+        Assert.Equal(5, (await Get(client, token, "/api/players/me/statistics")).GetProperty("modes").GetArrayLength());
     }
 
     [Fact]

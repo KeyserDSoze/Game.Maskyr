@@ -14,7 +14,7 @@ internal sealed record SoloProbe(string Mode,int Seed,string Difficulty,int Tick
 internal sealed class SoloTrainingSession
 {
     internal const string DefaultMode=PracticeModeCatalog.Deathmatch;
-    internal static bool Offers(string? mode)=>mode is PracticeModeCatalog.Deathmatch or PracticeModeCatalog.Contract;
+    internal static bool Offers(string? mode)=>mode is not null&&PracticeModeCatalog.Supports(mode);
     internal string Mode{get;}
     private readonly object gate=new();
     private readonly string? grant;
@@ -66,6 +66,7 @@ internal sealed class SoloTrainingSession
         }
     }
     internal bool Finished{get{lock(gate)return arena.Finished;}}
+    internal MatchTally Tally(int slot){lock(gate)return arena.TallyFor(slot);}
     internal byte[] Initial(){lock(gate)return VerticalStudyExport.Snapshot(arena,1,Mode);}
     internal bool Offer(VerticalIntent intent)
     {lock(gate)return !cancellation.IsCancellationRequested&&claimed&&!arena.Finished&&mailbox.Offer(1,intent);}
@@ -86,8 +87,7 @@ internal sealed class SoloTrainingSession
         {
             if(!claimed||!Authorized(value)||!arena.Finished)return null;
             var scores=Enumerable.Range(1,4).Select(s=>new SoloScore(s,VerticalAvatarCatalog.IdAt(choices[s-1]),arena.PrivateFor(s).Score,s!=1)).ToArray();
-            int best=scores.Max(s=>s.Score);
-            return new SoloResult(scores,scores.Where(s=>s.Score==best).Select(s=>s.Slot).ToArray());
+            return new SoloResult(scores,arena.Winners());
         }
     }
 
@@ -98,10 +98,14 @@ internal sealed class SoloTrainingSession
         {
             if(grant is null||!claimed||!arena.Finished)return null;
             var scores=Enumerable.Range(1,4).Select(s=>arena.PrivateFor(s).Score).ToArray();
-            int place=1+scores.Count(s=>s>scores[0]);
+            // Manhunt is won by a team of two; every other mode by a player.
+            var winners=arena.Winners();
+            bool won=winners.Contains(1);
+            int side=Mode==PracticeModeCatalog.Manhunt?2:1;
+            int place=side==2?won?1:2:1+scores.Count(s=>s>scores[0]);
             var tally=arena.TallyFor(1);
             return new TrainingReport(grant,MatchId,Mode,TrainingBotPolicy.Id(Difficulty),VerticalAvatarCatalog.IdAt(choices[0]),
-                scores[0],place,place>1?"Defeat":scores.Count(s=>s==scores[0])>1?"Draw":"Victory",
+                scores[0],place,!won?"Defeat":winners.Length>side?"Draw":"Victory",
                 tally.Targets,tally.Mistakes,tally.Falls);
         }
     }
