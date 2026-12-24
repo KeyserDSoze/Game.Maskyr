@@ -103,7 +103,14 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 }
             }
             var self=root.GetProperty("self");
-            if(self.EnumerateObject().Count()!=13+(self.TryGetProperty("household",out _)?1:0)+(self.TryGetProperty("protectedUntilTick",out _)?1:0))throw new InvalidDataException("Invalid private schema.");
+            bool hasRadar=self.TryGetProperty("radar",out var radar);
+            if(self.EnumerateObject().Count()!=13+(self.TryGetProperty("household",out _)?1:0)+(self.TryGetProperty("protectedUntilTick",out _)?1:0)+(hasRadar?1:0))throw new InvalidDataException("Invalid private schema.");
+            if(hasRadar)
+            {
+                int sector=radar.GetProperty("sector").GetInt32(),band=radar.GetProperty("band").GetInt32();
+                if(radar.EnumerateObject().Count()!=2||!self.GetProperty("alive").GetBoolean()||
+                   sector is < -1 or >11||band is <0 or >3||(sector<0)!=(band==3))throw new InvalidDataException("Invalid private radar.");
+            }
             if(self.TryGetProperty("protectedUntilTick",out var protection)&&
                (protection.GetInt32()<=frame.Tick||protection.GetInt32()>frame.Tick+ContextualCombat.ProtectionTicks||
                 !self.GetProperty("alive").GetBoolean()))throw new InvalidDataException("Invalid private protection.");

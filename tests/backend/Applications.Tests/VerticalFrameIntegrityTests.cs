@@ -76,6 +76,34 @@ public sealed class VerticalFrameIntegrityTests
     }
 
     [Fact]
+    public async Task RadarFixIsPrivateOptionalAndBounded()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",17);
+        var initial=sim.Initial;
+        var next=await sim.StepAsync(Array.Empty<global::Maskyr.Rules.VerticalCommand>(),CancellationToken.None);
+        void Accept(System.Text.Json.Nodes.JsonObject? radar)
+        {
+            var frames=next.Frames.ToArray();
+            var root=System.Text.Json.Nodes.JsonNode.Parse(frames[0])!;
+            var self=root["self"]!.AsObject();
+            self.Remove("radar");
+            if(radar is not null)self["radar"]=radar;
+            frames[0]=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(root);
+            var state=new VerticalFrameIntegrity("deathmatch");
+            state.Accept(initial);
+            state.Accept(new VerticalRoomFrame(1,frames));
+        }
+        static System.Text.Json.Nodes.JsonObject Fix(int sector,int band)=>new(){["sector"]=sector,["band"]=band};
+        using(var first=System.Text.Json.JsonDocument.Parse(next.For(1)))
+            Assert.True(first.RootElement.GetProperty("self").TryGetProperty("radar",out _));
+        Accept(null);
+        Accept(Fix(11,0));
+        Accept(Fix(-1,3));
+        foreach(var bad in new[]{Fix(12,0),Fix(-1,2),Fix(4,3),Fix(0,4)})
+            Assert.Throws<System.IO.InvalidDataException>(()=>Accept(bad));
+    }
+
+    [Fact]
     public void ProtectionIsPrivateAndBounded()
     {
         using var sim=new ReferenceVerticalSimulation("deathmatch",17);

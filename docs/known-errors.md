@@ -62,6 +62,12 @@ Mistakes already made in this repository, with the cause and the rule that preve
   `FMaskyrVerticalWire::Decode` is mirrored in
   `tests/backend/Applications.Tests/NativeFrameContract.cs`; change both together
   and drive real matches through it.
+- Adding `self.radar` broke every four-player match while solo training and the
+  native client checks still passed. The private frame is also checked by
+  `VerticalFrameIntegrity`, and `VerticalWorkerConnection` rebuilds it field by
+  field from the native worker. A new frame field goes into both, into
+  `VerticalStudyExport`, the client decoder and `NativeFrameContract`; then run
+  the whole Applications suite, not only the training tests. See #299.
 - `test-district-palaces.py` and `test-district-storeys.py` fail against an old
   export. Write `MASKYR_EXPORTED_DISTRICT` again with `--vertical-layout-v3`
   after every layout change.
@@ -301,3 +307,10 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   only under movement input, and the bot sends none while it is not on level
   ground. Anything that moves a body by input alone must be checked for CPU
   controllers too. See #292.
+
+## Things hung on a wall
+
+- The pulleys were placed against the layout alone and hung straight through a
+  shop awning and the climbing ledges: balconies, awnings, signs and ledges are
+  added by the art scripts, not by the layout. Check anything new on a facade
+  against their plans; `scripts/test-pulley-clearance.py` shows how. See #296.

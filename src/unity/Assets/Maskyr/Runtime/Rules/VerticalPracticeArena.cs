@@ -293,7 +293,7 @@ namespace Maskyr.Rules
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
-            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));social=new SocialGroups(seed,district);nextSocialTick=120;
+            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));radarRandom=new Random(unchecked(seed^0x71C3A9));social=new SocialGroups(seed,district);nextSocialTick=120;
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
             if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
@@ -938,8 +938,13 @@ namespace Maskyr.Rules
                 Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id),
                 Live(b)&&radar.TryGetValue(slot,out var fix)&&fix.Quarry==Quarry(slot)?fix.Reading:(VerticalRadar?)null);
         }
-        private const int RadarTicks=15;
+        private const int RadarTicks=15,RadarDriftTicks=90;
+        private const double RadarDrift=.35;
         private readonly Dictionary<int,(int Quarry,VerticalRadar Reading)> radar=new();
+        // A slowly wandering error of up to 20 degrees, so the reading cannot be
+        // matched against the public positions to pick a target out of its lookalikes.
+        private readonly Random radarRandom;
+        private readonly double[] radarError=new double[5];
         // Whose direction a player is given: the assigned target, or the nearest runner for a hunter.
         private int Quarry(int slot)
         {
@@ -958,13 +963,14 @@ namespace Maskyr.Rules
         {
             foreach(int slot in players.Keys)
             {
+                if(Tick%RadarDriftTicks==1)radarError[slot]=(radarRandom.NextDouble()*2-1)*RadarDrift;
                 int quarry=Quarry(slot);
                 if(quarry==0){radar.Remove(slot);continue;}
                 if(Tick%RadarTicks!=0&&radar.TryGetValue(slot,out var fix)&&fix.Quarry==quarry)continue;
                 SpatialPoint from=players[slot].Motion.Position,to=players[quarry].Motion.Position;
                 float distance=from.Distance(to);
                 int band=distance>32?0:distance>16?1:distance>7?2:3;
-                int sector=band==3?-1:((int)Math.Round(Math.Atan2(to.Z-from.Z,to.X-from.X)/(Math.PI/6))+12)%12;
+                int sector=band==3?-1:((int)Math.Round((Math.Atan2(to.Z-from.Z,to.X-from.X)+radarError[slot])/(Math.PI/6))+24)%12;
                 radar[slot]=(quarry,new VerticalRadar(sector,band));
             }
         }

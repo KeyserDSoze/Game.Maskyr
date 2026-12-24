@@ -108,6 +108,13 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(protection!=0&&(protection<=expected||protection>expected+ContextualCombat.ProtectionTicks||!p.GetProperty("Alive").GetBoolean()))
                 throw new InvalidDataException("Invalid private protection.");
             bool alive=p.GetProperty("Alive").GetBoolean();
+            var radar=p.GetProperty("Radar");
+            if(radar.ValueKind!=JsonValueKind.Null)
+            {
+                int sector=radar.GetProperty("Sector").GetInt32(),band=radar.GetProperty("Band").GetInt32();
+                if(!alive||sector is < -1 or >11||band is <0 or >3||(sector<0)!=(band==3))
+                    throw new InvalidDataException("Invalid private radar.");
+            }
             if(alive!=body.GetProperty("Visible").GetBoolean()||body.GetProperty("Staggered").GetBoolean()!=(stun>0)||
                (incoming!=0&&(incoming<=expected||incoming>expected+9))||(stun!=0&&(stun<=expected||stun>expected+150))||
                (!alive&&(incoming!=0||stun!=0))||p.GetProperty("Score").GetInt32() is <-48000 or >72000||
@@ -184,6 +191,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(household!=PalaceHint.None)self["household"]=household.ToString().ToLowerInvariant();
             int protection=e.GetProperty("ProtectedUntil").GetInt32();
             if(protection>0)self["protectedUntilTick"]=protection;
+            var radar=e.GetProperty("Radar");
+            if(radar.ValueKind!=JsonValueKind.Null)
+                self["radar"]=new{sector=radar.GetProperty("Sector").GetInt32(),band=radar.GetProperty("Band").GetInt32()};
             var result=new Dictionary<string,object>
             {
                 ["version"]=2,["map"]=VerticalDistrict.IdV3,["mode"]=mode,["tick"]=tick,
