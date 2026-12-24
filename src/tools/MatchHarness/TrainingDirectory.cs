@@ -17,10 +17,11 @@ internal sealed class TrainingDirectory
     {
         if(completed!=null&&clock.GetElapsedTime(completedAt)>=TimeSpan.FromSeconds(60))completed=null;
     }
-    internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard",Guid? previous=null,string? previousTicket=null)
+    internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard",Guid? previous=null,string? previousTicket=null,
+        string? mode=SoloTrainingSession.DefaultMode)
     {
         if(palette is not (4 or 6 or 8)||VerticalAvatarCatalog.Resolve(8,"social-v2",character,null)<0||
-           !TrainingBotPolicy.TryParse(difficulty,out var level))return null;
+           !TrainingBotPolicy.TryParse(difficulty,out var level)||!SoloTrainingSession.Offers(mode))return null;
         lock(gate)
         {
             PruneCompleted();
@@ -32,9 +33,9 @@ internal sealed class TrainingDirectory
             if(current is { } done&&done.Finished)Release(done.MatchId);
             if(current!=null&&(connected||!AllocationExpired))return null;
             var id=Guid.NewGuid();var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-            current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level);
+            current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level,mode!);
             connected=false;allocatedAt=clock.GetTimestamp();
-            return new TrainingAllocation(id,key,SoloTrainingSession.Mode,TrainingBotPolicy.Id(level));
+            return new TrainingAllocation(id,key,current.Mode,TrainingBotPolicy.Id(level));
         }
     }
     internal bool TryClaim(Guid id,string? ticket,string? character,out SoloTrainingSession? session)

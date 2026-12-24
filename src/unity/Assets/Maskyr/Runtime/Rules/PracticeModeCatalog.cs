@@ -9,6 +9,16 @@ namespace Maskyr.Rules
         bool AdvanceOnHit {get;}
         long RemainingMs(long elapsedMs);
     }
+    // One target and one pursuer each; a kill or a mistake hands out a new target.
+    public interface IPursuitRules:IModeRules {}
+    public sealed class ContractRules:IPursuitRules
+    {
+        private readonly DeathmatchRules scoring=new();
+        public string Id=>PracticeModeCatalog.Contract;
+        public long RespawnMs=>3000;
+        public long StrikeCooldownMs=>1000;
+        public int Score(StrikeResult result,bool blended)=>scoring.Score(result,blended);
+    }
     public sealed class WantedRules:IModeRules,IContractRules
     {
         private readonly DeathmatchRules scoring=new();
@@ -33,8 +43,8 @@ namespace Maskyr.Rules
     }
     public static class PracticeModeCatalog
     {
-        public const string Deathmatch="deathmatch",Wanted="wanted",Assassinate="assassinate",Manhunt="manhunt";
-        public static bool Supports(string id)=>id==Deathmatch||id==Wanted||id==Assassinate||id==Manhunt;
+        public const string Deathmatch="deathmatch",Wanted="wanted",Assassinate="assassinate",Manhunt="manhunt",Contract="contract";
+        public static bool Supports(string id)=>id==Deathmatch||id==Wanted||id==Assassinate||id==Manhunt||id==Contract;
         public static IModeRules Create(string id)
         {
             var registry=new ModeRegistry();
@@ -42,6 +52,7 @@ namespace Maskyr.Rules
             registry.Register(new WantedRules());
             registry.Register(new AssassinateRules());
             registry.Register(new ManhuntRules());
+            registry.Register(new ContractRules());
             if(!Supports(id))throw new ArgumentException("Unsupported practice mode.",nameof(id));
             return registry.Get(id);
         }

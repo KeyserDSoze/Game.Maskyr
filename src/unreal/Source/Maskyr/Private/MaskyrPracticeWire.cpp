@@ -63,7 +63,7 @@ namespace
 }
 
 bool FMaskyrPracticeWire::Mode(const FString& V)
-{return V==TEXT("deathmatch")||V==TEXT("wanted")||V==TEXT("assassinate")||V==TEXT("manhunt");}
+{return V==TEXT("deathmatch")||V==TEXT("wanted")||V==TEXT("assassinate")||V==TEXT("manhunt")||V==TEXT("contract");}
 bool FMaskyrPracticeWire::Ticket(const FString& V)
 {
     if(V.Len()!=64)return false;

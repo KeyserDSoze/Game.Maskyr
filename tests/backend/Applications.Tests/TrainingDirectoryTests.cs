@@ -25,6 +25,20 @@ public sealed class TrainingDirectoryTests
     }
 
     [Fact]
+    public void TrainingOffersDeathmatchAndContractOnly()
+    {
+        var directory=new TrainingDirectory();
+        Assert.Null(directory.Create("merchant",8,mode:"manhunt"));
+        var allocation=directory.Create("merchant",8,mode:"contract")!;
+        Assert.Equal("contract",allocation.Mode);
+        Assert.True(directory.TryClaim(allocation.MatchId,allocation.Ticket,"merchant",out var session));
+        using var frame=System.Text.Json.JsonDocument.Parse(session!.Initial());
+        Assert.Equal("contract",frame.RootElement.GetProperty("mode").GetString());
+        Assert.InRange(frame.RootElement.GetProperty("self").GetProperty("targetAppearance").GetInt32(),0,7);
+        Assert.Equal("deathmatch",new TrainingDirectory().Create("merchant",8)!.Mode);
+    }
+
+    [Fact]
     public void RestartCanReplaceOnlyItsOwnUnreleasedSession()
     {
         var directory=new TrainingDirectory();

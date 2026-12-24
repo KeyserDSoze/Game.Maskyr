@@ -13,7 +13,9 @@ internal sealed record SoloProbe(string Mode,int Seed,string Difficulty,int Tick
 // Single-match local session. AI owns slots 2-4 inside the arena; transport owns slot 1 only.
 internal sealed class SoloTrainingSession
 {
-    internal const string Mode="deathmatch";
+    internal const string DefaultMode=PracticeModeCatalog.Deathmatch;
+    internal static bool Offers(string? mode)=>mode is PracticeModeCatalog.Deathmatch or PracticeModeCatalog.Contract;
+    internal string Mode{get;}
     private readonly object gate=new();
     private readonly VerticalPracticeArena arena;
     private readonly VerticalMailbox mailbox=new();
@@ -34,14 +36,15 @@ internal sealed class SoloTrainingSession
     internal string Character{get;}
     internal int AppearanceLimit{get;}
     internal TrainingDifficulty Difficulty{get;}
-    internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit,TrainingDifficulty difficulty=TrainingDifficulty.Standard)
+    internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit,TrainingDifficulty difficulty=TrainingDifficulty.Standard,
+        string mode=DefaultMode)
     {
-        if(matchId==Guid.Empty||!ValidKey(key)||appearanceLimit is not (4 or 6 or 8))
+        if(matchId==Guid.Empty||!ValidKey(key)||appearanceLimit is not (4 or 6 or 8)||!Offers(mode))
             throw new ArgumentException("Invalid solo training configuration.");
         int appearance=VerticalAvatarCatalog.Resolve(8,"social-v2",character,null);
         if(appearance<0)throw new ArgumentException("Unknown training character.");
         _ = TrainingBotPolicy.For(difficulty);
-        MatchId=matchId;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
+        MatchId=matchId;Mode=mode;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
         var random=new Random(unchecked(seed^0x39B7));
         choices=new[]{appearance,random.Next(8),random.Next(8),random.Next(8)};
         var d=VerticalDistrict.CreateV3();
@@ -90,7 +93,7 @@ internal sealed class SoloTrainingSession
     {
         if(seconds is <30 or >480)throw new ArgumentOutOfRangeException(nameof(seconds));
         var d=VerticalDistrict.CreateV3();
-        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Roster.Spawns,
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),DefaultMode,seed,d.Roster.Spawns,
             d.Roster.Civilians,seconds:seconds,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,
             trainingDifficulty:difficulty);
         var distance=new double[3];var attacks=new int[3];var social=new int[3];var positive=new int[3];var penalties=new int[3];
@@ -119,7 +122,7 @@ internal sealed class SoloTrainingSession
         if(!a.Finished||a.Tick!=expected||distance.Any(v=>!double.IsFinite(v))||
            (seconds==480&&(distance.Any(v=>v<1)||attacks.Sum()==0)))
             throw new InvalidOperationException("Solo match did not finish with active opponents.");
-        return new SoloProbe(Mode,seed,TrainingBotPolicy.Id(difficulty),a.Tick,a.Finished,
+        return new SoloProbe(DefaultMode,seed,TrainingBotPolicy.Id(difficulty),a.Tick,a.Finished,
             Enumerable.Range(1,4).Select(s=>a.PrivateFor(s).Score).ToArray(),distance,attacks,social,positive,penalties,
             traversal,elevated,maxHeight,"managed-reference");
     }

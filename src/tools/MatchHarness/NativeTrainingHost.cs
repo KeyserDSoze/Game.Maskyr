@@ -6,7 +6,7 @@ namespace Game.Maskyr.MatchHarness;
 // Dedicated local Compose service; no browser routes and no multiplayer admission bypass.
 internal static class NativeTrainingHost
 {
-    private sealed record Request(string Character,int Palette,string? Difficulty="standard");
+    private sealed record Request(string Character,int Palette,string? Difficulty="standard",string? Mode=SoloTrainingSession.DefaultMode);
     internal static bool AllowsRequest(HttpRequest request)
     {
         if(request.Host.Host!="127.0.0.1"||request.Headers.ContainsKey("Forwarded")||
@@ -45,7 +45,7 @@ internal static class NativeTrainingHost
                 Guid? previous=Guid.TryParseExact(context.Request.Headers["X-Maskyr-Previous-Session"].ToString(),"D",out var prior)?prior:null;
                 var auth=context.Request.Headers.Authorization.ToString();
                 string? previousTicket=auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:null;
-                var result=directory.Create(request.Character,request.Palette,request.Difficulty,previous,previousTicket);
+                var result=directory.Create(request.Character,request.Palette,request.Difficulty,previous,previousTicket,request.Mode);
                 return result is null?Results.Conflict():Results.Ok(result);
             }
             catch(JsonException){return Results.BadRequest();}

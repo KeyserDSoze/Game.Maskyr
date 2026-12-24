@@ -70,6 +70,7 @@ namespace Maskyr.Rules
         #nullable enable
         private readonly IContractRules? contracts;
         private readonly ITeamModeRules? teams;
+        private readonly bool pursuit;
 #nullable restore
         private readonly Dictionary<int,int> indices=new();
         private readonly int[] ring;
@@ -90,6 +91,7 @@ namespace Maskyr.Rules
             this.requireRespawnConfirmation=requireRespawnConfirmation;
             contracts=rules as IContractRules;
             teams=rules as ITeamModeRules;
+            pursuit=rules is IPursuitRules;
             duration = durationMs;
             ring = roster.OrderBy(id => id).ToArray();
             if (ring.Length < 2 || ring.Any(id => id <= 0) || ring.Distinct().Count() != ring.Length)
@@ -177,13 +179,33 @@ namespace Maskyr.Rules
             {
                 players[victim].RespawnAt = respawn;
                 players[victim].AwaitingPlacement=requireRespawnConfirmation;
-                if(teams==null&&(contracts==null||contracts.AdvanceOnHit))
+                if(teams==null&&!pursuit&&(contracts==null||contracts.AdvanceOnHit))
                 {
                     do { attacker.TargetIndex = (attacker.TargetIndex + 1) % ring.Length; }
                     while (ring[attacker.TargetIndex] == actor);
                 }
             }
+            if(pursuit)ChangeTarget(actor);
             return result;
+        }
+
+        // Everybody keeps exactly one target and one pursuer: the actor trades
+        // targets with whoever was hunting the person it takes on next.
+        private void ChangeTarget(int actor)
+        {
+            var me=players[actor];
+            for(int step=1;step<ring.Length;step++)
+            {
+                int next=(me.TargetIndex+step)%ring.Length;
+                var hunter=players.First(p=>p.Value.TargetIndex==next);
+                if(ring[next]==actor||hunter.Key==ring[me.TargetIndex])continue;
+                (hunter.Value.TargetIndex,me.TargetIndex)=(me.TargetIndex,next);
+                return;
+            }
+            // Three players only form a circle; turn it the other way round.
+            if(ring.Length!=3)return;
+            var hunters=players.ToDictionary(p=>Array.IndexOf(ring,p.Key),p=>p.Value.TargetIndex);
+            foreach(var pair in hunters)players[ring[pair.Value]].TargetIndex=pair.Key;
         }
 
         // All tied leaders are returned; the future match authority decides draw/XP semantics.

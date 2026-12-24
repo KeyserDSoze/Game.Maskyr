@@ -133,7 +133,7 @@ namespace Maskyr.Rules
             try{pins=ArenaLoadout.Validate(loadouts??Array.Empty<ArenaLoadout>(),mode);}
             catch(ArgumentException e){throw new InvalidDataException("Invalid worker loadouts.",e);}
             w.Write(Version);w.Write(seed);w.Write(crowd);w.Write(seconds);
-            w.Write(mode==PracticeModeCatalog.Wanted?1:mode==PracticeModeCatalog.Assassinate?2:mode==PracticeModeCatalog.Manhunt?3:0);
+            w.Write(mode==PracticeModeCatalog.Wanted?1:mode==PracticeModeCatalog.Assassinate?2:mode==PracticeModeCatalog.Manhunt?3:mode==PracticeModeCatalog.Contract?4:0);
             w.Write(pins.Length);
             foreach(var pin in pins){w.Write(pin.Slot);w.Write(pin.Appearance);w.Write(pin.EquippedMask);}
         });
@@ -144,7 +144,7 @@ namespace Maskyr.Rules
             int seed=r.ReadInt32(),crowd=r.ReadInt32(),seconds=r.ReadInt32();
             if(crowd<0||crowd>MaxCrowd||seconds<1||seconds>1800)throw new InvalidDataException("Invalid worker start.");
             int code=r.ReadInt32();
-            string mode=code==0?PracticeModeCatalog.Deathmatch:code==1?PracticeModeCatalog.Wanted:code==2?PracticeModeCatalog.Assassinate:code==3?PracticeModeCatalog.Manhunt:throw new InvalidDataException("Unknown practice mode.");
+            string mode=code==0?PracticeModeCatalog.Deathmatch:code==1?PracticeModeCatalog.Wanted:code==2?PracticeModeCatalog.Assassinate:code==3?PracticeModeCatalog.Manhunt:code==4?PracticeModeCatalog.Contract:throw new InvalidDataException("Unknown practice mode.");
             var pins=new ArenaLoadout[Count(r,4)];
             for(int i=0;i<pins.Length;i++)pins[i]=new ArenaLoadout(r.ReadInt32(),r.ReadInt32(),r.ReadInt32());
             try{return (seed,crowd,seconds,mode,ArenaLoadout.Validate(pins,mode));}

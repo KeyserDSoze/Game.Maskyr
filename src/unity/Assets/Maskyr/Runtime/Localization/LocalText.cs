@@ -116,6 +116,7 @@ namespace Maskyr.Localization
             ["mode-deathmatch"] = new[] { "Deathmatch", "Deathmatch" },
             ["mode-wanted"] = new[] { "Wanted", "Wanted" },
             ["mode-manhunt"] = new[] { "Manhunt", "Manhunt" },
+            ["mode-contract"] = new[] { "Contract", "Contratto" },
             ["mode-info-manhunt"] = new[] { "Two teams. Hunt, survive, swap roles halfway.", "Due squadre. Caccia, sopravvivi, inverti i ruoli." },
             ["manhunt-hunter"] = new[] { "Hunter", "Cacciatore" },
             ["manhunt-runner"] = new[] { "Runner", "Fuggitivo" },
