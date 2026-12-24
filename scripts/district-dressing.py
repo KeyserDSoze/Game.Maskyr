@@ -9,6 +9,7 @@ TONES={
     "PlasterCream":(.69,.57,.41),"PlasterOchre":(.58,.34,.15),
     "PlasterRose":(.55,.28,.21),"PlasterSage":(.32,.42,.31),
     "RoofTile":(.36,.12,.07),"Water":(.055,.16,.13),"LanternGlass":(.80,.48,.19),
+    "PietraSerena":(.27,.29,.30),"Azzurrite":(.035,.085,.24),"Flame":(.9,.45,.1),"Cotto":(.95,.9,.86),
     "PiazzaWarm":(.80,.72,.60),"PiazzaPale":(.85,.77,.65),"PiazzaShade":(.76,.69,.59)
 }
 

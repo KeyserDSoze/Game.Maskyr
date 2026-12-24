@@ -280,7 +280,7 @@ switch($Action){
                $e.facadeRevision -ne 8 -or
                $e.facadeSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-facades.py')).Hash -or
                $e.lightingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-lighting.py')).Hash -or
-               $e.lanternSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/renaissance-lanterns.py')).Hash -or
+               $e.interiorSurfaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/interior-surfaces.py')).Hash -or
                $e.plasterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/facade-surfaces.py')).Hash -or
                $e.waterSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/fountain-water.py')).Hash -or
                $e.batchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-batches.py')).Hash){
@@ -290,7 +290,7 @@ switch($Action){
                $e.palaceSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-palaces.py')).Hash){
                 throw 'Invalid palace dressing evidence'
             }
-            if($e.palazzoInstances -lt 1500 -or $e.palazzoInstances -gt 4000 -or $e.palazzoLights -ne 8 -or
+            if($e.palazzoInstances -lt 1000 -or $e.palazzoInstances -gt 4000 -or
                $e.palazzoSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-palazzo.py')).Hash){
                 throw 'Invalid palazzo dressing evidence'
             }
@@ -301,8 +301,8 @@ switch($Action){
                $e.streetPavingSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-street-paving.py')).Hash){
                 throw 'Invalid street paving evidence'
             }
-            if($e.floorboardRevision -ne 4 -or $e.floorboardInstances -lt 1000 -or $e.floorboardInstances -gt 20000 -or
-               $e.floorboardBatches -ne 3 -or
+            if($e.floorboardRevision -ne 5 -or $e.floorboardInstances -lt 40 -or $e.floorboardInstances -gt 400 -or
+               $e.floorboardBatches -ne 1 -or
                $e.floorboardSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-floorboards.py')).Hash){
                 throw 'Invalid interior floorboard evidence'
             }
@@ -327,16 +327,15 @@ switch($Action){
                $e.stairRailSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-stair-rails.py')).Hash){
                 throw 'Invalid stair rail evidence'
             }
-            if($e.groundInteriorInstances -lt 500 -or $e.groundInteriorInstances -gt 4000 -or
+            if($e.groundInteriorInstances -lt 200 -or $e.groundInteriorInstances -gt 4000 -or
                $e.groundInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-ground-interiors.py')).Hash){
                 throw 'Invalid ground interior evidence'
             }
-            if($e.upperInteriorInstances -lt 1000 -or $e.upperInteriorInstances -gt 10000 -or
-               $e.upperInteriorLights -ne @($district.storeys).Count * 2 -or
+            if($e.upperInteriorInstances -lt 200 -or $e.upperInteriorInstances -gt 10000 -or
                $e.upperInteriorSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-upper-interiors.py')).Hash){
                 throw 'Invalid upper interior dressing evidence'
             }
-            if($e.galleryArchInstances -lt 100 -or $e.galleryArchInstances -gt 500 -or
+            if($e.galleryArchInstances -lt 1 -or $e.galleryArchInstances -gt 500 -or
                $e.galleryArchSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-gallery-arches.py')).Hash){
                 throw 'Invalid gallery arch evidence'
             }
@@ -351,7 +350,7 @@ switch($Action){
                $e.residentialSourceSha256 -ine (Get-FileHash (Join-Path $root 'scripts/district-residential-details.py')).Hash){
                 throw 'Invalid residential window evidence'
             }
-            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 10 -or $e.localLightUnits -ne 'Lumens'){
+            if($e.shopfronts -lt 6 -or $e.lightingRevision -ne 11 -or $e.localLightUnits -ne 'Lumens'){
                 throw 'Invalid shopfront or local lighting evidence'
             }
             if($e.facadeGripCount -ne @($district.handholds).Count -or $e.facadeGripCourses -lt 100){
@@ -362,11 +361,10 @@ switch($Action){
             if($e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
                $e.decorationActors -ne $e.decorations -or !$e.batchingDeferred -or $e.nativeReview -ne 'pending' -or
                $e.cityFeatures.fountainParts -ne 4 -or $e.cityFeatures.fountainStone -ne 1 -or $e.cityFeatures.fountainTrim -ne 1 -or $e.cityFeatures.fountainWater -ne 2 -or $e.cityFeatures.stallCanvas -ne 8 -or
-               $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.streetLamps -ne 4 -or
+               $e.cityFeatures.plazaLeaves -ne 8 -or $e.cityFeatures.plazaFlowers -ne 8 -or $e.cityFeatures.plazaDrainPieces -lt 100 -or $e.cityFeatures.plazaCutStone -lt 400 -or $e.cityFeatures.speakerPlatforms -ne 11 -or $e.cityFeatures.stallGoods -lt 16 -or $e.cityFeatures.tabernacles -lt 4 -or $e.cityFeatures.torchHolders -lt 8 -or
                $e.cityFeatures.arcadePillars -ne 14 -or $e.cityFeatures.marketStalls -ne 4 -or $e.roofCaps -ne @($district.buildings | Where-Object kind -ne 'palazzo').Count -or
-               $e.streetLights -ne 4 -or
-               $e.windowLights -ne (@($district.windows).Count+@($district.palazzo.panes).Count) -or
-               $e.interiorLights -ne (@($district.rooms).Count+2+$e.palazzoLights+2*@($district.lofts).Count+$e.upperInteriorLights)){
+               $e.windowLights -lt @($district.rooms).Count -or $e.windowLights -gt 220 -or
+               $e.interiorLights -lt @($district.rooms).Count -or $e.interiorLights -gt 220){
                 throw 'Invalid piazza dressing evidence'
             }
             if($kitActive -and (!$e.renaissance.packId -or $e.renaissance.assets -ne 30 -or

@@ -1,64 +1,86 @@
-"""Large, wall-mounted paintings and textiles for inhabited district interiors."""
-VERSION=1
+"""Walls painted as Florentine living rooms were: a hung cloth below, a frieze above.
 
-def rooms(data):
-    for r in data["rooms"]:
-        yield f"shop-{r['block']}",dict(r,floor=0,ceiling=r["height"])
-    for kind in ("lofts","storeys"):
-        for r in data[kind]:
-            yield f"{kind[:-1]}-{r['surface']}",r
-    houses=[b for b in data["buildings"] if b["kind"] in ("house","palazzo")]
-    for i,b in enumerate(houses,1):
-        if b["kind"]=="palazzo":continue
-        for level in (0,1):
-            yield f"palace-{i}-{level}",dict(min=[v+.1 for v in b["min"]],
-                max=[v-.1 for v in b["max"]],floor=level*3,ceiling=(level+1)*3)
+The fictive hanging follows the painted rooms of Palazzo Davanzati: a rod with
+its hooks, a patterned cloth sagging between them, a fringe, and a frieze of
+heraldic roundels. Workshops stay plain limewash, and the noble house hangs its
+own tapestries.
+"""
+import runpy
+from pathlib import Path
 
-def walls(room,boxes):
-    for axis,sign,boundary in ((0,1,room["min"][0]),(0,-1,room["max"][0]),
-                               (1,1,room["min"][1]),(1,-1,room["max"][1])):
-        tangent=1-axis
-        for index,box in enumerate(boxes):
-            c,s=box["center"],box["size"]
-            if s[axis]>.7:continue
-            plane=c[axis]+sign*s[axis]/2
-            if abs(plane-boundary)>.32:continue
-            if c[2]-s[2]/2>room["floor"]+.12 or c[2]+s[2]/2<room["floor"]+2.45:continue
-            lo=max(room["min"][tangent],c[tangent]-s[tangent]/2)+.18
-            hi=min(room["max"][tangent],c[tangent]+s[tangent]/2)-.18
-            if hi-lo>=1.05:yield axis,sign,index,plane,lo,hi
+HERE=Path(__file__).parent
+S=runpy.run_path(str(HERE/"district-spaces.py"))
+zones=runpy.run_path(str(HERE/"district-daylight.py"))["zones"]
+wall_runs=runpy.run_path(str(HERE/"district-flames.py"))["wall_runs"]
+VERSION=2
+# Cloth ground, crease, motif and frieze colours; rooms take them in turn.
+CLOTHS=(("Terracotta","PlasterRose","Ochre","Sage"),("Sage","PlasterSage","Ochre","Terracotta"),
+        ("PlasterOchre","Ochre","Terracotta","Terracotta"),("Azzurrite","Sage","Ochre","PlasterOchre"))
+# Paint stands just proud of the plaster skins the other planners draw.
+OFFSET=.07
+# Spacing of the hooks, of the repeated motif and of the frieze roundels.
+HOOKS=.95
+MOTIF=.9
+ROUNDELS=1.5
+
+def painted(space):
+    return space["kind"] in ("hall","chamber","household")
+
+def clear(intervals,a,b):
+    result=[]
+    for lo,hi in intervals:
+        if min(hi,b)-max(lo,a)<=0:result.append((lo,hi));continue
+        result.extend(((lo,a),(b,hi)))
+    return [(lo,hi) for lo,hi in result if hi-lo>=.8]
 
 def plan(data):
-    if (data.get("version"),data.get("map"))!=(3,"hollow-district-v3"):
-        raise ValueError("District v3 required")
-    parts=[]
-    colors=("Terracotta","Sage","PlasterRose","PlasterOchre")
-    for number,(key,r) in enumerate(rooms(data)):
-        for axis,sign,support,plane,lo,hi in walls(r,data["boxes"]):
-            tangent=1-axis
-            count=max(1,int((hi-lo)/3.8))
-            for j in range(count):
-                mid=lo+(hi-lo)*(j+.5)/count
-                width=min(2.5,(hi-lo)/count-.16)
-                height=min(1.65,r["ceiling"]-r["floor"]-1.05)
-                if width<.85 or height<.85:continue
-                z=r["floor"]+.83+height/2
-                def piece(tag,feature,u,h,w,sz,offset,depth,tone,shape="Cube"):
-                    center=[0.,0.,h];size=[0.,0.,sz]
-                    center[axis]=plane+sign*(offset+depth/2)
-                    center[tangent]=u;size[axis]=depth;size[tangent]=w
-                    parts.append(dict(name=f"RoomArt_{number}_{support}_{j}_{tag}",room=key,
-                        support=support,axis=axis,feature=feature,center=center,size=size,tone=tone,
-                        shape=shape,rotation=[0,0,0],collision=False))
-                piece("frame","frame",mid,z,width,height,.07,.07,"Timber")
-                piece("field","field",mid,z,width-.12,height-.12,.14,.012,colors[(number+j)%4])
-                if (number+j)%2:
-                    # Woven bands and a central embroidered medallion.
-                    for k in (-1,1):
-                        piece(f"band{k}","band",mid,z+k*height*.34,width-.20,.045,.153,.008,"Ochre")
-                    piece("medallion","medallion",mid,z,width*.27,height*.44,.153,.01,"Limestone","Sphere")
-                else:
-                    # A painted landscape with a sun and a low horizon.
-                    piece("horizon","horizon",mid,z-height*.24,width-.22,height*.22,.153,.008,"Sage")
-                    piece("sun","sun",mid+width*.22,z+height*.20,height*.21,height*.21,.153,.01,"Ochre","Sphere")
+    parts=[];taken=zones(data)
+    for number,space in enumerate(s for s in S["spaces"](data) if painted(s)):
+        ground,crease,motif,band=CLOTHS[number%len(CLOTHS)]
+        floor,ceiling=space["floor"],space["ceiling"]
+        for axis,sign,plane,lo,hi in wall_runs(data,space):
+            intervals=[(lo,hi)]
+            for other_axis,other_sign,other_plane,a,b,z0,z1 in taken.get(space["key"],()):
+                if other_axis==axis and other_sign==sign and abs(other_plane-plane)<.15:
+                    intervals=clear(intervals,a,b)
+            def piece(feature,u,z,width,tall,layer,tone,shape="Cube",turned=False):
+                depth=.006
+                center=[0.,0.,z];size=[0.,0.,tall]
+                center[axis]=plane+sign*(OFFSET+layer*depth*.6+depth/2);size[axis]=depth
+                center[1-axis]=u;size[1-axis]=width
+                # A quarter turn about the wall's normal makes a square a diamond.
+                rotation=[0,0,0] if not turned else [0,0,45] if axis==0 else [45,0,0]
+                parts.append({"name":f"Hanging_{number}_{len(parts)}","room":space["key"],"axis":axis,
+                    "sign":sign,"plane":plane,"feature":feature,"center":center,"size":size,
+                    "tone":tone,"shape":shape,"rotation":rotation,"collision":False})
+            for a,b in intervals:
+                if a>=b:continue
+                middle=(a+b)/2;width=b-a
+                piece("cloth",middle,floor+1.64,width,1.06,0,ground)
+                spans=max(1,round(width/HOOKS))
+                for i in range(spans):
+                    u=a+width*(i+.5)/spans
+                    piece("sag",u,floor+2.17,width/spans*.82,.11,1,"PlasterCream","Sphere")
+                    piece("fold",u,floor+1.6,.035,.98,1,crease)
+                for i in range(spans+1):
+                    u=min(b-.02,max(a+.02,a+width*i/spans))
+                    piece("hook",u,floor+2.2,.035,.07,3,"Iron")
+                repeats=max(1,int(width/MOTIF))
+                for row,height in enumerate((1.44,1.84)):
+                    for i in range(repeats-row):
+                        u=a+width*(i+.5+row*.5)/repeats
+                        piece("motif",u,floor+height,.14,.14,2,motif,turned=True)
+                piece("rod",middle,floor+2.23,width,.03,2,"Timber")
+                piece("border",middle,floor+1.17,width,.035,2,motif)
+                piece("fringe",middle,floor+1.085,width,.045,2,"Ochre")
+                if ceiling-floor>=2.9:
+                    top=ceiling-.55
+                    piece("frieze",middle,top,width,.26,0,band)
+                    for edge in (-.15,.15):
+                        piece("frieze-rule",middle,top+edge,width,.035,1,"PlasterCream")
+                    count=max(1,int(width/ROUNDELS))
+                    for i in range(count):
+                        u=a+width*(i+.5)/count
+                        piece("frieze-roundel",u,top,.2,.2,1,"PlasterCream","Sphere")
+                        piece("frieze-arms",u,top,.11,.11,3,"Terracotta" if i%2 else "Azzurrite",turned=True)
     return parts

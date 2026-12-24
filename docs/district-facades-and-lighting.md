@@ -12,7 +12,7 @@ Original seamless plaster maps are generated locally. The source and lighting ha
 
 ## Lighting
 
-The native scene uses a softer warm sun, neutral sky fill, lighter atmospheric haze and restrained exposure and contrast. Covered spaces adapt gradually. Local lanterns use warm colors and limited attenuation radii. The indoor console variables in MaskyrPracticeView remain available for tuning during capture.
+The native scene uses a softer warm sun, neutral sky fill, lighter atmospheric haze and restrained exposure and contrast. Covered spaces adapt gradually. The indoor console variables in MaskyrPracticeView remain available for tuning during capture. Local lights are described in "Period lighting and Florentine interiors" below, which replaces the lantern and floorboard notes of earlier revisions.
 
 ## Plaza lighting and interior stair revision
 
@@ -310,3 +310,39 @@ ornament is collision-free, while the balcony slab supports the traveller.
 Run the focused presentation checkpoint and managed build checkpoint to verify
 the canonical layout, window state and light conversion. The native package
 must be rebuilt to observe the new geometry and light colors. See issue #261.
+
+## Period lighting and Florentine interiors
+
+Every local light has a visible source. Facade windows of inhabited floors are
+repeated inside with a stone surround, an oiled-linen frame and shutters, and
+let daylight in; shops are also lit by their open door. Flames are oil lamps,
+candle crowns, hearth fire, table candles, devotional lamps and street
+tabernacles. Glass globes, ceiling chain lamps and lamp posts are gone.
+
+| Planner | Draws |
+|---|---|
+| `scripts/district-spaces.py` | the enclosed rooms the others work on |
+| `scripts/district-daylight.py` | inside windows and daylight sources |
+| `scripts/district-flames.py` | flame fittings and their lights |
+| `scripts/district-ceilings.py` | joists and terracotta tiles |
+| `scripts/district-floorboards.py` | herringbone terracotta floors |
+| `scripts/district-room-ornaments.py` | painted hangings and friezes |
+
+`scripts/district-lighting.py` holds the presets in lumens and
+`scripts/district-light-meter.py` estimates what each room receives. Change a
+preset there and run
+
+```text
+python3 scripts/test-district-period-lighting.py
+python3 scripts/test-district-florentine-interiors.py
+MASKYR_EXPORTED_DISTRICT=<exported district.json> python3 scripts/test-dress-vertical-run.py
+```
+
+The last one also runs the launcher's PowerShell gates when `pwsh` is
+installed. Export the game district with `dotnet run --project
+src/tools/MatchHarness -c Release -- --vertical-layout-v3 <path>`.
+
+After `.\scripts\start-maskyr.ps1 -RebuildGraphics`, check in Unreal: rooms by
+the windows and deep inside, the noble house, a shop, the model house, the
+shrines in shade, exposure when entering and leaving, and frame time. Search
+the editor log for `Light draw distance unavailable`. See ADR 0141.

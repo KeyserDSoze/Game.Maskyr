@@ -4,11 +4,8 @@ Everything follows the authored palazzo geometry. These parts are visual only;
 walls, openings, furniture collision and access belong to the district rules.
 """
 import math
-from pathlib import Path
-import runpy
 
-lanterns=runpy.run_path(str(Path(__file__).with_name("renaissance-lanterns.py")))["dress"]
-VERSION=1
+VERSION=2
 WALL=.2
 
 def plan(data):
@@ -66,6 +63,15 @@ def plan(data):
             center=[(l+r)/2,at,(bottom+top)/2] if along_x else [at,(l+r)/2,(bottom+top)/2]
             size=[r-l,thick,top-bottom] if along_x else [thick,r-l,top-bottom]
             add(f"{face}_{tag}_{n}",feature,center,size,tone,shape)
+
+    def iron_lantern(tag,x,z,h):
+        """A wrought-iron cage with its candle, unlit by day."""
+        for n,(dx,dz) in enumerate(((-1,-1),(-1,1),(1,-1),(1,1))):
+            add(f"{tag}_bar{n}","wall-lantern",[x+dx*.11,z+dz*.11,h],[.022,.022,.4],"Iron")
+        for n,offset in enumerate((-.21,.21)):
+            add(f"{tag}_rim{n}","wall-lantern",[x,z,h+offset],[.26,.26,.035],"Iron","Cylinder")
+        add(f"{tag}_candle","wall-lantern",[x,z,h-.1],[.045,.045,.18],"PlasterCream","Cylinder")
+        add(f"{tag}_cap","wall-lantern",[x,z,h+.3],[.32,.32,.16],"Iron","Cone")
 
     # Rusticated ground storey, painted noble floor, stone courses and corners.
     for face,(plane,sign,lo,hi,along_x,_) in faces.items():
@@ -165,8 +171,12 @@ def plan(data):
         skin("front",f"portalCap{side}","portal",x-.29,x+.29,2.93,3.12,.06,.36,"Limestone",holes=False)
         lantern=door_x+side*(door_half+.85)
         skin("front",f"doorArm{side}","portal",lantern-.03,lantern+.03,2.62,2.68,.1,.34,"Iron",holes=False)
-        add(f"doorLantern{side}","wall-lantern",[lantern,z0-.42,2.42],[.24,.24,.34],"LanternGlass","Sphere")
-        add(f"doorLanternCap{side}","portal",[lantern,z0-.42,2.66],[.32,.32,.14],"Iron","Cone")
+        iron_lantern(f"doorLantern{side}",lantern,z0-.42,2.42)
+    # Corner lanterns, the mark of a great family's house, like those of Palazzo Strozzi.
+    for side,x in ((-1,x0+.17),(1,x1-.17)):
+        skin("front",f"cornerArm{side}","wall-lantern",x-.03,x+.03,2.95,3.01,0,.38,"Iron",holes=False)
+        skin("front",f"cornerPlate{side}","wall-lantern",x-.08,x+.08,2.72,3.12,0,.14,"Iron",holes=False)
+        iron_lantern(f"cornerLantern{side}",x,z0-.36,2.72)
     for j in range(11):
         t=math.pi*(j+.5)/11
         x=door_x+(door_half+.22)*math.cos(t);h=door_height+.02+.24*math.sin(t)
@@ -212,9 +222,6 @@ def plan(data):
                 x+=step_x;col+=1
             z+=step_z;row+=1
 
-    inner=(x0+WALL,x1-WALL,z0+WALL,z1-WALL)
-    floor_grid("cotto","floor",.002,.62,.62,("Terracotta","PiazzaWarm"),[],inner)
-    floor_grid("plank","floor",upper+.002,2.4,.26,("FloorOak","FloorOakLight","FloorOakDark"),[tuple(lower)],inner)
     floor_grid("terrace","terrace",roof+.002,.7,.7,("PiazzaWarm","PiazzaShade"),[tuple(shaft)],
         (x0+WALL,x1-WALL,eave_back,z1-WALL))
 
@@ -351,6 +358,7 @@ def plan(data):
                 piece("ledger",long*.12,0,sh,.46,.34,.05,"PlasterCream")
                 piece("ink",long*.34,.1,sh,.09,.09,.12,"Iron","Cylinder")
                 piece("candle",-long*.05,-.2,sh,.05,.05,.24,"PlasterCream","Cylinder")
+                piece("candleFlame",-long*.05,-.2,sh+.24,.035,.035,.08,"Flame","Cone")
             else:
                 for i in range(3):piece(f"loaf{i}",i*.3-.12,(i%2)*.16-.08,sh,.24,.16,.13,"Ochre","Sphere")
                 piece("board",long*.3,0,sh,.34,.26,.03,"Sandstone")
@@ -367,7 +375,7 @@ def plan(data):
                 piece(f"stem{i}",u,0,sh,.07,.07,.42,"Ochre","Cylinder")
                 for k in (-1,0,1):
                     piece(f"wax{i}{k}",u+k*.13,0,sh+.4,.04,.04,.16,"PlasterCream","Cylinder")
-                    piece(f"flame{i}{k}",u+k*.13,0,sh+.56,.05,.05,.08,"LanternGlass","Sphere")
+                    piece(f"flame{i}{k}",u+k*.13,0,sh+.56,.035,.035,.08,"Flame","Cone")
             piece("fruit",0,0,sh,.42,.34,.14,"Sage","Sphere")
         elif kind in ("hearth","fireplace"):
             tall=kind=="fireplace"
@@ -377,7 +385,7 @@ def plan(data):
             piece("hood",0,0,sh*.55+.14 if tall else sh*.62+.14,long*.78,short*.85,sh-(sh*.55+.14 if tall else sh*.62+.14),
                 "Limestone" if tall else "PlasterCream")
             for i in range(4):
-                piece(f"ember{i}",(i-1.5)*long*.11,wall*(short/2-.09),.1,.14,.12,.12+.05*(i%2),"LanternGlass","Sphere")
+                piece(f"ember{i}",(i-1.5)*long*.11,wall*(short/2-.09),.1,.14,.12,.14+.08*(i%2),"Flame","Cone")
             piece("pot" if not tall else "crest",0,wall*(short/2-.09),sh*.28 if not tall else sh*.75,.3,.14,.3,
                 "Iron" if not tall else "Ochre","Sphere")
         elif kind=="shelves":
@@ -451,15 +459,6 @@ def plan(data):
         box(tag+"Field","rug",x-sx/2+.18,x+sx/2-.18,z-sz/2+.18,z+sz/2-.18,h+.022,h+.027,"Ochre")
         box(tag+"Heart","rug",x-sx/2+.3,x+sx/2-.3,z-sz/2+.3,z+sz/2-.3,h+.027,h+.031,tone)
 
-    # Lamps hang from the ceilings above head height.
-    for tag,x,z,floor in (("hall",door_x,21.4,0),("kitchen",-13.0,22.2,0),("guard",-4.8,21.6,0),
-            ("store",-12.9,25.3,0),("great",-8.9,22.0,upper),("stair",-8.9,25.7,upper),
-            ("chamber",-4.8,22.0,upper),("study",-13.1,20.4,upper)):
-        top=ceilings[floor]
-        add(f"{tag}Chain","lamp",[x,z,top-.2],[.03,.03,.4],"Iron","Cylinder")
-        add(f"{tag}Ring","lamp",[x,z,top-.42],[.62,.62,.05],"Iron","Cylinder")
-        add(f"{tag}Light","interior-light",[x,z,top-.55],[.3,.3,.3],"LanternGlass","Sphere")
-
     # Balconies: stone brackets and a balustrade open where the climbing route arrives.
     for b in house["balconies"]:
         nx,nz=b["normal"];(ax,az),(bx,bz)=b["min"],b["max"];floor=b["floor"]
@@ -516,4 +515,4 @@ def plan(data):
             box(f"pergolaRafter{n}","pergola",x-.05,x+.05,az-.3,bz+.3,top+.12,top+.2,"Timber")
             add(f"vine{n}","pergola",[x+.2,az+.5+(n%3)*.7,top+.22],[.7,.9,.16],"Sage","Sphere")
             x+=.73;n+=1
-    return [q for p in parts for q in (lanterns([p]) if p["feature"] in ("interior-light","wall-lantern") else [p])]
+    return parts

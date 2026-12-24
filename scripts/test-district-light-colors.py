@@ -11,15 +11,15 @@ class Color:
 
 class LightColors(unittest.TestCase):
     def test_every_lantern_uses_amber_in_unreal(self):
-        for feature in ("street-light","interior-light","loft-light"):
+        for feature in ("tabernacle","lamp","lumiera","hearth","candle","devotion"):
             rgb=lighting["lantern"](feature)["color"]
             color=lighting["unreal_color"](Color,rgb)
             self.assertEqual((color.r,color.g,color.b,color.a),(*rgb,255))
             self.assertGreater(color.r,color.b)
 
-    def test_native_generator_uses_the_same_conversion_for_all_point_lights(self):
+    def test_native_generator_uses_the_same_conversion_for_all_lights(self):
         source=(Path(__file__).resolve().parents[1]/"src/unreal/Editor/dress_vertical.py").read_text()
-        self.assertEqual(source.count('lighting["unreal_color"](unreal.Color,preset["color"])'),3)
+        self.assertEqual(source.count('lighting["unreal_color"](unreal.Color,preset["color"])'),1)
         self.assertNotIn('unreal.Color(*preset["color"]',source)
 
 if __name__=="__main__":

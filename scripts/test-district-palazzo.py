@@ -44,7 +44,15 @@ class PalazzoTests(unittest.TestCase):
         for stair in ("grand","narrow"):
             self.assertEqual(len(self.feature(stair+"-tread")),18)
             self.assertTrue(self.feature(stair+"-baluster") and self.feature(stair+"-handrail"))
-        self.assertGreaterEqual(len(self.feature("interior-light")),8)
+        self.assertGreaterEqual(len([p for p in self.parts if p["tone"]=="Flame"]),8)
+
+    def test_iron_lanterns_hang_at_both_front_corners_above_head_height(self):
+        (x0,z0),(x1,_)=HOUSE["min"],HOUSE["max"]
+        lanterns=[p for p in self.feature("wall-lantern") if "cornerLantern" in p["name"]]
+        for corner in (x0,x1):
+            near=[p for p in lanterns if abs(p["center"][0]-corner)<.45 and p["center"][1]<z0]
+            self.assertGreaterEqual(len(near),8,corner)
+            self.assertGreater(min(BOUNDS(p)[0][2] for p in near),2.3)
 
     def test_every_window_stays_open(self):
         for w in WINDOWS:

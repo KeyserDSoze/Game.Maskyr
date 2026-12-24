@@ -1,6 +1,5 @@
-"""Check supported ground-floor coffer and frieze placement."""
+"""Check supported ground-floor frieze placement."""
 import json
-import math
 from pathlib import Path
 import runpy
 import unittest
@@ -20,7 +19,7 @@ class GroundInteriorTests(unittest.TestCase):
         self.assertLess(len(self.parts),4000)
         for i,_ in enumerate(LAYOUT["rooms"]):
             room=[p for p in self.parts if p["room"]==i]
-            self.assertTrue({"coffer-panel","coffer-rib","frieze","frieze-inlay"} <= {p["feature"] for p in room})
+            self.assertEqual({"frieze","frieze-moulding","frieze-inlay"},{p["feature"] for p in room})
             self.assertEqual({p["face"] for p in room if p["feature"]=="frieze"},
                              {"left","right","back"})
         with self.assertRaises(ValueError):self.plan({"version":2})
@@ -40,15 +39,6 @@ class GroundInteriorTests(unittest.TestCase):
                     self.assertLessEqual(abs(pos[i]-c[i])+extent[i]/2,s[i]/2+.0001,p["name"])
             self.assertFalse(p["collision"])
             self.assertGreater(min(size),0)
-
-    def test_ceiling_details_clear_existing_beams_and_lanterns(self):
-        for p in (p for p in self.parts if p["axis"]==2):
-            r=LAYOUT["rooms"][p["room"]];nx,nz=r["normal"]
-            dx=p["center"][0]-r["door"][0];dz=p["center"][1]-r["door"][1]
-            v=-dx*nx-dz*nz
-            half=(abs(nx)*p["size"][0]+abs(nz)*p["size"][1])/2
-            for beam in (2.,4.2,6.4):
-                self.assertGreaterEqual(abs(v-beam)-half,.14-.0001,p["name"])
 
     def test_native_dressing_and_evidence(self):
         editor=(ROOT/"src/unreal/Editor/dress_vertical.py").read_text()

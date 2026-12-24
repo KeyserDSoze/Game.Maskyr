@@ -27,6 +27,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 | Symptom | Cause | Rule |
 |---|---|---|
+| `-RebuildGraphics` stops at `Invalid gallery arch evidence` | The launcher demanded at least 100 arch parts; removing crossings (#269) left 64 and nothing ran the gate. | Counts that follow the layout come from the planners in `validate-district-interior-evidence.py`, never from a number in `unreal-dev.ps1`. Run `test-dress-vertical-run.py` with `MASKYR_EXPORTED_DISTRICT` after any layout or planner change; it executes the real gates. |
 | `Output already exists: dist\Maskyr-<version>-Win64` | `package-maskyr.ps1` never overwrites a package. | `start-maskyr.ps1 -BuildPackage` now generates a unique version; pass `-Version` only when you need a fixed one. |
 | Package has no Renaissance buildings (`renaissanceDecorations: 0`) | `MASKYR_RENAISSANCE_KIT` was not set, or `Resolve-Path` treated `[Standard]` in `Medieval Village MegaKit[Standard]` as a wildcard. | Build the kit path with `Join-Path` and test it with `Test-Path -LiteralPath`. Run through `start-maskyr.local.ps1`, which sets all environment variables. |
 | `Invalid Renaissance import evidence` or `Incomplete Renaissance kit evidence` | The asset counts in `scripts/package-maskyr.ps1` and `scripts/unreal-dev.ps1` no longer match `len(ASSETS)` in `scripts/renaissance-map.py`. | Change the count in all three places together (currently 30). |

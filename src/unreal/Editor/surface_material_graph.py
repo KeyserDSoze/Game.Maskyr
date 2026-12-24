@@ -1,7 +1,8 @@
 """Shared editor graph for tileable color, direct-X normal and roughness textures."""
 import unreal
 
-def ensure_surface_materials(files,kinds,prefix,folder="/Game/Generated/Materials"):
+def ensure_surface_materials(files,kinds,prefix,folder="/Game/Generated/Materials",period=None):
+    """With a period in centimetres the maps follow world X/Y instead of each mesh's UVs."""
     assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
     tools=unreal.AssetToolsHelpers.get_asset_tools()
     edit=unreal.MaterialEditingLibrary
@@ -42,9 +43,18 @@ def ensure_surface_materials(files,kinds,prefix,folder="/Game/Generated/Material
         rough=param(unreal.MaterialExpressionScalarParameter,"Roughness",.9,200)
         metal=param(unreal.MaterialExpressionScalarParameter,"Metallic",0.,400)
         tile=param(unreal.MaterialExpressionScalarParameter,"Tile",2.,600)
-        uv=node(unreal.MaterialExpressionTextureCoordinate,-850,800)
-        scale=node(unreal.MaterialExpressionMultiply,-600,700)
-        connect(uv,"",scale,"A");connect(tile,"",scale,"B")
+        if period:
+            world=node(unreal.MaterialExpressionWorldPosition,-1050,800)
+            plane=node(unreal.MaterialExpressionComponentMask,-850,800)
+            for channel in ("r","g","b","a"):plane.set_editor_property(channel,channel in ("r","g"))
+            connect(world,"",plane,"")
+            size=param(unreal.MaterialExpressionScalarParameter,"Period",float(period),950)
+            scale=node(unreal.MaterialExpressionDivide,-600,800)
+            connect(plane,"",scale,"A");connect(size,"",scale,"B")
+        else:
+            uv=node(unreal.MaterialExpressionTextureCoordinate,-850,800)
+            scale=node(unreal.MaterialExpressionMultiply,-600,700)
+            connect(uv,"",scale,"A");connect(tile,"",scale,"B")
         def texture(channel,y,sampler):
             n=node(unreal.MaterialExpressionTextureSample,-350,y)
             n.set_editor_property("texture",unreal.load_asset(folder+"/T_"+prefix+kind+channel))

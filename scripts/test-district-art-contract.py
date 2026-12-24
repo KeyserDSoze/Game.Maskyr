@@ -40,7 +40,7 @@ class ContractTests(unittest.TestCase):
         self.assertIn('"districtMeshSources":mesh_evidence["sources"]',dress)
         self.assertIn('validate(directory,root)',importer)
         self.assertIn('$e.districtMeshAssets -ne 8',dev)
-        self.assertIn('$e.streetLights -ne 4',dev)
+        self.assertIn('$e.cityFeatures.tabernacles -lt 4',dev)
         self.assertIn('export-district-meshes.py',dev)
 
     def test_sun_connected_to_atmosphere_and_single_capture(self):
@@ -60,13 +60,13 @@ class ContractTests(unittest.TestCase):
     def test_lantern_units_and_shopfront_revision_are_wired_to_native_evidence(self):
         dress=read("src/unreal/Editor/dress_vertical.py")
         dev=read("scripts/unreal-dev.ps1")
-        self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),3)
+        self.assertEqual(dress.count('component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)'),1)
         facade=runpy.run_path(str(ROOT/"scripts/district-facades.py"))
         self.assertIn(f"$e.facadeRevision -ne {facade['VERSION']}",dev)
         self.assertIn('"shopfronts":',dress)
         lighting=runpy.run_path(str(ROOT/"scripts/district-lighting.py"))
         self.assertIn(f"$e.lightingRevision -ne {lighting['VERSION']}",dev)
-        self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),2)
+        self.assertEqual(dress.count('component.set_editor_property("use_inverse_squared_falloff",True)'),1)
         self.assertIn('"lightingSourceSha256"',dress)
 
     def test_graphics_rebuild_clears_only_generated_art_and_regenerates_a_new_package(self):

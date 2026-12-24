@@ -1,7 +1,7 @@
-"""Supported Renaissance ceiling coffers and wall friezes for ground rooms."""
+"""Supported Renaissance wall friezes for ground rooms; the ceilings are timber joists."""
 import math
 
-VERSION=1
+VERSION=2
 MAX_PARTS=4000
 
 def plan(data):
@@ -65,21 +65,4 @@ def plan(data):
                         wall("frieze-moulding",mid,z,right-left,.035,.019,.035,"Limestone")
                     wall("frieze-inlay",mid,ce-.64,.13,.13,.021,.035,"Sandstone",True)
 
-        # The existing transverse beams sit at v=2, 4.2 and 6.4.
-        # Leave gaps around them and the hanging lantern.
-        us=(-w+.30,-w/3,w/3,w-.30)
-        vs=((.80,1.80),(2.20,4.00),(4.40,6.20),(6.60,8.20))
-        for support,(c,s) in enumerate(boxes):
-            if abs(c[2]-s[2]/2-ce)>.025:continue
-            for u0,u1 in zip(us,us[1:]):
-                for v0,v1 in vs:
-                    a=max(u0,c[0]-s[0]/2+.12);b=min(u1,c[0]+s[0]/2-.12)
-                    e=max(v0,c[1]-s[1]/2+.12);f=min(v1,c[1]+s[1]/2-.12)
-                    if b-a<.65 or f-e<.65:continue
-                    emit(support,2,-1,"ceiling","coffer-panel",(a+b)/2,(e+f)/2,ce-.012,
-                         b-a-.10,f-e-.10,.024,"PlasterCream")
-                    for u in (a+.04,b-.04):
-                        emit(support,2,-1,"ceiling","coffer-rib",u,(e+f)/2,ce-.05,.08,f-e,.10,"Timber")
-                    for v in (e+.04,f-.04):
-                        emit(support,2,-1,"ceiling","coffer-rib",(a+b)/2,v,ce-.05,b-a-.16,.08,.10,"Timber")
     return parts

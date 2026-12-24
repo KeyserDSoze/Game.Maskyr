@@ -60,6 +60,7 @@ jobs:
           python3 scripts/test-district-meshes.py
           python3 scripts/test-district-mesh-import.py
           python3 scripts/test-renaissance-map.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-room-ornaments.py
           node --test scripts/test-solo-snapshot-contract.mjs
           python3 scripts/test-district-batches.py
           python3 scripts/test-district-facades.py
@@ -71,7 +72,9 @@ jobs:
           python3 scripts/test-district-lighting.py
           python3 scripts/test-district-light-colors.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-residential-details.py
-          python3 scripts/test-renaissance-lanterns.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-period-lighting.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-district-florentine-interiors.py
+          MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-dress-vertical-run.py
           python3 scripts/test-contextual-hud.py
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-native-spatial-bounds.cpp -o "${RUNNER_TEMP}/maskyr-spatial-bounds"
           "${RUNNER_TEMP}/maskyr-spatial-bounds"

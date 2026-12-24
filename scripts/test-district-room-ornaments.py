@@ -1,32 +1,36 @@
-"""Check large wall ornaments across the inhabited district."""
+"""Check the painted hangings of the district's living rooms."""
 import json
+import os
 from pathlib import Path
 import runpy
 import unittest
 
 ROOT=Path(__file__).resolve().parents[1]
-DATA=json.loads((ROOT/"scripts/fixtures/district-v3.json").read_text())
+LAYOUT=Path(os.environ.get("MASKYR_EXPORTED_DISTRICT") or ROOT/"scripts/fixtures/district-v3.json")
+DATA=json.loads(LAYOUT.read_text(encoding="utf-8-sig"))
 PLAN=runpy.run_path(str(ROOT/"scripts/district-room-ornaments.py"))["plan"]
 
 class RoomOrnaments(unittest.TestCase):
-    def test_every_interior_has_a_large_wall_ornament(self):
+    def test_every_living_room_is_painted(self):
         parts=PLAN(DATA)
-        rooms={p["room"] for p in parts if p["feature"]=="field"}
-        expected={f"shop-{r['block']}" for r in DATA["rooms"]}
-        expected.update(f"loft-{r['surface']}" for r in DATA["lofts"])
+        rooms={p["room"] for p in parts if p["feature"]=="cloth"}
+        expected={f"loft-{r['surface']}" for r in DATA["lofts"]}
         expected.update(f"storey-{r['surface']}" for r in DATA["storeys"])
         # The palazzo hangs its own tapestries; only the second residence is left.
-        expected.update(f"palace-2-{floor}" for floor in (0,1))
+        expected.update(f"house-{floor}" for floor in (0,1))
         self.assertEqual(expected,rooms)
 
-    def test_parts_are_shallow_supported_and_do_not_collide(self):
+    def test_paint_is_flat_unique_and_does_not_collide(self):
         parts=PLAN(DATA)
+        self.assertEqual(parts,PLAN(DATA))
         self.assertEqual(len(parts),len({p["name"] for p in parts}))
-        self.assertLess(len(parts),10000)
+        # Paint replaces the floor boards and coffers that took about as many instances.
+        self.assertLess(len(parts),30000)
         for p in parts:
             self.assertFalse(p["collision"])
             self.assertGreater(min(p["size"]),0)
-            self.assertLessEqual(p["size"][p["axis"]],.16)
-            self.assertIn(p["support"],range(len(DATA["boxes"])))
+            self.assertLessEqual(p["size"][p["axis"]],.01)
+            reach=(p["center"][p["axis"]]-p["plane"])*p["sign"]
+            self.assertTrue(.06<reach<.1,p["name"])
 
 if __name__=="__main__":unittest.main()

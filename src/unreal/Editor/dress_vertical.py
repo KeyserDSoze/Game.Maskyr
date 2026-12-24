@@ -15,7 +15,6 @@ batch_planner=runpy.run_path(str(batch_source))
 tones=dict(runpy.run_path(str(root/"scripts/district-dressing.py"))["TONES"])
 tones.update({"WindowRecess":(.035,.029,.023),"WindowGlass":(.045,.034,.024),"ShutterGreen":(.12,.22,.13),"ShutterBrown":(.15,.075,.035)})
 tones.update({"WindowDaylight":(.62,.55,.42)})
-tones.update({"FloorOak":(.38,.24,.14),"FloorOakLight":(.44,.29,.17),"FloorOakDark":(.32,.19,.10)})
 floorboard_source=root/"scripts/district-floorboards.py"
 floorboards=runpy.run_path(str(floorboard_source))
 street_source=root/"scripts/district-street-paving.py"
@@ -55,6 +54,14 @@ lighting_source=root/"scripts/district-lighting.py"
 lighting=runpy.run_path(str(lighting_source))
 plaster_source=root/"scripts/facade-surfaces.py"
 plaster=runpy.run_path(str(plaster_source))
+daylight_source=root/"scripts/district-daylight.py"
+daylight=runpy.run_path(str(daylight_source))
+flame_source=root/"scripts/district-flames.py"
+flames=runpy.run_path(str(flame_source))
+ceiling_source=root/"scripts/district-ceilings.py"
+ceilings=runpy.run_path(str(ceiling_source))
+interior_surface_source=root/"scripts/interior-surfaces.py"
+interior_surfaces=runpy.run_path(str(interior_surface_source))
 water_source=root/"scripts/fountain-water.py"
 water=runpy.run_path(str(water_source))
 water_graph=runpy.run_path(str(Path(__file__).with_name("fountain_water_material.py")))
@@ -79,9 +86,11 @@ shop_parts=shops["plan"](data)
 rail_parts=rails["plan"](data)
 ornament_parts=ornaments["plan"](data)
 enclosure_parts=enclosures["plan"](data)
-upper_parts=upper["plan"](data)+upper["fixtures"](data)
+upper_parts=upper["plan"](data)
 ground_parts=ground["plan"](data)
-upper_lamps=upper["lanterns"](data)
+daylight_parts=daylight["plan"](data)
+flame_parts=flames["plan"](data)["parts"]
+ceiling_parts=ceilings["plan"](data)
 gallery_parts=gallery["plan"](data)
 classical_parts=classical["plan"](data)
 residential_parts=residential["plan"](data)
@@ -123,10 +132,16 @@ with tempfile.TemporaryDirectory() as work:
     plaster_inputs=plaster["prepare"](Path(work))
     district_materials.update(graph["ensure_surface_materials"](
         {"T_Facade1_"+key:file for key,file in plaster_inputs.items()},("Plaster",),"Facade1_",district_folder))
+    # Herringbone bricks follow world position, so slabs of any size line up.
+    interior_inputs=interior_surfaces["prepare"](Path(work))
+    cotto_material=graph["ensure_surface_materials"](
+        {"T_Interior1_"+key:file for key,file in interior_inputs.items()},("Cotto",),"Interior1_",
+        district_folder,period=interior_surfaces["PERIOD_CM"])["Cotto"]
     water_material=water_graph["ensure"](water["prepare"](Path(work)))
     lantern_material=lantern_graph["ensure"]()
     # Daylight seen through leaded glass: far paler than a flame.
     daylight_material=lantern_graph["ensure"]("M_WindowDaylight1",(.95,.82,.60),1.4)
+    flame_material=lantern_graph["ensure"]("M_Flame1",(1.,.46,.11),7.)
 district_materials["Timber"]=families["Timber"]
 meshes={
     "Cube":unreal.load_asset("/Engine/BasicShapes/Cube.Cube"),
@@ -182,11 +197,15 @@ for name,color in tones.items():
     if not m:
         m=tools.create_asset("MI_Dress_"+name,"/Game/Generated/Materials",unreal.MaterialInstanceConstant,unreal.MaterialInstanceConstantFactoryNew())
     if not m:raise RuntimeError("Missing dressing material")
-    family="Timber" if name=="Timber" or name.startswith("FloorOak") else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
+    family="Timber" if name=="Timber" else "Textile" if name in ("Ochre","Sage","Terracotta") else "Limestone"
     if name=="LanternGlass":
         parent=lantern_material
     elif name=="WindowDaylight":
         parent=daylight_material
+    elif name=="Flame":
+        parent=flame_material
+    elif name=="Cotto":
+        parent=cotto_material
     elif name=="Water":
         parent=water_material
     elif name.startswith("Plaster"):
@@ -202,7 +221,7 @@ for name,color in tones.items():
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if name=="LanternGlass":
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
-    if name not in ("Iron","Water","LanternGlass","WindowDaylight"):
+    if name not in ("Iron","Water","LanternGlass","WindowDaylight","Flame"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     materials[name]=m
@@ -303,7 +322,7 @@ def instance(tone,size,floor):
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
     if tone=="LanternGlass":
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"GlowStrength",.24)
-    if tone not in ("Iron","Water","LanternGlass","WindowDaylight"):
+    if tone not in ("Iron","Water","LanternGlass","WindowDaylight","Flame"):
         unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Metallic",0.)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Piazza material save failed")
     instances[key]=m;return m
@@ -322,74 +341,45 @@ def roof_instance(tint,size):
     unreal.MaterialEditingLibrary.set_material_instance_scalar_parameter_value(m,"Roughness",.8)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Roof material save failed")
     roof_instances[key]=m;return m
-# Warm point lights inside every room and house; the sun cannot reach under the upper storeys.
-interior_lights=0
-light_parts=parts+[{"feature":"loft-light","center":[p["center"][0],p["center"][1],p["center"][2]-.43],"size":[.24,.24,.25]}
-                   for p in upper_lamps]+palazzo_parts
-for p in light_parts:
-    if p.get("feature") not in ("interior-light","loft-light"):continue
+# Every local light has a visible source: a window, an open door or a flame.
+street=[{"feature":"tabernacle","position":p["center"]} for p in parts if p.get("feature")=="street-light"]
+interior_lights=window_lights=street_lights=0
+for index,p in enumerate(lighting["scene_lights"](data,street)):
     preset=lighting["lantern"](p["feature"])
-    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in lighting["source_position"](p))))
-    if not light:raise RuntimeError("Interior light spawn failed")
-    light.set_actor_label("Maskyr_City_Light_%02d"%interior_lights)
+    rect="width" in preset
+    rotation=unreal.Rotator(roll=0.,pitch=p["pitch"],yaw=p["yaw"]) if rect else unreal.Rotator(roll=0.,pitch=0.,yaw=0.)
+    light=actors.spawn_actor_from_class(unreal.RectLight if rect else unreal.PointLight,
+        unreal.Vector(*(v*100 for v in p["position"])),rotation)
+    if not light:raise RuntimeError("Local light spawn failed: "+p["feature"])
+    label="WindowLight" if rect else "StreetLight" if p["feature"]=="tabernacle" else "Light"
+    light.set_actor_label("Maskyr_City_%s_%03d"%(label,index))
     light.set_actor_enable_collision(False)
-    component=light.get_component_by_class(unreal.PointLightComponent)
+    component=light.get_component_by_class(unreal.RectLightComponent if rect else unreal.PointLightComponent)
     component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
+    if preset["units"]!="Lumens":raise RuntimeError("Unsupported light units")
     component.set_editor_property("use_temperature",False)
-    component.set_editor_property("use_inverse_squared_falloff",True)
     component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
-    component.set_editor_property("intensity",preset["intensity"])
+    component.set_editor_property("intensity",preset["intensity"]*p.get("weight",1.))
     component.set_editor_property("attenuation_radius",preset["radius"])
+    if rect:
+        component.set_editor_property("source_width",preset["width"]*100)
+        component.set_editor_property("source_height",preset["height"]*100)
+        component.set_editor_property("barn_door_angle",preset["barn"])
+    else:
+        component.set_editor_property("use_inverse_squared_falloff",True)
     component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
     actual=component.get_editor_property("light_color")
-    if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Lantern color mismatch")
+    if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Light color mismatch")
     component.set_editor_property("cast_shadows",preset["shadows"])
-    interior_lights+=1
-# Daylight enters through every window, whether its shutter is open or closed.
-window_lights=0
-for p in lighting["window_lights"](data):
-    preset=lighting["lantern"](p["feature"])
-    light=actors.spawn_actor_from_class(unreal.RectLight,unreal.Vector(*(v*100 for v in p["position"])),
-        unreal.Rotator(roll=0.,pitch=p["pitch"],yaw=p["yaw"]))
-    if not light:raise RuntimeError("Window light spawn failed")
-    light.set_actor_label("Maskyr_City_WindowLight_%02d"%window_lights)
-    light.set_actor_enable_collision(False)
-    component=light.get_component_by_class(unreal.RectLightComponent)
-    component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    if preset["units"]!="Lumens":raise RuntimeError("Unsupported window light units")
-    component.set_editor_property("use_temperature",False)
-    component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
-    component.set_editor_property("intensity",preset["intensity"])
-    component.set_editor_property("attenuation_radius",preset["radius"])
-    component.set_editor_property("source_width",preset["width"]*100)
-    component.set_editor_property("source_height",preset["height"]*100)
-    component.set_editor_property("barn_door_angle",preset["barn"])
-    component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
-    component.set_editor_property("cast_shadows",preset["shadows"])
-    window_lights+=1
-# Street lanterns use a bounded shadowed fill, while wall glass is emissive only.
-street_lights=0
-for p in parts:
-    if p.get("feature")!="street-light":continue
-    preset=lighting["lantern"]("street-light")
-    light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in lighting["source_position"](p))))
-    if not light:raise RuntimeError("Street light spawn failed")
-    light.set_actor_label("Maskyr_City_StreetLight_%02d"%street_lights)
-    light.set_actor_enable_collision(False)
-    component=light.get_component_by_class(unreal.PointLightComponent)
-    component.set_mobility(unreal.ComponentMobility.MOVABLE)
-    if preset["units"]!="Lumens":raise RuntimeError("Unsupported lantern units")
-    component.set_editor_property("use_temperature",False)
-    component.set_editor_property("use_inverse_squared_falloff",True)
-    component.set_editor_property("intensity_units",unreal.LightUnits.LUMENS)
-    component.set_editor_property("intensity",preset["intensity"])
-    component.set_editor_property("attenuation_radius",preset["radius"])
-    component.set_editor_property("light_color",lighting["unreal_color"](unreal.Color,preset["color"]))
-    actual=component.get_editor_property("light_color")
-    if (actual.r,actual.g,actual.b)!=tuple(preset["color"]):raise RuntimeError("Lantern color mismatch")
-    component.set_editor_property("cast_shadows",preset["shadows"])
-    street_lights+=1
+    # Distant rooms fade their lights out to bound the cost of many sources.
+    try:
+        component.set_editor_property("max_draw_distance",float(lighting["DRAW_DISTANCE"]))
+        component.set_editor_property("max_distance_fade_range",float(lighting["FADE_RANGE"]))
+    except Exception as error:
+        unreal.log_warning("Light draw distance unavailable: %s"%error)
+    if rect:window_lights+=1
+    elif p["feature"]=="tabernacle":street_lights+=1
+    else:interior_lights+=1
 # One hierarchical instance component per material keeps the facade detail affordable.
 facade_groups={}
 for p in facade_plan["parts"]:
@@ -428,7 +418,7 @@ for tone,group in sorted(street_groups.items()):
     batch.configure(meshes["Cube"],instance(tone,(2,2,.008),True),transforms,False)
     if batch.get_actor_enable_collision():raise RuntimeError("Street paving unexpectedly collides")
 # Batch city primitives with identical mesh, material density and shadow settings.
-detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts+residential_parts+palazzo_parts)
+detail_groups=batch_planner["group"](storey_parts+interior_stair_parts+furniture_parts+shop_parts+rail_parts+ornament_parts+enclosure_parts+planter_relief_parts+classical_parts+upper_parts+ground_parts+gallery_parts+palace_parts+residential_parts+palazzo_parts+daylight_parts+flame_parts+ceiling_parts)
 for index,group in enumerate(detail_groups):
     shape,tone,tile,floor,shadow=group["key"]
     members=group["parts"]
@@ -483,13 +473,16 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "stairRailSourceSha256":hashlib.sha256(rail_source.read_bytes()).hexdigest(),"stairRailInstances":len(rail_parts),
     "planterReliefInstances":len(planter_relief_parts),
     "upperInteriorSourceSha256":hashlib.sha256(upper_source.read_bytes()).hexdigest(),
-    "upperInteriorInstances":len(upper_parts),"upperInteriorLights":len(upper_lamps),
+    "upperInteriorInstances":len(upper_parts),
+    "daylightSourceSha256":hashlib.sha256(daylight_source.read_bytes()).hexdigest(),"daylightInstances":len(daylight_parts),
+    "flameSourceSha256":hashlib.sha256(flame_source.read_bytes()).hexdigest(),"flameInstances":len(flame_parts),
+    "ceilingSourceSha256":hashlib.sha256(ceiling_source.read_bytes()).hexdigest(),"ceilingInstances":len(ceiling_parts),
+    "interiorSurfaceSourceSha256":hashlib.sha256(interior_surface_source.read_bytes()).hexdigest(),
     "groundInteriorSourceSha256":hashlib.sha256(ground_source.read_bytes()).hexdigest(),"groundInteriorInstances":len(ground_parts),
     "galleryArchSourceSha256":hashlib.sha256(gallery_source.read_bytes()).hexdigest(),
     "galleryArchInstances":len(gallery_parts),
     "palaceSourceSha256":hashlib.sha256(palace_source.read_bytes()).hexdigest(),"palaceInstances":len(palace_parts),
     "palazzoSourceSha256":hashlib.sha256(palazzo_source.read_bytes()).hexdigest(),"palazzoInstances":len(palazzo_parts),
-    "palazzoLights":sum(p["feature"]=="interior-light" for p in palazzo_parts),
     "classicalSourceSha256":hashlib.sha256(classical_source.read_bytes()).hexdigest(),"classicalInstances":len(classical_parts),
     "classicalBatches":len(detail_groups),
     "boundarySourceSha256":hashlib.sha256(boundary_source.read_bytes()).hexdigest(),
@@ -500,7 +493,6 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "facadeGripCount":facade_plan["gripCount"],
     "facadeGripCourses":sum(p["feature"]=="grip-course" for p in facade_plan["parts"]),
     "lightingSourceSha256":hashlib.sha256(lighting_source.read_bytes()).hexdigest(),
-    "lanternSourceSha256":hashlib.sha256((root/"scripts/renaissance-lanterns.py").read_bytes()).hexdigest(),
     "plasterSourceSha256":hashlib.sha256(plaster_source.read_bytes()).hexdigest(),
     "waterSourceSha256":hashlib.sha256(water_source.read_bytes()).hexdigest(),
     "districtMeshSources":mesh_evidence["sources"],"districtMeshAssets":len(district_meshes),
@@ -508,7 +500,8 @@ report.write_text(json.dumps({"version":planner["VERSION"],"layoutSha256":digest
     "residentialSourceSha256":hashlib.sha256(residential_source.read_bytes()).hexdigest(),
     "artRevision":8,"decorationActors":total_parts,"batchingDeferred":True,"nativeReview":"pending",
     "cityFeatures":{"fountainParts":sum(p["name"].startswith("Maskyr_City_Fountain") for p in parts),
-        "streetLamps":sum(p.get("feature")=="lamp-post" and "LampPost" in p["name"] for p in parts),
+        "tabernacles":sum(p.get("feature")=="street-light" for p in parts),
+        "torchHolders":sum(p["name"].startswith("Maskyr_City_TorchSocket") for p in parts),
         "arcadePillars":sum("PillarShaft" in p["name"] for p in parts),
         "marketStalls":sum("StallTable" in p["name"] for p in parts),
         "fountainStone":sum(p.get("feature")=="fountain-stone" for p in parts),

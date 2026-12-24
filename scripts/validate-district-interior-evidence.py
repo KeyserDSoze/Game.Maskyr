@@ -10,14 +10,29 @@ PLANS=(
     ("district-storeys.py","storeyInstances","storeySourceSha256"),
     ("district-interior-stairs.py","interiorStairInstances","interiorStairSourceSha256"),
     ("district-renaissance-detail.py","classicalInstances","classicalSourceSha256"),
+    ("district-daylight.py","daylightInstances","daylightSourceSha256"),
+    ("district-flames.py","flameInstances","flameSourceSha256"),
+    ("district-ceilings.py","ceilingInstances","ceilingSourceSha256"),
+    ("district-gallery-arches.py","galleryArchInstances","galleryArchSourceSha256"),
 )
+
+def lights(layout):
+    """Light counts follow the planners: openings, flames and the street shrines."""
+    piazza=runpy.run_path(str(SCRIPTS/"piazza-dressing.py"))
+    lighting=runpy.run_path(str(SCRIPTS/"district-lighting.py"))
+    planned=lighting["scene_lights"](layout)
+    windows=sum("width" in lighting["lantern"](l["feature"]) for l in planned)
+    return {"windowLights":windows,"interiorLights":len(planned)-windows,
+            "streetLights":len(piazza["tabernacle_sites"](layout))}
 
 def expected(layout):
     result={}
     for filename,count_key,hash_key in PLANS:
         source=SCRIPTS/filename
-        result[count_key]=len(runpy.run_path(str(source))["plan"](layout))
+        planned=runpy.run_path(str(source))["plan"](layout)
+        result[count_key]=len(planned["parts"] if isinstance(planned,dict) else planned)
         result[hash_key]=hashlib.sha256(source.read_bytes()).hexdigest()
+    result.update(lights(layout))
     return result
 
 def validate(layout,report):

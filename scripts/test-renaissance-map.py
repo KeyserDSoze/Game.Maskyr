@@ -56,10 +56,10 @@ class RenaissanceMapTests(unittest.TestCase):
         parts=dressing["plan"](LAYOUT)
         names={p["name"] for p in parts}
         for k,_ in enumerate(LAYOUT["rooms"]):
-            for piece in ("Floor","PanelR","PanelB","Lantern","Awning","Sign","SignEmblem0"):
+            for piece in ("Floor","PanelR","PanelB","Awning","Sign","SignEmblem0"):
                 self.assertIn(f"Maskyr_City_Room{k:02d}_{piece}",names)
-        lights=[p for p in parts if p["feature"]=="interior-light"]
-        self.assertEqual(len(lights),len(LAYOUT["rooms"])+2)
+        # Light comes from district-flames.py and the daylight openings, not from the furnishing plan.
+        self.assertFalse(any(p["feature"] in ("interior-light","loft-light") for p in parts))
         self.assertFalse(any(p["feature"] in ("route-course","route-pilaster") for p in parts))
         self.assertEqual(len([p for p in parts if p["name"].startswith("Maskyr_City_BridgeDeck_")]),len(LAYOUT["bridges"]))
 
@@ -103,12 +103,10 @@ class RenaissanceMapTests(unittest.TestCase):
         parts=dressing["plan"](LAYOUT)
         names={p["name"] for p in parts}
         for k,_ in enumerate(LAYOUT["lofts"]):
-            for piece in ("Floor0","WallW_0","Lantern0"):self.assertIn(f"Maskyr_City_Loft{k:02d}_{piece}",names)
-            self.assertTrue(any(n.startswith(f"Maskyr_City_Loft{k:02d}_Ceiling") for n in names))
+            for piece in ("Floor0","WallW_0"):self.assertIn(f"Maskyr_City_Loft{k:02d}_{piece}",names)
             self.assertGreaterEqual(sum(p["name"].startswith(f"Maskyr_City_Loft{k:02d}_F") for p in parts),6,f"furniture in loft {k}")
-        self.assertEqual(len([p for p in parts if p["feature"]=="loft-light"]),2*len(LAYOUT["lofts"]))
         for k,_ in enumerate(LAYOUT["passages"]):
-            for piece in ("Planks","RoofSlab","LowA","LowB","Lantern"):self.assertIn(f"Maskyr_City_Passage{k}_{piece}",names)
+            for piece in ("Planks","RoofSlab","LowA","LowB"):self.assertIn(f"Maskyr_City_Passage{k}_{piece}",names)
         for n,_ in enumerate(LAYOUT["towers"]):self.assertIn(f"Maskyr_City_Tower{n}_CorniceX",names)
         roofs={p["name"].split("_")[2] for p in parts if p["name"].startswith("Maskyr_City_Roof")}
         self.assertGreaterEqual(len(roofs),9)

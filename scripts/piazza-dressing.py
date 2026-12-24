@@ -6,11 +6,11 @@ import math
 import runpy
 from pathlib import Path
 stairs=runpy.run_path(str(Path(__file__).with_name("district-stair-paths.py")))
-ceiling_faces=runpy.run_path(str(Path(__file__).with_name("district-upper-interiors.py")))["ceiling_faces"]
 
 TONES=runpy.run_path(str(Path(__file__).with_name("district-dressing.py")))["TONES"]
-lanterns=runpy.run_path(str(Path(__file__).with_name("renaissance-lanterns.py")))["dress"]
-VERSION=3
+facades=runpy.run_path(str(Path(__file__).with_name("district-facades.py")))
+daylight_zones=runpy.run_path(str(Path(__file__).with_name("district-daylight.py")))["zones"]
+VERSION=4
 HALF_X,HALF_Z=17.0,19.0
 
 def _part(parts,name,center,size,tone,shape="Cube",rotation=(0,0,0),feature="piazza"):
@@ -127,19 +127,70 @@ def _arcade(parts,data):
             if b-a>6.5:continue
             _part(parts,f"Architrave_{int(row*10)}_{n}",[(a+b)/2,row,4.55],[b-a-.4,.8,.4],"Limestone",feature="arcade")
 
-def _lamps(parts):
-    for n,(x,y) in enumerate(((-15.4,-3.5),(-15.4,3.5),(15.4,-3.5),(15.4,3.5))):
-        _part(parts,f"LampBase_{n}",[x,y,.1],[.5,.5,.2],"Iron","Cylinder",feature="lamp-post")
-        _part(parts,f"LampPost_{n}",[x,y,1.9],[.12,.12,3.4],"Iron","Cylinder",feature="lamp-post")
-        _part(parts,f"LampGlobe_{n}",[x,y,3.75],[.42,.42,.42],"LanternGlass","Sphere",feature="street-light")
-        _part(parts,f"LampCap_{n}",[x,y,4.12],[.55,.55,.3],"RoofTile","Cone",feature="lamp-post")
+STREET_SIDE={"NegZ":("S",(0,-1)),"PosZ":("N",(0,1)),"NegX":("W",(-1,0)),"PosX":("E",(1,0))}
+TABERNACLES=8
+# Masonry courses a tabernacle may be fixed over.
+PLAIN={"plaster","course","corner-stone","plinth","pilaster","rustication","sgraffito"}
+# Shrines sit at head height, or above the shop front where the ground floor is full.
+TABERNACLE_BASES=(2.3,4.0,4.4)
 
-def _wall_lanterns(parts,data):
-    """Wall-mounted lanterns on the street faces of every block; flush with the wall, so they never obstruct a path."""
-    side_of={"NegZ":("S",(0,-1)),"PosZ":("N",(0,1)),"NegX":("W",(-1,0)),"PosX":("E",(1,0))}
+def tabernacle_sites(data):
+    """Free wall around head height, nearest the piazza first: no window, sign, grip or route."""
+    plan=facades["plan"](data);routes=facades["route_segments"](data);sites=[]
+    for index,b in enumerate(data["buildings"]):
+        if b["kind"]!="block":continue
+        side,(nx,nz)=STREET_SIDE[b["street"]]
+        (x0,z0),(x1,z1)=b["min"],b["max"]
+        coord={"S":z0,"N":z1,"W":x0,"E":x1}[side]
+        along_x=side in ("S","N")
+        if not facades["visible"](side,coord):continue
+        lo,hi=(x0,x1) if along_x else (z0,z1)
+        taken=[p["rect"] for p in plan["parts"] if p["building"]==index and p["side"]==side
+               and p["feature"] not in PLAIN]
+        taken+=[o["rect"] for o in plan["openings"] if o["building"]==index and o["side"]==side]
+        middle=(lo+hi)/2
+        for base,offset in ((h,i*.35) for h in TABERNACLE_BASES for i in sorted(range(-60,61),key=abs)):
+            u=middle+offset
+            area=(u-.6,u+.6,base,base+1.55)
+            if area[0]<lo+1 or area[1]>hi-1:continue
+            if any(facades["intersects"](area,rect) for rect in taken):continue
+            point=[u,coord+nz*.4] if along_x else [coord+nx*.4,u]
+            if not facades["clear_of_routes"]([*point,base+.7],routes,1.1):continue
+            wall=(u,coord) if along_x else (coord,u)
+            sites.append({"wall":wall,"normal":(nx,nz),"base":base,"distance":math.hypot(*wall)})
+            break
+    return sorted(sites,key=lambda s:s["distance"])[:TABERNACLES]
+
+def _tabernacles(parts,data):
+    """Street shrines with their lamp: the night lights of a Florentine street."""
+    for n,site in enumerate(tabernacle_sites(data)):
+        (wx,wz),(nx,nz)=site["wall"],site["normal"];lift=site["base"]-2.3
+        def part(tag,along,out,height,width,depth,tall,tone,shape="Cube",feature="tabernacle"):
+            center=[wx-nz*along+nx*(out+depth/2),wz+nx*along+nz*(out+depth/2),height+lift]
+            size=[abs(nz)*width+abs(nx)*depth,abs(nx)*width+abs(nz)*depth,tall]
+            _part(parts,f"Tabernacle{n}_{tag}",center,size,tone,shape,feature=feature)
+        # The aedicule projects further than any facade course, so nothing buries the painting.
+        part("Back",0,0,3.15,.92,.18,1.2,"PietraSerena")
+        part("Paint",0,.18,3.17,.66,.02,.86,"Azzurrite")
+        part("Halo",0,.2,3.36,.27,.02,.27,"Ochre","Sphere")
+        part("Face",0,.22,3.34,.15,.04,.18,"PlasterCream","Sphere")
+        part("Mantle",0,.2,3.03,.38,.08,.44,"Azzurrite","Cone")
+        part("Robe",0,.26,3.04,.2,.03,.3,"Terracotta","Cone")
+        for side in (-1,1):
+            part(f"Column{side}",side*.41,.17,3.12,.1,.11,1.08,"PietraSerena","Cylinder")
+        part("Entablature",0,0,3.73,1.06,.35,.13,"PietraSerena")
+        part("Cornice",0,0,3.84,1.16,.4,.07,"PietraSerena")
+        part("Shelf",0,0,2.52,1.04,.41,.09,"PietraSerena")
+        part("Corbel",0,0,2.41,.34,.31,.14,"PietraSerena")
+        part("Cup",0,.3,2.6,.11,.11,.08,"Iron","Cylinder")
+        part("Flame",0,.33,2.69,.05,.05,.11,"Flame","Cone","street-light")
+
+def _torch_holders(parts,data):
+    """Wrought-iron torch holders and tethering rings, unlit by day; flush with the wall."""
+    shrines=[s["wall"] for s in tabernacle_sites(data)]
     count=0
-    for index,b in enumerate(x for x in data["buildings"] if x["kind"]=="block"):
-        side,(nx,nz)=side_of[b["street"]]
+    for b in (x for x in data["buildings"] if x["kind"]=="block"):
+        side,(nx,nz)=STREET_SIDE[b["street"]]
         (x0,z0),(x1,z1)=b["min"],b["max"]
         coord={"S":z0,"N":z1,"W":x0,"E":x1}[side]
         if abs(coord)>=49.5 and side in ("S","N") or abs(coord)>=59.5 and side in ("W","E"):continue
@@ -148,14 +199,15 @@ def _wall_lanterns(parts,data):
         for k in range(steps):
             along=lo+(k+.5)*(hi-lo)/steps
             wall=(along,coord) if side in ("S","N") else (coord,along)
+            if any(math.dist(wall,shrine)<1.5 for shrine in shrines):continue
             out=lambda d:(wall[0]+nx*d,wall[1]+nz*d)
-            bracket=out(.2);globe=out(.42);cap=out(.42)
-            _part(parts,f"WallPlate_{count}",[wall[0]+nx*.025,wall[1]+nz*.025,2.6],
-                  [.05,.20,.38] if nx else [.20,.05,.38],"Iron","Cube",feature="wall-lantern")
-            _part(parts,f"WallBracket_{count}",[bracket[0],bracket[1],2.42],
-                  [.4,.055,.055] if nx else [.055,.4,.055],"Iron","Cube",feature="wall-lantern")
-            _part(parts,f"WallLantern_{count}",[globe[0],globe[1],2.55],[.26,.26,.34],"LanternGlass","Sphere",feature="wall-lantern")
-            _part(parts,f"WallLanternCap_{count}",[cap[0],cap[1],2.8],[.34,.34,.14],"RoofTile","Cone",feature="wall-lantern")
+            _part(parts,f"TorchPlate_{count}",[*out(.07),2.45],
+                  [.14,.14,.3],"Iron",feature="torch-holder")
+            _part(parts,f"TorchArm_{count}",[*out(.11),2.5],
+                  [.18,.04,.04] if nx else [.04,.18,.04],"Iron",feature="torch-holder")
+            _part(parts,f"TorchSocket_{count}",[*out(.21),2.58],[.09,.09,.3],"Iron","Cylinder",feature="torch-holder")
+            _part(parts,f"TorchStaff_{count}",[*out(.21),2.83],[.05,.05,.24],"Timber","Cylinder",feature="torch-holder")
+            _part(parts,f"TorchRing_{count}",[*out(.07),1.35],[.14,.14,.03],"Iron","Cylinder",feature="torch-holder")
             count+=1
     return count
 
@@ -252,10 +304,6 @@ def _room(parts,r,k):
         S("Rug",-1.3,1.3,2.6,5.4,.04,.06,"Terracotta")
         for edge in (-1,1):
             S(f"RugBorder{edge}",edge*1.17-.035,edge*1.17+.035,2.7,5.3,.061,.07,"Ochre")
-    # A hanging lantern with a real light.
-    mid=_aabb(door,n,0,0,4.2,4.2)
-    _part(parts,f"{p}_LanternChain",[mid[0],mid[2],H-.35],[.03,.03,.7],"Iron","Cylinder",feature="room")
-    _part(parts,f"{p}_Lantern",[mid[0],mid[2],H-.8],[.36,.36,.36],"LanternGlass","Sphere",feature="interior-light")
     kind=r["kind"]
     # Painted plaster friezes vary by trade and by building.
     ink=("Terracotta","Sage","Ochre","Terracotta")[kind]
@@ -345,8 +393,6 @@ def _house_interiors(parts,data):
         box("Hearth",3.2,-2.9,1.2,.7,0,1.1,"Limestone")
         box("HearthOpening",3.2,-3.26,.72,.035,.15,.82,"Mortar")
         box("HearthMantel",3.2,-2.9,1.24,.74,1.02,1.14,"Sandstone")
-        box("LanternChain",0,-3.35,.03,.03,2.4,3.0,"Iron","Cylinder")
-        box("Lantern",0,-3.35,.34,.34,2.1,2.44,"LanternGlass","Sphere","interior-light")
         box("Runner",-2.4,2.4,1.35,.3,.86,.88,cloth)
         box("Book",-2.35,2.4,.42,.42,.89,.98,"Timber")
         box("Pages",-2.35,2.4,.35,.37,.98,1.02,"PlasterCream")
@@ -369,7 +415,6 @@ def _house_interiors(parts,data):
             box("Chest",2.7,2.8,1.2,.7,3.04,3.55,"Timber")
             box("ChestBand",2.7,2.8,1.21,.71,3.41,3.48,"Ochre")
         box("UpperRug",2.2,-2.4,2.2,1.6,3.02,3.04,cloth)
-        box("UpperLantern",0,2.4,.3,.3,5.1,5.4,"LanternGlass","Sphere","interior-light")
 
 def _rect_minus(rect,hole):
     """Axis-aligned rectangle (x0,x1,z0,z1) minus a hole, as up to four rectangles."""
@@ -433,6 +478,10 @@ def _furniture(parts,name,kind,cx,cz,yaw,floor):
         box("BarrelB",.45,.1,0,.7,.7,.9,"Timber","Cylinder");box("Crate",0,.75,0,.6,.6,.6,"Timber")
     elif kind=="kitchen":
         box("Counter",0,0,0,2.2,.7,.9,"Timber");box("Top",0,0,.9,2.3,.76,.06,"Sandstone");box("Hearth",1.4,0,0,.9,.8,1.0,"Limestone")
+        # A raised cooking hearth burns under its plaster hood.
+        for i,(dx,dz) in enumerate(((-.18,.05),(.02,-.1),(.17,.08))):
+            box(f"Ember{i}",1.4+dx,dz,1.0,.11,.11,.14,"Flame","Cone")
+        box("Hood",1.4,0,2.0,.96,.86,.12,"Limestone");box("Flue",1.4,0,2.12,.6,.55,.55,"PlasterCream")
         box("Pot",.2,0,.96,.34,.34,.3,"Iron","Cylinder");box("Shelf",-.2,-.3,1.6,1.8,.2,.05,"Timber")
     else:
         raise ValueError("Unknown furniture: "+kind)
@@ -443,19 +492,14 @@ LOFT_SETS=(("table_long","barrel","table_long","barrel","chest"),
 FURNITURE_FOOTPRINT={"bed":(2.2,1.2),"wardrobe":(1.4,.8),"table":(1.8,2.0),"table_long":(3.4,2.4),"chest":(1.3,1.7),"barrel":(1.6,1.4),"kitchen":(2.4,1.0)}
 
 def _lofts(parts,data):
-    boxes=data["boxes"]
+    boxes=data["boxes"];windows=daylight_zones(data)
     for k,l in enumerate(data.get("lofts",[])):
         x0,z0=l["min"];x1,z1=l["max"];fl=l["floor"];ce=l["ceiling"];n=l["normal"];t=(-n[1],n[0])
         cuts=_loft_cuts(data,l)
-        # Plaster walls, a timber wainscot and a beamed ceiling.
+        # Plaster walls and a timber wainscot; district-ceilings.py closes the joists above the beams.
         for side,alongx,fixed,lo,hi in (("W",False,x0+.03,z0,z1),("E",False,x1-.03,z0,z1),("S",True,z0+.03,x0,x1),("N",True,z1-.03,x0,x1)):
             _wall_run(parts,f"Loft{k:02d}_Wall{side}",alongx,fixed,lo,hi,cuts[side],fl,ce,.05,"PlasterCream")
             _wall_run(parts,f"Loft{k:02d}_Panel{side}",alongx,fixed+(.03 if side in "WS" else -.03),lo,hi,cuts[side],fl,fl+1.0,.04,"Timber",lintel=False)
-        # Dress only actual slab undersides. A continuous ceiling would close
-        # the stair opening into the next storey.
-        for i,(_,lo,hi) in enumerate(ceiling_faces(l,boxes)):
-            _part(parts,f"Loft{k:02d}_Ceiling{i}",[(lo[0]+hi[0])/2,(lo[1]+hi[1])/2,ce-.02],
-                [hi[0]-lo[0],hi[1]-lo[1],.04],"PlasterCream",feature="loft")
         along_x=(x1-x0)>=(z1-z0)
         span=(z1-z0) if along_x else (x1-x0);length=(x1-x0) if along_x else (z1-z0)
         for i in range(int(length//3.0)):
@@ -505,6 +549,10 @@ def _lofts(parts,data):
             for c in cs:
                 blocked.append((x0,x0+2.6,c-1.9,c+1.9) if side=="W" else (x1-2.6,x1,c-1.9,c+1.9) if side=="E" else
                     (c-1.9,c+1.9,z0,z0+2.6) if side=="S" else (c-1.9,c+1.9,z1-2.6,z1))
+        glazed=[]
+        for axis,sign,plane,a,b,_,_ in windows.get(f"loft-{l['surface']}",()):
+            c,d=sorted((plane,plane+sign*1.0))
+            glazed.append((c,d,a,b) if axis==0 else (a,b,c,d))
         placed=[];kinds=LOFT_SETS[l["kind"]];count=0;target=9
         step=max(3.4,2*(length+span)/target)
         walls=((x0,x1,z0,1,0),(x0,x1,z1,-1,0),(z0,z1,x0,1,90),(z0,z1,x1,-1,90))
@@ -516,15 +564,12 @@ def _lofts(parts,data):
                 cx,cz=(pos,off) if yaw==0 else (off,pos)
                 hx,hz=(fw/2,fd/2) if yaw==0 else (fd/2,fw/2)
                 rect=(cx-hx,cx+hx,cz-hz,cz+hz)
+                if kind=="wardrobe" and any(_overlap(rect,o) for o in glazed):
+                    pos+=step;count+=1;continue
                 if rect[0]>=x0+.05 and rect[1]<=x1-.05 and rect[2]>=z0+.05 and rect[3]<=z1-.05 and not any(_overlap(rect,o) for o in blocked+placed):
                     _furniture(parts,f"Loft{k:02d}_F{count}",kind,cx,cz,yaw,fl)
                     placed.append(rect);count+=1
                 pos+=step
-        # Two lanterns with real lights, away from the walls.
-        for i,f in enumerate((.3,.7)):
-            lx=x0+(x1-x0)*(f if along_x else .5);lz=z0+(z1-z0)*(.5 if along_x else f)
-            _part(parts,f"Loft{k:02d}_LanternChain{i}",[lx,lz,ce-.35],[.03,.03,.7],"Iron","Cylinder",feature="loft")
-            _part(parts,f"Loft{k:02d}_Lantern{i}",[lx,lz,ce-.8],[.34,.34,.34],"LanternGlass","Sphere",feature="loft-light")
 
 def _passages(parts,data):
     """Timber-floored, plastered and tiled galleries over the street, with window openings along both sides."""
@@ -548,7 +593,6 @@ def _passages(parts,data):
             part(f"Beam{side}",0,a,fl+2.82,length+.2,.28,.14,"Timber")
         part("RoofSlab",0,0,fl+3.0,length+1.2,3.6,.32,"RoofTile");part("RoofRidge",0,0,fl+3.3,length+.8,1.8,.24,"RoofTile")
         part("Fascia",0,1.75,fl+2.9,length+1.2,.12,.22,"Timber");part("FasciaB",0,-1.75,fl+2.9,length+1.2,.12,.22,"Timber")
-        part("Lantern",0,0,fl+2.2,.3,.3,.3,"PlasterCream","Sphere");part("LanternChain",0,0,fl+2.65,.03,.03,.5,"Iron","Cylinder")
 
 def _towers(parts,data):
     """Cornice bands, battlements and flags that finish each tower; the kit supplies walls and cone or pitched roofs."""
@@ -643,7 +687,7 @@ def plan(data):
     if data.get("version")!=3 or data.get("map")!="hollow-district-v3":
         raise ValueError("Unexpected district layout")
     parts=[]
-    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_lamps(parts);_planters(parts);_drainage(parts);_wall_lanterns(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
+    _floor(parts);_fountain(parts);_speaker_platform(parts,data);_arcade(parts,data);_tabernacles(parts,data);_planters(parts);_drainage(parts);_torch_holders(parts,data);_stalls(parts,data);_rooms(parts,data);_ledges(parts,data);_bridges(parts,data);_house_interiors(parts,data)
     _lofts(parts,data);_passages(parts,data);_towers(parts,data);_roofs(parts,data)
     # Cut the interior wall finish around the same windows as the facade.
     for w in data.get("windows",[]):
@@ -668,7 +712,6 @@ def plan(data):
                 q["center"][2]=(h0+h1)/2;q["size"][2]=h1-h0
                 clipped.append(q)
         parts=clipped
-    parts=lanterns(parts)
     names=[p["name"] for p in parts]
     if len(names)!=len(set(names)):raise ValueError("Duplicate piazza part")
     if len(parts)>12000:raise ValueError("Piazza dressing budget exceeded")
