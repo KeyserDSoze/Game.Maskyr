@@ -10,7 +10,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$compose=@('compose','-f',(Join-Path $root 'scripts/compose.yaml'),'-f',(Join-Path $root 'scripts/compose.identity.yaml'),'-f',(Join-Path $root 'scripts/compose.game.yaml'))
+$compose=@('compose','-f',(Join-Path $root 'scripts/compose.yaml'),'-f',(Join-Path $root 'scripts/compose.game.yaml'))
 if($RebuildCharacters -and !$RebuildGraphics){throw 'RebuildCharacters requires RebuildGraphics'}
 # A package folder is never overwritten, so every build without an explicit -Version gets its own.
 if($BuildPackage -and !$RebuildGraphics -and !$PSBoundParameters.ContainsKey('Version')){
@@ -53,7 +53,13 @@ if(!$ServerOnly){
         Where-Object {$_.DisplayName -like 'Maskyr local build - block inbound*'}).Count
     if($ruled -lt 2){Write-Warning 'First run: from an elevated PowerShell run scripts\setup-maskyr-firewall.ps1 once to stop Windows firewall prompts.'}
 }
-& docker @compose up -d --build --wait --wait-timeout 180
+# The API and the training server share a key that lives only as long as these containers.
+if(!$env:MASKYR_MATCH_SERVER_KEY){
+    $bytes=New-Object byte[] 32
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    $env:MASKYR_MATCH_SERVER_KEY=($bytes|ForEach-Object{$_.ToString('x2')}) -join ''
+}
+& docker @compose up -d --build --remove-orphans --wait --wait-timeout 180
 if($LASTEXITCODE -ne 0){throw 'Docker Compose failed'}
 $health=Invoke-RestMethod 'http://127.0.0.1:8099/health/training' -TimeoutSec 5
 if(!$health.nativeClient -or $health.catalog -ne 'social-v2'){throw 'Training service not ready'}
