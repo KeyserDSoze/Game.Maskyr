@@ -49,6 +49,9 @@ public sealed class VerticalStudyExportTests
         var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"assassinate",17,
             new[]{new SpatialSpawn(1,new(0,-12,0)),new SpatialSpawn(2,new(0,-10.5f,0)),
                   new SpatialSpawn(3,new(5,-12,0)),new SpatialSpawn(4,new(8,-12,0))},Array.Empty<SpatialPoint>());
+        // The defender turns round first: a blow that goes unseen is not announced.
+        Assert.True(a.Submit(2,new VerticalIntent(1,0,-1,false)));
+        a.Step();
         Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Strike,a.PrivateFor(2).EntityId)));
         a.Step();
         using var own=JsonDocument.Parse(VerticalStudyExport.Snapshot(a,2,"assassinate"));

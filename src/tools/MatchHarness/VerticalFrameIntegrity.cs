@@ -51,8 +51,8 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 nextIds=list.Select(b=>b.GetProperty("entityId").GetInt32()).ToArray();
                 nextAppearances=list.Select(b=>b.GetProperty("appearance").GetInt32()).ToArray();
                 if(nextIds.Any(id=>id<=0)||!nextIds.SequenceEqual(nextIds.Distinct().OrderBy(i=>i))||
-                    nextAppearances.Any(a=>!VerticalAvatarCatalog.ValidIndex(a,catalogSize))||
-                    nextAppearances.Distinct().Count()!=Math.Min(catalogSize,appearanceLimit))throw new InvalidDataException("Invalid public roster.");
+                    nextAppearances.Any(a=>!VerticalAvatarCatalog.ValidIndex(a,catalogSize)&&!VerticalAvatarCatalog.IsRoleLook(a))||
+                    nextAppearances.Where(a=>!VerticalAvatarCatalog.IsRoleLook(a)).Distinct().Count()!=Math.Min(catalogSize,appearanceLimit))throw new InvalidDataException("Invalid public roster.");
                 if(tick>=0&&(!ids.SequenceEqual(nextIds)||!appearances.SequenceEqual(nextAppearances)))
                     throw new InvalidDataException("Changed public roster.");
                 foreach(var b in list)
@@ -126,9 +126,14 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(nextOwners.Distinct().Count()!=4)throw new InvalidDataException("Duplicate private owner.");
         if(tick<0)
         {
-            var civilianCounts=nextIds.Select((id,i)=>(id,appearance:nextAppearances[i])).Where(p=>!nextOwners.Contains(p.id))
+            if(nextOwners.Any(o=>VerticalAvatarCatalog.IsRoleLook(nextAppearances[Array.IndexOf(nextIds,o)])))
+                throw new InvalidDataException("Invalid participant appearance.");
+            // Only the looks players can wear are shared out evenly among the townsfolk.
+            var civilianCounts=nextIds.Select((id,i)=>(id,appearance:nextAppearances[i]))
+                .Where(p=>!nextOwners.Contains(p.id)&&!VerticalAvatarCatalog.IsRoleLook(p.appearance))
                 .GroupBy(p=>p.appearance).Select(g=>g.Count()).ToArray();
-            if(civilianCounts.Length!=nextAppearances.Distinct().Count()||civilianCounts.Max()-civilianCounts.Min()>1)
+            if(civilianCounts.Length!=nextAppearances.Where(a=>!VerticalAvatarCatalog.IsRoleLook(a)).Distinct().Count()||
+               civilianCounts.Max()-civilianCounts.Min()>1)
                 throw new InvalidDataException("Unbalanced civilian appearances.");
         }
         tick=frame.Tick;ids=nextIds;appearances=nextAppearances;owners=nextOwners;acks=nextAcks;

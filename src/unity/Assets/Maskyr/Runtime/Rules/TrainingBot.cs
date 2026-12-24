@@ -138,7 +138,7 @@ namespace Maskyr.Rules
             }
             incomingSeen=parryAt=0;
             if(me.Windup)return Command();
-            var candidates=perceived.Where(b=>b.EntityId>0&&b.EntityId!=own.EntityId&&b.Visible&&
+            var candidates=perceived.Where(b=>b.EntityId>0&&b.EntityId!=own.EntityId&&b.Visible&&!VerticalAvatarCatalog.IsRoleLook(b.Appearance)&&
                 b.Motion==TraversalState.Grounded&&b.Position.Finite&&Math.Abs(b.Position.Height-me.Position.Height)<.25f)
                 .Select(b=>(body:b,distance:me.Position.Distance(b.Position)))
                 .Where(p=>p.distance>=.001f&&p.distance<=16f).OrderBy(p=>p.distance).ThenBy(p=>p.body.EntityId).ToArray();

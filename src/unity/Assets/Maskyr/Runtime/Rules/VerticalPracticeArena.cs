@@ -235,10 +235,19 @@ namespace Maskyr.Rules
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
             if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
-            var palette=!movingCrowd&&selectedAppearances==null&&crowd.Length<selected.Distinct().Count()
-                ?Enumerable.Range(0,crowd.Length).Select(i=>i%catalogSize).ToArray()
-                :CrowdPalette.Create(selected,catalogSize,appearanceLimit,crowd.Length,unchecked(seed^0x317A));
-            if(movingCrowd&&canonicalRoster)CrowdPalette.ArrangeFormations(palette,district.Roster.Groups,unchecked(seed^0x73251));
+            // Only those who walk the city wear the players' looks; fixed roles show what they are.
+            var roles=movingCrowd&&canonicalRoster?district.Roster.RoleLooks.ToDictionary(r=>r.Ordinal,r=>r.Look):new Dictionary<int,int>();
+            var walkers=Enumerable.Range(0,crowd.Length).Where(i=>!roles.ContainsKey(i)).ToArray();
+            var worn=!movingCrowd&&selectedAppearances==null&&walkers.Length<selected.Distinct().Count()
+                ?Enumerable.Range(0,walkers.Length).Select(i=>i%catalogSize).ToArray()
+                :CrowdPalette.Create(selected,catalogSize,appearanceLimit,walkers.Length,unchecked(seed^0x317A));
+            if(movingCrowd&&canonicalRoster)
+                CrowdPalette.ArrangeFormations(worn,district.Roster.Groups
+                    .Select(g=>g.Where(i=>!roles.ContainsKey(i)).Select(i=>Array.IndexOf(walkers,i)).ToArray())
+                    .Where(g=>g.Length>=2).ToArray(),unchecked(seed^0x73251));
+            var palette=new int[crowd.Length];
+            foreach(var role in roles)palette[role.Key]=role.Value;
+            for(int i=0;i<walkers.Length;i++)palette[walkers[i]]=worn[i];
             var ids=Enumerable.Range(1,roster.Length+crowd.Length).ToArray();var random=new Random(seed);
             for(int i=ids.Length-1;i>0;i--){int j=random.Next(i+1);int tmp=ids[i];ids[i]=ids[j];ids[j]=tmp;}
             for(int i=0;i<ids.Length;i++)

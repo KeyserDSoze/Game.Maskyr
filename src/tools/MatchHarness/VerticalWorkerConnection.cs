@@ -92,7 +92,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 throw new InvalidDataException("Invalid body motion.");
             if(!(pos.GetProperty("X").GetSingle() is >=-60 and <=60)||!(pos.GetProperty("Z").GetSingle() is >=-50 and <=50)||
                !(pos.GetProperty("Height").GetSingle() is >=-2 and <=20)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
-               !VerticalAvatarCatalog.ValidIndex(body.GetProperty("Appearance").GetInt32(),catalogSize))throw new InvalidDataException("Invalid spatial body.");
+               !VerticalAvatarCatalog.ValidIndex(body.GetProperty("Appearance").GetInt32(),catalogSize)&&
+               !VerticalAvatarCatalog.IsRoleLook(body.GetProperty("Appearance").GetInt32()))throw new InvalidDataException("Invalid spatial body.");
         }
         foreach(var p in own)
         {

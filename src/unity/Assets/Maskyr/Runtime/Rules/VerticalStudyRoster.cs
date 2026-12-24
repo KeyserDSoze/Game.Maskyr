@@ -33,6 +33,12 @@ namespace Maskyr.Rules
         public VerticalRounds(int ordinal,int rest,SpatialPoint look,params SpatialPoint[] stops)
         {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;}
     }
+    // A civilian whose role shows: a shopkeeper, a lord, a guard or the preacher.
+    public readonly struct VerticalRoleLook
+    {
+        public readonly int Ordinal,Look;
+        public VerticalRoleLook(int ordinal,int look){Ordinal=ordinal;Look=look;}
+    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -43,9 +49,11 @@ namespace Maskyr.Rules
         public VerticalKeeper[] Keepers{get;}
         public VerticalSceneMember[] SceneMembers{get;}
         public VerticalRounds[] Rounds{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null)
+        public VerticalRoleLook[] RoleLooks{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null)
         {
             Rounds=rounds??Array.Empty<VerticalRounds>();
+            RoleLooks=roleLooks??Array.Empty<VerticalRoleLook>();
             Keepers=keepers??Array.Empty<VerticalKeeper>();
             SceneMembers=sceneMembers??Array.Empty<VerticalSceneMember>();
             Spawns=spawns??throw new ArgumentNullException(nameof(spawns));
@@ -163,7 +171,16 @@ namespace Maskyr.Rules
             var patrol=new[]{new SpatialPoint(-15,-11,0),new SpatialPoint(-8,-11,0),new SpatialPoint(0,-11,0),
                 new SpatialPoint(8,-11,0),new SpatialPoint(15,-11,0),new SpatialPoint(15,11,0),
                 new SpatialPoint(8,11,0),new SpatialPoint(0,11,0),new SpatialPoint(-8,11,0),new SpatialPoint(-15,11,0)};
-            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray(),rounds.ToArray());
+            // The preacher, the two palace guards, their lords and everyone who keeps a shop or stall.
+            var looks=new List<VerticalRoleLook>
+            {
+                new VerticalRoleLook(1,VerticalAvatarCatalog.PreacherLook),
+                new VerticalRoleLook(0,VerticalAvatarCatalog.GuardLook),new VerticalRoleLook(12,VerticalAvatarCatalog.GuardLook),
+                new VerticalRoleLook(11,VerticalAvatarCatalog.LordLook),new VerticalRoleLook(19,VerticalAvatarCatalog.LordLook)
+            };
+            for(int i=0;i<keepers.Count;i++)
+                looks.Add(new VerticalRoleLook(keepers[i].Ordinal,i%2==0?VerticalAvatarCatalog.KeeperLook:VerticalAvatarCatalog.ShopwomanLook));
+            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray(),rounds.ToArray(),looks.ToArray());
         }
         // Behind the working furniture, beyond the stair, in sight of the door.
         private static SpatialPoint ShopPost(VerticalRoom room,IReadOnlyList<SpatialBox> boxes)

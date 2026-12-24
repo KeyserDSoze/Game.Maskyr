@@ -20,7 +20,8 @@ public sealed class SoloTrainingTests
         var root=frame.RootElement;
         Assert.Equal(0,root.GetProperty("tick").GetInt32());
         Assert.Equal(45,root.GetProperty("entities").GetArrayLength());
-        Assert.Equal(8,root.GetProperty("entities").EnumerateArray().Select(b=>b.GetProperty("appearance").GetInt32()).Distinct().Count());
+        Assert.Equal(8,root.GetProperty("entities").EnumerateArray().Select(b=>b.GetProperty("appearance").GetInt32())
+            .Where(a=>!global::Maskyr.Rules.VerticalAvatarCatalog.IsRoleLook(a)).Distinct().Count());
         Assert.Equal(4,root.GetProperty("entities").EnumerateArray().Single(b=>b.GetProperty("entityId").GetInt32()==root.GetProperty("self").GetProperty("entityId").GetInt32()).GetProperty("appearance").GetInt32());
         Assert.False(root.TryGetProperty("own",out _));
         Assert.Null(session.Result(key));

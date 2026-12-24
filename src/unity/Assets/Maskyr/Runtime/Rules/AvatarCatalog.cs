@@ -42,6 +42,9 @@ namespace Maskyr.Rules
     {
         public const int LegacyCount=4,ExpandedCount=8;
         public const string ExpandedVersion="social-v2";
+        // Townsfolk with a fixed role have looks of their own, which no player can choose.
+        public const int KeeperLook=8,ShopwomanLook=9,LordLook=10,GuardLook=11,PreacherLook=12;
+        public static bool IsRoleLook(int index)=>index>=KeeperLook&&index<=PreacherLook;
         private static readonly string[] Extra={"merchant","scholar","artisan","pilgrim"};
         public static bool ValidSize(int size)=>size==LegacyCount||size==ExpandedCount;
         public static bool ValidIndex(int index,int size)=>ValidSize(size)&&index>=0&&index<size;

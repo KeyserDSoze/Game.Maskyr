@@ -44,7 +44,8 @@ internal sealed class NativeFrameContract
             if(entity<=last)return "body order";
             ids.Add(entity);last=entity;
             int appearance=body.GetProperty("appearance").GetInt32();
-            if(appearance is <0 or >7)return "appearance";
+            // Eight player looks, then the five worn by townsfolk with a fixed role.
+            if(appearance is <0 or >12)return "appearance";
             cast.Append(entity).Append(':').Append(appearance).Append(';');
             var motion=body.GetProperty("motion").GetString();
             if(!InBounds(body))return $"position of {motion} body";

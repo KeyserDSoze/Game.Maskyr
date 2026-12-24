@@ -35,6 +35,19 @@ public sealed class VerticalFrameIntegrityTests
         Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch",8,8).Accept(modified));
     }
     [Fact]
+    public void TownsfolkRoleLooksAreAcceptedButNeverOnAParticipant()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",19,new[]{0,0,1,1},8,4);
+        new VerticalFrameIntegrity("deathmatch",8,4).Accept(sim.Initial);
+        var parsed=sim.Initial.Frames.Select(bytes=>System.Text.Json.Nodes.JsonNode.Parse(bytes)!).ToArray();
+        Assert.Contains(parsed[0]["entities"]!.AsArray(),b=>global::Maskyr.Rules.VerticalAvatarCatalog.IsRoleLook(b!["appearance"]!.GetValue<int>()));
+        int player=parsed[0]["self"]!["entityId"]!.GetValue<int>();
+        foreach(var root in parsed)
+            root["entities"]!.AsArray().First(b=>b!["entityId"]!.GetValue<int>()==player)!["appearance"]=global::Maskyr.Rules.VerticalAvatarCatalog.GuardLook;
+        var modified=new VerticalRoomFrame(0,parsed.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray());
+        Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch",8,4).Accept(modified));
+    }
+    [Fact]
     public void StairCuesMustBePublicBoundedAndIdenticalForEveryRecipient()
     {
         using var sim=new ReferenceVerticalSimulation("deathmatch",17);

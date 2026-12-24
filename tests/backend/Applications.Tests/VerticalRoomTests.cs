@@ -68,7 +68,8 @@ public sealed class VerticalRoomTests
         var owners=sim.Initial.Frames.Select(f=>{using var doc=JsonDocument.Parse(f);return doc.RootElement.GetProperty("self").GetProperty("entityId").GetInt32();}).ToArray();
         using var first=JsonDocument.Parse(sim.Initial.For(1));
         var bodies=first.RootElement.GetProperty("entities").EnumerateArray().ToArray();
-        Assert.Equal(limit,bodies.Select(b=>b.GetProperty("appearance").GetInt32()).Distinct().Count());
+        Assert.Equal(limit,bodies.Select(b=>b.GetProperty("appearance").GetInt32())
+            .Where(a=>!VerticalAvatarCatalog.IsRoleLook(a)).Distinct().Count());
         for(int i=0;i<4;i++)
         {
             Assert.Equal(selected[i],bodies.Single(b=>b.GetProperty("entityId").GetInt32()==owners[i]).GetProperty("appearance").GetInt32());
