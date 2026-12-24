@@ -46,6 +46,10 @@ public sealed class ProgressionPolicy
 
     public string Version { get; }
 
+    // The level at which each character in the catalog becomes available.
+    public IReadOnlyDictionary<string,int> CharacterLevels =>
+        _unlocks.Where(u=>u.Kind==UnlockKind.Character).ToDictionary(u=>u.Id,u=>u.RequiredLevel,StringComparer.Ordinal);
+
     public bool Contains(UnlockKind kind,string id)=>_unlocks.Any(u=>u.Kind==kind&&string.Equals(u.Id,id,StringComparison.Ordinal));
 
     public int GetReward(MatchOutcome outcome) => outcome switch

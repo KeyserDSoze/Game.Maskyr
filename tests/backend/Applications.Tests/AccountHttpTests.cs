@@ -72,7 +72,12 @@ public sealed class AccountHttpTests
         using var account = await As(client, token, HttpMethod.Get, "/api/players/me/account");
         Assert.Equal(name, (await Json(account)).GetProperty("userName").GetString());
         using var progression = await As(client, token, HttpMethod.Get, "/api/players/me/progression");
-        Assert.Equal(1, (await Json(progression)).GetProperty("level").GetInt32());
+        var profile = await Json(progression);
+        Assert.Equal(1, profile.GetProperty("level").GetInt32());
+        Assert.Equal((1, 3, 6, 10), (profile.GetProperty("characterLevels").GetProperty("noble").GetInt32(),
+            profile.GetProperty("characterLevels").GetProperty("alchemist").GetInt32(),
+            profile.GetProperty("characterLevels").GetProperty("mercenary").GetInt32(),
+            profile.GetProperty("characterLevels").GetProperty("phantom").GetInt32()));
     }
 
     [Fact]
