@@ -17,6 +17,13 @@ namespace Maskyr.Rules
 
     public enum StrikeResult { Rejected, Hit, WrongTarget, Civilian }
 
+    // Targets eliminated, wrong strikes and times eliminated.
+    public readonly struct MatchTally
+    {
+        public readonly int Targets,Mistakes,Falls;
+        public MatchTally(int targets,int mistakes,int falls){Targets=targets;Mistakes=mistakes;Falls=falls;}
+    }
+
     public interface IModeRules
     {
         string Id { get; }
@@ -61,7 +68,7 @@ namespace Maskyr.Rules
     {
         private sealed class Participant
         {
-            public int Score, TargetIndex;
+            public int Score, TargetIndex, Targets, Mistakes, Falls;
             public long RespawnAt, ReadyAt;
             public bool AwaitingPlacement;
         }
@@ -129,6 +136,8 @@ namespace Maskyr.Rules
         public bool IsOpponent(int actor,int victim)=>actor!=victim&&players.ContainsKey(victim)&&
             (teams==null?(TargetOf(actor)==0||TargetOf(actor)==victim):TeamOf(actor)!=TeamOf(victim));
         public int ScoreOf(int actor) => players[actor].Score;
+        public MatchTally TallyOf(int actor)
+        {var p=players[actor];return new MatchTally(p.Targets,p.Mistakes,p.Falls);}
         public bool IsAlive(int actor) => players.TryGetValue(actor, out var p) && !p.AwaitingPlacement && NowMs >= p.RespawnAt;
 
         // Explicit-placement adapters own successful positioning. The domain
@@ -175,6 +184,8 @@ namespace Maskyr.Rules
             long respawn = result == StrikeResult.Hit ? checked(NowMs + rules.RespawnMs) : 0;
             attacker.Score = score;
             attacker.ReadyAt = ready;
+            if (result == StrikeResult.Hit){attacker.Targets++;players[victim].Falls++;}
+            else attacker.Mistakes++;
             if (result == StrikeResult.Hit)
             {
                 players[victim].RespawnAt = respawn;

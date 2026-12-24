@@ -17,6 +17,7 @@ internal sealed class SoloTrainingSession
     internal static bool Offers(string? mode)=>mode is PracticeModeCatalog.Deathmatch or PracticeModeCatalog.Contract;
     internal string Mode{get;}
     private readonly object gate=new();
+    private readonly string? grant;
     private readonly VerticalPracticeArena arena;
     private readonly VerticalMailbox mailbox=new();
     private readonly string key;
@@ -37,7 +38,7 @@ internal sealed class SoloTrainingSession
     internal int AppearanceLimit{get;}
     internal TrainingDifficulty Difficulty{get;}
     internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit,TrainingDifficulty difficulty=TrainingDifficulty.Standard,
-        string mode=DefaultMode)
+        string mode=DefaultMode,string? profileGrant=null)
     {
         if(matchId==Guid.Empty||!ValidKey(key)||appearanceLimit is not (4 or 6 or 8)||!Offers(mode))
             throw new ArgumentException("Invalid solo training configuration.");
@@ -45,6 +46,7 @@ internal sealed class SoloTrainingSession
         if(appearance<0)throw new ArgumentException("Unknown training character.");
         _ = TrainingBotPolicy.For(difficulty);
         MatchId=matchId;Mode=mode;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
+        grant=profileGrant;
         var random=new Random(unchecked(seed^0x39B7));
         choices=new[]{appearance,random.Next(8),random.Next(8),random.Next(8)};
         var d=VerticalDistrict.CreateV3();
@@ -86,6 +88,21 @@ internal sealed class SoloTrainingSession
             var scores=Enumerable.Range(1,4).Select(s=>new SoloScore(s,VerticalAvatarCatalog.IdAt(choices[s-1]),arena.PrivateFor(s).Score,s!=1)).ToArray();
             int best=scores.Max(s=>s.Score);
             return new SoloResult(scores,scores.Where(s=>s.Score==best).Select(s=>s.Slot).ToArray());
+        }
+    }
+
+    // Only the training server's own simulation decides what is saved to an account.
+    internal TrainingReport? Report()
+    {
+        lock(gate)
+        {
+            if(grant is null||!claimed||!arena.Finished)return null;
+            var scores=Enumerable.Range(1,4).Select(s=>arena.PrivateFor(s).Score).ToArray();
+            int place=1+scores.Count(s=>s>scores[0]);
+            var tally=arena.TallyFor(1);
+            return new TrainingReport(grant,MatchId,Mode,TrainingBotPolicy.Id(Difficulty),VerticalAvatarCatalog.IdAt(choices[0]),
+                scores[0],place,place>1?"Defeat":scores.Count(s=>s==scores[0])>1?"Draw":"Victory",
+                tally.Targets,tally.Mistakes,tally.Falls);
         }
     }
 

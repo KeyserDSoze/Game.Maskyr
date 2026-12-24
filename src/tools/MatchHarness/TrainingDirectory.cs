@@ -11,17 +11,21 @@ internal sealed class TrainingDirectory
     private SoloTrainingSession? current,completed;
     private long allocatedAt,completedAt;
     private bool connected;
-    internal TrainingDirectory(TimeProvider? clock=null)=>this.clock=clock??TimeProvider.System;
+    private readonly Action<TrainingReport>? report;
+    internal TrainingDirectory(TimeProvider? clock=null,Action<TrainingReport>? completed=null)
+    {this.clock=clock??TimeProvider.System;report=completed;}
     private bool AllocationExpired=>clock.GetElapsedTime(allocatedAt)>=TimeSpan.FromSeconds(30);
     private void PruneCompleted()
     {
         if(completed!=null&&clock.GetElapsedTime(completedAt)>=TimeSpan.FromSeconds(60))completed=null;
     }
+    internal static bool ValidGrant(string? value)=>value is null||value.Length==64&&value.All(char.IsAsciiHexDigitLower);
     internal TrainingAllocation? Create(string character,int palette,string? difficulty="standard",Guid? previous=null,string? previousTicket=null,
-        string? mode=SoloTrainingSession.DefaultMode)
+        string? mode=SoloTrainingSession.DefaultMode,string? profileGrant=null)
     {
         if(palette is not (4 or 6 or 8)||VerticalAvatarCatalog.Resolve(8,"social-v2",character,null)<0||
-           !TrainingBotPolicy.TryParse(difficulty,out var level)||!SoloTrainingSession.Offers(mode))return null;
+           !TrainingBotPolicy.TryParse(difficulty,out var level)||!SoloTrainingSession.Offers(mode)||
+           !ValidGrant(profileGrant))return null;
         lock(gate)
         {
             PruneCompleted();
@@ -33,7 +37,7 @@ internal sealed class TrainingDirectory
             if(current is { } done&&done.Finished)Release(done.MatchId);
             if(current!=null&&(connected||!AllocationExpired))return null;
             var id=Guid.NewGuid();var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-            current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level,mode!);
+            current=new SoloTrainingSession(id,key,character,RandomNumberGenerator.GetInt32(int.MaxValue),palette,level,mode!,profileGrant);
             connected=false;allocatedAt=clock.GetTimestamp();
             return new TrainingAllocation(id,key,current.Mode,TrainingBotPolicy.Id(level));
         }
@@ -74,7 +78,11 @@ internal sealed class TrainingDirectory
             PruneCompleted();
             if(current is not { } active||active.MatchId!=id)return;
             // Keep at most one terminal local receipt. An interrupted match never replaces it.
-            if(connected&&active.Finished){completed=active;completedAt=clock.GetTimestamp();}
+            if(connected&&active.Finished)
+            {
+                completed=active;completedAt=clock.GetTimestamp();
+                if(active.Report() is { } finished)report?.Invoke(finished);
+            }
             current=null;connected=false;
         }
     }

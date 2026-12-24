@@ -254,6 +254,29 @@ public sealed class SchemaMigrator(PostgresConnection database)
                 expires_at timestamptz NOT NULL
             );
             CREATE INDEX maskyr_account_sessions_account_idx ON maskyr_account_sessions(account_id);
+            """),
+        (20, """
+            CREATE TABLE maskyr_training_grants (
+                token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash) = 32),
+                player_id uuid NOT NULL REFERENCES maskyr_players(id) ON DELETE CASCADE,
+                expires_at timestamptz NOT NULL
+            );
+            CREATE INDEX maskyr_training_grants_player_idx ON maskyr_training_grants(player_id);
+            CREATE TABLE maskyr_training_matches (
+                match_id uuid PRIMARY KEY,
+                player_id uuid NOT NULL REFERENCES maskyr_players(id) ON DELETE CASCADE,
+                mode text NOT NULL CHECK (mode IN ('deathmatch', 'contract')),
+                difficulty text NOT NULL CHECK (difficulty IN ('beginner', 'standard', 'expert')),
+                character_id text COLLATE "C" NOT NULL,
+                score integer NOT NULL CHECK (score BETWEEN -48000 AND 72000),
+                placement smallint NOT NULL CHECK (placement BETWEEN 1 AND 4),
+                outcome text NOT NULL CHECK (outcome IN ('Victory', 'Defeat', 'Draw')),
+                targets integer NOT NULL CHECK (targets >= 0),
+                mistakes integer NOT NULL CHECK (mistakes >= 0),
+                falls integer NOT NULL CHECK (falls >= 0),
+                completed_at timestamptz NOT NULL
+            );
+            CREATE INDEX maskyr_training_matches_player_idx ON maskyr_training_matches(player_id, completed_at DESC);
             """)
     ];
 

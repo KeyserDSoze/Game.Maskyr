@@ -6,7 +6,8 @@ namespace Game.Maskyr.MatchHarness;
 // Dedicated local Compose service; no browser routes and no multiplayer admission bypass.
 internal static class NativeTrainingHost
 {
-    private sealed record Request(string Character,int Palette,string? Difficulty="standard",string? Mode=SoloTrainingSession.DefaultMode);
+    private sealed record Request(string Character,int Palette,string? Difficulty="standard",string? Mode=SoloTrainingSession.DefaultMode,
+        string? ProfileGrant=null);
     internal static bool AllowsRequest(HttpRequest request)
     {
         if(request.Host.Host!="127.0.0.1"||request.Headers.ContainsKey("Forwarded")||
@@ -17,12 +18,15 @@ internal static class NativeTrainingHost
     {
         if(args.Length!=2||args[0] is not ("--native-training" or "--native-training-container")||!int.TryParse(args[1],out int port)||port is <1024 or >65535)
             throw new ArgumentException("Expected --native-training <port> (loopback) or explicit --native-training-container <port>.");
-        var directory=new TrainingDirectory();
         using var capacity=new SemaphoreSlim(8,8);
         var builder=WebApplication.CreateBuilder(Array.Empty<string>());
         bool container=args[0]=="--native-training-container";
         builder.WebHost.ConfigureKestrel(o=>o.Listen(container?IPAddress.Any:IPAddress.Loopback,port));
         var app=builder.Build();
+        // Without an API address and key, finished matches are simply not saved to any account.
+        using var http=new HttpClient{Timeout=TimeSpan.FromSeconds(5)};
+        var reporter=new TrainingReporter(http,app.Configuration["Training:ResultsUrl"],app.Configuration["MatchServer:Key"],logger:app.Logger);
+        var directory=new TrainingDirectory(completed:reporter.Submit);
         app.Use(async(context,next)=>
         {
             // Container mode requires Docker loopback publication; ordinary host mode binds loopback.
@@ -41,11 +45,12 @@ internal static class NativeTrainingHost
             try
             {
                 var request=await JsonSerializer.DeserializeAsync<Request>(context.Request.Body,SoloTrainingHost.Wire,context.RequestAborted);
-                if(request is null||request.Character is null)return Results.BadRequest();
+                if(request is null||request.Character is null||!TrainingDirectory.ValidGrant(request.ProfileGrant))return Results.BadRequest();
                 Guid? previous=Guid.TryParseExact(context.Request.Headers["X-Maskyr-Previous-Session"].ToString(),"D",out var prior)?prior:null;
                 var auth=context.Request.Headers.Authorization.ToString();
                 string? previousTicket=auth.StartsWith("Bearer ",StringComparison.Ordinal)?auth[7..]:null;
-                var result=directory.Create(request.Character,request.Palette,request.Difficulty,previous,previousTicket,request.Mode);
+                var result=directory.Create(request.Character,request.Palette,request.Difficulty,previous,previousTicket,request.Mode,
+                    request.ProfileGrant);
                 return result is null?Results.Conflict():Results.Ok(result);
             }
             catch(JsonException){return Results.BadRequest();}

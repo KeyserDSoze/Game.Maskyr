@@ -930,6 +930,7 @@ namespace Maskyr.Rules
                     staff.surface,staff.position,Tick))return true;
             return false;
         }
+        public MatchTally TallyFor(int slot)=>match.TallyOf(slot);
         public VerticalPrivateBody PrivateFor(int slot)
         {
             var b=players[slot];int target=match.TargetOf(slot);

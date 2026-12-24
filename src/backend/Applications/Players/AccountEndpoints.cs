@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Game.Maskyr.Business.Matchmaking;
 using Game.Maskyr.Business.Players;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -41,8 +42,11 @@ internal static class AccountEndpoints
             SubmitAsync(context, accounts.RegisterAsync, ct));
         app.MapPost("/api/sessions", (HttpContext context, LocalAccounts accounts, CancellationToken ct) =>
             SubmitAsync(context, accounts.SignInAsync, ct));
-        app.MapDelete("/api/sessions/current", async (HttpContext context, LocalAccounts accounts, CancellationToken ct) =>
+        app.MapDelete("/api/sessions/current", async (HttpContext context, ClaimsPrincipal principal, LocalAccounts accounts,
+            IPlayerStore players, TrainingRecords records, CancellationToken ct) =>
         {
+            if (PlayerEndpoints.TryIdentity(principal, out var identity))
+                await records.RevokeAsync((await players.FindOrCreateAsync(identity, ct)).Id, ct);
             var header = context.Request.Headers.Authorization.ToString();
             if (header.StartsWith("Bearer ", StringComparison.Ordinal))
                 await accounts.SignOutAsync(header["Bearer ".Length..], ct);

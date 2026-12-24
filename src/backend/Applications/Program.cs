@@ -39,6 +39,8 @@ builder.Services.AddSingleton<IDatabaseProbe, PostgresDatabaseProbe>();
 builder.Services.AddSingleton<IPlayerStore, PostgresPlayerStore>();
 builder.Services.AddSingleton<IAccountStore, PostgresAccountStore>();
 builder.Services.AddSingleton<LocalAccounts>();
+builder.Services.AddSingleton<ITrainingRecordStore,PostgresTrainingRecordStore>();
+builder.Services.AddSingleton<TrainingRecords>();
 builder.Services.AddSingleton<SchemaMigrator>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<IMatchmakingStore,PostgresMatchmakingStore>();
@@ -182,6 +184,7 @@ app.MapRankedWorker();
 app.MapLoadout();
 app.MapMatchmaking();
 app.MapMatchHistory();
+app.MapTrainingRecords();
 app.MapLobbies();
 
 await app.RunAsync();

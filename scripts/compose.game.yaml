@@ -17,6 +17,7 @@ services:
   api:
     environment:
       Accounts__Local: "true"
+    networks: [default, training-results]
     depends_on:
       seed-accounts:
         condition: service_completed_successfully
@@ -32,7 +33,14 @@ services:
       timeout: 2s
       retries: 20
     init: true
-    networks: [training-local]
+    # Finished matches of a signed-in player are saved through the API; the key proves who is reporting.
+    environment:
+      Training__ResultsUrl: "http://api:8080"
+      MatchServer__Key: ${MASKYR_MATCH_SERVER_KEY:-}
+    networks: [training-local, training-results]
 networks:
   training-local:
     driver: bridge
+  # Only the API and the training server meet here, to save finished matches.
+  training-results:
+    internal: true
