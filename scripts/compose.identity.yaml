@@ -38,6 +38,8 @@ services:
       Identity__Audience: ""
       Identity__LocalOidc: "true"
       Identity__LocalIssuer: "http://127.0.0.1:${MASKYR_IDENTITY_PORT:-8081}/realms/maskyr"
+      # The game signs in with a local user name and password.
+      Accounts__Local: "true"
     depends_on:
       identity:
         condition: service_started

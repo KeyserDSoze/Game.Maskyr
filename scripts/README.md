@@ -24,6 +24,9 @@ Compose runs a migration service before starting the API. Re-run safely with `do
 
 Set MASKYR_IDENTITY_AUTHORITY (HTTPS) and MASKYR_IDENTITY_AUDIENCE to validate JWT access tokens issued by a compatible OIDC authority. They are optional for health checks. With no configured provider, POST /api/players/me must return 401; no fake credentials or provider are exposed by default. Local OAuth/PKCE browser flow is available via the opt-in overlay below. Automated identity tests work offline with per-test synthetic signed tokens; never reuse these keys or trust the test issuer outside the test process.
 
+## Game accounts
+The game stack (`compose.game.yaml`) enables local accounts and seeds `user1` / `user1`. With the stack running, `node scripts/smoke-accounts.mjs` checks the test player, account creation and the link from a training match to the account; `--full-match` also plays the eight minutes and reads the saved result back. The identity stack enables local accounts too, without `user1`. See ADR 0148.
+
 ## Local identity (optional, development only)
 Stop the normal local stack before starting the separate identity project; default API and database ports overlap. Linux/macOS: `bash scripts/identity.sh start`; Windows: `./scripts/identity.ps1 start`. Use the same command with `status` or `stop`. The identity project has its own Maskyr PostgreSQL volume and a separate internal PostgreSQL database for Keycloak. The old H2 volume is no longer mounted (not deleted automatically); existing disposable local realm users from H2 are not migrated. Override MASKYR_IDENTITY_DB_PASSWORD consistently if needed. Keycloak is bound only to 127.0.0.1:8081 by default; override MASKYR_IDENTITY_PORT consistently if needed. No cloud account or credentials are required. Initial image pulls require network access.
 

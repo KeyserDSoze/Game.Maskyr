@@ -25,6 +25,9 @@ GET `/api/players/me/matches?limit=20` (1–50) reads the authenticated player's
 
 The Unity profile cycles between loadout, recent history and lifetime statistics with EN/IT labels and score/unknown distinction. Native Unity validation pending.
 
+## Matches against the computer
+Finished matches of a signed-in player appear in history and statistics with kind `training`, with difficulty, character, placement, targets, mistakes and falls. They award no XP, so the level comes only from matches between players. Only the training server can report them (`POST /internal/training/results`, machine key), for the player named by a grant from `POST /api/players/me/training-grants`. Unfinished matches are not recorded. Progression also reports the level that unlocks each character; every character stays playable in the local test. See ADR 0148.
+
 ## Competitive seasons (internal foundation)
 Trusted provisioning defines immutable non-overlapping UTC season windows. Scoped ranked run issuance pins a season, even if settlement crosses its end. Private GET `/api/players/me/season` returns active season, actual completed scoped ranked results, provisional 3/1/0 standings points, own tied rank and participant count. Optional `?season=stable-key` reads a historical window. This is points standings, not skill rating or a public leaderboard. No default live season, ranked queue or public result ingestion. See ADR 0033.
 
