@@ -384,7 +384,7 @@ namespace Maskyr.Rules
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1)||!world.HasSupport(entity,Position))return false;
             float input=(float)Math.Sqrt(x*x+z*z);
             var best=PickClimb(x,z,input,running?RunGrabReach:GrabReach,input<=.2f?GrabStandingReach:float.MaxValue,.5f,
-                running?RunLowReach:LowReach);
+                running?RunLowReach:LowReach)??PickAlongWall(x,z,input);
             return best!=null&&Begin(best);
         }
         // Running straight at an authored climb commits to it without a jump press.
@@ -394,8 +394,29 @@ namespace Maskyr.Rules
             float input=(float)Math.Sqrt(x*x+z*z);
             if(input<.7f)return false;
             // Furniture is never mounted by proximity alone: only walls commit by themselves.
-            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f,-1);
+            var best=PickClimb(x,z,input,AutoClimbReach,float.MaxValue,.85f,-1)??PickAlongWall(x,z,input);
             return best!=null&&Begin(best);
+        }
+        private const float WallReach=1f,AlongReach=3f;
+        // Pressed against a wall between two holds, the hands find the nearest one
+        // and the body moves along to it, so a face is climbed without searching.
+        private TraversalLink? PickAlongWall(float x,float z,float input)
+        {
+            if(clear==null||input<.7f)return null;
+            TraversalLink? best=null;float nearest=float.MaxValue;
+            foreach(var link in map.LinksFrom(SurfaceId))
+            {
+                if(link.IsStair||link.Kind!=TraversalKind.Climb||link.WindowId!=0||link.WindowExit||link.Outward==(0f,0f)||
+                   link.Exit.Height-link.Entry.Height<LowClimbRise||Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
+                var (ox,oz)=link.Outward;
+                float dx=Position.X-link.Entry.X,dz=Position.Z-link.Entry.Z;
+                float depth=dx*ox+dz*oz,aside=Math.Abs(dz*ox-dx*oz);
+                if(-(ox*x+oz*z)/input<.85f||depth<-.35f||depth>WallReach||aside>AlongReach||aside>=nearest||
+                   clear(Position,new SpatialPoint(Position.X-ox*(depth+.6f),Position.Z-oz*(depth+.6f),Position.Height))||
+                   !clear(Position,link.Entry))continue;
+                best=link;nearest=aside;
+            }
+            return best;
         }
         // Walking off a table, crate or stall hops down; taller edges still need an explicit drop.
         public bool TryStepDown(float x,float z)

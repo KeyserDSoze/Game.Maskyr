@@ -220,7 +220,7 @@ namespace Maskyr.Rules
             float su=u0+1.25f;
             var entry=f.P(su,-1.1f,0);var rise0=f.P(su,-1.5f,0);var rise1=f.P(su,-5.4f,LoftFloor);var exit=f.P(su,-6.6f,LoftFloor);
             var upPath=new[]{entry,rise0,rise1,exit};
-            Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.3f,60),null,rise0,rise1);
+            Link(loftLink++,1,surface,TraversalKind.Climb,entry,exit,Ticks(upPath,2.8f,48),null,rise0,rise1);
             links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.2f;
             Link(loftLink++,surface,1,TraversalKind.Drop,exit,entry,Ticks(upPath,2.6f,50),null,rise1,rise0);
             links[links.Count-1].IsStair=true;links[links.Count-1].SolidHalfWidth=1.2f;
@@ -354,7 +354,7 @@ namespace Maskyr.Rules
                 if(k>1)via.Add(f.P(strip,.55f,level[k-1]));
                 via.Add(rim);
                 var path=new[]{entry}.Concat(via).Append(exit);
-                Link(ledgeLink++,surface[k-1],surface[k],TraversalKind.Climb,entry,exit,Ticks(path,1.8f,36),f,via.ToArray());
+                Link(ledgeLink++,surface[k-1],surface[k],TraversalKind.Climb,entry,exit,Ticks(path,2.6f,30),f,via.ToArray());
                 // Stone pegs up the strip, staggered left and right like real handholds.
                 for(float z=level[k-1]+.8f,s=1;z<=level[k]-.5f;z+=1.0f,s=-s)
                 {
