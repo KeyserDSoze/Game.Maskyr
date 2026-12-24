@@ -1,11 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
-internal sealed record SoloScore(int Slot,string Character,int Score,bool Bot);
-internal sealed record SoloResult(SoloScore[] Scores,int[] Winners);
+internal sealed record SoloScore(int Slot,string Character,int Score,bool Bot,
+    [property:JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]string? Name=null);
+internal sealed record SoloResult(SoloScore[] Scores,int[] Winners,int You=1);
+// A person in a match: their one-use ticket, look, account grant and name.
+internal sealed record TrainingSeat(string Key,string Character,string? Grant=null,string Name="");
 internal sealed record SoloProbe(string Mode,int Seed,string Difficulty,int Ticks,bool Finished,int[] Scores,double[] BotDistanceMetres,
     int[] BotWindupTicks,int[] BotSocialTicks,int[] BotPositiveScoreEvents,int[] BotPenaltyEvents,int[] BotTraversalTicks,
     int[] BotElevatedTicks,double[] BotMaximumHeightMetres,string World);
@@ -17,95 +21,129 @@ internal sealed class SoloTrainingSession
     internal static bool Offers(string? mode)=>mode is not null&&PracticeModeCatalog.Supports(mode);
     internal string Mode{get;}
     private readonly object gate=new();
-    private readonly string? grant;
+    private readonly TrainingSeat[] seats;
     private readonly VerticalPracticeArena arena;
     private readonly VerticalMailbox mailbox=new();
-    private readonly string key;
     private readonly int[] choices;
-    private bool claimed;
+    private readonly int[] acks=new int[4];
+    private readonly bool[] claimed=new bool[4],left=new bool[4];
     private readonly CancellationTokenSource cancellation=new();
     internal CancellationToken Cancelled=>cancellation.Token;
     internal bool Cancel(string? value)
     {
         lock(gate)
         {
-            if(!Authorized(value))return false;
+            if(SlotOf(value)==0)return false;
             cancellation.Cancel();return true;
         }
     }
     internal Guid MatchId{get;}
-    internal string Character{get;}
+    internal int Humans=>seats.Length;
+    internal string Character=>seats[0].Character;
+    internal string Look(int slot)=>VerticalAvatarCatalog.IdAt(choices[slot-1]);
     internal int AppearanceLimit{get;}
     internal TrainingDifficulty Difficulty{get;}
     internal SoloTrainingSession(Guid matchId,string key,string character,int seed,int appearanceLimit,TrainingDifficulty difficulty=TrainingDifficulty.Standard,
         string mode=DefaultMode,string? profileGrant=null)
+        :this(matchId,new[]{new TrainingSeat(key,character,profileGrant)},seed,appearanceLimit,difficulty,mode){}
+    internal SoloTrainingSession(Guid matchId,IReadOnlyList<TrainingSeat> people,int seed,int appearanceLimit,TrainingDifficulty difficulty,string mode)
     {
-        if(matchId==Guid.Empty||!ValidKey(key)||appearanceLimit is not (4 or 6 or 8)||!Offers(mode))
+        if(matchId==Guid.Empty||people.Count is <1 or >4||people.Any(p=>!ValidKey(p.Key))||
+           people.Select(p=>p.Key).Distinct().Count()!=people.Count||appearanceLimit is not (4 or 6 or 8)||!Offers(mode))
             throw new ArgumentException("Invalid solo training configuration.");
-        int appearance=VerticalAvatarCatalog.Resolve(8,"social-v2",character,null);
-        if(appearance<0)throw new ArgumentException("Unknown training character.");
+        seats=people.ToArray();
+        var looks=seats.Select(p=>VerticalAvatarCatalog.Resolve(8,"social-v2",p.Character,null)).ToArray();
+        if(looks.Any(look=>look<0))throw new ArgumentException("Unknown training character.");
         _ = TrainingBotPolicy.For(difficulty);
-        MatchId=matchId;Mode=mode;this.key=key;Character=character;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
-        grant=profileGrant;
+        MatchId=matchId;Mode=mode;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
         var random=new Random(unchecked(seed^0x39B7));
-        choices=new[]{appearance,random.Next(8),random.Next(8),random.Next(8)};
+        choices=Enumerable.Range(0,4).Select(i=>i<looks.Length?looks[i]:random.Next(8)).ToArray();
         var d=VerticalDistrict.CreateV3();
         arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Roster.Spawns,
             d.Roster.Civilians,movingCrowd:true,selectedAppearances:choices,
-            appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true,trainingDifficulty:difficulty);
+            appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true,trainingDifficulty:difficulty,trainingHumans:seats.Length);
     }
     private static bool ValidKey(string? value)=>value is {Length:64}&&value.All(Uri.IsHexDigit);
-    private bool Authorized(string? value)=>ValidKey(value)&&CryptographicOperations.FixedTimeEquals(
-        Encoding.ASCII.GetBytes(key),Encoding.ASCII.GetBytes(value!));
-    internal bool TryClaim(Guid match,string? value)
+    private int SlotOf(string? value)
+    {
+        if(!ValidKey(value))return 0;
+        var offered=Encoding.ASCII.GetBytes(value!);
+        for(int i=0;i<seats.Length;i++)
+            if(CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(seats[i].Key),offered))return i+1;
+        return 0;
+    }
+    internal bool TryClaim(Guid match,string? value)=>TrySit(match,value,out _);
+    internal bool TrySit(Guid match,string? value,out int slot)
     {
         lock(gate)
         {
-            if(cancellation.IsCancellationRequested||claimed||match!=MatchId||!Authorized(value))return false;
-            claimed=true;return true;
+            slot=SlotOf(value);
+            if(cancellation.IsCancellationRequested||match!=MatchId||slot==0||claimed[slot-1]||left[slot-1]){slot=0;return false;}
+            claimed[slot-1]=true;return true;
         }
+    }
+    // The computer plays on for someone who dropped, or never arrived.
+    internal void HandToComputer(int slot)
+    {
+        lock(gate){left[slot-1]=true;arena.HandToComputer(slot);}
     }
     internal bool Finished{get{lock(gate)return arena.Finished;}}
     internal MatchTally Tally(int slot){lock(gate)return arena.TallyFor(slot);}
-    internal byte[] Initial(){lock(gate)return VerticalStudyExport.Snapshot(arena,1,Mode);}
-    internal bool Offer(VerticalIntent intent)
-    {lock(gate)return !cancellation.IsCancellationRequested&&claimed&&!arena.Finished&&mailbox.Offer(1,intent);}
-    internal byte[] Advance()
+    internal byte[] Initial(int slot=1){lock(gate)return VerticalStudyExport.Snapshot(arena,slot,Mode);}
+    internal bool Offer(VerticalIntent intent)=>Offer(1,intent);
+    internal bool Offer(int slot,VerticalIntent intent)
+    {
+        lock(gate)return !cancellation.IsCancellationRequested&&claimed[slot-1]&&!left[slot-1]&&
+            !arena.Finished&&mailbox.Offer(slot,intent);
+    }
+    internal void Step()
     {
         lock(gate)
         {
             cancellation.Token.ThrowIfCancellationRequested();
-            foreach(var command in mailbox.Take())arena.Submit(1,command.Intent);
+            foreach(var command in mailbox.Take())arena.Submit(command.Slot,command.Intent);
             arena.Step();
-            mailbox.Observe(new[]{arena.PrivateFor(1).Ack,0,0,0});
-            return VerticalStudyExport.Snapshot(arena,1,Mode);
+            // A seat handed to the computer keeps the last command its player sent.
+            for(int slot=1;slot<=seats.Length;slot++)if(!left[slot-1])acks[slot-1]=arena.PrivateFor(slot).Ack;
+            mailbox.Observe(acks);
         }
+    }
+    internal byte[] Advance()
+    {
+        lock(gate){Step();return VerticalStudyExport.Snapshot(arena,1,Mode);}
     }
     internal SoloResult? Result(string? value)
     {
         lock(gate)
         {
-            if(!claimed||!Authorized(value)||!arena.Finished)return null;
-            var scores=Enumerable.Range(1,4).Select(s=>new SoloScore(s,VerticalAvatarCatalog.IdAt(choices[s-1]),arena.PrivateFor(s).Score,s!=1)).ToArray();
-            return new SoloResult(scores,arena.Winners());
+            int you=SlotOf(value);
+            if(you==0||!claimed[you-1]||!arena.Finished)return null;
+            var scores=Enumerable.Range(1,4).Select(s=>
+            {
+                bool computer=s>seats.Length||left[s-1];
+                return new SoloScore(s,VerticalAvatarCatalog.IdAt(choices[s-1]),arena.PrivateFor(s).Score,computer,
+                    computer||seats[s-1].Name.Length==0?null:seats[s-1].Name);
+            }).ToArray();
+            return new SoloResult(scores,arena.Winners(),you);
         }
     }
 
     // Only the training server's own simulation decides what is saved to an account.
-    internal TrainingReport? Report()
+    internal TrainingReport? Report(int slot=1)
     {
         lock(gate)
         {
-            if(grant is null||!claimed||!arena.Finished)return null;
+            var seat=seats[slot-1];
+            if(seat.Grant is null||!claimed[slot-1]||left[slot-1]||!arena.Finished)return null;
             var scores=Enumerable.Range(1,4).Select(s=>arena.PrivateFor(s).Score).ToArray();
             // Manhunt is won by a team of two; every other mode by a player.
             var winners=arena.Winners();
-            bool won=winners.Contains(1);
-            int side=Mode==PracticeModeCatalog.Manhunt?2:1;
-            int place=side==2?won?1:2:1+scores.Count(s=>s>scores[0]);
-            var tally=arena.TallyFor(1);
-            return new TrainingReport(grant,MatchId,Mode,TrainingBotPolicy.Id(Difficulty),VerticalAvatarCatalog.IdAt(choices[0]),
-                scores[0],place,!won?"Defeat":winners.Length>side?"Draw":"Victory",
+            bool won=winners.Contains(slot);
+            int side=Mode==PracticeModeCatalog.Manhunt?2:1,score=scores[slot-1];
+            int place=side==2?won?1:2:1+scores.Count(s=>s>score);
+            var tally=arena.TallyFor(slot);
+            return new TrainingReport(seat.Grant,MatchId,Mode,TrainingBotPolicy.Id(Difficulty),VerticalAvatarCatalog.IdAt(choices[slot-1]),
+                score,place,!won?"Defeat":winners.Length>side?"Draw":"Victory",
                 tally.Targets,tally.Mistakes,tally.Falls);
         }
     }

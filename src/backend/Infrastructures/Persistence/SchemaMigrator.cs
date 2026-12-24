@@ -282,6 +282,8 @@ public sealed class SchemaMigrator(PostgresConnection database)
             ALTER TABLE maskyr_training_matches DROP CONSTRAINT maskyr_training_matches_mode_check;
             ALTER TABLE maskyr_training_matches ADD CONSTRAINT maskyr_training_matches_mode_check
                 CHECK (mode IN ('deathmatch', 'wanted', 'assassinate', 'manhunt', 'contract'));
+            ALTER TABLE maskyr_training_matches DROP CONSTRAINT maskyr_training_matches_pkey;
+            ALTER TABLE maskyr_training_matches ADD PRIMARY KEY (match_id, player_id);
             """)
     ];
 

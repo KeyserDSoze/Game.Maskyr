@@ -270,6 +270,9 @@ namespace Maskyr.Rules
         private readonly Dictionary<int,Body> bodies=new(),players=new();
         private readonly Dictionary<int,Input> inputs=new();
         private readonly Dictionary<int,TrainingBot> trainingBots=new();
+        private readonly bool training;
+        private readonly int trainingSeed;
+        private readonly TrainingDifficulty trainingLevel;
         // Loose objects exist only in solo training: carrying is player-only, so they would reveal roles in a hidden-role match.
         private readonly VerticalMovables? movables;
         public int Tick=>combat.Tick;
@@ -277,7 +280,7 @@ namespace Maskyr.Rules
         public long RemainingMs=>match.RemainingMs;
         public bool Finished=>match.Finished;
         public VerticalPracticeArena(VerticalDistrict district,ISpatialArenaWorld world,string mode,int seed,
-            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false,TrainingDifficulty trainingDifficulty=TrainingDifficulty.Standard)
+            IEnumerable<SpatialSpawn> spawns,IEnumerable<SpatialPoint> civilians,int seconds=480,bool movingCrowd=false,int[]? selectedAppearances=null,int appearanceLimit=6,int catalogSize=4,bool soloTraining=false,TrainingDifficulty trainingDifficulty=TrainingDifficulty.Standard,int trainingHumans=1)
         {
             this.district=district??throw new ArgumentNullException(nameof(district));
             if(world==null)throw new ArgumentNullException(nameof(world));
@@ -364,7 +367,10 @@ namespace Maskyr.Rules
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
             }
             if(movingCrowd)SeedGroups();
-            if(soloTraining)for(int slot=2;slot<=4;slot++)trainingBots.Add(slot,new TrainingBot(seed,slot,trainingDifficulty,district.Links,district.Roster.Patrol));
+            training=soloTraining;trainingSeed=seed;trainingLevel=trainingDifficulty;
+            if(trainingHumans is <1 or >4)throw new ArgumentOutOfRangeException(nameof(trainingHumans));
+            // The people take the first seats; the computer plays the rest.
+            if(soloTraining)for(int slot=trainingHumans+1;slot<=4;slot++)HandToComputer(slot);
             if(soloTraining&&district.Movables.Count>0)movables=new VerticalMovables(district.Movables,SegmentClear,SupportBelow);
         }
         private void SeedGroups()
@@ -932,6 +938,12 @@ namespace Maskyr.Rules
         }
         public MatchTally TallyFor(int slot)=>match.TallyOf(slot);
         public int[] Winners()=>match.Winners();
+        // Fills an empty seat, or takes over from someone who left a match with friends.
+        public void HandToComputer(int slot)
+        {
+            if(!training||!players.ContainsKey(slot)||trainingBots.ContainsKey(slot))return;
+            trainingBots.Add(slot,new TrainingBot(trainingSeed,slot,trainingLevel,district.Links,district.Roster.Patrol));
+        }
         public VerticalPrivateBody PrivateFor(int slot)
         {
             var b=players[slot];int target=match.TargetOf(slot);

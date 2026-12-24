@@ -43,7 +43,8 @@ services:
       ConnectionStrings__Maskyr: "Host=postgres;Port=5432;Database=maskyr;Username=maskyr"
       Postgres__Password: ${MASKYR_DB_PASSWORD:-maskyr-local-dev-only}
     ports:
-      - "127.0.0.1:${MASKYR_API_PORT:-8080}:8080"
+      # MASKYR_BIND is set only when a host opts in to being reached by friends on its network.
+      - "${MASKYR_BIND:-127.0.0.1}:${MASKYR_API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy

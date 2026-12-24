@@ -35,12 +35,15 @@ public sealed class PostgresTrainingRecordStore(PostgresConnection db) : ITraini
             if (await find.ExecuteScalarAsync(ct) is not Guid found) return TrainingRecordOutcome.UnknownGrant;
             player = found;
         }
+        // Friends share a match, so each keeps a row; the match itself has one mode and difficulty.
         await using var insert = new NpgsqlCommand("""
             INSERT INTO maskyr_training_matches(match_id, player_id, mode, difficulty, character_id, score, placement,
                 outcome, targets, mistakes, falls, completed_at)
-            VALUES (@match, @player, @mode, @difficulty, @character, @score, @placement,
-                @outcome, @targets, @mistakes, @falls, @now)
-            ON CONFLICT (match_id) DO NOTHING
+            SELECT @match, @player, @mode, @difficulty, @character, @score, @placement,
+                @outcome, @targets, @mistakes, @falls, @now
+            WHERE NOT EXISTS (SELECT 1 FROM maskyr_training_matches
+                WHERE match_id = @match AND (mode <> @mode OR difficulty <> @difficulty))
+            ON CONFLICT (match_id, player_id) DO NOTHING
             """, connection);
         Add(insert, player, match);
         insert.Parameters.AddWithValue("now", now);

@@ -3,6 +3,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Maskyr.Rules;
 
 namespace Game.Maskyr.MatchHarness;
 
@@ -81,7 +82,8 @@ internal static class SoloTrainingHost
                 using var sessionStop=session.Cancelled.Register(stop.Cancel);
                 stop.Token.ThrowIfCancellationRequested();
                 await Send(socket,session.Initial(),stop.Token);
-                reader=Read(socket,session,buffer,stop.Token);
+                var playing=session;
+                reader=Read(socket,intent=>playing.Offer(intent),buffer,stop.Token);
                 using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/30));
                 while(!reader.IsCompleted&&!session.Finished&&await timer.WaitForNextTickAsync(stop.Token))
                     await Send(socket,session.Advance(),stop.Token);
@@ -101,6 +103,48 @@ internal static class SoloTrainingHost
                 if(session!=null)release?.Invoke(session.MatchId);
             }
     }
+    // A seat in a room match: the room keeps the clock, the socket carries this player's frames and commands.
+    internal static async Task ServeRoomAsync(HttpContext context,TrainingRooms rooms,Guid match)
+    {
+        using var socket=await context.WebSockets.AcceptWebSocketAsync();
+        using var stop=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        Task? reader=null;
+        RoomSeat? seat=null;
+        try
+        {
+            var buffer=new byte[2048];
+            using(var handshake=CancellationTokenSource.CreateLinkedTokenSource(stop.Token))
+            {
+                handshake.CancelAfter(TimeSpan.FromSeconds(10));
+                var size=await SocketGateway.Receive(socket,buffer,handshake.Token);
+                var hello=size is null?null:JsonSerializer.Deserialize<Hello>(buffer.AsSpan(0,size.Value),Wire);
+                if(hello?.Version!=2||hello.Catalog!="social-v2"||(seat=rooms.Attach(match,hello.Ticket,hello.Character)) is null)
+                {
+                    await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"training admission rejected",handshake.Token);
+                    return;
+                }
+            }
+            var joined=seat;
+            reader=Read(socket,intent=>rooms.Offer(joined,intent),buffer,stop.Token);
+            // A player who closes while the room waits has no frames to notice it by.
+            _=reader.ContinueWith(_=>stop.Cancel(),CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
+            await foreach(var frame in joined.Frames.ReadAllAsync(stop.Token))
+                await Send(socket,frame,stop.Token);
+            if(socket.State==WebSocketState.Open)
+            {
+                using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"training ended",closing.Token);
+                await reader.WaitAsync(closing.Token);
+            }
+        }
+        catch(Exception e) when(e is IOException or WebSocketException or JsonException or InvalidDataException or OperationCanceledException or DecoderFallbackException){}
+        finally
+        {
+            stop.Cancel();socket.Abort();
+            if(reader is not null)try{await reader;}catch(Exception e) when(e is IOException or WebSocketException or InvalidDataException or OperationCanceledException or DecoderFallbackException){}
+            if(seat is not null)rooms.Detach(seat);
+        }
+    }
     private static IResult Asset(string name,string contentType)
     {
         var stream=typeof(SoloTrainingHost).Assembly.GetManifestResourceStream("Maskyr.Training."+name);
@@ -112,7 +156,7 @@ internal static class SoloTrainingHost
         timeout.CancelAfter(TimeSpan.FromSeconds(3));
         await socket.SendAsync(new ArraySegment<byte>(frame),WebSocketMessageType.Text,true,timeout.Token);
     }
-    private static async Task Read(WebSocket socket,SoloTrainingSession session,byte[] buffer,CancellationToken ct)
+    private static async Task Read(WebSocket socket,Func<VerticalIntent,bool> offer,byte[] buffer,CancellationToken ct)
     {
         var clock=System.Diagnostics.Stopwatch.StartNew();int count=0;
         while(true)
@@ -121,7 +165,7 @@ internal static class SoloTrainingHost
             if(clock.ElapsedMilliseconds>=1000){clock.Restart();count=0;}
             if(++count>90||!VerticalIntentWire.TryDecode(Utf8.GetString(buffer,0,size.Value),out var intent))
                 throw new InvalidDataException("Invalid training input.");
-            session.Offer(intent);
+            offer(intent);
         }
     }
 }

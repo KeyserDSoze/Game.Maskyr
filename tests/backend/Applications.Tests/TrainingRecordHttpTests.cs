@@ -150,10 +150,34 @@ public sealed class TrainingRecordHttpTests
         }
         Assert.Equal(HttpStatusCode.NoContent, await Report(client, Result(grant, match)));
         Assert.Equal(HttpStatusCode.Conflict, await Report(client, Result(grant, match, 400)));
-        Assert.Equal(HttpStatusCode.Conflict, await Report(client, Result(await Grant(client, await SignUp(client)), match)));
 
         clock.Now += TimeSpan.FromHours(13);
         Assert.Equal(HttpStatusCode.NotFound, await Report(client, Result(grant, Guid.NewGuid())));
+    }
+
+    [Fact]
+    public async Task FriendsInTheSameMatchEachKeepTheirResult()
+    {
+        using var factory = await Factory();
+        using var client = factory.CreateClient();
+        var match = Guid.NewGuid();
+        var host = await SignUp(client);
+        var friend = await SignUp(client);
+        var hosted = Result(await Grant(client, host), match);
+        var joined = Result(await Grant(client, friend), match, 100);
+        joined["placement"] = 2;
+        joined["outcome"] = "Defeat";
+
+        Assert.Equal(HttpStatusCode.NoContent, await Report(client, hosted));
+        Assert.Equal(HttpStatusCode.NoContent, await Report(client, joined));
+        Assert.Equal(HttpStatusCode.NoContent, await Report(client, joined));
+
+        Assert.Equal(300, (await Get(client, host, "/api/players/me/matches/" + match)).GetProperty("score").GetInt32());
+        Assert.Equal(100, (await Get(client, friend, "/api/players/me/matches/" + match)).GetProperty("score").GetInt32());
+        // One match has one mode and one difficulty, whoever reports it.
+        var other = Result(await Grant(client, await SignUp(client)), match);
+        other["mode"] = "manhunt";
+        Assert.Equal(HttpStatusCode.Conflict, await Report(client, other));
     }
 
     [Fact]

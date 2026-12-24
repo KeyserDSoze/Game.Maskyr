@@ -26,7 +26,7 @@ services:
       context: ..
       dockerfile: src/tools/MatchHarness/Dockerfile
     ports:
-      - "127.0.0.1:8099:8099"
+      - "${MASKYR_BIND:-127.0.0.1}:8099:8099"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8099/health/training"]
       interval: 3s
@@ -36,6 +36,7 @@ services:
     # Finished matches of a signed-in player are saved through the API; the key proves who is reporting.
     environment:
       Training__ResultsUrl: "http://api:8080"
+      Training__Lan: ${MASKYR_LAN:-false}
       MatchServer__Key: ${MASKYR_MATCH_SERVER_KEY:-}
     networks: [training-local, training-results]
 networks:

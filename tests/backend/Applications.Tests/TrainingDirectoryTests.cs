@@ -25,6 +25,25 @@ public sealed class TrainingDirectoryTests
     }
 
     [Theory]
+    [InlineData("127.0.0.1",false,true)]
+    [InlineData("192.168.1.20",false,false)]
+    [InlineData("192.168.1.20",true,true)]
+    [InlineData("10.0.0.5",true,true)]
+    [InlineData("172.20.4.9",true,true)]
+    [InlineData("100.101.102.103",true,true)]
+    [InlineData("8.8.8.8",true,false)]
+    [InlineData("172.32.0.1",true,false)]
+    [InlineData("100.128.0.1",true,false)]
+    [InlineData("10.1",true,false)]
+    [InlineData("game.example.com",true,false)]
+    internal void OnlyAHostThatOptedInIsReachedByItsNetworkAddress(string host,bool lan,bool expected)
+    {
+        var context=new DefaultHttpContext();
+        context.Request.Host=new HostString(host,8099);
+        Assert.Equal(expected,NativeTrainingHost.AllowsRequest(context.Request,lan));
+    }
+
+    [Theory]
     [InlineData("deathmatch")]
     [InlineData("contract")]
     [InlineData("wanted")]
