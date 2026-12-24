@@ -1,5 +1,6 @@
 #include "MaskyrClientOptions.h"
 #include "MaskyrPracticeView.h"
+#include "MaskyrLanguage.h"
 #include "Engine/Engine.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Misc/ConfigCacheIni.h"
@@ -14,6 +15,9 @@ void AMaskyrPracticeView::LoadClientOptions()
         GConfig->GetInt(Section,TEXT("Sensitivity"),Options.Sensitivity,GGameUserSettingsIni);
         GConfig->GetBool(Section,TEXT("VSync"),Options.bVSync,GGameUserSettingsIni);
         GConfig->GetBool(Section,TEXT("Hints"),Options.bHints,GGameUserSettingsIni);
+        FString Language;
+        if(GConfig->GetString(Section,TEXT("Language"),Language,GGameUserSettingsIni))
+            MaskyrLanguage::Choice=Language==TEXT("it")?1:Language==TEXT("en")?0:-1;
     }
     ApplyClientOptions(false);
 }

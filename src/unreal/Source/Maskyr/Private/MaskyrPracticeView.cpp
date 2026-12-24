@@ -30,8 +30,7 @@
 #include "Misc/Paths.h"
 #include "CollisionQueryParams.h"
 #include "InputCoreTypes.h"
-#include "Internationalization/Internationalization.h"
-#include "Internationalization/Culture.h"
+#include "MaskyrLanguage.h"
 #include "IWebSocket.h"
 #include "WebSocketsModule.h"
 #include "HttpModule.h"
@@ -44,7 +43,7 @@ namespace
 {
     FString Local(const TCHAR* English,const TCHAR* Italian)
     {
-        return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?Italian:English;
+        return MaskyrLanguage::Pick(English,Italian);
     }
     FString Archetype(int32 Id)
     {
@@ -233,9 +232,13 @@ void AMaskyrPracticeView::OnMenuResponse(FHttpRequestPtr Request,FHttpResponsePt
     check(IsInGameThread());
     if(MenuRequest!=Request)return;
     MenuRequest.Reset();
-    if(!bSuccess||!Response.IsValid()||Response->GetResponseCode()!=200||Response->GetContent().Num()>8192||
-       !Menu.Read(Response->GetContentAsString()))
-    {if(bResuming)Fail();else {Menu.bError=true;Menu.bBusy=false;NextMenu=FPlatformTime::Seconds()+2;}return;}
+    const bool bReply=bSuccess&&Response.IsValid()&&Response->GetResponseCode()==200;
+    if(!bReply||Response->GetContent().Num()>16384||!Menu.Read(Response->GetContentAsString()))
+    {
+        if(bResuming)Fail();
+        else {Menu.bError=true;Menu.bBusy=false;Menu.ErrorCode=bReply?TEXT("failed"):TEXT("offline");NextMenu=FPlatformTime::Seconds()+2;}
+        return;
+    }
     NextMenu=FPlatformTime::Seconds()+.75;
     if(Menu.Handoff.IsSet())
     {
@@ -273,7 +276,13 @@ void AMaskyrPracticeView::MenuTick(double Now)
         SetActorLocationAndRotation(Eyes[OverviewPose],(Targets[OverviewPose]-Eyes[OverviewPose]).Rotation());
     }
     if(ReviewCaptureTick(Now))return;
-    if(bInMenu)
+    if(bInMenu&&bNativeGame)
+    {
+        // The character chosen on the play screen, behind the start and home screens.
+        UpdateTrainingPreview(Now);
+        SetActorLocationAndRotation(FVector(100,-725,240),FVector(1,.18,-.42).Rotation());
+    }
+    else if(bInMenu)
     {
         // Preview only: no server identity or gameplay role attached to this model.
         // The stage keeps one mesh per id, so a different look needs a fresh body.
@@ -298,7 +307,12 @@ void AMaskyrPracticeView::MenuTick(double Now)
     }
     auto* PC=GetWorld()->GetFirstPlayerController();
     FString Command;
-    if(bInMenu&&PC&&FApp::HasFocus()&&!Menu.bBusy&&!MenuRequest.IsValid())
+    // Back from a match, the profile, statistics and history are read again.
+    if(bInMenu&&bRefreshProfile&&Menu.State==TEXT("ready")&&PendingMenuCommand.IsEmpty())
+    {bRefreshProfile=false;PendingMenuCommand=TEXT("{\"action\":\"refresh\"}");}
+    if(bInMenu&&PC&&FApp::HasFocus()&&IsHome())HomeInput(PC);
+    // The start screen takes its own input.
+    else if(bInMenu&&PC&&FApp::HasFocus()&&!IsStartScreen()&&!Menu.bBusy&&!MenuRequest.IsValid())
     {
         if(!TrainingRequest.IsValid()&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
         {
@@ -307,14 +321,14 @@ void AMaskyrPracticeView::MenuTick(double Now)
             {
                 PC->GetViewportSize(Width,Height);
                 const auto Action=FMaskyrPresentation::HomeMenu(static_cast<float>(Width),static_cast<float>(Height)).ActionAt(MouseX,MouseY);
-                if(Action==EMaskyrHomeMenuAction::SignIn&&Menu.State==TEXT("signed-out"))Command=TEXT("{\"action\":\"login\"}");
+                if(Action==EMaskyrHomeMenuAction::SignIn&&Menu.State==TEXT("signed-out"))bGuest=false;
                 else if(Action==EMaskyrHomeMenuAction::LocalTest&&(Menu.State==TEXT("signed-out")||Menu.State==TEXT("ready")))
                 {RequestTraining();return;}
             }
         }
         if(!TrainingRequest.IsValid()&&PC->WasInputKeyJustPressed(EKeys::T)&&(Menu.State==TEXT("signed-out")||Menu.State==TEXT("ready")))
         {RequestTraining();return;}
-        if(Menu.State==TEXT("signed-out")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"login\"}");
+        if(Menu.State==TEXT("signed-out")&&PC->WasInputKeyJustPressed(EKeys::Enter))bGuest=false;
         else if(Menu.State==TEXT("ready"))
         {
             if(PC->WasInputKeyJustPressed(EKeys::C))Menu.Cycle();
@@ -350,6 +364,8 @@ void AMaskyrPracticeView::MenuTick(double Now)
         else if(Menu.State==TEXT("queued")&&PC->WasInputKeyJustPressed(EKeys::Escape))Command=TEXT("{\"action\":\"leave\"}");
         else if(Menu.State==TEXT("match")&&PC->WasInputKeyJustPressed(EKeys::Enter))Command=TEXT("{\"action\":\"return\"}");
     }
+    if(Command.IsEmpty()&&!PendingMenuCommand.IsEmpty()&&!Menu.bBusy&&!MenuRequest.IsValid())
+    {Command=MoveTemp(PendingMenuCommand);PendingMenuCommand.Empty();}
     if(!Command.IsEmpty())
     {if(!SendMenu(Command))Menu.bError=true;}
     else if(Now>=NextMenu&&!MenuRequest.IsValid())
@@ -399,6 +415,7 @@ void AMaskyrPracticeView::ReturnToMenu()
     MatchPort=ProfileMatchPort;
     bRanked=bVertical=bSocialCatalog=bSoloTraining=false;VerticalLinks.Empty();ActiveMatch.Empty();
     ResetMatchState();
+    bRefreshProfile=Menu.State==TEXT("ready");
     if(!BuildMap(bNativeGame?TEXT("hollow-district-v2-study"):TEXT("hollow-courtyard-v1"))){Fail();return;}
     bInMenu=true;Status=Local(TEXT("MASKYR — Local menu"),TEXT("MASKYR — Menu locale"));
     ConfigureGameMenuPresentation(true);
@@ -798,6 +815,7 @@ void AMaskyrPracticeView::Tick(float DeltaSeconds)
     UpdateIndoorGrade(DeltaSeconds);
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
+    if(bMenuMode)UpdateStartScreen();
     if(bNativeGame)
         if(auto* PlayerController=GetWorld()->GetFirstPlayerController();PlayerController&&FApp::HasFocus()&&PlayerController->WasInputKeyJustPressed(EKeys::F9))
             FScreenshotRequest::RequestScreenshot(false);
@@ -918,7 +936,8 @@ void AMaskyrPracticeView::EndPlay(const EEndPlayReason::Type Reason)
     }
     LeaveTraining();
     if(TrainingLeaveRequest.IsValid()){TrainingLeaveRequest->OnProcessRequestComplete().Unbind();TrainingLeaveRequest.Reset();}
-    CancelTraining();ResetTrainingResult();CancelReady();CancelMenu();MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
+    CancelTraining();ResetTrainingResult();CancelReady();CancelMenu();RemoveStartScreen();PendingMenuCommand.Empty();
+    MenuKey.Empty();Ticket.Empty();Clear();Super::EndPlay(Reason);
 }
 AMaskyrPracticeGameMode::AMaskyrPracticeGameMode()
 {DefaultPawnClass=nullptr;HUDClass=AMaskyrPracticeHUD::StaticClass();}

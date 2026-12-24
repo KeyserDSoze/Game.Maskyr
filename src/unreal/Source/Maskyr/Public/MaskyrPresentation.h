@@ -11,8 +11,10 @@ struct FMaskyrHudLayout
 enum class EMaskyrGameMenuAction:uint8
 {
     None,PreviousCharacter,NextCharacter,Palette,Difficulty,Mode,StartTraining,Options,Exit,
-    Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions
+    Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions,Language
 };
+// The sections of the home screen. Account signs out, or goes back to the start screen as a guest.
+enum class EMaskyrHomeTab:uint8 {Play,Profile,Statistics,History,Settings,Account};
 enum class EMaskyrHomeMenuAction:uint8 {None,SignIn,LocalTest};
 struct FMaskyrMenuRect
 {
@@ -27,7 +29,7 @@ struct FMaskyrGameMenuLayout
     float Scale=1,Margin=16,PanelX=0,PanelY=0,PanelWidth=0,PanelHeight=0;
     float OptionsWidth=0,OptionsHeight=0;
     FMaskyrMenuRect PreviousCharacter,NextCharacter,Palette,Difficulty,Mode,Start,Options,Exit;
-    FMaskyrMenuRect Quality,FrameLimit,VSync,Sensitivity,Hints,CloseOptions;
+    FMaskyrMenuRect Quality,FrameLimit,VSync,Sensitivity,Hints,Language,CloseOptions;
     EMaskyrGameMenuAction MainActionAt(float X,float Y)const
     {
         if(PreviousCharacter.Contains(X,Y))return EMaskyrGameMenuAction::PreviousCharacter;
@@ -47,8 +49,20 @@ struct FMaskyrGameMenuLayout
         if(VSync.Contains(X,Y))return EMaskyrGameMenuAction::VSync;
         if(Sensitivity.Contains(X,Y))return EMaskyrGameMenuAction::Sensitivity;
         if(Hints.Contains(X,Y))return EMaskyrGameMenuAction::Hints;
+        if(Language.Contains(X,Y))return EMaskyrGameMenuAction::Language;
         if(CloseOptions.Contains(X,Y))return EMaskyrGameMenuAction::CloseOptions;
         return EMaskyrGameMenuAction::None;
+    }
+};
+struct FMaskyrHomeTabs
+{
+    int32 Count=0;
+    EMaskyrHomeTab Tab[6]={};
+    FMaskyrMenuRect Rect[6];
+    int32 IndexAt(float X,float Y)const
+    {
+        for(int32 I=0;I<Count;++I)if(Rect[I].Contains(X,Y))return I;
+        return INDEX_NONE;
     }
 };
 struct FMaskyrHomeMenuLayout
@@ -194,8 +208,31 @@ public:
         Result.VSync=Rect(OptionsX,Top+136*U,OptionsW,34*U);
         Result.Sensitivity=Rect(OptionsX,Top+175*U,OptionsW,34*U);
         Result.Hints=Rect(OptionsX,Top+214*U,OptionsW,34*U);
+        Result.Language=Rect(OptionsX,Top+253*U,OptionsW,34*U);
         Result.CloseOptions=Rect(OptionsX,Top+300*U,OptionsW,34*U);
         return Result;
+    }
+    // A guest only plays and changes settings; an account also has its profile and results.
+    static FMaskyrHomeTabs HomeTabs(float W,float H,bool bGuest)
+    {
+        using T=EMaskyrHomeTab;
+        const auto Hud=Layout(W,H);
+        FMaskyrHomeTabs Result;
+        const auto Add=[&Result](T Tab){Result.Tab[Result.Count++]=Tab;};
+        Add(T::Play);
+        if(!bGuest){Add(T::Profile);Add(T::Statistics);Add(T::History);}
+        Add(T::Settings);Add(T::Account);
+        const float U=Hud.Scale,Gap=6*U;
+        const float Width=FMath::Max(0.f,FMath::Min(170*U,(W-2*Hud.Margin-Gap*(Result.Count-1))/Result.Count));
+        for(int32 I=0;I<Result.Count;++I)Result.Rect[I]={Hud.Margin+I*(Width+Gap),Hud.Margin,Width,34*U};
+        return Result;
+    }
+    // Where the profile, statistics and history tables are drawn.
+    static FMaskyrMenuRect HomePanel(float W,float H)
+    {
+        const auto Hud=Layout(W,H);
+        const float Top=H*.12f;
+        return {Hud.Margin,Top,FMath::Max(0.f,FMath::Min(W-2*Hud.Margin,900*Hud.Scale)),FMath::Max(0.f,H-Top-Hud.Margin)};
     }
     static FMaskyrHomeMenuLayout HomeMenu(float W,float H)
     {

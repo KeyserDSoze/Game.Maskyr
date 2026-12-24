@@ -19,14 +19,13 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
-#include "Internationalization/Internationalization.h"
-#include "Internationalization/Culture.h"
+#include "MaskyrLanguage.h"
 #include "DrawDebugHelpers.h"
 
 namespace
 {
     FString LocalV(const TCHAR* En,const TCHAR* It)
-    {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
+    {return MaskyrLanguage::Pick(En,It);}
     FString Look(int32 Id)
     {
         switch(Id)

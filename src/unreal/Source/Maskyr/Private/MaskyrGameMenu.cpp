@@ -17,8 +17,11 @@
 #include "InputCoreTypes.h"
 #include "Engine/PointLight.h"
 #include "Components/PointLightComponent.h"
-#include "Internationalization/Internationalization.h"
-#include "Internationalization/Culture.h"
+#include "MaskyrLanguage.h"
+#include "MaskyrSignInScreen.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/ConfigCacheIni.h"
 
 namespace
 {
@@ -26,7 +29,7 @@ namespace
     const TCHAR* Difficulties[]={TEXT("beginner"),TEXT("standard"),TEXT("expert")};
     const TCHAR* TrainingModes[]={TEXT("deathmatch"),TEXT("contract")};
     FString L(const TCHAR* En,const TCHAR* It)
-    {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
+    {return MaskyrLanguage::Pick(En,It);}
 }
 void AMaskyrPracticeView::CancelTraining()
 {
@@ -126,7 +129,7 @@ bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
         case EMaskyrGameMenuAction::Mode:
             TrainingMode=(TrainingMode+1)%2;bSelectionChanged=true;break;
         case EMaskyrGameMenuAction::StartTraining:RequestTraining();return true;
-        case EMaskyrGameMenuAction::Options:bOptionsOpen=true;return true;
+        case EMaskyrGameMenuAction::Options:bOptionsOpen=true;CurrentTab=EMaskyrHomeTab::Settings;return true;
         case EMaskyrGameMenuAction::Exit:
             if(auto* PC=GetWorld()->GetFirstPlayerController())PC->ConsoleCommand(TEXT("quit"));
             return true;
@@ -140,7 +143,8 @@ bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
             Options.Sensitivity=(Options.Sensitivity+1)%3;bChanged=true;break;
         case EMaskyrGameMenuAction::Hints:
             Options.bHints=!Options.bHints;bChanged=true;break;
-        case EMaskyrGameMenuAction::CloseOptions:bOptionsOpen=false;return true;
+        case EMaskyrGameMenuAction::CloseOptions:bOptionsOpen=false;CurrentTab=EMaskyrHomeTab::Play;return true;
+        case EMaskyrGameMenuAction::Language:ToggleLanguage();return true;
         case EMaskyrGameMenuAction::None:return false;
     }
     if(bSelectionChanged)SaveTrainingPreferences();
@@ -165,9 +169,14 @@ void AMaskyrPracticeView::GameMenuTick()
             if(HandleGameMenuAction(Action))return;
         }
     }
+    GameMenuKeys(PC);
+}
+void AMaskyrPracticeView::GameMenuKeys(APlayerController* PC)
+{
     if(bOptionsOpen)
     {
-        if(PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=false;return;}
+        if(PC->WasInputKeyJustPressed(EKeys::Escape)||PC->WasInputKeyJustPressed(EKeys::O))
+        {HandleGameMenuAction(EMaskyrGameMenuAction::CloseOptions);return;}
         if(PC->WasInputKeyJustPressed(EKeys::One)){Options.Quality=0;ApplyClientOptions(true);}
         else if(PC->WasInputKeyJustPressed(EKeys::Two)){Options.Quality=1;ApplyClientOptions(true);}
         else if(PC->WasInputKeyJustPressed(EKeys::Three)){Options.Quality=2;ApplyClientOptions(true);}
@@ -175,16 +184,18 @@ void AMaskyrPracticeView::GameMenuTick()
         else if(PC->WasInputKeyJustPressed(EKeys::V))HandleGameMenuAction(EMaskyrGameMenuAction::VSync);
         else if(PC->WasInputKeyJustPressed(EKeys::M))HandleGameMenuAction(EMaskyrGameMenuAction::Sensitivity);
         else if(PC->WasInputKeyJustPressed(EKeys::H))HandleGameMenuAction(EMaskyrGameMenuAction::Hints);
+        else if(PC->WasInputKeyJustPressed(EKeys::L))HandleGameMenuAction(EMaskyrGameMenuAction::Language);
         return;
     }
-    if(PC->WasInputKeyJustPressed(EKeys::O)){bOptionsOpen=true;return;}
+    if(PC->WasInputKeyJustPressed(EKeys::O)){HandleGameMenuAction(EMaskyrGameMenuAction::Options);return;}
     if(PC->WasInputKeyJustPressed(EKeys::Left))HandleGameMenuAction(EMaskyrGameMenuAction::PreviousCharacter);
     else if(PC->WasInputKeyJustPressed(EKeys::Right))HandleGameMenuAction(EMaskyrGameMenuAction::NextCharacter);
     else if(PC->WasInputKeyJustPressed(EKeys::P))HandleGameMenuAction(EMaskyrGameMenuAction::Palette);
     else if(PC->WasInputKeyJustPressed(EKeys::D))HandleGameMenuAction(EMaskyrGameMenuAction::Difficulty);
     else if(PC->WasInputKeyJustPressed(EKeys::M))HandleGameMenuAction(EMaskyrGameMenuAction::Mode);
     else if(PC->WasInputKeyJustPressed(EKeys::Enter))HandleGameMenuAction(EMaskyrGameMenuAction::StartTraining);
-    else if(PC->WasInputKeyJustPressed(EKeys::Escape))HandleGameMenuAction(EMaskyrGameMenuAction::Exit);
+    // In the home screen Escape never closes the game; the button does.
+    else if(!bMenuMode&&PC->WasInputKeyJustPressed(EKeys::Escape))HandleGameMenuAction(EMaskyrGameMenuAction::Exit);
 }
 void AMaskyrPracticeView::RequestTraining()
 {
@@ -198,6 +209,8 @@ void AMaskyrPracticeView::RequestTraining()
     if(VerticalCharacter.IsEmpty())VerticalCharacter=Choices[TrainingChoice];
     auto Json=MakeShared<FJsonObject>();Json->SetStringField(TEXT("character"),VerticalCharacter);Json->SetNumberField(TEXT("palette"),TrainingPalette);Json->SetStringField(TEXT("difficulty"),Difficulties[TrainingDifficulty]);
     Json->SetStringField(TEXT("mode"),TrainingModes[TrainingMode]);
+    // Names the signed-in account, so the training server can save the result to it.
+    if(!Menu.Grant.IsEmpty())Json->SetStringField(TEXT("profileGrant"),Menu.Grant);
     FString Body;if(!FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))return;
     TrainingRequest=FHttpModule::Get().CreateRequest();
     TrainingRequest->SetURL(TEXT("http://127.0.0.1:8099/training/session"));
@@ -381,4 +394,118 @@ void AMaskyrPracticeView::ReviewTrainingTick(double Now)
             FFileHelper::SaveStringToFile(ReviewEvidence,*(ReviewCaptureFile+TEXT(".json")));
         FPlatformMisc::RequestExit(false);
     }
+}
+
+void AMaskyrPracticeView::RemoveStartScreen()
+{
+    if(!SignInScreen.IsValid())return;
+    if(auto* Viewport=GetWorld()?GetWorld()->GetGameViewport():nullptr)
+        Viewport->RemoveViewportWidgetContent(SignInScreen.ToSharedRef());
+    SignInScreen.Reset();
+}
+// Keeps the sign-in form on screen exactly while nobody is signed in or playing as a guest.
+void AMaskyrPracticeView::UpdateStartScreen()
+{
+    const bool bShow=IsStartScreen();
+    if(bShow==SignInScreen.IsValid())return;
+    if(!bShow)
+    {
+        RemoveStartScreen();
+        if(bInMenu)ConfigureGameMenuPresentation(true);
+        // The form had the keyboard; the game takes it back without waiting for a click.
+        FSlateApplication::Get().SetAllUserFocusToGameViewport();
+        return;
+    }
+    auto* Viewport=GetWorld()?GetWorld()->GetGameViewport():nullptr;
+    if(!Viewport)return;
+    CurrentTab=EMaskyrHomeTab::Play;bOptionsOpen=false;
+    const TWeakObjectPtr<AMaskyrPracticeView> Weak(this);
+    FMaskyrSignInActions Actions;
+    Actions.Submit=[Weak](bool bRegister,const FString& Name,const FString& Password)
+    {if(Weak.IsValid())Weak->SubmitAccount(bRegister,Name,Password);};
+    Actions.PlayAsGuest=[Weak]{if(Weak.IsValid()){Weak->bGuest=true;Weak->Menu.bError=false;}};
+    Actions.ToggleLanguage=[Weak]{if(Weak.IsValid())Weak->ToggleLanguage();};
+    Actions.Quit=[Weak]{if(Weak.IsValid())Weak->HandleGameMenuAction(EMaskyrGameMenuAction::Exit);};
+    Actions.Status=[Weak]{return Weak.IsValid()?Weak->AccountMessage():FString();};
+    Actions.Busy=[Weak]{return Weak.IsValid()&&(Weak->Menu.bBusy||!Weak->PendingMenuCommand.IsEmpty());};
+    SAssignNew(SignInScreen,SMaskyrSignIn).Actions(Actions);
+    Viewport->AddViewportWidgetContent(SignInScreen.ToSharedRef(),10);
+    if(auto* PC=GetWorld()->GetFirstPlayerController())
+    {
+        PC->SetShowMouseCursor(true);
+        FInputModeUIOnly Input;
+        Input.SetWidgetToFocus(SignInScreen->FirstField()).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        PC->SetInputMode(Input);
+    }
+}
+void AMaskyrPracticeView::SubmitAccount(bool bRegister,const FString& Name,const FString& Password)
+{
+    if(!IsStartScreen()||Menu.bBusy||!PendingMenuCommand.IsEmpty())return;
+    auto Json=MakeShared<FJsonObject>();
+    Json->SetStringField(TEXT("action"),bRegister?TEXT("register"):TEXT("login"));
+    Json->SetStringField(TEXT("userName"),Name);Json->SetStringField(TEXT("password"),Password);
+    FString Body;
+    if(FJsonSerializer::Serialize(Json,TJsonWriterFactory<>::Create(&Body)))PendingMenuCommand=MoveTemp(Body);
+}
+FString AMaskyrPracticeView::AccountMessage() const
+{
+    if(Menu.bBusy||!PendingMenuCommand.IsEmpty())return L(TEXT("Please wait..."),TEXT("Attendere..."));
+    if(!Menu.bError)return FString();
+    const FString& Code=Menu.ErrorCode;
+    if(Code==TEXT("invalid-credentials"))return L(TEXT("Wrong user name or password."),TEXT("Nome utente o password errati."));
+    if(Code==TEXT("name-taken"))return L(TEXT("That name is already taken."),TEXT("Questo nome \u00E8 gi\u00E0 usato."));
+    if(Code==TEXT("weak-password"))return L(TEXT("Password: 8 to 64 characters."),TEXT("Password: da 8 a 64 caratteri."));
+    if(Code==TEXT("invalid-user-name"))return L(TEXT("Name: 3 to 20 letters, digits, dot, dash or underscore."),
+        TEXT("Nome: da 3 a 20 lettere, cifre, punto, trattino o trattino basso."));
+    if(Code==TEXT("locked"))return L(TEXT("Too many attempts. Wait a minute."),TEXT("Troppi tentativi. Aspetta un minuto."));
+    if(Code==TEXT("expired"))return L(TEXT("Your session ended. Sign in again."),TEXT("La sessione \u00E8 scaduta. Accedi di nuovo."));
+    return L(TEXT("Service unavailable. Check that Docker is running."),TEXT("Servizio non raggiungibile. Controlla che Docker sia avviato."));
+}
+void AMaskyrPracticeView::ToggleLanguage()
+{
+    MaskyrLanguage::Choice=MaskyrLanguage::Italian()?0:1;
+    if(GConfig)
+    {
+        GConfig->SetString(TEXT("Maskyr.Client"),TEXT("Language"),MaskyrLanguage::Italian()?TEXT("it"):TEXT("en"),GGameUserSettingsIni);
+        GConfig->Flush(false,GGameUserSettingsIni);
+    }
+    Status=L(TEXT("MASKYR | Main menu"),TEXT("MASKYR | Menu principale"));
+}
+void AMaskyrPracticeView::OpenHomeTab(EMaskyrHomeTab Next)
+{
+    if(Next==EMaskyrHomeTab::Account)
+    {
+        // A guest goes back to the start screen; an account signs out.
+        if(bGuest)bGuest=false;
+        else PendingMenuCommand=TEXT("{\"action\":\"logout\"}");
+        return;
+    }
+    CurrentTab=Next;bOptionsOpen=Next==EMaskyrHomeTab::Settings;
+}
+void AMaskyrPracticeView::HomeInput(APlayerController* PC)
+{
+    if(TrainingRequest.IsValid())return;
+    int32 Width=0,Height=0;PC->GetViewportSize(Width,Height);
+    const float W=static_cast<float>(Width),H=static_cast<float>(Height);
+    const auto Tabs=FMaskyrPresentation::HomeTabs(W,H,bGuest);
+    if(PC->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        float MouseX=0,MouseY=0;
+        if(PC->GetMousePosition(MouseX,MouseY))
+        {
+            const int32 Index=Tabs.IndexAt(MouseX,MouseY);
+            if(Index!=INDEX_NONE){OpenHomeTab(Tabs.Tab[Index]);return;}
+            const auto Panel=FMaskyrPresentation::GameMenu(W,H);
+            if(CurrentTab==EMaskyrHomeTab::Play&&HandleGameMenuAction(Panel.MainActionAt(MouseX,MouseY)))return;
+            if(CurrentTab==EMaskyrHomeTab::Settings&&HandleGameMenuAction(Panel.OptionsActionAt(MouseX,MouseY)))return;
+        }
+    }
+    if(PC->WasInputKeyJustPressed(EKeys::Tab))
+    {
+        // Every section in turn; signing out stays a click.
+        for(int32 I=0;I<Tabs.Count;++I)
+            if(Tabs.Tab[I]==CurrentTab){OpenHomeTab(Tabs.Tab[(I+1)%(Tabs.Count-1)]);return;}
+    }
+    if(CurrentTab==EMaskyrHomeTab::Play||CurrentTab==EMaskyrHomeTab::Settings)GameMenuKeys(PC);
+    else if(PC->WasInputKeyJustPressed(EKeys::Escape))OpenHomeTab(EMaskyrHomeTab::Play);
 }

@@ -47,6 +47,18 @@ bool FMaskyrPresentationTest::RunTest(const FString& Parameters)
     TestEqual(TEXT("Sensitivity click"),OptionsAction(Menu.Sensitivity),EMaskyrGameMenuAction::Sensitivity);
     TestEqual(TEXT("Hints click"),OptionsAction(Menu.Hints),EMaskyrGameMenuAction::Hints);
     TestEqual(TEXT("Close options click"),OptionsAction(Menu.CloseOptions),EMaskyrGameMenuAction::CloseOptions);
+    TestEqual(TEXT("Language click"),OptionsAction(Menu.Language),EMaskyrGameMenuAction::Language);
+    for(const bool bGuest:{false,true})
+    {
+        const auto Tabs=FMaskyrPresentation::HomeTabs(1280,720,bGuest);
+        TestEqual(TEXT("Tab count"),Tabs.Count,bGuest?3:6);
+        for(int32 I=0;I<Tabs.Count;++I)
+        {
+            const auto& R=Tabs.Rect[I];
+            TestEqual(TEXT("Tab click"),Tabs.IndexAt(R.X+R.Width*.5f,R.Y+R.Height*.5f),I);
+            TestTrue(TEXT("Tabs stay above the panels"),R.Y+R.Height<Menu.PanelY&&R.X+R.Width<=1280);
+        }
+    }
     TestEqual(TEXT("Menu outside hit"),Menu.MainActionAt(0,0),EMaskyrGameMenuAction::None);
     const auto Home=FMaskyrPresentation::HomeMenu(1280,720);
     TestEqual(TEXT("Home sign in click"),Home.ActionAt(Home.SignIn.X+1,Home.SignIn.Y+1),EMaskyrHomeMenuAction::SignIn);

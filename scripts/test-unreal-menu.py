@@ -183,9 +183,26 @@ class AccountTests(unittest.TestCase):
             self.api.failure=failure
             view=self.run_command({"action":"login","userName":"user1","password":"user1"})
             self.assertEqual((view["state"],view["error"],view["errorCode"]),("signed-out",True,code))
+            # The start screen polls all the time: the reason stays until the next request.
+            later=self.control.request({"action":"poll"})
+            self.assertEqual((later["busy"],later["error"],later["errorCode"]),(False,True,code))
         self.api.failure=None
         view=self.run_command({"action":"login","userName":"user1","password":"user1"})
         self.assertEqual((view["error"],view["errorCode"]),(False,""))
+    def test_a_half_loaded_account_is_not_shown(self):
+        call=self.api.call
+        def broken(path,method="GET",body=None):
+            if path.endswith("/statistics"):
+                raise urllib.error.URLError("down")
+            return call(path,method,body)
+        self.api.call=broken
+        view=self.run_command({"action":"login","userName":"user1","password":"user1"})
+        self.assertEqual((view["state"],view["errorCode"],view["user"],view["level"],view["xp"],view["characters"],view["character"]),
+                         ("signed-out","offline","",0,0,[],""))
+        for key in ("grant","statistics","history","unlockLevels","levelXp"):
+            self.assertNotIn(key,view)
+        # The session that was opened is revoked, not left behind until it expires.
+        self.assertEqual(self.api.calls[-1],("logout",))
     def test_an_expired_session_returns_to_the_start_screen(self):
         self.run_command({"action":"login","userName":"user1","password":"user1"})
         self.api.failure=refusal(401,"invalid-credentials")

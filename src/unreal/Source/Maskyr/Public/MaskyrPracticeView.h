@@ -23,12 +23,14 @@
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
 
+class APlayerController;
 class IWebSocket;
 class UCameraComponent;
 class UStaticMeshComponent;
 class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
+class SMaskyrSignIn;
 
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
@@ -77,6 +79,13 @@ public:
     bool IsMainMenu() const{return bInMenu&&OverviewPose<0;}
     bool IsOverview() const{return OverviewPose>=0;}
     bool HasMainMenu() const{return bMenuMode;}
+    // Before signing in, unless playing as a guest.
+    bool IsStartScreen() const{return bMenuMode&&bInMenu&&OverviewPose<0&&!bGuest&&Menu.State==TEXT("signed-out");}
+    // The tabbed home screen of the packaged game.
+    bool IsHome() const{return bNativeGame&&bMenuMode&&bInMenu&&OverviewPose<0&&
+        (bGuest?Menu.State==TEXT("signed-out"):Menu.State==TEXT("ready"));}
+    bool IsGuest() const{return bGuest;}
+    EMaskyrHomeTab HomeTab() const{return CurrentTab;}
     const FMaskyrMenuState& MenuView() const{return Menu;}
     const FString& SelectedMode() const{return MenuMode;}
     const TArray<FMaskyrFeedbackEvent>& PrivateFeedback() const{return Feedback;}
@@ -169,7 +178,20 @@ private:
     void LeaveTraining();
     void OnTrainingLeave(FHttpRequestPtr Request,FHttpResponsePtr Response,bool bSuccess);
     void GameMenuTick();
+    void GameMenuKeys(APlayerController* PC);
     bool HandleGameMenuAction(EMaskyrGameMenuAction Action);
+    TSharedPtr<SMaskyrSignIn> SignInScreen;
+    // A command from the start or home screen, sent once no other request is in flight.
+    FString PendingMenuCommand;
+    EMaskyrHomeTab CurrentTab=EMaskyrHomeTab::Play;
+    bool bGuest=false,bRefreshProfile=false;
+    void UpdateStartScreen();
+    void RemoveStartScreen();
+    void SubmitAccount(bool bRegister,const FString& Name,const FString& Password);
+    FString AccountMessage() const;
+    void ToggleLanguage();
+    void HomeInput(APlayerController* PC);
+    void OpenHomeTab(EMaskyrHomeTab Next);
     void ConfigureGameMenuPresentation(bool bEnabled);
     void EnterGameMenu();
     void RequestTraining();

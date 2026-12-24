@@ -8,13 +8,12 @@
 #include "MaskyrArtStudy.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
-#include "Internationalization/Internationalization.h"
-#include "Internationalization/Culture.h"
+#include "MaskyrLanguage.h"
 
 namespace
 {
     FString Local(const TCHAR* En,const TCHAR* It)
-    {return FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName()==TEXT("it")?It:En;}
+    {return MaskyrLanguage::Pick(En,It);}
     const TCHAR* EnNames[]={TEXT("Disguise"),TEXT("Smoke"),TEXT("Decoy"),TEXT("Morph"),TEXT("Reveal"),TEXT("Poison"),TEXT("Silence"),TEXT("Blink")};
     const TCHAR* ItNames[]={TEXT("Travest."),TEXT("Fumo"),TEXT("Esca"),TEXT("Muta"),TEXT("Rivela"),TEXT("Veleno"),TEXT("Silenzio"),TEXT("Scatto")};
     FString LookName(int32 Id)
@@ -44,17 +43,205 @@ UTexture2D* AMaskyrPracticeHUD::Portrait(int32 Appearance)
     }
     return Portraits[Appearance].Get();
 }
+namespace
+{
+    FString HomeModeName(const FString& Mode)
+    {
+        if(Mode==TEXT("contract"))return Local(TEXT("Contract"),TEXT("Contratto"));
+        if(Mode==TEXT("wanted"))return Local(TEXT("Wanted"),TEXT("Ricercato"));
+        if(Mode==TEXT("assassinate"))return Local(TEXT("Assassinate"),TEXT("Assassinio"));
+        if(Mode==TEXT("manhunt"))return Local(TEXT("Manhunt"),TEXT("Caccia"));
+        return TEXT("Deathmatch");
+    }
+    FString HomeKindName(const FString& Kind)
+    {
+        if(Kind==TEXT("ranked"))return Local(TEXT("Ranked"),TEXT("Competitiva"));
+        if(Kind==TEXT("practice"))return Local(TEXT("Online practice"),TEXT("Allenamento online"));
+        return Local(TEXT("Vs computer"),TEXT("Contro il computer"));
+    }
+    FString HomeOutcomeName(const FMaskyrMenuReceipt& R)
+    {
+        if(R.State==TEXT("aborted"))return Local(TEXT("Aborted"),TEXT("Interrotta"));
+        if(R.Outcome==TEXT("Victory"))return Local(TEXT("Victory"),TEXT("Vittoria"));
+        if(R.Outcome==TEXT("Defeat"))return Local(TEXT("Defeat"),TEXT("Sconfitta"));
+        return R.Outcome==TEXT("Draw")?Local(TEXT("Draw"),TEXT("Pareggio")):FString(TEXT("-"));
+    }
+    FString HomeDifficultyName(const FString& Difficulty)
+    {
+        if(Difficulty==TEXT("beginner"))return Local(TEXT("Beginner"),TEXT("Principiante"));
+        return Difficulty==TEXT("expert")?Local(TEXT("Expert"),TEXT("Esperto")):Local(TEXT("Standard"),TEXT("Normale"));
+    }
+}
+// Ink-and-gold plate: soft shadow, warm vertical gradient, gold top bar, hairline frame and corner studs.
+void AMaskyrPracticeHUD::DrawCard(float X,float Y,float Width,float Height,float U)
+{
+    const FLinearColor Gold(.78f,.59f,.31f,1),Line(.78f,.59f,.31f,.55f);
+    DrawRect(FLinearColor(0,0,0,.38f),X+3*U,Y+5*U,Width,Height);
+    const int32 Bands=10;
+    for(int32 I=0;I<Bands;++I)
+    {
+        const float T=static_cast<float>(I)/(Bands-1);
+        const FLinearColor Tone(FMath::Lerp(.085f,.035f,T),FMath::Lerp(.065f,.028f,T),FMath::Lerp(.048f,.024f,T),.93f);
+        DrawRect(Tone,X,Y+Height*I/Bands,Width,Height/Bands+1.f);
+    }
+    DrawRect(Line,X,Y+Height-U,Width,FMath::Max(1.f,U));
+    DrawRect(Line,X,Y,FMath::Max(1.f,U),Height);
+    DrawRect(Line,X+Width-FMath::Max(1.f,U),Y,FMath::Max(1.f,U),Height);
+    DrawRect(Gold,X,Y,Width,2.5f*U);
+    for(const float CornerX:{X-2*U,X+Width-3*U})for(const float CornerY:{Y-2*U,Y+Height-3*U})
+        DrawRect(Gold,CornerX,CornerY,5*U,5*U);
+}
+void AMaskyrPracticeHUD::DrawHomeTabs(const AMaskyrPracticeView& View,float W,float H)
+{
+    const FLinearColor Gold(.78f,.59f,.31f,1),Ivory(.93f,.89f,.81f);
+    const float U=FMaskyrPresentation::Layout(W,H).Scale;
+    const auto Tabs=FMaskyrPresentation::HomeTabs(W,H,View.IsGuest());
+    float MouseX=0,MouseY=0;
+    const int32 Over=PlayerOwner->GetMousePosition(MouseX,MouseY)?Tabs.IndexAt(MouseX,MouseY):INDEX_NONE;
+    for(int32 I=0;I<Tabs.Count;++I)
+    {
+        const auto& R=Tabs.Rect[I];
+        const bool bHere=Tabs.Tab[I]==View.HomeTab(),bHover=Over==I;
+        DrawRect(bHere?FLinearColor(.24f,.18f,.095f,.98f):bHover?FLinearColor(.11f,.125f,.13f,1):FLinearColor(.045f,.055f,.062f,.96f),
+            R.X,R.Y,R.Width,R.Height);
+        DrawRect(bHere||bHover?Ivory:Gold,R.X,R.Y+R.Height-2.5f*U,R.Width,bHere?2.5f*U:FMath::Max(1.f,U));
+        FString Caption;
+        switch(Tabs.Tab[I])
+        {
+            case EMaskyrHomeTab::Play:Caption=Local(TEXT("PLAY"),TEXT("GIOCA"));break;
+            case EMaskyrHomeTab::Profile:Caption=Local(TEXT("PROFILE"),TEXT("PROFILO"));break;
+            case EMaskyrHomeTab::Statistics:Caption=Local(TEXT("STATISTICS"),TEXT("STATISTICHE"));break;
+            case EMaskyrHomeTab::History:Caption=Local(TEXT("HISTORY"),TEXT("CRONOLOGIA"));break;
+            case EMaskyrHomeTab::Settings:Caption=Local(TEXT("SETTINGS"),TEXT("IMPOSTAZIONI"));break;
+            case EMaskyrHomeTab::Account:Caption=View.IsGuest()?Local(TEXT("SIGN IN"),TEXT("ACCEDI")):Local(TEXT("SIGN OUT"),TEXT("DISCONNETTI"));break;
+        }
+        float TW=0,TH=0;GetTextSize(Caption,TW,TH,nullptr,.82f*U);
+        DrawText(Caption,bHere||bHover?Ivory:Gold,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,nullptr,.82f*U,false);
+    }
+}
+void AMaskyrPracticeHUD::DrawRecords(const AMaskyrPracticeView& View,float W,float H)
+{
+    const FLinearColor Gold(.78f,.59f,.31f,1),Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
+    const float U=FMaskyrPresentation::Layout(W,H).Scale;
+    const auto Panel=FMaskyrPresentation::HomePanel(W,H);
+    const auto& M=View.MenuView();
+    const float X=Panel.X+20*U,Inner=Panel.Width-40*U;
+    DrawCard(Panel.X,Panel.Y,Panel.Width,Panel.Height,U);
+    float Y=Panel.Y+18*U;
+    const auto Write=[&](const FString& Value,float Left,float Scale,const FLinearColor& Tone)
+    {DrawText(Value,Tone,Left,Y,nullptr,Scale*U,false);};
+    if(View.HomeTab()==EMaskyrHomeTab::Profile)
+    {
+        Write(M.User,X,1.8f,Gold);Y+=44*U;
+        Write(FString::Printf(TEXT("%s %d"),*Local(TEXT("Level"),TEXT("Livello")),M.Level),X,1.2f,Ivory);Y+=28*U;
+        // Experience toward the next level.
+        const float Bar=FMath::Min(Inner,420*U);
+        const bool bMaximum=!M.NextXp.IsSet();
+        const float Filled=bMaximum?1.f:FMath::Clamp(static_cast<float>(M.Xp-M.LevelXp)/
+            static_cast<float>(FMath::Max<int64>(1,M.NextXp.GetValue()-M.LevelXp)),0.f,1.f);
+        DrawRect(FLinearColor(.12f,.11f,.09f,1),X,Y,Bar,10*U);
+        DrawRect(Gold,X,Y,Bar*Filled,10*U);Y+=16*U;
+        Write(bMaximum?FString::Printf(TEXT("XP %lld | %s"),static_cast<long long>(M.Xp),*Local(TEXT("highest level"),TEXT("livello massimo"))):
+            FString::Printf(TEXT("XP %lld / %lld"),static_cast<long long>(M.Xp),static_cast<long long>(M.NextXp.GetValue())),X,.85f,Muted);
+        Y+=34*U;
+        Write(Local(TEXT("CHARACTERS"),TEXT("PERSONAGGI")),X,1.f,Gold);Y+=28*U;
+        const TCHAR* Ids[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
+        const float Top=Y,Column=Inner*.5f;
+        for(int32 I=0;I<8;++I)
+        {
+            const float Left=X+(I/4)*Column;Y=Top+(I%4)*48*U;
+            if(auto* Face=Portrait(I))DrawTexture(Face,Left,Y,34*U,42*U,0,0,1,1,FLinearColor::White);
+            Write(LookName(I),Left+44*U,1.f,Ivory);
+            const int32* Needed=M.UnlockLevels.Find(Ids[I]);
+            const FString Availability=!Needed?Local(TEXT("Always available"),TEXT("Sempre disponibile")):
+                FString::Printf(TEXT("%s %d"),M.Level>=*Needed?*Local(TEXT("Unlocked at level"),TEXT("Sbloccato al livello")):
+                    *Local(TEXT("Unlocks at level"),TEXT("Si sblocca al livello")),*Needed);
+            Y+=21*U;Write(Availability,Left+44*U,.75f,!Needed||M.Level>=*Needed?Muted:Gold);
+        }
+        Y=Top+4*48*U+10*U;
+        int64 Played=0,Won=0;
+        for(const auto& Row:M.Statistics){Played+=Row.Completed;Won+=Row.Victories;}
+        Write(FString::Printf(TEXT("%s %lld | %s %lld"),*Local(TEXT("Matches played:"),TEXT("Partite giocate:")),static_cast<long long>(Played),
+            *Local(TEXT("Victories:"),TEXT("Vittorie:")),static_cast<long long>(Won)),X,1.f,Ivory);Y+=28*U;
+        Write(Local(TEXT("Every character is playable for now."),TEXT("Per ora puoi giocare con tutti i personaggi.")),X,.8f,Muted);Y+=20*U;
+        Write(Local(TEXT("XP comes from ranked matches; matches against the computer count for statistics."),
+            TEXT("L'XP arriva dalle partite competitive; contro il computer contano le statistiche.")),X,.8f,Muted);
+        return;
+    }
+    if(View.HomeTab()==EMaskyrHomeTab::Statistics)
+    {
+        Write(Local(TEXT("STATISTICS"),TEXT("STATISTICHE")),X,1.6f,Gold);Y+=44*U;
+        if(M.Statistics.IsEmpty())
+        {Write(Local(TEXT("Nothing yet. Play a match!"),TEXT("Ancora nessuna partita. Giocane una!")),X,1.f,Ivory);return;}
+        const float Edges[]={0.f,.34f,.43f,.52f,.62f,.72f,.82f,.91f};
+        const FString Heads[]={Local(TEXT("Match"),TEXT("Partita")),Local(TEXT("Played"),TEXT("Giocate")),
+            Local(TEXT("Wins"),TEXT("Vinte")),Local(TEXT("Best"),TEXT("Migliore")),Local(TEXT("Average"),TEXT("Media")),
+            Local(TEXT("Targets"),TEXT("Bersagli")),Local(TEXT("Mistakes"),TEXT("Errori")),Local(TEXT("Falls"),TEXT("Cadute"))};
+        for(int32 I=0;I<8;++I)Write(Heads[I],X+Edges[I]*Inner,.8f,Muted);
+        Y+=24*U;
+        const auto Row=[&](const FString& Name,const FMaskyrMenuStatistic& S,const FLinearColor& Tone)
+        {
+            const int64 Average=S.Completed>0?S.TotalScore/S.Completed:0;
+            const FString Cells[]={Name,FString::Printf(TEXT("%lld"),static_cast<long long>(S.Completed)),
+                FString::Printf(TEXT("%lld"),static_cast<long long>(S.Victories)),
+                S.Best.IsSet()?FString::FromInt(S.Best.GetValue()):FString(TEXT("-")),
+                FString::Printf(TEXT("%lld"),static_cast<long long>(Average)),
+                FString::Printf(TEXT("%lld"),static_cast<long long>(S.Targets)),
+                FString::Printf(TEXT("%lld"),static_cast<long long>(S.Mistakes)),
+                FString::Printf(TEXT("%lld"),static_cast<long long>(S.Falls))};
+            for(int32 I=0;I<8;++I)Write(Cells[I],X+Edges[I]*Inner,.85f,Tone);
+            Y+=26*U;
+        };
+        FMaskyrMenuStatistic Total;
+        for(const auto& S:M.Statistics)
+        {
+            Row(HomeKindName(S.Kind)+TEXT(" - ")+HomeModeName(S.Mode),S,Ivory);
+            Total.Completed+=S.Completed;Total.Victories+=S.Victories;Total.TotalScore+=S.TotalScore;
+            Total.Targets+=S.Targets;Total.Mistakes+=S.Mistakes;Total.Falls+=S.Falls;
+            if(S.Best.IsSet()&&(!Total.Best.IsSet()||S.Best.GetValue()>Total.Best.GetValue()))Total.Best=S.Best;
+        }
+        DrawRect(Gold,X,Y,Inner,FMath::Max(1.f,U));Y+=8*U;
+        Row(Local(TEXT("Total"),TEXT("Totale")),Total,Gold);
+        return;
+    }
+    Write(Local(TEXT("LAST MATCHES"),TEXT("ULTIME PARTITE")),X,1.6f,Gold);Y+=44*U;
+    if(M.History.IsEmpty())
+    {Write(Local(TEXT("Nothing yet. Play a match!"),TEXT("Ancora nessuna partita. Giocane una!")),X,1.f,Ivory);return;}
+    const float Edges[]={0.f,.15f,.45f,.58f,.67f};
+    const FString Heads[]={Local(TEXT("Date"),TEXT("Data")),Local(TEXT("Match"),TEXT("Partita")),Local(TEXT("Outcome"),TEXT("Esito")),
+        Local(TEXT("Score"),TEXT("Punti")),Local(TEXT("Details"),TEXT("Dettagli"))};
+    for(int32 I=0;I<5;++I)Write(Heads[I],X+Edges[I]*Inner,.8f,Muted);
+    Y+=24*U;
+    // The server keeps universal time.
+    const FTimespan Offset=FDateTime::Now()-FDateTime::UtcNow();
+    for(const auto& R:M.History)
+    {
+        if(Y+26*U>Panel.Y+Panel.Height)break;
+        FDateTime When;
+        const bool bDated=FDateTime::ParseIso8601(*R.Closed,When);
+        const FString Place=MaskyrLanguage::Italian()?FString::Printf(TEXT("%d\u00B0"),R.Placement):FString::Printf(TEXT("#%d"),R.Placement);
+        const FString Details=R.Look>=0?FString::Printf(TEXT("%s, %s, %s"),*LookName(R.Look),*HomeDifficultyName(R.Difficulty),*Place):
+            FString::Printf(TEXT("XP +%d"),R.Xp);
+        const FString Cells[]={bDated?(When+Offset).ToString(TEXT("%d/%m %H:%M")):FString(TEXT("-")),
+            HomeKindName(R.Kind)+TEXT(" - ")+HomeModeName(R.Mode),HomeOutcomeName(R),
+            R.bHasScore?FString::FromInt(R.Score):FString(TEXT("-")),Details};
+        for(int32 I=0;I<5;++I)Write(Cells[I],X+Edges[I]*Inner,.85f,R.Outcome==TEXT("Victory")?Gold:Ivory);
+        Y+=26*U;
+    }
+}
 void AMaskyrPracticeHUD::DrawHUD()
 {
     Super::DrawHUD();
     if(!Canvas||!PlayerOwner)return;
     const auto* View=Cast<AMaskyrPracticeView>(PlayerOwner->GetViewTarget());
-    if(!View||View->IsOverview())return;
+    // The sign-in form draws the start screen.
+    if(!View||View->IsOverview()||View->IsStartScreen())return;
     const float W=Canvas->ClipX,H=Canvas->ClipY;
     if(W<320||H<200)return;
     const float S=FMath::Clamp(W/1000.f,.65f,1.3f);
     const FLinearColor Ink(.03f,.025f,.02f,.85f),Gold(.78f,.59f,.31f,1);
-    if((View->IsNativeGame()&&!View->HasMainMenu())||View->IsVerticalStudy())
+    const bool bHome=View->IsHome();
+    if((View->IsNativeGame()&&!View->HasMainMenu())||View->IsVerticalStudy()||bHome)
     {
         const auto L=FMaskyrPresentation::Layout(W,H);const float U=L.Scale,M=L.Margin,P=L.PanelWidth;
         const FLinearColor Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
@@ -62,25 +249,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {DrawText(T,C,X,Y,nullptr,Scale*U,false);};
         auto Center=[&](const FString& T,float Y,float Scale,FLinearColor C)
         {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
-        // Ink-and-gold plate: soft shadow, warm vertical gradient, gold top bar, hairline frame and corner studs.
-        auto Card=[&](float X,float Y,float Width,float Height)
-        {
-            DrawRect(FLinearColor(0,0,0,.38f),X+3*U,Y+5*U,Width,Height);
-            const int32 Bands=10;
-            for(int32 I=0;I<Bands;++I)
-            {
-                const float T=static_cast<float>(I)/(Bands-1);
-                const FLinearColor Tone(FMath::Lerp(.085f,.035f,T),FMath::Lerp(.065f,.028f,T),FMath::Lerp(.048f,.024f,T),.93f);
-                DrawRect(Tone,X,Y+Height*I/Bands,Width,Height/Bands+1.f);
-            }
-            const FLinearColor Line(.78f,.59f,.31f,.55f);
-            DrawRect(Line,X,Y+Height-U,Width,FMath::Max(1.f,U));
-            DrawRect(Line,X,Y,FMath::Max(1.f,U),Height);
-            DrawRect(Line,X+Width-FMath::Max(1.f,U),Y,FMath::Max(1.f,U),Height);
-            DrawRect(Gold,X,Y,Width,2.5f*U);
-            for(const float CornerX:{X-2*U,X+Width-3*U})for(const float CornerY:{Y-2*U,Y+Height-3*U})
-                DrawRect(Gold,CornerX,CornerY,5*U,5*U);
-        };
+        auto Card=[&](float X,float Y,float Width,float Height){DrawCard(X,Y,Width,Height,U);};
         const auto GameMenu=FMaskyrPresentation::GameMenu(W,H);
         float MouseX=0,MouseY=0;
         const bool bMouse=PlayerOwner->GetMousePosition(MouseX,MouseY);
@@ -96,7 +265,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             float TW=0,TH=0;GetTextSize(Label,TW,TH,nullptr,Scale*U);
             Text(Label,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,Scale,bHover?Ivory:Gold);
         };
-        if(View->IsGameMenu()&&View->IsOptionsOpen())
+        if(bHome)DrawHomeTabs(*View,W,H);
+        if((View->IsGameMenu()||bHome)&&View->IsOptionsOpen())
         {
             const auto& O=View->ClientOptions();
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.OptionsWidth;
@@ -116,17 +286,23 @@ void AMaskyrPracticeHUD::DrawHUD()
                 FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilita mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),.82f);
             Button(GameMenu.Hints,EMaskyrGameMenuAction::Hints,
                 FString::Printf(TEXT("H  |  %s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),.82f);
+            Button(GameMenu.Language,EMaskyrGameMenuAction::Language,
+                FString::Printf(TEXT("L  |  %s"),*Local(TEXT("Language: English"),TEXT("Lingua: Italiano"))),.9f);
             Button(GameMenu.CloseOptions,EMaskyrGameMenuAction::CloseOptions,
                 Local(TEXT("CLICK / ESC  BACK"),TEXT("CLIC / ESC  INDIETRO")),.9f,true);
             Text(Local(TEXT("Changes saved automatically"),TEXT("Modifiche salvate automaticamente")),X+20*U,Y+338*U,.72f,Muted);
             return;
         }
-        if(View->IsGameMenu())
+        if(bHome&&View->HomeTab()!=EMaskyrHomeTab::Play){DrawRecords(*View,W,H);return;}
+        if(View->IsGameMenu()||bHome)
         {
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.PanelWidth;
             Card(X,Y,Width,GameMenu.PanelHeight);
             Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
             Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
+            if(bHome)Text(View->IsGuest()?Local(TEXT("Guest: results are not saved"),TEXT("Ospite: i risultati non vengono salvati")):
+                FString::Printf(TEXT("%s | %s %d"),*View->MenuView().User,*Local(TEXT("Level"),TEXT("Livello")),View->MenuView().Level),
+                X+20*U,Y+100*U,.72f,Gold);
             Text(Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),X+20*U,Y+122*U,1.45f,Ivory);
             Text(View->TrainingModeValue()==1?
                 Local(TEXT("One target, one hunter | 8 minutes"),TEXT("Un bersaglio, un inseguitore | 8 minuti")):
@@ -151,7 +327,8 @@ void AMaskyrPracticeHUD::DrawHUD()
                 View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):
                     Local(TEXT("CLICK / ENTER  START TRAINING"),TEXT("CLIC / INVIO  INIZIA ALLENAMENTO")),1.f,true);
             Button(GameMenu.Options,EMaskyrGameMenuAction::Options,Local(TEXT("OPTIONS  O"),TEXT("IMPOSTAZIONI  O")),.78f);
-            Button(GameMenu.Exit,EMaskyrGameMenuAction::Exit,Local(TEXT("EXIT  ESC"),TEXT("ESCI  ESC")),.78f);
+            Button(GameMenu.Exit,EMaskyrGameMenuAction::Exit,
+                bHome?Local(TEXT("QUIT GAME"),TEXT("ESCI DAL GIOCO")):Local(TEXT("EXIT  ESC"),TEXT("ESCI  ESC")),.78f);
             Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
             return;
         }
@@ -383,7 +560,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {DrawText(Text,Color,X+12*U,Y,nullptr,S,false);Y+=28*S;};
         Line(Local(TEXT("PROFILE AND PROGRESSION"),TEXT("PROFILO E PROGRESSIONE")),Gold);
         if(M.bError)Line(Local(TEXT("Request failed. Check local services or retry."),TEXT("Richiesta fallita. Controlla i servizi o riprova.")),Gold);
-        if(M.bBusy)Line(Local(TEXT("Please complete the current action / browser login"),TEXT("Completa l'azione o l'accesso nel browser")));
+        if(M.bBusy)Line(Local(TEXT("Please wait..."),TEXT("Attendere...")));
         if(M.State==TEXT("signed-out"))Line(Local(TEXT("Sign in is optional. Local Test starts directly."),TEXT("L'accesso è facoltativo. Il Test locale parte direttamente.")));
         else if(M.State==TEXT("ready"))
         {

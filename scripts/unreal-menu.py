@@ -126,12 +126,15 @@ class Menu:
 
     def fail(self,error):
         self.error=True
+        if isinstance(error,urllib.error.HTTPError) and error.code==401 and self.state!="signed-out":
+            self.forget()
+            self.code="expired"
+            return
+        # A sign-in that stopped half way leaves nothing of the account behind.
+        if self.state=="signed-out":
+            self.forget()
         self.code="failed"
         if isinstance(error,urllib.error.HTTPError):
-            if error.code==401 and self.state!="signed-out":
-                self.forget()
-                self.code="expired"
-                return
             try:
                 code=json.loads(error.read(1024)).get("code")
             except Exception:
@@ -308,7 +311,15 @@ class Menu:
             user,password=command["userName"],command["password"]
             require(isinstance(user,str) and 0<len(user)<=20 and isinstance(password,str) and 0<len(password)<=64)
             (self.api.login if action=="login" else self.api.register)(user,password)
-            self.reload()
+            try:
+                self.reload()
+            except Exception:
+                # The game never saw this session, so it must not stay open.
+                try:
+                    self.api.logout()
+                except Exception:
+                    pass
+                raise
             self.state="ready"
         elif action=="logout":
             require(self.state=="ready")
