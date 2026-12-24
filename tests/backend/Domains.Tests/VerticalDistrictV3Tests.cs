@@ -236,8 +236,8 @@ public sealed class VerticalDistrictV3Tests
     public void RosterSpawnsAndCiviliansAreSupportedAndSeparated()
     {
         var d=VerticalDistrict.CreateV3();var w=new SpatialBlockoutWorld(d);var r=d.Roster;
-        // 24 street civilians, one keeper for each shop and two servants of the noble house.
-        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24+d.Rooms.Count+2,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
+        // 24 street civilians, one keeper for each shop, two servants of the noble house and twelve more walkers.
+        Assert.Equal(4,r.Spawns.Length);Assert.Equal(24+d.Rooms.Count+2+12,r.Civilians.Length);Assert.True(r.Patrol.Length>=8);
         int id=1;
         foreach(var s in r.Spawns)Assert.True(w.Register(id++,s.Position));
         foreach(var c in r.Civilians)Assert.True(w.Register(id++,c));

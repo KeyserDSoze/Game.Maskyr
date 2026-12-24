@@ -67,6 +67,8 @@ namespace Maskyr.Rules
             public int SocialWaypoint,SocialPlannedAt;
             public bool SocialMotion;
             public bool Keeper,Scene,Staff;
+            public VerticalTrade Trade;
+            public int GroupedSince=-1;
             public float SpawnFx,SpawnFz=1;
             public Body(int id,SpatialSpawn spawn,int appearance,TraversalBody motion)
             {Id=id;Slot=spawn.Slot;Appearance=appearance;Spawn=spawn;Motion=motion;}
@@ -291,7 +293,11 @@ namespace Maskyr.Rules
                     }
                     else if(body.Keeper&&VerticalRoundsRoutine.Shop(district,ordinal,spawn.Position,body.SpawnFx,body.SpawnFz) is {} shop)
                         body.Rounds=shop;
-                    else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0);
+                    else
+                    {
+                        body.Trade=canonicalRoster?district.Roster.Trades.FirstOrDefault(t=>t.Ordinal==ordinal).Trade:default;
+                        body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0,body.Trade);
+                    }
                 }
                 bodies.Add(body.Id,body);
                 if(body.Slot==0)civilianBodies.Add(body);
@@ -325,6 +331,9 @@ namespace Maskyr.Rules
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
             return world.ClearLine(actor,target,new SpatialPoint(a.X,a.Z,a.Height+1.2f),new SpatialPoint(b.X,b.Z,b.Height+1.2f));
         }
+        // Nobody stops to chat at the head or foot of a flight.
+        private bool OnLanding(Body b)=>district.Map.LinksFrom(b.Motion.SurfaceId)
+            .Any(l=>l.IsStair&&b.Motion.Position.Distance(l.Entry)<1.6f);
         private void SocialStep()
         {
             if(!movingCrowd)return;
@@ -340,6 +349,14 @@ namespace Maskyr.Rules
                     input.Action=VerticalAction.None;input.Target=0;
                 }
             }
+            // Someone with an errand does not stay long, whoever else is in the conversation.
+            foreach(var b in civilianBodies)
+            {
+                if(b.Trade==VerticalTrade.None||b.Trade==VerticalTrade.Idler||!social.Contains(b.Id))b.GroupedSince=-1;
+                else if(b.GroupedSince<0)b.GroupedSince=Tick;
+                else if(Tick-b.GroupedSince>=600+b.Id%5*90)
+                {social.Disengage(b.Id,Tick,presence);nextInitiative[b.Id]=Tick+900;b.GroupedSince=-1;}
+            }
             if(Tick<nextSocialTick)return;
             // Local initiatives have independent cooldowns. Bound attempts per
             // pulse so a busy square cannot create a burst of simultaneous groups.
@@ -353,7 +370,7 @@ namespace Maskyr.Rules
                 social.Disengage(member.Id,Tick);nextInitiative[member.Id]=Tick+600;
                 return;
             }
-            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&!social.Contains(b.Id)&&
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&!social.Contains(b.Id)&&!OnLanding(b)&&
                 (!nextInitiative.TryGetValue(b.Id,out int ready)||Tick>=ready)).OrderBy(b=>b.Id).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length),success=0;
@@ -364,7 +381,10 @@ namespace Maskyr.Rules
                 var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!b.Keeper&&
                     // Residents may join a player's existing group, but must
                     // never opt an unjoined player into automatic movement.
-                    (b.Slot==0||social.Contains(b.Id))&&
+                    (b.Slot==0||social.Contains(b.Id))&&(b.Slot>0||!OnLanding(b))&&
+                    // Someone who has just left for an errand is not called back.
+                    (b.Trade==VerticalTrade.None||b.Trade==VerticalTrade.Idler||
+                     !nextInitiative.TryGetValue(b.Id,out int free)||Tick>=free)&&
                     b.Motion.SurfaceId==actor.Motion.SurfaceId&&
                     b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange)
                     .OrderBy(b=>b.Id).Select(b=>
@@ -390,7 +410,8 @@ namespace Maskyr.Rules
         {
             if(!social.TryGoal(b.Id,Tick,out var goal))
             {
-                if(b.SocialMotion){b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();}
+                if(b.SocialMotion)
+                {b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();b.Route?.Interrupt(b.Motion);}
                 return false;
             }
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id,Tick);return false;}
@@ -572,7 +593,7 @@ namespace Maskyr.Rules
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
                 else if(b.Rounds!=null)b.Rounds.Step(b.Motion);
-                else if(b.Route!=null)b.Route.Step(b.Motion);
+                else if(b.Route!=null)b.Route.Step(b.Motion,walkingNeighbors);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {
                     bool stairWalk=false;

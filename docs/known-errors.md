@@ -273,3 +273,24 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   across stair openings, so a surface does not prove there is floor. Ask
   `HasSupport` about the actual point, and after changing traversal or district
   geometry check that jumps still end on something. See #285.
+
+## Townsfolk who walk
+
+- Walkers stood frozen for minutes and no test noticed, because tests followed
+  them for seconds. Straight paths crossed people standing still, the sidestep
+  tried one side only, a blocked path was never planned again and two people
+  could face each other for ever. After changing routes, stops or district
+  geometry run `VerticalWalkerFreezeTests`, which follows every walker for a
+  whole match on several seeds. See #291.
+- A retry added to `VerticalGroundGrid.Path` made the server ten times slower:
+  conversations ask every tick for places inside a wall. Keep a failed `Path`
+  cheap, put walking retries in `Unstuck`, and time the ticks of a whole match
+  after touching navigation. See #291.
+
+## Body count in clients
+
+- The browser training page rejected every frame, because it and a smoke script
+  still expected 43 bodies after the district grew. The count is repeated in
+  `MaskyrPresentation.h`, `training.js`, `capture-native-training.ps1`, two smoke
+  scripts and the application tests: change them together, then run
+  `smoke-solo-training.mjs` and `smoke-native-training.mjs`. See #287.

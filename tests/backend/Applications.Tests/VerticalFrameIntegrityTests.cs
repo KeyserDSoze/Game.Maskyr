@@ -25,12 +25,13 @@ public sealed class VerticalFrameIntegrityTests
         var frames=sim.Initial.Frames;
         var owners=frames.Select(bytes=>System.Text.Json.Nodes.JsonNode.Parse(bytes)!["self"]!["entityId"]!.GetValue<int>()).ToHashSet();
         var parsed=frames.Select(bytes=>System.Text.Json.Nodes.JsonNode.Parse(bytes)!).ToArray();
+        // Give one of the rarest looks to the most common one, so the crowd cannot stay balanced.
+        var looks=parsed[0]["entities"]!.AsArray()
+            .Where(b=>!owners.Contains(b!["entityId"]!.GetValue<int>())&&b["appearance"]!.GetValue<int>()<8)
+            .GroupBy(b=>b!["appearance"]!.GetValue<int>()).OrderBy(g=>g.Count()).ThenBy(g=>g.Key).ToArray();
+        int changed=looks[0].First()!["entityId"]!.GetValue<int>();
         foreach(var root in parsed)
-        {
-            var bodies=root["entities"]!.AsArray();
-            var civilian=bodies.First(b=>!owners.Contains(b!["entityId"]!.GetValue<int>())&&b["appearance"]!.GetValue<int>()==0)!;
-            civilian["appearance"]=1;
-        }
+            root["entities"]!.AsArray().Single(b=>b!["entityId"]!.GetValue<int>()==changed)!["appearance"]=looks[^1].Key;
         var modified=new VerticalRoomFrame(0,parsed.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray());
         Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch",8,8).Accept(modified));
     }

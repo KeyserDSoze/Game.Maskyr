@@ -167,31 +167,35 @@ public sealed class VerticalSocialArenaTests
         Assert.True(body.Position.Z<original.Z-.2f);
     }
     [Fact]
-    public void PiazzaSpeakerAndListenersStartOnSupportedSurfacesFacingEachOther()
+    public void ThePreacherStaysOnHisCrateWhileHisAudienceComesAndGoes()
     {
         var d=VerticalDistrict.CreateV3();
-        var scene=d.Roster.SceneMembers.Where(m=>m.Ordinal>=1&&m.Ordinal<=4).ToArray();
-        Assert.Equal(4,scene.Length);
-        var speaker=scene.Single(m=>m.Surface!=1);
+        var speaker=d.Roster.SceneMembers.Single(m=>m.Ordinal==1);
         var prop=d.Props.Single(p=>p.Id==4);
         Assert.Equal(prop.SurfaceId,speaker.Surface);
-        Assert.True(d.Map.Contains(speaker.Surface,d.Roster.Civilians[speaker.Ordinal]));
-        var origin=d.Roster.Civilians[speaker.Ordinal];
-        foreach(var listener in scene.Where(m=>m.Surface==1))
+        var origin=d.Roster.Civilians[1];
+        Assert.True(d.Map.Contains(speaker.Surface,origin));
+        for(int listener=2;listener<=4;listener++)
         {
-            var p=d.Roster.Civilians[listener.Ordinal];
+            var p=d.Roster.Civilians[listener];
             Assert.True(d.Map.Contains(1,p));
             Assert.InRange(p.Distance(origin),1.5f,6f);
-            Assert.True((origin.X-p.X)*listener.FacingX+(origin.Z-p.Z)*listener.FacingZ>1.5f);
         }
         var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,
             d.Roster.Spawns,d.Roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,0,1,1});
-        var initial=a.PublicSnapshot().Where(b=>scene.Any(m=>d.Roster.Civilians[m.Ordinal].Equals(b.Position)))
-            .Select(b=>(b.EntityId,b.Position)).ToArray();
-        Assert.Equal(4,initial.Length);
-        for(int i=0;i<120;i++)a.Step();
-        foreach(var b in a.PublicSnapshot().Where(b=>initial.Any(p=>p.EntityId==b.EntityId)))
-            Assert.Equal(initial.Single(p=>p.EntityId==b.EntityId).Position,b.Position);
+        int At(SpatialPoint p)=>a.PublicSnapshot().Single(b=>b.Position.Equals(p)).EntityId;
+        int preacher=At(origin),listening=At(d.Roster.Civilians[2]);
+        for(int i=0;i<60;i++)a.Step();
+        var body=a.PublicSnapshot().Single(b=>b.EntityId==listening);
+        Assert.True((origin.X-body.Position.X)*body.FacingX+(origin.Z-body.Position.Z)*body.FacingZ>1.5f);
+        float wandered=0;
+        for(int i=0;i<30*90;i++)
+        {
+            a.Step();
+            wandered=Math.Max(wandered,a.PublicSnapshot().Single(b=>b.EntityId==listening).Position.Distance(d.Roster.Civilians[2]));
+        }
+        Assert.Equal(origin,a.PublicSnapshot().Single(b=>b.EntityId==preacher).Position);
+        Assert.True(wandered>3f,$"listener wandered only {wandered:0.0} m");
     }
 
 }

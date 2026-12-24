@@ -15,19 +15,21 @@ namespace Maskyr.Rules
         private int index,wait,blocked;
         private bool returning;
         public SpatialPoint? Attention=>resident?.Attention;
-        public VerticalCivilianRoute(VerticalDistrict district,SpatialPoint origin,int ordinal,bool stationary=false)
+        public VerticalCivilianRoute(VerticalDistrict district,SpatialPoint origin,int ordinal,bool stationary=false,
+            VerticalTrade trade=VerticalTrade.None)
         {
             this.district=district;this.origin=origin;this.stationary=stationary;
-            if(district.Rooms.Count>0&&!stationary)resident=new VerticalResidentRoutine(district,origin,ordinal);
+            if(district.Rooms.Count>0&&!stationary)resident=new VerticalResidentRoutine(district,origin,ordinal,trade);
             // Keep most civilians on the street; two perform the complete house circuit.
             int house=origin.X<0?100:200;
             links=ordinal%12==0?new[]{house+1,house+8,house+6,house+5,house+7,house+2}:Array.Empty<int>();
             patrol=new SpatialPoint(origin.X,Math.Max(district.Map.Bounds.MinZ+4,origin.Z-1.3f),origin.Height);
         }
         public void Reset(){index=wait=blocked=0;returning=false;resident?.Reset();}
-        public void Step(TraversalBody body)
+        public void Interrupt(TraversalBody body)=>resident?.Interrupt(body);
+        public void Step(TraversalBody body,System.Collections.Generic.IReadOnlyList<SocialNeighbor>? neighbors=null)
         {
-            if(resident!=null){resident.Step(body);return;}
+            if(resident!=null){resident.Step(body,neighbors);return;}
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
             if(body.State!=TraversalState.Grounded){body.Step();return;}
             if(stationary)return;

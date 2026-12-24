@@ -15,7 +15,7 @@ From repository root:
 ```powershell
 dotnet run --project src/tools/MatchHarness -c Release -- --solo-training-benchmark
 ```
-The fixed 3-seed x 3-difficulty matrix runs nine eight-minute matches with neutral human input, managed reference collision and the same 28-body roster. The JSON reports scores, distance excluding death transitions, windup/social ticks, positive/penalty score events, traversal/elevated ticks and maximum height for each bot. The targeted test-game-* workflow validates and uploads this report. These metrics do not measure human experience or prove stronger AI in every seed; use them to diagnose passive or reckless behavior.
+The fixed 3-seed x 3-difficulty matrix runs nine eight-minute matches with neutral human input, managed reference collision and the same 57-body roster. The JSON reports scores, distance excluding death transitions, windup/social ticks, positive/penalty score events, traversal/elevated ticks and maximum height for each bot. The targeted test-game-* workflow validates and uploads this report. These metrics do not measure human experience or prove stronger AI in every seed; use them to diagnose passive or reckless behavior.
 
 ## Packaged gameplay capture
 After UAT packaging on Windows with UE 5.9 and .NET 10:

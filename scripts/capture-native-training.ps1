@@ -49,7 +49,7 @@ try{
                 (ReadUInt32BE $bytes 16) -ne $case.width -or (ReadUInt32BE $bytes 20) -ne $case.height){throw "Invalid PNG or resolution: $resolution"}
             $e=Get-Content "$png.json" -Raw | ConvertFrom-Json -AsHashtable
             if($e.Count -ne 12 -or $e.character -ne $case.character -or $e.appearance -ne $case.appearance -or
-                $e.palette -ne $case.palette -or $e.bodies -ne 45 -or $e.skinned -ne $true -or
+                $e.palette -ne $case.palette -or $e.bodies -ne 57 -or $e.skinned -ne $true -or
                 $e.tick -lt 120 -or $e.tick -gt 600 -or $e.ack -lt 20 -or
                 ![double]::IsFinite([double]$e.speed) -or $e.speed -lt 4.9 -or $e.speed -gt 5.1 -or
                 ![double]::IsFinite([double]$e.facingX) -or $e.facingX -lt .99 -or

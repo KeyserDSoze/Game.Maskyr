@@ -50,8 +50,10 @@ namespace Maskyr.Rules
         public VerticalSceneMember[] SceneMembers{get;}
         public VerticalRounds[] Rounds{get;}
         public VerticalRoleLook[] RoleLooks{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null)
+        public VerticalTradeHolder[] Trades{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null)
         {
+            Trades=trades??Array.Empty<VerticalTradeHolder>();
             Rounds=rounds??Array.Empty<VerticalRounds>();
             RoleLooks=roleLooks??Array.Empty<VerticalRoleLook>();
             Keepers=keepers??Array.Empty<VerticalKeeper>();
@@ -120,12 +122,6 @@ namespace Maskyr.Rules
             var scene=new List<VerticalSceneMember>{new VerticalSceneMember(1,platform.SurfaceId,0,1)};
             scene.Add(new VerticalSceneMember(11,12,0,-1));
             scene.Add(new VerticalSceneMember(19,22,0,-1));
-            for(int listener=2;listener<=4;listener++)
-            {
-                float dx=points[1].X-points[listener].X,dz=points[1].Z-points[listener].Z;
-                float length=(float)Math.Sqrt(dx*dx+dz*dz);
-                scene.Add(new VerticalSceneMember(listener,1,dx/length,dz/length));
-            }
 
             // Ordinals 20-23 are the stall keepers, one per stall, standing 1.5 m behind the counter.
             var keepers=new List<VerticalKeeper>();
@@ -180,7 +176,17 @@ namespace Maskyr.Rules
             };
             for(int i=0;i<keepers.Count;i++)
                 looks.Add(new VerticalRoleLook(keepers[i].Ordinal,i%2==0?VerticalAvatarCatalog.KeeperLook:VerticalAvatarCatalog.ShopwomanLook));
-            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray(),rounds.ToArray(),looks.ToArray());
+            // Everyone else walks the city with a trade, whatever they look like. The preacher's first listeners are devout.
+            var walkers=new List<int>{5,6,7,8,9,10,13,14,15,16,17,18};
+            foreach(var (x,z) in new[]{(-22f,16f),(22f,16f),(20f,14f),(2f,14f),(-14f,12f),(14f,12f),
+                (-14f,-4f),(10f,-4f),(-22f,-14f),(22f,-14f),(-22f,-18f),(2f,8f)})
+            {walkers.Add(crowd.Count);crowd.Add(new SpatialPoint(x,z,0));}
+            var order=new[]{VerticalTrade.Shopper,VerticalTrade.WaterCarrier,VerticalTrade.Porter,VerticalTrade.Messenger,
+                VerticalTrade.Patron,VerticalTrade.Artisan,VerticalTrade.Idler};
+            var trades=new List<VerticalTradeHolder>();
+            for(int listener=2;listener<=4;listener++)trades.Add(new VerticalTradeHolder(listener,VerticalTrade.Devout));
+            for(int i=0;i<walkers.Count;i++)trades.Add(new VerticalTradeHolder(walkers[i],order[i%order.Length]));
+            return new VerticalRoster(spawns,crowd.ToArray(),groups,patrol,keepers.ToArray(),scene.ToArray(),rounds.ToArray(),looks.ToArray(),trades.ToArray());
         }
         // Behind the working furniture, beyond the stair, in sight of the door.
         private static SpatialPoint ShopPost(VerticalRoom room,IReadOnlyList<SpatialBox> boxes)

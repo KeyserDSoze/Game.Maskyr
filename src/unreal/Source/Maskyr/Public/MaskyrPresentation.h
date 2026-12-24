@@ -94,7 +94,7 @@ class FMaskyrPresentation
 {
 public:
     // Four players and the district's civilians, shopkeepers and household included.
-    static constexpr int32 DistrictBodies=45;
+    static constexpr int32 DistrictBodies=57;
     static EMaskyrContextHint Hint(const FMaskyrVerticalObservation& F,bool Social,bool Traverse,bool Strike)
     {
         using H=EMaskyrContextHint;
