@@ -8,6 +8,14 @@
 
 class UAnimSequence;
 
+// Targets for both hands and both feet, in this order: left hand, right hand,
+// left foot, right foot.
+struct FMaskyrLimbTargets
+{
+    FVector Target[4]={FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector};
+    float Weight[4]={0.f,0.f,0.f,0.f};
+};
+
 // One playing clip inside the blender.
 struct FMaskyrClipState
 {
@@ -45,6 +53,7 @@ private:
     void ResetFootLocks();
     FVector FootOffsetForPose(int32 Side,const FVector& Animated,double Ground,double Sole);
     void ApplyHandContact(FPoseContext& Output) const;
+    void ApplyLimbs(FPoseContext& Output) const;
     void ApplySpeaker(FPoseContext& Output) const;
     MaskyrPresentationMath::PoseBlend Blend;
     FMaskyrPoseLayer Layers[MaskyrPresentationMath::PoseBlend::Capacity];
@@ -62,6 +71,7 @@ private:
     uint8 FootGroundMask=0;
     FVector HandTarget[2]={FVector::ZeroVector,FVector::ZeroVector};
     float HandWeight[2]={0.f,0.f};
+    FMaskyrLimbTargets Limbs;
     uint32 SeenSerial=0;
 };
 
@@ -106,6 +116,16 @@ public:
         HandWeightRequested[Side]=!Target.ContainsNaN()&&FMath::IsFinite(Weight)?FMath::Clamp(Weight,0.f,1.f):0.f;
         if(HandWeightRequested[Side]>0.f)HandTargetRequested[Side]=Target;
     }
+    // Component space. Unlike a hand contact, a limb target may be anywhere in reach.
+    void SetLimbs(const FMaskyrLimbTargets& Targets)
+    {
+        for(int32 I=0;I<4;++I)
+        {
+            LimbsRequested.Weight[I]=!Targets.Target[I].ContainsNaN()&&FMath::IsFinite(Targets.Weight[I])?
+                FMath::Clamp(Targets.Weight[I],0.f,1.f):0.f;
+            if(LimbsRequested.Weight[I]>0.f)LimbsRequested.Target[I]=Targets.Target[I];
+        }
+    }
     // Signed weight selects the right or left hand.
     void SetSpeakerGesture(float Weight){SpeakerRequested=FMath::IsFinite(Weight)?FMath::Clamp(Weight,-2.f,2.f):0.f;}
     // Pins the current clip at a normalized time (used for the server-timed strike telegraph).
@@ -126,6 +146,7 @@ private:
     uint8 FootGroundMask=0;
     FVector HandTargetRequested[2]={FVector::ZeroVector,FVector::ZeroVector};
     float HandWeightRequested[2]={0.f,0.f};
+    FMaskyrLimbTargets LimbsRequested;
     bool bRequestedLoop=true,bHold=false;
     float RequestedStart=0.f,RequestedBlend=0.f,Rate=1.f,HoldNormalized=0.f;
     float MirrorNormalized=0.f;

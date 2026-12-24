@@ -40,9 +40,9 @@ The current expanded asset root is GeneratedSocialV2 (previous GeneratedSocial p
 The procedural alpha characters are replaced in the native client by eight Renaissance identities built from CC0 Quaternius packs; the old pack remains as the fallback when `GeneratedRenaissanceV1` is not cooked.
 
 1. `scripts/fetch-maskyr-character-assets.ps1` downloads the four free Standard packs into ignored `art/local/characters/` and runs `scripts/prepare-renaissance-characters.py` (textures resized to at most 2048 px, SHA-256 manifest).
-2. `scripts/renaissance-characters.py` is the single plan: identities, outfit parts, tints, the fifteen clip-to-action mapping and texture slots. `scripts/test-renaissance-characters.py` checks it.
+2. `scripts/renaissance-characters.py` is the single plan: identities, outfit parts, tints, the twenty clip-to-action mapping and texture slots. `scripts/test-renaissance-characters.py` checks it.
 3. `art/characters/renaissance/build_pack.py` (Blender, `-- OUTPUT [--preview PNG_DIR]`) assembles `SK_<name>.fbx` and `A_<clip>.fbx`. All Quaternius assets share one 65-bone rig, so no retargeting is required. Skin under outfit parts is deleted by dominant bone; hair is bound to the Head bone; four material slots (`Skin`, `Eyes`, `Hair1`/`Hair2`, `Outfit`) keep the draw-call count low.
 4. `scripts/unreal-dev.ps1 import-renaissance-characters` builds the FBX files and runs `import_renaissance_characters.py`, which imports textures, creates `M_Char_*` base materials and per-identity instances, imports one shared skeleton and writes hash evidence. `package-maskyr.ps1` runs it when the texture manifest exists and refuses stale evidence; `-RebuildGraphics` clears the pack.
-5. The client loads the pack from `MaskyrStudyStage::EnableSkinned` and plays clips through the same role-neutral selector. Walk and climb play rates use the pack's authored speeds.
+5. The client loads the pack from `MaskyrStudyStage::EnableSkinned` and plays clips through the same role-neutral selector. Walk and climb play rates use the pack's authored speeds. Climbing, takedown and drop poses are layered on these clips with inverse kinematics (ADR 0142).
 
 The packs' "Light" and "Dark" skin textures differ only in underwear colour, so skin tone is a per-identity material tint. Phantom and pilgrim use hoods. No identity is reserved for NPCs or players.

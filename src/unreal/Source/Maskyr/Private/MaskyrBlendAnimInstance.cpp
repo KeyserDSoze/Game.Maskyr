@@ -1,4 +1,5 @@
 #include "MaskyrBlendAnimInstance.h"
+#include "MaskyrBodyMotion.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimationPoseData.h"
@@ -60,6 +61,7 @@ void FMaskyrBlendProxy::PreUpdate(UAnimInstance* Instance,float DeltaSeconds)
         HandWeight[Side]=Owner->HandWeightRequested[Side];
         if(HandWeight[Side]>0.f)HandTarget[Side]=Owner->HandTargetRequested[Side];
     }
+    Limbs=Owner->LimbsRequested;
     LandingWeight=Owner->LandingWeight;
     if(const UAnimSequence* Sequence=Owner->Landing.Get();Sequence&&LandingWeight>0.f)
     {
@@ -275,6 +277,71 @@ void FMaskyrBlendProxy::ApplyHandContact(FPoseContext& Output) const
         Output.Pose[Chain[2]].SetRotation((LowerRotation.Inverse()*Hand.GetRotation()).GetNormalized());
     }
 }
+void FMaskyrBlendProxy::ApplyLimbs(FPoseContext& Output) const
+{
+    using namespace MaskyrPresentationMath::BodyMotion;
+    if(Limbs.Weight[0]<.001f&&Limbs.Weight[1]<.001f&&Limbs.Weight[2]<.001f&&Limbs.Weight[3]<.001f)return;
+    const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
+    const FReferenceSkeleton& Ref=Bones.GetReferenceSkeleton();
+    FCSPose<FCompactPose> ComponentPose;
+    ComponentPose.InitPose(Output.Pose);
+    const TCHAR* Names[4][3]={{TEXT("upperarm_l"),TEXT("lowerarm_l"),TEXT("hand_l")},
+                              {TEXT("upperarm_r"),TEXT("lowerarm_r"),TEXT("hand_r")},
+                              {TEXT("thigh_l"),TEXT("calf_l"),TEXT("foot_l")},
+                              {TEXT("thigh_r"),TEXT("calf_r"),TEXT("foot_r")}};
+    const auto ToVec=[](const FVector& V){return Vec{V.X,V.Y,V.Z};};
+    const auto ToUE=[](Vec V){return FVector(V.X,V.Y,V.Z);};
+    for(int32 Limb=0;Limb<4;++Limb)
+    {
+        const float Weight=Limbs.Weight[Limb];
+        if(Weight<.001f)continue;
+        FCompactPoseBoneIndex Chain[3];
+        bool Valid=true;
+        for(int32 I=0;I<3;++I)
+        {
+            const int32 Mesh=Ref.FindBoneIndex(Names[Limb][I]);
+            if(Mesh==INDEX_NONE){Valid=false;break;}
+            Chain[I]=Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh));
+            if(!Chain[I].IsValid()){Valid=false;break;}
+        }
+        if(!Valid||Bones.GetParentBoneIndex(Chain[1]).GetInt()!=Chain[0].GetInt()||
+           Bones.GetParentBoneIndex(Chain[2]).GetInt()!=Chain[1].GetInt())continue;
+        const FCompactPoseBoneIndex Parent=Bones.GetParentBoneIndex(Chain[0]);
+        if(!Parent.IsValid())continue;
+        const FTransform Upper=ComponentPose.GetComponentSpaceTransform(Chain[0]);
+        const FTransform Lower=ComponentPose.GetComponentSpaceTransform(Chain[1]);
+        const FTransform Tip=ComponentPose.GetComponentSpaceTransform(Chain[2]);
+        const FVector H=Upper.GetLocation(),K=Lower.GetLocation(),A=Tip.GetLocation();
+        const bool bLeg=Limb>=2;
+        const int32 Side=Limb%2;
+        // Ease the bend direction in with the weight, so a fading limb does not snap.
+        const FVector Wanted=ToUE(bLeg?KneePole(Side):ElbowPole(Side)).GetSafeNormal();
+        const FVector Axis=(A-H).GetSafeNormal();
+        const FVector Animated=((K-H)-Axis*FVector::DotProduct(K-H,Axis)).GetSafeNormal();
+        const FVector Pole=Animated.IsNearlyZero()?Wanted:FMath::Lerp(Animated,Wanted,Weight).GetSafeNormal();
+        const FVector Goal=FMath::Lerp(A,Limbs.Target[Limb],Weight);
+        MaskyrPresentationMath::FootPlacement::Solution Result;
+        if(!SolveToward(ToVec(H),ToVec(K),ToVec(A),ToVec(Goal),ToVec(Pole),Result))continue;
+        const FVector NewK=ToUE(Result.Knee),NewA=ToUE(Result.Ankle);
+        // Align both the bone and the plane it hinges in, so knees turn out instead of twisting.
+        const FVector Natural=bLeg?FVector::YAxisVector:-FVector::YAxisVector;
+        FVector OldNormal=FVector::CrossProduct((K-H).GetSafeNormal(),(A-K).GetSafeNormal());
+        if(OldNormal.SizeSquared()<.01)OldNormal=FVector::CrossProduct(Natural,Axis);
+        const FVector NewNormal=FVector::CrossProduct(Pole,(NewA-H).GetSafeNormal());
+        const auto Turn=[&OldNormal,&NewNormal](const FVector& From,const FVector& To)
+        {
+            return FRotationMatrix::MakeFromXZ(To,NewNormal).ToQuat()*
+                FRotationMatrix::MakeFromXZ(From,OldNormal).ToQuat().Inverse();
+        };
+        const FQuat UpperRotation=(Turn(K-H,NewK-H)*Upper.GetRotation()).GetNormalized();
+        const FQuat LowerRotation=(Turn(A-K,NewA-NewK)*Lower.GetRotation()).GetNormalized();
+        const FQuat ParentRotation=ComponentPose.GetComponentSpaceTransform(Parent).GetRotation();
+        Output.Pose[Chain[0]].SetRotation((ParentRotation.Inverse()*UpperRotation).GetNormalized());
+        Output.Pose[Chain[1]].SetRotation((UpperRotation.Inverse()*LowerRotation).GetNormalized());
+        // Feet stay level; hands follow the forearm.
+        if(bLeg)Output.Pose[Chain[2]].SetRotation((LowerRotation.Inverse()*Tip.GetRotation()).GetNormalized());
+    }
+}
 void FMaskyrBlendProxy::ApplyTorsoLean(FPoseContext& Output) const
 {
     const FBoneContainer& Bones=Output.Pose.GetBoneContainer();
@@ -402,6 +469,7 @@ bool FMaskyrBlendProxy::Evaluate(FPoseContext& Output)
     if(FMath::Abs(LookYaw)>.2f)ApplyLook(Output);
     if(FMath::Abs(Speaker)>.001f)ApplySpeaker(Output);
     if(HandWeight[0]>=.001f||HandWeight[1]>=.001f)ApplyHandContact(Output);
+    ApplyLimbs(Output);
     return true;
 }
 void FMaskyrBlendProxy::PostUpdate(UAnimInstance* Instance) const

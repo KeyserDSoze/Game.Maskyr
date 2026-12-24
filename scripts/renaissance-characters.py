@@ -31,6 +31,8 @@ CLIPS={
     "browse":("UAL1","Interact"),
     "kneel":("UAL1","Fixing_Kneeling"),
     "drink":("UAL2","Consume"),
+    # Takes the speed out of a high drop.
+    "roll":("UAL1","Roll"),
 }
 # Bones whose base-body skin is hidden under each outfit part to avoid skin poking through cloth.
 COVERED={
@@ -126,5 +128,5 @@ def validate():
             raise ValueError("Invalid identity: "+i["name"])
         if i["outfit"] not in ("Peasant","Ranger") or "Body" not in i["parts"] or "Legs" not in i["parts"]:
             raise ValueError("Incomplete outfit: "+i["name"])
-    if len(CLIPS)!=19:raise ValueError("Nineteen clips required")
+    if len(CLIPS)!=20:raise ValueError("Twenty clips required")
     return True

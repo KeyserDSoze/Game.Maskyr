@@ -1,8 +1,9 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "MaskyrBodyMotion.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -13,25 +14,35 @@ struct FMaskyrAirSample
 };
 struct FMaskyrAirMotion
 {
-    bool bSawGround=false,bAir=false,bTakeoff=false,bLanding=false;
-    double AirStart=0.,LandStart=0.,LastTime=-1.;
-    float LandStrength=0.f,LandDuration=0.f;
+    static constexpr double RollSeconds=.62;
+    bool bSawGround=false,bAir=false,bTakeoff=false,bLanding=false,bLeap=false,bRolling=false;
+    double AirStart=0.,LandStart=0.,LastTime=-1.,Peak=0.;
+    float LandStrength=0.f,LandDuration=0.f,GroundSpeed=0.f;
     void Reset(){*this=FMaskyrAirMotion();}
-    FMaskyrAirSample Update(const FString& Motion,EMaskyrSkeletalClip Base,float Speed,double Now,bool bEnabled)
+    // Height is the feet in metres; it only measures how far the body dropped.
+    FMaskyrAirSample Update(const FString& Motion,EMaskyrSkeletalClip Base,float Speed,double Now,bool bEnabled,double Height=0.)
     {
         using C=EMaskyrSkeletalClip;
         FMaskyrAirSample Result;Result.Clip=Base;
         if(!bEnabled||!FMath::IsFinite(Now)||Now<0){Reset();return Result;}
         if(LastTime>=0&&Now<LastTime)Reset();
         LastTime=Now;
+        if(!FMath::IsFinite(Height))Height=0.;
         const bool Airborne=Motion==TEXT("airborne")||Motion==TEXT("interrupted")||Motion==TEXT("descending");
         if(Airborne)
         {
-            if(!bAir){AirStart=Now;bTakeoff=bSawGround&&Motion==TEXT("airborne");}
-            bAir=true;bSawGround=false;bLanding=false;
+            if(!bAir)
+            {
+                AirStart=Now;Peak=Height;bTakeoff=bSawGround&&Motion==TEXT("airborne");
+                bLeap=bTakeoff&&MaskyrPresentationMath::BodyMotion::RunningTakeoff(GroundSpeed);
+            }
+            Peak=FMath::Max(Peak,Height);
+            bAir=true;bSawGround=false;bLanding=bRolling=false;
             const float Age=static_cast<float>(FMath::Max(0.,Now-AirStart));
+            // A running jump holds one long stride before gathering the legs.
+            if(bLeap&&Motion==TEXT("airborne")&&Age<.42f){Result.Clip=C::Run;Result.JumpPhase=.42f;}
             // The push-off and tuck carry the rise of the .89 s managed jump arc.
-            if(bTakeoff&&Motion==TEXT("airborne")&&Age<.40f)Result.Clip=C::JumpStart;
+            else if(bTakeoff&&Motion==TEXT("airborne")&&Age<.40f)Result.Clip=C::JumpStart;
             else if(Result.Clip==C::Jump)
             {
                 // Then scrub the airborne loop on the way down, so it never freezes.
@@ -42,27 +53,35 @@ struct FMaskyrAirMotion
         }
         if(Motion!=TEXT("grounded"))
         {
-            bAir=bTakeoff=bLanding=bSawGround=false;
+            bAir=bTakeoff=bLanding=bSawGround=bLeap=bRolling=false;
             return Result;
         }
+        const float SafeSpeed=FMath::IsFinite(Speed)?FMath::Clamp(Speed,0.f,5.f):0.f;
         if(bAir)
         {
-            LandStrength=FMath::Clamp(static_cast<float>((Now-AirStart)/.35),.45f,1.f);
-            LandDuration=.22f+.16f*LandStrength;
-            LandStart=Now;bLanding=true;bAir=bTakeoff=false;
+            using MaskyrPresentationMath::BodyMotion::Landing;
+            const Landing Kind=MaskyrPresentationMath::BodyMotion::LandingFor(Peak-Height,SafeSpeed);
+            LandStrength=Kind==Landing::Heavy?1.15f:FMath::Clamp(static_cast<float>((Now-AirStart)/.35),.45f,1.f);
+            LandDuration=Kind==Landing::Heavy?.6f:.22f+.16f*LandStrength;
+            LandStart=Now;bRolling=Kind==Landing::Roll;bLanding=!bRolling;bAir=bTakeoff=bLeap=false;
         }
-        bSawGround=true;
+        bSawGround=true;GroundSpeed=SafeSpeed;
         const bool Locomotion=Base==C::Idle||Base==C::Walk||Base==C::Run||Base==C::TalkIdle||Base==C::TalkWalk;
-        if(!Locomotion){bLanding=false;return Result;}
+        if(!Locomotion){bLanding=bRolling=false;return Result;}
+        if(bRolling)
+        {
+            const float T=static_cast<float>((Now-LandStart)/RollSeconds);
+            if(T<1.f){Result.Clip=C::Roll;Result.JumpPhase=.2f+.65f*FMath::Max(0.f,T);return Result;}
+            bRolling=false;
+        }
         if(bLanding)
         {
             const float Phase=FMath::Clamp(static_cast<float>((Now-LandStart)/LandDuration),0.f,1.f);
             if(Phase>=1.f){bLanding=false;return Result;}
-            const float SafeSpeed=FMath::IsFinite(Speed)?FMath::Clamp(Speed,0.f,5.f):0.f;
             // Full weight while the knees give way, then ease out as the body rises.
             const float Fade=FMath::Clamp((Phase-.3f)/.7f,0.f,1.f);
             const float Ease=Fade*Fade*(3.f-2.f*Fade);
-            Result.LandingWeight=LandStrength*(.85f-.07f*SafeSpeed)*(1.f-Ease);
+            Result.LandingWeight=FMath::Min(1.f,LandStrength*(.85f-.07f*SafeSpeed))*(1.f-Ease);
             Result.LandingPhase=.05f+.65f*Phase;
         }
         return Result;
@@ -115,7 +134,9 @@ public:
         if(bWindup)return C::Strike;
         // Letting go of a ledge is a fall, not a climb.
         if(Motion==TEXT("descending"))return C::Jump;
-        if(Motion==TEXT("traversing"))return C::Climb;
+        if(Motion==TEXT("traversing")||Motion==TEXT("mantle"))return C::Climb;
+        // On the wall the limbs are placed one by one over a still body.
+        if(Motion==TEXT("wall"))return C::Idle;
         if(Motion==TEXT("airborne")||Motion==TEXT("interrupted"))return C::Jump;
         if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
         return Speed>=3.5f?C::Run:Speed>=.08f?C::Walk:C::Idle;
@@ -152,6 +173,8 @@ public:
         if(To==C::Hit||To==C::Stun)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
         if(To==C::Down)return .15f;
+        if(To==C::Roll)return .1f;
+        if(From==C::Roll)return .18f;
         // Getting down to the floor and up again takes longer than changing gait.
         if(From==C::Kneel||To==C::Kneel)return .45f;
         if(From==C::JumpStart&&To==C::Jump)return .22f;

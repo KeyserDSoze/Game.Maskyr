@@ -89,7 +89,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
     if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
     const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
-    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink"),TEXT("roll")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
@@ -107,7 +107,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!FMath::IsFinite(Height)||Height<160||Height>220)return false;
         Skeleton=Mesh->GetSkeleton();Meshes.Add(Mesh);
     }
-    for(int32 I=0;I<(bRenaissance?19:bExpanded?13:11);++I)
+    for(int32 I=0;I<(bRenaissance?20:bExpanded?13:11);++I)
     {
         const TCHAR* Name=Clips[I];
         const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
@@ -159,7 +159,7 @@ void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Compon
     }
     Blend->SetFootGround(Ground[0],Ground[1],Sample.Mask,Normals[0],Normals[1]);
 }
-bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate,MaskyrActivity::Kind Activity,float ActivityPhase)
+bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate,MaskyrActivity::Kind Activity,float ActivityPhase,const FMaskyrLimbTargets& Limbs,float MantlePhase)
 {
     if(!bSkinned||Id<=0||!SkinnedMeshes.IsValidIndex(Appearance)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
@@ -190,9 +190,10 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
     if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
     float StartOverride=-1.f;
-    const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=15&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
-    const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled);
+    const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=20&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
+    const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled,AtFeet.GetLocation().Z*.01);
     Clip=Air.Clip;
+    if(Clip==EMaskyrSkeletalClip::Roll)bLocomotion=false;
     // A still body at a piece of furniture uses it.
     const bool bBusy=Activity!=MaskyrActivity::Kind::None&&SkinnedClips.Num()>=19&&AirEnabled&&Air.LandingWeight<=0.f&&Speed<=.15f&&
         (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::TalkIdle);
@@ -203,6 +204,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     }
     // The authored takeoff starts with a crouch, but the body leaves the ground at once: begin at the push-off.
     if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.08f;
+    // A held pose of another clip: the running leap or the landing roll.
+    const bool bScrubAir=AirEnabled&&Air.JumpPhase>=0.f&&(Clip==EMaskyrSkeletalClip::Jump||Clip==EMaskyrSkeletalClip::Run||Clip==EMaskyrSkeletalClip::Roll);
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
@@ -212,7 +215,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         if(Old&&FMaskyrSkeletalPose::PreservePhase(*Old,Clip))Phase=FMath::Clamp(Blend->GetNormalized(),0.f,.999f);
         const bool bStartsAtRest=Clip==EMaskyrSkeletalClip::Stun||Clip==EMaskyrSkeletalClip::Climb||!FMaskyrSkeletalPose::Loops(Clip);
         Blend->Play(SkinnedClips[static_cast<int32>(Clip)].Get(),FMaskyrSkeletalPose::Loops(Clip),StartOverride>=0.f?StartOverride:bStartsAtRest?0.f:Phase,
-            Old?FMaskyrSkeletalPose::BlendSeconds(*Old,Clip):0.f);
+            !Old?0.f:bScrubAir&&Clip==EMaskyrSkeletalClip::Run?.12f:FMaskyrSkeletalPose::BlendSeconds(*Old,Clip));
         Playing.Add(Id,Clip);
     }
     if(!bDown&&(Clip==EMaskyrSkeletalClip::Strike||Clip==EMaskyrSkeletalClip::Parry)&&C->DoesSocketExist(TEXT("hand_r")))
@@ -242,7 +245,16 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(bLocomotion)UpdateFootGround(Id,C,AtFeet,Speed,Blend);
     else {FootSamples.Remove(Id);Blend->SetFootGround(0,0,0);}
     Blend->SetSpeakerGesture(Speaker);
-    if(AirEnabled&&Clip==EMaskyrSkeletalClip::Jump&&Air.JumpPhase>=0.f)Blend->Scrub(Air.JumpPhase);
+    FMaskyrLimbTargets Local;
+    for(int32 I=0;I<4;++I)
+    {
+        Local.Weight[I]=bRunning&&!bDown?Limbs.Weight[I]:0.f;
+        if(Local.Weight[I]>0.f)Local.Target[I]=AtFeet.InverseTransformPosition(Limbs.Target[I]);
+    }
+    Blend->SetLimbs(Local);
+    if(bScrubAir)Blend->Scrub(Air.JumpPhase);
+    // Stepping over an edge plays the authored clamber once, at the pace of the route.
+    else if(Clip==EMaskyrSkeletalClip::Climb&&FMath::IsFinite(MantlePhase)&&MantlePhase>=0.f)Blend->Scrub(FMath::Min(MantlePhase,.999f));
     else if(bBusy)Blend->Scrub(ActivityPhase);
     else if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else

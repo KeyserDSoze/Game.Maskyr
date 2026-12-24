@@ -96,11 +96,11 @@ jobs:
           "${RUNNER_TEMP}/maskyr-pole-vector"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-surface-support.cpp -o "${RUNNER_TEMP}/maskyr-surface-support"
           "${RUNNER_TEMP}/maskyr-surface-support"
-          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-latch.cpp -o "${RUNNER_TEMP}/maskyr-hand-latch"
-          "${RUNNER_TEMP}/maskyr-hand-latch"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-hand-contact.cpp -o "${RUNNER_TEMP}/maskyr-hand-contact"
           "${RUNNER_TEMP}/maskyr-hand-contact"
-          python3 scripts/test-hand-contact-layout.py "${RUNNER_TEMP}/maskyr-hand-contact"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-body-motion.cpp -o "${RUNNER_TEMP}/maskyr-body-motion"
+          "${RUNNER_TEMP}/maskyr-body-motion"
+          python3 scripts/test-climb-routes-layout.py "${RUNNER_TEMP}/maskyr-body-motion"
           python3 scripts/test-native-air-motion-contract.py
           python3 scripts/test-native-climb-contract.py
           python3 scripts/test-parkour-continuity-contract.py

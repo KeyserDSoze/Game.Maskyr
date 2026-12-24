@@ -258,3 +258,10 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
 `scripts/fixtures/district-v3.json` comes from the non-residential layout
 (`VerticalStudyExport.LayoutV3Baseline`), not from `--vertical-layout-v3`.
 
+## Left and right on the character mesh
+
+- Hands were crossed at window sills and door handles. The skinned mesh faces
+  component +Y, so component +X is its **left**, but the client read
+  `BodyRotation.RotateVector({1,0,0})` as right. Choose sides from the heading
+  with `BodyMotion::LeftOf` or `NearerSide`, never from the component X axis.
+  See #282.

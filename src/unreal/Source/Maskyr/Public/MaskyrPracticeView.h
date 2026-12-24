@@ -10,6 +10,7 @@
 #include "MaskyrPresentation.h"
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrBodyMotion.h"
 #include "MaskyrHandContact.h"
 #include "MaskyrPiazzaLife.h"
 #include "MaskyrClientOptions.h"
@@ -88,7 +89,13 @@ private:
         FQuat TorsoLean=FQuat::Identity;
         FMaskyrGait Gait;
         FMaskyrWallFacing WallFacing;
-        MaskyrPresentationMath::HandContact::Latch HandLatches[2];
+        // Last limb targets relative to the body, so a released grip fades instead of snapping.
+        FVector LimbOffsets[4]={FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector};
+        float LimbWeights[4]={0.f,0.f,0.f,0.f};
+        // Drawn displacement toward a wall; the simulated body does not move.
+        FVector WallShift=FVector::ZeroVector;
+        // Struck from behind: the fallen body turns away from the attacker.
+        bool bFallAway=false;
         MaskyrPresentationMath::HeadingMotion BodyHeading;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
@@ -168,8 +175,10 @@ private:
     FMaskyrPiazzaLife PiazzaLife;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
     TMap<int32,int32> LastStairSpeech;
-    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false,bWalkway=false;TArray<FVector> JumpPath,StairPath;};
+    struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false,bWalkway=false;TArray<FVector> JumpPath,StairPath,ClimbPath;};
     TArray<FVerticalLink> VerticalLinks;
+    // The authored climb a traversing body is on, from its public position and the layout.
+    bool FindClimb(const FVector& Feet,MaskyrPresentationMath::BodyMotion::RouteSample& Sample,FVector& Outward) const;
     struct FWindowVisual
     {
         int32 Id=0;

@@ -3,7 +3,7 @@
 #include "MaskyrFootPlacement.h"
 #include "MaskyrPoseBlend.h"
 #include "MaskyrSocialGesture.h"
-#include "MaskyrHandContact.h"
+#include "MaskyrBodyMotion.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.SkeletalPose",
@@ -11,15 +11,17 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMaskyrSkeletalPoseTest,"Maskyr.Native.Skeletal
 bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
 {
     {
-        namespace Hand=MaskyrPresentationMath::HandContact;
-        const Hand::Hold Holds[]={{{-.19,0,1.28},{0,1,0}},{{1.81,0,1.28},{0,1,0}}};
-        Hand::Latch Latch;
-        for(int32 I=0;I<30;++I)Latch.Update(Holds,2,{0,.4,0},{0,1,0},0,1./60.);
-        TestTrue(TEXT("A climbing hand reaches an authored hold"),Latch.Current.Index==0&&Latch.Current.Weight>.99);
-        Latch.Update(Holds,2,{2,.4,0},{0,1,0},0,1./60.);
-        TestTrue(TEXT("A new hold releases the old target first"),Latch.Current.Index==0&&Latch.Current.Weight<.99);
-        for(int32 I=0;I<60;++I)Latch.Update(Holds,2,{2,.4,0},{0,1,0},0,1./60.);
-        TestTrue(TEXT("The next hold is acquired after release"),Latch.Current.Index==1&&Latch.Current.Weight>.99);
+        namespace Move=MaskyrPresentationMath::BodyMotion;
+        const Move::Vec Path[]={{0,1.5,0},{0,.55,0},{0,.55,3},{0,-.55,3}};
+        const Move::RouteSample Sample=Move::LocateOnRoute(Path,4,{0,.55,1.5});
+        TestTrue(TEXT("Halfway up is on the wall"),Sample.Where==Move::Stage::Wall&&FMath::IsNearlyEqual(Sample.Progress,.5,1e-6));
+        const Move::Limbs Pose=Move::ClimbPose({0,.55,1.5},{0,1,0},Sample.Rim,Sample.Exit,nullptr,0);
+        TestTrue(TEXT("Hands and feet take the wall"),Pose.HandWeight[0]>.9&&Pose.HandWeight[1]>.9&&
+            Pose.FootWeight[0]>.9&&Pose.FootWeight[1]>.9);
+        // Facing the wall toward -Y, the left side is on -X.
+        TestTrue(TEXT("Each hand stays on its own side"),Pose.Hand[0].X<Pose.Hand[1].X);
+        TestTrue(TEXT("A rear takedown is recognised"),Move::RearTakedown({0,-1,0},{0,0,0},{0,1,0})&&
+            !Move::RearTakedown({0,1,0},{0,0,0},{0,1,0}));
     }
     {
         namespace Gesture=MaskyrPresentationMath::SocialGesture;
@@ -71,6 +73,8 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Walk"),FMaskyrSkeletalPose::Select(TEXT("grounded"),2.2f,false,false)==C::Walk);
     TestTrue(TEXT("Run"),FMaskyrSkeletalPose::Select(TEXT("grounded"),5.f,false,false)==C::Run);
     TestTrue(TEXT("Traversal"),FMaskyrSkeletalPose::Select(TEXT("traversing"),1,false,false)==C::Climb);
+    TestTrue(TEXT("A wall pose starts from a still body"),FMaskyrSkeletalPose::Select(TEXT("wall"),2,false,false)==C::Idle);
+    TestTrue(TEXT("Stepping over an edge clambers"),FMaskyrSkeletalPose::Select(TEXT("mantle"),2,false,false)==C::Climb);
     TestTrue(TEXT("Jump"),FMaskyrSkeletalPose::Select(TEXT("airborne"),3,false,false)==C::Jump);
     TestTrue(TEXT("Fall recovery"),FMaskyrSkeletalPose::Select(TEXT("interrupted"),1,false,false)==C::Jump);
     TestTrue(TEXT("Windup"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,true,false)==C::Strike);
@@ -111,6 +115,21 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         TestEqual(TEXT("Traversal clears landing"),Sample(TEXT("traversing"),C::Climb,1,12.1).LandingWeight,0.f);
         TestTrue(TEXT("Disabled pose resets"),Sample(TEXT("airborne"),C::Jump,1,13.,false).Clip==C::Jump);
         TestTrue(TEXT("Midair observation does not fabricate takeoff"),Sample(TEXT("airborne"),C::Jump,1,13.1).Clip==C::Jump);
+    }
+    {
+        FMaskyrAirMotion Air;
+        Air.Update(TEXT("grounded"),C::Walk,5,20.,true,3.);
+        const auto Leap=Air.Update(TEXT("airborne"),C::Jump,5,20.02,true,3.1);
+        TestTrue(TEXT("A running jump holds a stride"),Leap.Clip==C::Run&&Leap.JumpPhase>.3f);
+        Air.Update(TEXT("airborne"),C::Jump,5,20.6,true,2.);
+        TestTrue(TEXT("A high drop ends in a roll"),Air.Update(TEXT("grounded"),C::Walk,5,21.,true,0.).Clip==C::Roll);
+        TestTrue(TEXT("The roll ends"),Air.Update(TEXT("grounded"),C::Walk,5,21.7,true,0.).Clip==C::Walk);
+        Air.Reset();
+        Air.Update(TEXT("grounded"),C::Idle,0,30.,true,3.);
+        Air.Update(TEXT("descending"),C::Jump,0,30.1,true,3.);
+        Air.Update(TEXT("descending"),C::Jump,0,30.4,true,1.);
+        const auto Heavy=Air.Update(TEXT("grounded"),C::Idle,0,30.8,true,0.);
+        TestTrue(TEXT("A standing drop lands deeply"),Heavy.Clip==C::Idle&&Heavy.LandingWeight>.9f&&Heavy.LandingWeight<=1.f);
     }
     {
         const FQuat Start=FQuat::Identity;

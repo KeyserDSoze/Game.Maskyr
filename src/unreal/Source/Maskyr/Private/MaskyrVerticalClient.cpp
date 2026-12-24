@@ -43,6 +43,30 @@ namespace
     }
     FVector Center(const FMaskyrVerticalBody& B){return B.Position*100+FVector(0,0,100);}
 }
+bool AMaskyrPracticeView::FindClimb(const FVector& Feet,MaskyrPresentationMath::BodyMotion::RouteSample& Sample,FVector& Outward) const
+{
+    using namespace MaskyrPresentationMath::BodyMotion;
+    Sample=RouteSample();
+    const Vec At{Feet.X,Feet.Y,Feet.Z};
+    for(const auto& L:VerticalLinks)
+    {
+        if(L.ClimbPath.Num()<2||L.ClimbPath.Num()>12||FMath::Abs(Feet.X-L.Entry.X)>6.||FMath::Abs(Feet.Y-L.Entry.Y)>6.)continue;
+        Vec Path[12];
+        for(int32 I=0;I<L.ClimbPath.Num();++I)Path[I]={L.ClimbPath[I].X,L.ClimbPath[I].Y,L.ClimbPath[I].Z};
+        const RouteSample Found=LocateOnRoute(Path,L.ClimbPath.Num(),At);
+        // A wall or an edge beats the run-up to a neighbouring climb; then the closest wins.
+        // The view has a member called Stage, so the route stage needs its full name.
+        const auto Rank=[](MaskyrPresentationMath::BodyMotion::Stage Where)
+        {return Where==Stage::Wall?3:Where==Stage::TopOut?2:Where==Stage::Approach?1:0;};
+        if(Rank(Found.Where)==0||Rank(Found.Where)<Rank(Sample.Where)||
+           (Rank(Found.Where)==Rank(Sample.Where)&&Found.Distance>=Sample.Distance))continue;
+        Sample=Found;
+        Outward=L.Outward.IsNearlyZero()?FVector(Found.Rim.X-Found.Exit.X,Found.Rim.Y-Found.Exit.Y,0).GetSafeNormal():
+            FVector(L.Outward.X,L.Outward.Y,0);
+    }
+    return Sample.Where!=Stage::None;
+}
+
 bool AMaskyrPracticeView::LoadVerticalLayout()
 {
     FString Json;
@@ -151,7 +175,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         }
         bool bWalkway=false;O->TryGetBoolField(TEXT("walkway"),bWalkway);
         VerticalLinks.Add({static_cast<int32>(Id),FVector(N[0],N[1],N[2]),bClimb?.85f:bDrop?1.1f:.4f,bClimb,bDrop,FVector(End[0],End[1],End[2]),Outward,bStairs&&Outward.IsNearlyZero(),Kind==TEXT("door"),bWalkway});
-        if(Kind==TEXT("jump")||(bStairs&&Outward.IsNearlyZero()))
+        const bool bStairLink=bStairs&&Outward.IsNearlyZero();
+        if(Kind==TEXT("jump")||bStairLink||bClimb)
         {
             const TArray<TSharedPtr<FJsonValue>>* PathPoints=nullptr;
             if(!O->TryGetArrayField(TEXT("path"),PathPoints)||!PathPoints||PathPoints->Num()<2||PathPoints->Num()>12)return false;
@@ -167,7 +192,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                     V[I]=Values[I]->AsNumber();if(!FMath::IsFinite(V[I]))return false;
                 }
                 if(FMath::Abs(V[0])>60||FMath::Abs(V[1])>50||V[2]<-2||V[2]>20)return false;
-                auto& LinkPath=Kind==TEXT("jump")?VerticalLinks.Last().JumpPath:VerticalLinks.Last().StairPath;
+                auto& LinkPath=Kind==TEXT("jump")?VerticalLinks.Last().JumpPath:
+                    bStairLink?VerticalLinks.Last().StairPath:VerticalLinks.Last().ClimbPath;
                 LinkPath.Add(FVector(V[0],V[1],V[2]));
             }
         }
@@ -375,6 +401,16 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
                 V.GhostUntil=Moment+1.9;V.ImpactAt=Moment;
                 const float Distance=FVector::Dist(GetActorLocation(),V.Position);
                 CameraShake.Trigger(Moment,B.Id==Frame.OwnId?12.f:FMath::Clamp(9.f*(1.f-Distance/1400.f),0.f,9.f));
+                using namespace MaskyrPresentationMath::BodyMotion;
+                const FVector Stood=V.Position*.01;
+                V.bFallAway=Frame.Bodies.ContainsByPredicate([this,&B,&Stood](const FMaskyrVerticalBody& Other)
+                {
+                    const auto* Attacker=Visuals.Find(Other.Id);
+                    if(Other.Id==B.Id||!Other.bVisible||!Attacker||(!Other.bWindup&&Attacker->Strike.Start<0))return false;
+                    const FVector At=Attacker->Position*.01;
+                    return FVector::DistSquared(At,Stood)<=1.44&&
+                        RearTakedown({At.X,At.Y,At.Z},{Stood.X,Stood.Y,Stood.Z},{B.Facing.X,B.Facing.Y,0});
+                });
             }
             bool Snap=New||!Previous||Gap<1||Gap>6||V.bVisible!=B.bVisible||FVector::DistSquared(V.Position,Target)>22500||Frame.State!=TEXT("running");
             V.Start=Snap?Target:V.Position;V.Target=Target;V.Position=V.Start;
@@ -418,7 +454,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
                     if(MaskyrActivity::AtSpot(B.Position.X-Spot.Stand.X,B.Position.Y-Spot.Stand.Y,B.Position.Z-Spot.Stand.Z,
                         B.Facing.X,B.Facing.Y,Spot.Face.X,Spot.Face.Y,B.Speed)){Use=Spot.Use;break;}
             if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
-            if(Snap){V.WallFacing.Reset();V.HandLatches[0].Reset();V.HandLatches[1].Reset();V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
@@ -699,7 +735,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(Running&&V->GhostUntil>Now&&Stage->HasSkinned())
                 {
-                    if(!Stage->AddSkinnedBody(B.Id,B.Appearance,TEXT("grounded"),0,false,false,Running,FTransform(V->Rotation,V->Position),false,-1.f,true)){Fail();return;}
+                    const float Turn=V->bFallAway?static_cast<float>(MaskyrPresentationMath::BodyMotion::GhostTurn(Now-V->ImpactAt)):0.f;
+                    const FQuat Fallen=FQuat(FVector::UpVector,FMath::DegreesToRadians(Turn))*V->Rotation;
+                    if(!Stage->AddSkinnedBody(B.Id,B.Appearance,TEXT("grounded"),0,false,false,Running,FTransform(Fallen,V->Position),false,-1.f,true)){Fail();return;}
                     TArray<FTransform> Burst;
                     if(FMaskyrStrikeFx::Impact(static_cast<float>(Now-V->ImpactAt),V->Position-FVector(0,0,100),Burst))Stage->AddEffect(Burst,false);
                 }
@@ -714,7 +752,31 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     (B.Id==VerticalLatest->OwnId||!GetWorld()->LineTraceTestByChannel(Origin,V->Position,ECC_Visibility)))
                     SwingRequests.Add({B.Id,V->Position});
             }
-            const bool Walking=Running&&(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)&&V->RenderedSpeed>.08f;
+            // A climbing route says whether this body is running up, on the wall or stepping over the top.
+            namespace Move=MaskyrPresentationMath::BodyMotion;
+            Move::RouteSample Climb;FVector ClimbOut=FVector::ZeroVector;
+            const FVector Stood=(V->Position-FVector(0,0,100))*.01;
+            const bool Rising=V->Target.Z>=V->Start.Z-1.;
+            // Hanging below a window sill is not a wall climb, even with a climb strip close by.
+            const FWindowVisual* Sill=nullptr;bool bAtWindow=false;
+            for(const auto& W:WindowVisuals)
+            {
+                const FVector P=V->Position-FVector(0,0,100)-W.Origin;
+                const double Out=FVector::DotProduct(P,W.Normal),Side=FVector::DotProduct(P,FVector(-W.Normal.Y,W.Normal.X,0));
+                bAtWindow|=Out>-150&&Out<140&&FMath::Abs(Side)<120&&FMath::Abs(P.Z)<110;
+                if(B.Motion==TEXT("traversing")&&Out>=30&&Out<=120&&FMath::Abs(Side)<=70&&P.Z>=-100&&P.Z<=-45){Sill=&W;break;}
+            }
+            if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump&&!Sill&&Rising&&
+               V->FallSpeed>=-30.f&&FindClimb(Stood,Climb,ClimbOut))
+            {
+                // Coming back over the edge is the way down, not a mantle.
+                const FVector2D Across(Climb.Exit.X-Climb.Rim.X,Climb.Exit.Y-Climb.Rim.Y);
+                if(Climb.Where==Move::Stage::TopOut&&
+                   FVector2D::DotProduct(FVector2D(V->Target.X-V->Start.X,V->Target.Y-V->Start.Y),Across)<-1.)
+                    Climb=Move::RouteSample();
+            }
+            const bool RunUp=Climb.Where==Move::Stage::Approach&&!bAtWindow;
+            const bool Walking=Running&&(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)&&V->RenderedSpeed>.08f;
             V->Gait.Advance(Walking?V->RenderedSpeed:0,Dt);
             if(Walking&&V->Cadence.Advance(V->RenderedSpeed*100.*FMath::Clamp(Dt,0.f,.1f))&&
                 FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
@@ -787,15 +849,17 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             FVector Ahead=V->Rotation.RotateVector(FVector(0,1,0));
             FQuat BodyRotation=V->Rotation;
             FVector Lunged=V->Position+FVector(Ahead.X,Ahead.Y,0).GetSafeNormal()*FMaskyrStrikeFx::Lunge(Strike);
+            const FMaskyrVerticalBody* Mark=nullptr;const FVisual* MarkVisual=nullptr;bool bRearStrike=false;
             if(Strike>=0)
             {
-                // Stealth stab: the attacker slips up to 70 cm toward the back of whoever stands ahead of the blade.
+                // Takedown: the attacker closes on whoever stands ahead of the blade.
                 // Chosen from public pose only, so it says nothing about who is a player.
-                const FMaskyrVerticalBody* Mark=nullptr;const FVisual* MarkVisual=nullptr;double Nearest=230.;
+                double Nearest=230.;
                 for(const auto& Other:VerticalLatest->Bodies)
                 {
                     const auto* OV=Visuals.Find(Other.Id);
-                    if(Other.Id==B.Id||!Other.bVisible||Other.Motion!=TEXT("grounded")||!OV)continue;
+                    // The one just struck stays the mark while its body is still falling.
+                    if(Other.Id==B.Id||!OV||!(Other.bVisible?Other.Motion==TEXT("grounded"):OV->GhostUntil>Now))continue;
                     FVector Delta=OV->Position-V->Position;Delta.Z=0;
                     const double Distance=Delta.Size();
                     if(Distance<1.||Distance>Nearest||FVector2D::DotProduct(FVector2D(Delta.X,Delta.Y)/Distance,FVector2D(Ahead.X,Ahead.Y).GetSafeNormal())<.45)continue;
@@ -803,8 +867,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 }
                 if(Mark&&MarkVisual)
                 {
-                    const FVector Back=MarkVisual->Position-FVector(Mark->Facing.X,Mark->Facing.Y,0).GetSafeNormal()*55.;
-                    FVector Offset=Back-V->Position;Offset.Z=0;Offset=Offset.GetClampedToMaxSize(70.);
+                    const FVector Theirs=MarkVisual->Position*.01,Mine=V->Position*.01;
+                    bRearStrike=Move::RearTakedown({Mine.X,Mine.Y,Mine.Z},{Theirs.X,Theirs.Y,Theirs.Z},{Mark->Facing.X,Mark->Facing.Y,0});
+                    const Move::Vec Spot=Move::TakedownStand({Theirs.X,Theirs.Y,Theirs.Z},{Mark->Facing.X,Mark->Facing.Y,0},bRearStrike);
+                    FVector Offset=FVector(Spot.X,Spot.Y,Spot.Z)*100.-V->Position;Offset.Z=0;Offset=Offset.GetClampedToMaxSize(100.);
                     const float Slip=FMath::SmoothStep(0.f,.6f,Strike);
                     Lunged=V->Position+Offset*Slip;
                     FVector ToMark=MarkVisual->Position-Lunged;ToMark.Z=0;
@@ -859,63 +925,96 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(B.Id==VerticalLatest->OwnId&&Strike>=.62f&&!V->bPeakShaken){V->bPeakShaken=true;CameraShake.Trigger(Now,4.f);}
             }
             else V->bPeakShaken=false;
-            // A body climbing a wall faces it: the authored link next to the body says where the wall is.
+            // A body on a wall faces it and reaches for it; the route gives the wall, the stones the grips.
             bool bFacingWall=false;
             FMaskyrHandTargets Hands;
-            FVector HandOut=FVector::ZeroVector;
-            if(B.Motion==TEXT("traversing")&&!V->bRouteJump&&!V->bStairWalk&&!V->bDoorWalk&&V->FallSpeed>=-150.f)
+            Move::Limbs Wanted;
+            float MantlePhase=-1.f;
+            FVector Shift=FVector::ZeroVector;
+            const Move::Vec At{Stood.X,Stood.Y,Stood.Z};
+            if(Climb.Where==Move::Stage::Wall&&!B.bStaggered)
             {
-                const FVerticalLink* Wall=nullptr;double Nearest=2.2;
-                for(const auto& L:VerticalLinks)
+                const FVector2D Out(ClimbOut.X,ClimbOut.Y);
+                if(!Out.IsNearlyZero())
                 {
-                    if(L.Outward.IsNearlyZero()||!L.bClimb||L.bStairs)continue;
-                    const double Gap=FVector2D::Distance(FVector2D(L.Entry.X,L.Entry.Y),FVector2D(B.Position.X,B.Position.Y));
-                    const double Along=FVector2D::DotProduct(FVector2D(B.Position.X-L.Entry.X,B.Position.Y-L.Entry.Y),FVector2D(-L.Outward.Y,L.Outward.X));
-                    if(Gap<Nearest&&FMath::Abs(Along)<2.4&&B.Position.Z>=L.Entry.Z-.5&&B.Position.Z<=L.Exit.Z+.5){Nearest=Gap;Wall=&L;}
-                }
-                if(Wall)
-                {
-                    BodyRotation=V->WallFacing.Update(BodyRotation,Wall->Outward,Dt);
+                    BodyRotation=V->WallFacing.Update(BodyRotation,Out,Dt);
                     bFacingWall=true;
-                    HandOut=FVector(Wall->Outward.X,Wall->Outward.Y,0);
+                    Wanted=Move::ClimbPose(At,{ClimbOut.X,ClimbOut.Y,0},Climb.Rim,Climb.Exit,
+                        ClimbHolds.GetData(),ClimbHolds.Num());
+                    const Move::Vec Left=Move::LeftOf({-ClimbOut.X,-ClimbOut.Y,0});
+                    Shift=(-ClimbOut*Wanted.IntoWall+FVector(Left.X,Left.Y,0)*Wanted.Sway)*100.;
                 }
+            }
+            else if(Climb.Where==Move::Stage::TopOut)
+            {
+                MantlePhase=static_cast<float>(Climb.Progress);
+                const FVector2D Across(Climb.Exit.X-Climb.Rim.X,Climb.Exit.Y-Climb.Rim.Y);
+                if(!Across.IsNearlyZero())
+                {
+                    BodyRotation=V->WallFacing.Update(BodyRotation,-Across.GetSafeNormal(),Dt);
+                    bFacingWall=true;
+                }
+            }
+            // The outside sill carries both hands while the feet brace against the wall below.
+            const bool bOnSill=Sill!=nullptr;
+            if(Sill)
+            {
+                const auto& W=*Sill;
+                const FVector P=V->Position-FVector(0,0,100)-W.Origin;
+                const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
+                const double Out=FVector::DotProduct(P,W.Normal),Middle=FMath::Clamp(FVector::DotProduct(P,Tangent),-40.,40.);
+                BodyRotation=FMaskyrSkeletalPose::FacingRotation(FVector2D(-W.Normal.X,-W.Normal.Y));
+                bFacingWall=true;
+                // Facing the room, the body's left is along the window tangent.
+                for(int32 I=0;I<2;++I)
+                {
+                    const double Sign=I==0?1.:-1.;
+                    const FVector Hand=W.Origin+W.Normal*4.+Tangent*(Middle+Sign*24.)+FVector(0,0,83);
+                    const FVector Foot=W.Origin+W.Normal*8.+Tangent*(Middle+Sign*16.)+FVector(0,0,P.Z+(I==0?28:50));
+                    Wanted.Hand[I]={Hand.X*.01,Hand.Y*.01,Hand.Z*.01};Wanted.HandWeight[I]=1.;
+                    Wanted.Foot[I]={Foot.X*.01,Foot.Y*.01,Foot.Z*.01};Wanted.FootWeight[I]=1.;
+                }
+                Shift=-W.Normal*FMath::Max(0.,Out-36.);
             }
             if(!bFacingWall)V->WallFacing.Reset();
-            const FVector Feet=(Lunged-FVector(0,0,100))*.01;
-            for(int32 Side=0;Side<2;++Side)
+            // A takedown puts one hand on the shoulder and drives the blade in with the other.
+            if(Strike>=0&&Mark)
             {
-                const bool Reach=bFacingWall&&V->FallSpeed>=0.f;
-                const auto Contact=V->HandLatches[Side].Update(
-                    Reach?ClimbHolds.GetData():nullptr,Reach?ClimbHolds.Num():0,
-                    {Feet.X,Feet.Y,Feet.Z},{HandOut.X,HandOut.Y,0},Side,Dt);
-                if(Contact.Index<0||Contact.Weight<=0.)continue;
-                Hands.World[Side]=FVector(Contact.Target.X,Contact.Target.Y,Contact.Target.Z)*100.;
-                Hands.Weight[Side]=static_cast<float>(Contact.Weight);
-            }
-            // The outside sill supports both hands while the feet hang below it.
-            if(B.Motion==TEXT("traversing"))
-                for(const auto& W:WindowVisuals)
+                const FVector Victim=(MarkVisual->Position-FVector(0,0,100))*.01;
+                const FVector From=(Lunged-FVector(0,0,100))*.01;
+                const Move::Vec Forward{Mark->Facing.X,Mark->Facing.Y,0};
+                Wanted=Move::TakedownPose({From.X,From.Y,From.Z},{Victim.X,Victim.Y,Victim.Z},Forward,bRearStrike,Strike);
+                const FVector Toward=Ahead.GetSafeNormal2D();
+                const Move::Vec Left=Move::LeftOf({Toward.X,Toward.Y,0});
+                for(int32 I=0;I<2;++I)
                 {
-                    const FVector P=B.Position*100.-W.Origin;
-                    const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
-                    const double Out=FVector::DotProduct(P,W.Normal),Side=FVector::DotProduct(P,Tangent);
-                    if(Out<30||Out>120||FMath::Abs(Side)>70||P.Z< -100||P.Z> -45)continue;
-                    BodyRotation=FMaskyrSkeletalPose::FacingRotation(FVector2D(-W.Normal.X,-W.Normal.Y));
-                    bFacingWall=true;
-                    for(int32 I=0;I<2;++I)
-                    {
-                        Hands.World[I]=W.Origin+W.Normal*5.+Tangent*(I==0?-28.:28.)+FVector(0,0,85);
-                        Hands.Weight[I]=1.f;
-                    }
-                    break;
+                    // Too far to touch: keep the plain swing rather than stretch the arm.
+                    const Move::Vec Shoulder=Move::Add({From.X,From.Y,From.Z+1.4},Move::Scale(Left,I==0?.18:-.18));
+                    const double Gap=Move::Length(Move::Sub(Wanted.Hand[I],Shoulder));
+                    Wanted.HandWeight[I]*=1.-Move::Smooth(.6,.9,Gap);
                 }
+            }
+            const float LimbAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(16.,Dt));
+            V->WallShift=FMath::Lerp(V->WallShift,Shift,static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt)));
+            Lunged+=V->WallShift;
+            // Targets are remembered relative to the body, so releasing a grip fades out.
+            FMaskyrLimbTargets Limbs;
+            for(int32 I=0;I<4;++I)
+            {
+                const Move::Vec& Goal=I<2?Wanted.Hand[I]:Wanted.Foot[I-2];
+                const float Weight=static_cast<float>(I<2?Wanted.HandWeight[I]:Wanted.FootWeight[I-2]);
+                if(Weight>0.f)V->LimbOffsets[I]=FVector(Goal.X,Goal.Y,Goal.Z)*100.-V->Position;
+                V->LimbWeights[I]=FMath::Lerp(V->LimbWeights[I],Weight,LimbAlpha);
+                Limbs.Target[I]=V->Position+V->LimbOffsets[I];
+                Limbs.Weight[I]=V->LimbWeights[I];
+            }
+            const FVector Feet=(Lunged-FVector(0,0,100))*.01;
             // Both residents and visitors reach for the visible handle while
             // passing through an entrance. Wall contacts retain priority.
-            if(bGrounded&&!bFacingWall&&!Social&&Strike<0.f)
+            if(bGrounded&&!bFacingWall&&!bOnSill&&!Social&&Strike<0.f)
             {
                 const FVector Shoulder=Feet*100.+FVector(0,0,135);
                 const FVector Forward=BodyRotation.RotateVector(FVector(0,1,0));
-                const FVector Right=BodyRotation.RotateVector(FVector(1,0,0));
                 float Best=0.f;
                 for(const auto& Door:PalaceDoors)
                 {
@@ -930,7 +1029,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     const float Facing=FVector2D::DotProduct(Horizontal.GetSafeNormal(),FVector2D(Forward.X,Forward.Y));
                     const float Weight=MaskyrDoorMotion::ContactWeight(Delta.Size(),Facing);
                     if(Weight<=Best)continue;
-                    const int32 Side=FVector::DotProduct(Delta,Right)>=0?1:0;
+                    const int32 Side=Move::NearerSide({0,0,0},{Forward.X,Forward.Y,0},{Delta.X,Delta.Y,Delta.Z});
                     Hands=FMaskyrHandTargets();
                     Hands.World[Side]=Handle;Hands.Weight[Side]=Weight;Best=Weight;
                 }
@@ -938,11 +1037,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // Stairs keep the ground gait and foot cadence while following
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);
-            const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk)?FString(TEXT("grounded")):B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
+            const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
+                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill))?FString(TEXT("wall")):
+                B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,bFacingWall?(V->FallSpeed>=0.f?MaskyrPresentationMath::ClimbRate(V->FallSpeed*.01f,V->RenderedSpeed):0.f):-1.f,
-                    Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f)){Fail();return;}
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
+                    Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,MantlePhase)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }
