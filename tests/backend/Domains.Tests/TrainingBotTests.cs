@@ -47,7 +47,7 @@ public sealed class TrainingBotTests
         for(int tick=101;tick<109;tick++)
         {
             var next=bot.Decide(tick,Own(incoming:109),bodies);
-            if(next.Action==VerticalAction.Parry)Assert.InRange(tick,103,107);
+            if(next.Action==VerticalAction.Parry)Assert.InRange(tick,106,107);
         }
     }
 
@@ -130,12 +130,13 @@ public sealed class TrainingBotTests
             }
             return count;
         }
-        int beginner=Count(TrainingDifficulty.Beginner,5,7);
-        int standard=Count(TrainingDifficulty.Standard,3,7);
-        int expert=Count(TrainingDifficulty.Expert,2,5);
-        Assert.InRange(beginner,1,255);
-        Assert.InRange(expert,1,255);
-        Assert.True(beginner<standard&&standard<expert);
+        // Nobody answers faster than a person, and even the best misses often.
+        int beginner=Count(TrainingDifficulty.Beginner,7,7);
+        int standard=Count(TrainingDifficulty.Standard,6,7);
+        int expert=Count(TrainingDifficulty.Expert,5,7);
+        Assert.InRange(beginner,15,60);
+        Assert.InRange(standard,55,100);
+        Assert.InRange(expert,105,155);
     }
 
     [Fact]
@@ -200,5 +201,27 @@ public sealed class TrainingBotTests
         var own=new VerticalPrivateBody(1,0,0,9,0,2,0,pos,true,false);
         var body=new VerticalPublicBody(1,0,pos,0,1,0,true,TraversalState.Grounded,false,false);
         Assert.Equal(VerticalAction.None,expert.Decide(0,own,new[]{body}).Action);
+    }
+
+    [Theory]
+    [InlineData(TrainingDifficulty.Beginner,24)]
+    [InlineData(TrainingDifficulty.Standard,15)]
+    [InlineData(TrainingDifficulty.Expert,9)]
+    public void AfterAParryTheBotTakesAMomentBeforeStriking(TrainingDifficulty difficulty,int moment)
+    {
+        var bodies=new[]{Body(1,0,0,-12),Body(4,2,0,-10.8f)};
+        int parried=0;
+        for(int seed=0;seed<64;seed++)
+        {
+            var bot=new TrainingBot(seed,2,difficulty);
+            int at=-1;
+            for(int tick=100;tick<109&&at<0;tick++)
+                if(bot.Decide(tick,Own(incoming:109),bodies).Action==VerticalAction.Parry)at=tick;
+            if(at<0)continue;
+            parried++;
+            for(int tick=at+1;tick<at+moment;tick++)
+                Assert.NotEqual(VerticalAction.Strike,bot.Decide(tick,Own(),bodies).Action);
+        }
+        Assert.True(parried>0);
     }
 }

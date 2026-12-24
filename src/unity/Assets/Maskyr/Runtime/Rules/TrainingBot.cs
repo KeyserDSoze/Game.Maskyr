@@ -11,13 +11,17 @@ namespace Maskyr.Rules
     {
         public readonly int ParryChance,ReactionMin,ReactionMax,StrikeMin,StrikeMax,RunPeriod;
         public readonly float EvidenceWeight;
-        private TrainingBotPolicy(int chance,int reactionMin,int reactionMax,int strikeMin,int strikeMax,int runPeriod,float weight)
-        {ParryChance=chance;ReactionMin=reactionMin;ReactionMax=reactionMax;StrikeMin=strikeMin;StrikeMax=strikeMax;RunPeriod=runPeriod;EvidenceWeight=weight;}
+        // How long a bot takes to strike back after raising its guard.
+        public readonly int CounterMin,CounterMax;
+        private TrainingBotPolicy(int chance,int reactionMin,int reactionMax,int strikeMin,int strikeMax,int runPeriod,float weight,
+            int counterMin,int counterMax)
+        {ParryChance=chance;ReactionMin=reactionMin;ReactionMax=reactionMax;StrikeMin=strikeMin;StrikeMax=strikeMax;RunPeriod=runPeriod;EvidenceWeight=weight;
+         CounterMin=counterMin;CounterMax=counterMax;}
         public static TrainingBotPolicy For(TrainingDifficulty difficulty)=>difficulty switch
         {
-            TrainingDifficulty.Beginner=>new TrainingBotPolicy(30,5,8,95,151,6,1.5f),
-            TrainingDifficulty.Standard=>new TrainingBotPolicy(65,3,8,65,121,4,2.5f),
-            TrainingDifficulty.Expert=>new TrainingBotPolicy(85,2,6,45,91,3,3.5f),
+            TrainingDifficulty.Beginner=>new TrainingBotPolicy(15,7,8,95,151,6,1.5f,24,37),
+            TrainingDifficulty.Standard=>new TrainingBotPolicy(30,6,8,65,121,4,2.5f,15,25),
+            TrainingDifficulty.Expert=>new TrainingBotPolicy(50,5,8,45,91,3,3.5f,9,16),
             _=>throw new ArgumentOutOfRangeException(nameof(difficulty))
         };
         public static string Id(TrainingDifficulty difficulty)=>difficulty switch
@@ -106,7 +110,11 @@ namespace Maskyr.Rules
                     parryAt=random.Next(100)<policy.ParryChance?tick+random.Next(policy.ReactionMin,policy.ReactionMax):int.MaxValue;
                 }
                 if(tick>=parryAt&&tick+1<own.IncomingUntil)
-                {parryAt=int.MaxValue;return Command(action:VerticalAction.Parry);}
+                {
+                    parryAt=int.MaxValue;
+                    nextStrike=Math.Max(nextStrike,tick+random.Next(policy.CounterMin,policy.CounterMax));
+                    return Command(action:VerticalAction.Parry);
+                }
                 return Command();
             }
             incomingSeen=parryAt=0;

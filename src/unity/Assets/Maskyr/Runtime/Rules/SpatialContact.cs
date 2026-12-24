@@ -21,6 +21,8 @@ namespace Maskyr.Rules
     public static class SpatialContact
     {
         public const float Range=2,MaximumHeightDifference=.75f,MinimumAlignment=.5f;
+        // About a hundred degrees to each side of where someone is looking.
+        public const float SightAlignment=-.17f;
         private static bool Valid(SpatialFigure f)=>f.Id>0&&f.Visible&&f.Position.Finite&&
             f.FacingX>=-1&&f.FacingX<=1&&f.FacingZ>=-1&&f.FacingZ<=1&&
             f.FacingX*f.FacingX+f.FacingZ*f.FacingZ>.000001f;
@@ -37,6 +39,11 @@ namespace Maskyr.Rules
         // Behind is geometric only; it does not guarantee success or reveal a role.
         public static bool FromBehind(SpatialFigure actor,SpatialFigure victim)=>
             Geometry(actor,victim,out float dx,out float dz,out _)&&Alignment(-dx,-dz,victim.FacingX,victim.FacingZ)<=-.5f;
+        public static bool Sees(SpatialFigure viewer,SpatialFigure other)
+        {
+            float dx=other.Position.X-viewer.Position.X,dz=other.Position.Z-viewer.Position.Z;
+            return dx*dx+dz*dz<.000001f||Alignment(dx,dz,viewer.FacingX,viewer.FacingZ)>=SightAlignment;
+        }
         public static int? Choose(SpatialFigure actor,IEnumerable<SpatialFigure> candidates,ISpatialSight sight,int lockedId=0)
         {
             if(lockedId<0||!Valid(actor))return null;

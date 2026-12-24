@@ -740,6 +740,8 @@ namespace Maskyr.Rules
         }
         private IEnumerable<int> OrderedSlots(){for(int i=0;i<4;i++)yield return 1+(Tick+i)%4;}
         bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&Posture(b)==TraversalState.Grounded;
+        bool IContextualCombatWorld.Notices(int victim,int actor)=>
+            bodies.TryGetValue(victim,out var v)&&bodies.TryGetValue(actor,out var a)&&SpatialContact.Sees(Figure(v),Figure(a));
         bool IContextualCombatWorld.TrySelect(int entity,ContextAction action,out int target)
         {
             var b=bodies[entity];target=0;

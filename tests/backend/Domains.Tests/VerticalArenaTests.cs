@@ -12,20 +12,44 @@ public sealed class VerticalArenaTests
                   new SpatialSpawn(3,new(5,-12,0)),new SpatialSpawn(4,new(8,-12,0))},
             new[]{new SpatialPoint(4,-10,0)});
     }
+    // Slot 2 spawns looking away from slot 1; one step toward it turns it round.
+    private static void FaceTheAttacker(VerticalPracticeArena a)
+    {
+        Assert.True(a.Submit(2,new VerticalIntent(1,0,-1,false)));a.Step();
+        Assert.True(a.Submit(2,new VerticalIntent(2,0,0,false)));
+        for(int i=0;i<6;i++)a.Step();
+    }
+    [Fact]
+    public void AStrikeFromBehindIsNeitherWarnedNorParried()
+    {
+        var a=Create("assassinate");
+        Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Strike,a.PrivateFor(2).EntityId)));
+        a.Step();
+        Assert.True(a.PublicSnapshot().Single(b=>b.EntityId==a.PrivateFor(1).EntityId).Windup);
+        for(int i=0;i<12&&a.PrivateFor(2).Alive;i++)
+        {
+            Assert.Equal(0,a.PrivateFor(2).IncomingUntil);
+            a.Submit(2,new VerticalIntent(i+1,0,0,false,VerticalAction.Parry));
+            a.Step();
+        }
+        Assert.False(a.PrivateFor(2).Alive);
+        Assert.Equal(0,a.PrivateFor(1).StunnedUntil);
+    }
     [Fact]
     public void AttackParryCounterAndPrivateWindowAreIntegrated()
     {
         var a=Create("assassinate");
         int victim=a.PrivateFor(2).EntityId;
+        FaceTheAttacker(a);
         Assert.True(a.Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Strike,victim)));
         a.Step();
         Assert.Equal(0,a.PrivateFor(1).IncomingUntil);
         Assert.Equal(a.Tick+9,a.PrivateFor(2).IncomingUntil);
-        Assert.True(a.Submit(2,new VerticalIntent(1,0,0,false,VerticalAction.Parry)));
+        Assert.True(a.Submit(2,new VerticalIntent(3,0,0,false,VerticalAction.Parry)));
         a.Step();
         Assert.Equal(0,a.PrivateFor(2).IncomingUntil);
         Assert.True(a.PrivateFor(1).StunnedUntil>a.Tick);
-        Assert.True(a.Submit(2,new VerticalIntent(2,0,0,false,VerticalAction.Strike,a.PrivateFor(1).EntityId)));
+        Assert.True(a.Submit(2,new VerticalIntent(4,0,0,false,VerticalAction.Strike,a.PrivateFor(1).EntityId)));
         a.Step();
         for(int i=0;i<9;i++)a.Step();
         Assert.False(a.PrivateFor(1).Alive);

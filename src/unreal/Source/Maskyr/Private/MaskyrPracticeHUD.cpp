@@ -182,6 +182,9 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
             const FLinearColor C=Pulse.Delta>0?FLinearColor(.48f,.78f,.56f,Alpha):FLinearColor(.92f,.39f,.31f,Alpha);
             Text(FString::Printf(TEXT("%+d"),Pulse.Delta),M+Side+8*U,M+30*U,1.25f,C);
+            // Only the assigned target falls; say why the other one is still standing.
+            if(Pulse.Delta==-50)Center(Local(TEXT("Not your target"),TEXT("Non era il tuo bersaglio")),H*.69f,1.15f,C);
+            else if(Pulse.Delta==-100)Center(Local(TEXT("That was a citizen"),TEXT("Era un cittadino")),H*.69f,1.15f,C);
         }
 
         if(F->State==TEXT("finished")||View->TrainingEnded())

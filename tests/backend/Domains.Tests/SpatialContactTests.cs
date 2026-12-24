@@ -39,4 +39,17 @@ public sealed class SpatialContactTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>jump.AtTick(-1));
         Assert.Throws<ArgumentOutOfRangeException>(()=>new JumpArc(new(0,0,0),float.NaN,0,1.5f));
     }
+
+    [Theory]
+    [InlineData(0,1,true)]
+    [InlineData(1,0,true)]
+    [InlineData(1,-.15f,true)]
+    [InlineData(1,-.4f,false)]
+    [InlineData(0,-1,false)]
+    public void APersonSeesWhatIsInFrontAndAtTheSidesButNotBehind(float x,float z,bool seen)
+    {
+        var viewer=new SpatialFigure(1,new SpatialPoint(0,0,0),0,1,true);
+        var other=new SpatialFigure(2,new SpatialPoint(x,z,0),0,1,true);
+        Assert.Equal(seen,SpatialContact.Sees(viewer,other));
+    }
 }

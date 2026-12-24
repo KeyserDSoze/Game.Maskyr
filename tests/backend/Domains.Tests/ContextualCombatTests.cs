@@ -7,7 +7,8 @@ public sealed class ContextualCombatTests
     private sealed class World:IContextualCombatWorld
     {
         public int Target=2;
-        public bool Clear=true;
+        public bool Clear=true,Seen=true;
+        public bool Notices(int victim,int actor)=>Seen;
         public HashSet<int> Dead=new();
         public List<(int Actor,int Victim,ContextAction Action)> Resolved=new();
         public bool CanAct(int entity)=>!Dead.Contains(entity);
@@ -68,6 +69,29 @@ public sealed class ContextualCombatTests
         Assert.True(combat.IsProtected(1));combat.Step();
         Assert.False(combat.IsProtected(1));
         Assert.True(combat.TryBegin(3,PracticeModeCatalog.Deathmatch,false));
+    }
+    [Fact]
+    public void ABlowTheDefenderCannotSeeGivesNoWarningAndCannotBeParried()
+    {
+        var world=new World{Seen=false};var combat=new ContextualCombat(world);
+        Assert.True(combat.TryBegin(1,PracticeModeCatalog.Deathmatch,false));
+        for(int i=0;i<ContextualCombat.WindupTicks-1;i++)
+        {
+            combat.Step();
+            Assert.Equal(0,combat.IncomingUntil(2));
+            Assert.False(combat.TryParry(2));
+        }
+        combat.Step();
+        Assert.Single(world.Resolved);
+    }
+    [Fact]
+    public void ADropFromOutOfSightCannotBeParried()
+    {
+        var world=new World{Seen=false};var combat=new ContextualCombat(world);
+        Assert.True(combat.TryBeginAerial(1,2,PracticeModeCatalog.Deathmatch,false,20,()=>true));
+        for(int i=0;i<20+ContextualCombat.PlungeStrikeTicks-1;i++){combat.Step();Assert.False(combat.TryParry(2));}
+        combat.Step();
+        Assert.Single(world.Resolved);
     }
     [Fact]
     public void ReactiveParryCancelsAttackAndEnablesEscapeOrCounter()

@@ -22,11 +22,15 @@ namespace Maskyr.Rules
             void Step(){pump();arena.Step();}
             void Submit(int slot,VerticalIntent intent)
             {if(!arena.Submit(slot,intent))throw new InvalidOperationException("Study intent rejected.");}
+            // A blow from behind cannot be parried: the defender turns round first.
+            Submit(2,new VerticalIntent(1,0,-1,false));Step();
+            Submit(2,new VerticalIntent(2,0,0,false));
+            for(int i=0;i<6;i++)Step();
             Submit(1,new VerticalIntent(1,0,0,false,VerticalAction.Strike,arena.PrivateFor(2).EntityId));Step();
             if(arena.PrivateFor(2).IncomingUntil!=arena.Tick+9)throw new InvalidOperationException("Missing incoming window.");
-            Submit(2,new VerticalIntent(1,0,0,false,VerticalAction.Parry));Step();
+            Submit(2,new VerticalIntent(3,0,0,false,VerticalAction.Parry));Step();
             bool parried=arena.PrivateFor(2).IncomingUntil==0&&arena.PrivateFor(1).StunnedUntil>arena.Tick;
-            Submit(2,new VerticalIntent(2,0,0,false,VerticalAction.Strike,arena.PrivateFor(1).EntityId));Step();
+            Submit(2,new VerticalIntent(4,0,0,false,VerticalAction.Strike,arena.PrivateFor(1).EntityId));Step();
             for(int i=0;i<9;i++)Step();
             bool counter=!arena.PrivateFor(1).Alive&&arena.PrivateFor(2).Score>0;
             Submit(3,new VerticalIntent(1,0,1,true,VerticalAction.Jump));Step();

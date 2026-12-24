@@ -24,6 +24,8 @@ namespace Maskyr.Rules
         bool CanResolve(int actor,int victim,ContextAction action);
         // Apply existing match rules/scoring or stun effect. False means no committed effect.
         bool Resolve(int actor,int victim,ContextAction action);
+        // Whether the victim can see this attacker coming.
+        bool Notices(int victim,int actor);
     }
     // Tick-owned reference combat timeline, separate from the instantaneous v1 strike.
     public sealed class ContextualCombat
@@ -37,8 +39,10 @@ namespace Maskyr.Rules
             public readonly ContextAction Action;
             // An attack dropping from above: the attacker is not yet within reach.
             public readonly bool Aerial;
-            public Attack(int actor,int victim,int tick,ContextAction action,int delay=WindupTicks,bool aerial=false)
-            {Actor=actor;Victim=victim;Start=tick;Due=checked(tick+delay);Action=action;Aerial=aerial;}
+            // The victim saw it start; only then can it be answered.
+            public readonly bool Seen;
+            public Attack(int actor,int victim,int tick,ContextAction action,bool seen,int delay=WindupTicks,bool aerial=false)
+            {Actor=actor;Victim=victim;Start=tick;Due=checked(tick+delay);Action=action;Seen=seen;Aerial=aerial;}
         }
         private readonly IContextualCombatWorld world;
         private readonly Dictionary<int,Attack> pending=new();
@@ -55,7 +59,7 @@ namespace Maskyr.Rules
             int due=0;
             foreach(var attack in pending.Values)
                 // The defender is warned for the same length of time however the attack arrives.
-                if(attack.Victim==entity&&attack.Due-WindupTicks<=Tick&&(due==0||attack.Due<due))due=attack.Due;
+                if(attack.Seen&&attack.Victim==entity&&attack.Due-WindupTicks<=Tick&&(due==0||attack.Due<due))due=attack.Due;
             return due;
         }
         // Only authenticated player intent reaches this method, with server-owned mode/role.
@@ -66,7 +70,7 @@ namespace Maskyr.Rules
             var action=ContextualActionPolicy.ForMode(mode,hunter);
             if(!world.TrySelect(actor,action,out int victim)||victim<=0||victim==actor||!world.CanAct(victim)||
                (action==ContextAction.Assassinate&&IsProtected(victim))||!world.CanResolve(actor,victim,action))return false;
-            pending.Add(actor,new Attack(actor,victim,Tick,action));
+            pending.Add(actor,new Attack(actor,victim,Tick,action,world.Notices(victim,actor)));
             readyAt[actor]=checked(Tick+WindupTicks+RecoveryTicks);
             return true;
         }
@@ -77,9 +81,11 @@ namespace Maskyr.Rules
             if(actor<=0||victim<=0||victim==actor||flightTicks<1||flightTicks>60||startMovement==null||pending.Count>=8||
                pending.ContainsKey(actor)||IsStunned(actor)||(readyAt.TryGetValue(actor,out var ready)&&Tick<ready)||
                ContextualActionPolicy.ForMode(mode,hunter)!=ContextAction.Assassinate||!world.CanAct(victim)||
-               IsProtected(victim)||!startMovement())return false;
+               IsProtected(victim))return false;
+            bool seen=world.Notices(victim,actor);
+            if(!startMovement())return false;
             int delay=flightTicks+PlungeStrikeTicks;
-            pending.Add(actor,new Attack(actor,victim,Tick,ContextAction.Assassinate,delay,true));
+            pending.Add(actor,new Attack(actor,victim,Tick,ContextAction.Assassinate,seen,delay,true));
             readyAt[actor]=checked(Tick+delay+RecoveryTicks);
             return true;
         }
@@ -89,7 +95,7 @@ namespace Maskyr.Rules
         {
             attacker=0;
             if(defender<=0||IsStunned(defender)||!world.CanAct(defender))return false;
-            var attack=pending.Values.Where(a=>a.Victim==defender&&a.Due-WindupTicks<Tick&&Tick<a.Due)
+            var attack=pending.Values.Where(a=>a.Seen&&a.Victim==defender&&a.Due-WindupTicks<Tick&&Tick<a.Due)
                 .OrderBy(a=>a.Due).ThenBy(a=>a.Actor).FirstOrDefault();
             if(attack.Actor==0||!attack.Aerial&&!world.CanResolve(attack.Actor,defender,attack.Action))return false;
             pending.Remove(attack.Actor);
