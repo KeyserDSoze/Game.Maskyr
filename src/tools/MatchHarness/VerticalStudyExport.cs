@@ -89,6 +89,7 @@ internal static class VerticalStudyExport
         };
         if(own.Household!=PalaceHint.None)self["household"]=own.Household.ToString().ToLowerInvariant();
         if(own.ProtectedUntil>0)self["protectedUntilTick"]=own.ProtectedUntil;
+        if(own.Radar is { } fix)self["radar"]=new{sector=fix.Sector,band=fix.Band};
         var frame=new Dictionary<string,object>
         {
             ["version"]=2,["map"]=arena.MapId,["mode"]=mode,["tick"]=arena.Tick,["remainingMs"]=arena.RemainingMs,

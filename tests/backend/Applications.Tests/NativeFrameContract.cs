@@ -21,7 +21,7 @@ internal sealed class NativeFrameContract
         if(root.GetProperty("state").GetString()!=(tick==14400?"finished":"running"))return "state";
         var self=root.GetProperty("self");
         bool Own(string name)=>self.TryGetProperty(name,out _);
-        if(self.EnumerateObject().Count()!=13+(Own("household")?1:0)+(Own("protectedUntilTick")?1:0))return "self fields";
+        if(self.EnumerateObject().Count()!=13+(Own("household")?1:0)+(Own("protectedUntilTick")?1:0)+(Own("radar")?1:0))return "self fields";
         int id=self.GetProperty("entityId").GetInt32(),sequence=self.GetProperty("ack").GetInt32();
         if(sequence<0||sequence>highestSent||sequence<ack||ownId!=0&&id!=ownId)return "own identity";
         if(self.GetProperty("score").GetInt32() is < -48000 or >72000)return "score";
@@ -33,6 +33,12 @@ internal sealed class NativeFrameContract
         if(self.GetProperty("targetAppearance").GetInt32() is < -1 or >7)return "target";
         if(Own("protectedUntilTick")&&(!alive||self.GetProperty("protectedUntilTick").GetInt32()-tick is <1 or >60))return "protection";
         if(Own("household")&&self.GetProperty("household").GetString() is not ("request" or "invited" or "restricted"))return "household";
+        if(Own("radar"))
+        {
+            var radar=self.GetProperty("radar");
+            int sector=radar.GetProperty("sector").GetInt32(),band=radar.GetProperty("band").GetInt32();
+            if(radar.EnumerateObject().Count()!=2||!alive||sector is < -1 or >11||band is <0 or >3||(sector<0)!=(band==3))return "radar";
+        }
 
         var entities=root.GetProperty("entities").EnumerateArray().ToArray();
         if(entities.Length is <4 or >304)return "entity count";

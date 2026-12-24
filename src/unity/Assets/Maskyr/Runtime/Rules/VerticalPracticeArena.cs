@@ -36,14 +36,22 @@ namespace Maskyr.Rules
         public VerticalPublicBody(int id,int appearance,SpatialPoint p,float x,float z,float speed,bool visible,TraversalState motion,bool windup,bool staggered)
         {EntityId=id;Appearance=appearance;Position=p;FacingX=x;FacingZ=z;Speed=speed;Visible=visible;Motion=motion;Windup=windup;Staggered=staggered;}
     }
+    // A deliberately vague fix on the target: one of twelve directions (none
+    // when very close) and how near they are, from 0 far to 3 at hand.
+    public readonly struct VerticalRadar
+    {
+        public readonly int Sector,Band;
+        public VerticalRadar(int sector,int band){Sector=sector;Band=band;}
+    }
     public readonly struct VerticalPrivateBody
     {
         public readonly int EntityId,Ack,Score,IncomingUntil,StunnedUntil,TargetAppearance,Round,ProtectedUntil;
         public readonly SpatialPoint Position;
         public readonly bool Alive,Hunter,Social;
         public readonly PalaceHint Household;
-        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false,PalaceHint household=PalaceHint.None,int protectedUntil=0)
-        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;Household=household;ProtectedUntil=protectedUntil;}
+        public readonly VerticalRadar? Radar;
+        public VerticalPrivateBody(int id,int ack,int score,int incoming,int stunned,int target,int round,SpatialPoint p,bool alive,bool hunter,bool social=false,PalaceHint household=PalaceHint.None,int protectedUntil=0,VerticalRadar? radar=null)
+        {EntityId=id;Ack=ack;Score=score;IncomingUntil=incoming;StunnedUntil=stunned;TargetAppearance=target;Round=round;Position=p;Alive=alive;Hunter=hunter;Social=social;Household=household;ProtectedUntil=protectedUntil;Radar=radar;}
     }
 
     // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
@@ -773,6 +781,7 @@ namespace Maskyr.Rules
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
+            UpdateRadar();
         }
         private readonly Dictionary<int,int> pulleyReady=new();
         private bool TryPulley(Body b)
@@ -926,7 +935,38 @@ namespace Maskyr.Rules
             var b=players[slot];int target=match.TargetOf(slot);
             return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
                 target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id),
-                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id));
+                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id),
+                Live(b)&&radar.TryGetValue(slot,out var fix)&&fix.Quarry==Quarry(slot)?fix.Reading:(VerticalRadar?)null);
+        }
+        private const int RadarTicks=15;
+        private readonly Dictionary<int,(int Quarry,VerticalRadar Reading)> radar=new();
+        // Whose direction a player is given: the assigned target, or the nearest runner for a hunter.
+        private int Quarry(int slot)
+        {
+            var from=players[slot];
+            if(match.TeamOf(slot)==0)
+            {
+                int target=match.TargetOf(slot);
+                return target!=0&&Live(players[target])?target:0;
+            }
+            if(!match.IsHunter(slot))return 0;
+            return players.Where(p=>match.TeamOf(p.Key)!=match.TeamOf(slot)&&Live(p.Value))
+                .OrderBy(p=>from.Motion.Position.Distance(p.Value.Motion.Position)).ThenBy(p=>p.Key)
+                .Select(p=>p.Key).FirstOrDefault();
+        }
+        private void UpdateRadar()
+        {
+            foreach(int slot in players.Keys)
+            {
+                int quarry=Quarry(slot);
+                if(quarry==0){radar.Remove(slot);continue;}
+                if(Tick%RadarTicks!=0&&radar.TryGetValue(slot,out var fix)&&fix.Quarry==quarry)continue;
+                SpatialPoint from=players[slot].Motion.Position,to=players[quarry].Motion.Position;
+                float distance=from.Distance(to);
+                int band=distance>32?0:distance>16?1:distance>7?2:3;
+                int sector=band==3?-1:((int)Math.Round(Math.Atan2(to.Z-from.Z,to.X-from.X)/(Math.PI/6))+12)%12;
+                radar[slot]=(quarry,new VerticalRadar(sector,band));
+            }
         }
     }
 }
