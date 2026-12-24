@@ -294,3 +294,10 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   `MaskyrPresentation.h`, `training.js`, `capture-native-training.ps1`, two smoke
   scripts and the application tests: change them together, then run
   `smoke-solo-training.mjs` and `smoke-native-training.mjs`. See #287.
+
+## Computer opponents on stairs
+
+- A CPU opponent stayed on a flight for the rest of the match: a flight moves
+  only under movement input, and the bot sends none while it is not on level
+  ground. Anything that moves a body by input alone must be checked for CPU
+  controllers too. See #292.

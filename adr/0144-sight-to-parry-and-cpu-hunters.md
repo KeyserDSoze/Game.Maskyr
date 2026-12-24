@@ -34,11 +34,14 @@ Bots struck any passer-by who wore the target's look. They now act on what
 anyone in the square can see.
 
 - Evidence is a strike being wound up, a stagger, running, climbing or leaping,
-  or standing alone and motionless for longer than the bot's patience. Company
+  or standing alone and motionless for longer than the bot's patience. Stairs
+  and doorways are not climbing: townsfolk use them all day. Company
   is someone standing within 2.4 m; a passer-by is not company.
 - Without evidence a bot may guess once about a person, then leaves them alone
   for 90 seconds unless evidence appears.
 - Bots stop two to six seconds at each patrol post, as townspeople do.
+- A flight only moves under movement input, which a waiting bot does not send,
+  so bots take stairs like townspeople and never drift onto one (#292).
 
 | Difficulty | Guesses | Patience | Runs in pursuit |
 |---|---|---|---|

@@ -62,6 +62,8 @@ namespace Maskyr.Rules
         // People already sized up and let be, and how long others have stood alone.
         private readonly Dictionary<int,int> cleared=new();
         private readonly Dictionary<int,(SpatialPoint Where,int Seen,int Since)> alone=new();
+        // Where those crossing something were last seen.
+        private readonly Dictionary<int,(SpatialPoint Where,int Seen)> crossing=new();
         private int pauseUntil;
         private const int ClearedTicks=2700,StillMemory=600;
         private SpatialPoint lastPosition;
@@ -80,6 +82,17 @@ namespace Maskyr.Rules
             policy=TrainingBotPolicy.For(difficulty);
             explorationLinks=difficulty==TrainingDifficulty.Expert&&publicLinks!=null?publicLinks.Take(64).OrderBy(l=>l.Id).ToArray():Array.Empty<TraversalLink>();
             this.slot=slot;random=new Random(unchecked(seed*397^slot*7919));patrolDirection=random.Next(2)==0?1:-1;
+        }
+        // Stairs and doorways are part of anyone's day; going up or down more steeply
+        // than any flight, or leaping, is not.
+        private bool OffTheStreets(int tick,VerticalPublicBody b)
+        {
+            if(b.Motion!=TraversalState.Traversing)return b.Motion!=TraversalState.Grounded;
+            bool steep=crossing.TryGetValue(b.EntityId,out var last)&&tick-last.Seen<=3&&
+                Math.Abs(b.Position.Height-last.Where.Height)>.01f+1.2f*(float)Math.Sqrt(
+                    (b.Position.X-last.Where.X)*(b.Position.X-last.Where.X)+(b.Position.Z-last.Where.Z)*(b.Position.Z-last.Where.Z));
+            crossing[b.EntityId]=(b.Position,tick);
+            return steep;
         }
         public VerticalIntent Decide(int tick,VerticalPrivateBody own,IReadOnlyList<VerticalPublicBody> perceived)
         {
@@ -104,7 +117,8 @@ namespace Maskyr.Rules
             foreach(var b in perceived)
             {
                 if(b.EntityId<=0||b.EntityId==own.EntityId||!b.Visible||!b.Position.Finite)continue;
-                int weight=b.Windup?8:b.Staggered?4:b.Speed>3.5f?3:b.Motion!=TraversalState.Grounded?2:0;
+                bool climbing=OffTheStreets(tick,b);
+                int weight=b.Windup?8:b.Staggered?4:b.Speed>3.5f?3:climbing?2:0;
                 // Townsfolk stop at a counter or to talk; nobody stays alone and still for long.
                 // Someone walking past is not company, and a glance away does not restart the count.
                 if(weight!=0||b.Speed>=.1f||perceived.Any(o=>o.Visible&&o.EntityId!=b.EntityId&&o.EntityId!=own.EntityId&&

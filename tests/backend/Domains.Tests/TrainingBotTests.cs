@@ -314,6 +314,28 @@ public sealed class TrainingBotTests
         }
     }
 
+    // Townsfolk use stairs and doors all day (#290); walls and roofs are another matter.
+    [Theory]
+    [InlineData(.07f,.045f,false)]
+    [InlineData(.07f,0f,false)]
+    [InlineData(0f,.08f,true)]
+    [InlineData(.02f,-.15f,true)]
+    public void OnlyAWallOrADropIsRememberedNotStairsOrDoors(float along,float rise,bool telling)
+    {
+        var near=new[]{Body(1,0,0,-12),Body(4,2,0,-10.8f)};
+        int struck=0;
+        for(int seed=0;seed<64;seed++)
+        {
+            var bot=new TrainingBot(seed,2,TrainingDifficulty.Standard);
+            for(int tick=0;tick<2;tick++)
+                bot.Decide(tick,Own(tick),new[]{near[0],new VerticalPublicBody(4,2,new SpatialPoint(0,-6+tick*along,2+tick*rise),
+                    0,1,2.2f,true,TraversalState.Traversing,false,false)});
+            if(bot.Decide(60,Own(2),near).Action==VerticalAction.Strike)struck++;
+        }
+        if(telling)Assert.Equal(64,struck);
+        else Assert.InRange(struck,0,16);
+    }
+
     [Fact]
     public void BotStopsAtItsPostsLikeATownspersonBeforeWalkingOn()
     {

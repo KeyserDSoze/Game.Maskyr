@@ -559,7 +559,8 @@ namespace Maskyr.Rules
             var stairTraffic=new List<StairTraveler>();
             foreach(var b in bodies.Values.Where(Live))
             {
-                bool player=b.Slot>0;
+                // CPU opponents send nothing on a flight: they take it like the townsfolk.
+                bool player=b.Slot>0&&!trainingBots.ContainsKey(b.Slot);
                 bool fresh=player&&Tick-inputs[b.Slot].Received<=8;
                 if(b.Motion.TryStairTraveler(player,fresh&&inputs[b.Slot].Run,fresh&&inputs[b.Slot].Yield,out var traveler))
                     stairTraffic.Add(traveler);
@@ -597,7 +598,7 @@ namespace Maskyr.Rules
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {
                     bool stairWalk=false;
-                    if(b.Slot>0&&b.Motion.State==TraversalState.Traversing)
+                    if(b.Slot>0&&!trainingBots.ContainsKey(b.Slot)&&b.Motion.State==TraversalState.Traversing)
                     {
                         var stairInput=inputs[b.Slot];
                         if(Tick-stairInput.Received>8)stairInput.Clear();
@@ -652,7 +653,8 @@ namespace Maskyr.Rules
                         {
                             if(carrying||!b.Motion.TryHangDown(input.X,input.Z,b.FacingX,b.FacingZ))b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
-                        else if(b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
+                        // Opponents never drift onto a flight they would have to walk off.
+                        else if(!trainingBots.ContainsKey(b.Slot)&&b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
                         else if(!(!carrying&&input.Steady>=5&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&
                             !b.Motion.TryStepDown(input.X,input.Z)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
