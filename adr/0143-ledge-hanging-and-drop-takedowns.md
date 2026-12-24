@@ -38,7 +38,8 @@ Takedowns from above (#284)
 - The attacker moves along a swept arc to a spot 0.9 m from the target. Walls,
   roofs and floors that need access stop it.
 - The attack resolves four ticks after landing. The defender gets the same
-  nine-tick warning and parry window as on the ground. A parried attacker still
+  nine-tick warning and parry window as on the ground, if they saw the drop
+  start (ADR 0144). A parried attacker still
   lands, then staggers.
 - Scoring and cooldown match a ground takedown. A Manhunt runner cannot stun
   from above.

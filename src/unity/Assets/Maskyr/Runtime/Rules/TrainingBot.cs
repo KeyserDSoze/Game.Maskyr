@@ -13,15 +13,18 @@ namespace Maskyr.Rules
         public readonly float EvidenceWeight;
         // How long a bot takes to strike back after raising its guard.
         public readonly int CounterMin,CounterMax;
+        // The chance of guessing at someone with nothing against them, and how long
+        // someone may stand alone and motionless before that counts against them.
+        public readonly int Hunch,Patience;
         private TrainingBotPolicy(int chance,int reactionMin,int reactionMax,int strikeMin,int strikeMax,int runPeriod,float weight,
-            int counterMin,int counterMax)
+            int counterMin,int counterMax,int hunch,int patience)
         {ParryChance=chance;ReactionMin=reactionMin;ReactionMax=reactionMax;StrikeMin=strikeMin;StrikeMax=strikeMax;RunPeriod=runPeriod;EvidenceWeight=weight;
-         CounterMin=counterMin;CounterMax=counterMax;}
+         CounterMin=counterMin;CounterMax=counterMax;Hunch=hunch;Patience=patience;}
         public static TrainingBotPolicy For(TrainingDifficulty difficulty)=>difficulty switch
         {
-            TrainingDifficulty.Beginner=>new TrainingBotPolicy(15,7,8,95,151,6,1.5f,24,37),
-            TrainingDifficulty.Standard=>new TrainingBotPolicy(30,6,8,65,121,4,2.5f,15,25),
-            TrainingDifficulty.Expert=>new TrainingBotPolicy(50,5,8,45,91,3,3.5f,9,16),
+            TrainingDifficulty.Beginner=>new TrainingBotPolicy(15,7,8,95,151,3,1.5f,24,37,20,1800),
+            TrainingDifficulty.Standard=>new TrainingBotPolicy(30,6,8,65,121,6,2.5f,15,25,10,1350),
+            TrainingDifficulty.Expert=>new TrainingBotPolicy(50,5,8,45,91,0,3.5f,9,16,4,900),
             _=>throw new ArgumentOutOfRangeException(nameof(difficulty))
         };
         public static string Id(TrainingDifficulty difficulty)=>difficulty switch
@@ -56,6 +59,11 @@ namespace Maskyr.Rules
         private readonly int patrolDirection;
         private readonly Dictionary<int,(int Until,int Weight)> suspicion=new();
         private readonly Dictionary<int,int> avoidUntil=new();
+        // People already sized up and let be, and how long others have stood alone.
+        private readonly Dictionary<int,int> cleared=new();
+        private readonly Dictionary<int,(SpatialPoint Where,int Seen,int Since)> alone=new();
+        private int pauseUntil;
+        private const int ClearedTicks=2700,StillMemory=600;
         private SpatialPoint lastPosition;
         private float detourSign=1;
         private static readonly SpatialPoint[] StudyStreet=
@@ -96,7 +104,18 @@ namespace Maskyr.Rules
             foreach(var b in perceived)
             {
                 if(b.EntityId<=0||b.EntityId==own.EntityId||!b.Visible||!b.Position.Finite)continue;
-                int weight=b.Windup?8:b.Speed>3.5f?3:b.Motion!=TraversalState.Grounded?1:0;
+                int weight=b.Windup?8:b.Staggered?4:b.Speed>3.5f?3:b.Motion!=TraversalState.Grounded?2:0;
+                // Townsfolk stop at a counter or to talk; nobody stays alone and still for long.
+                // Someone walking past is not company, and a glance away does not restart the count.
+                if(weight!=0||b.Speed>=.1f||perceived.Any(o=>o.Visible&&o.EntityId!=b.EntityId&&o.EntityId!=own.EntityId&&
+                    o.Speed<.1f&&o.Position.Distance(b.Position)<=2.4f))alone.Remove(b.EntityId);
+                else
+                {
+                    int since=alone.TryGetValue(b.EntityId,out var stood)&&tick-stood.Seen<=StillMemory&&
+                        stood.Where.Distance(b.Position)<=.5f?stood.Since:tick;
+                    alone[b.EntityId]=(b.Position,tick,since);
+                    if(tick-since>=policy.Patience)weight=2;
+                }
                 if(weight==0)continue;
                 if(!suspicion.TryGetValue(b.EntityId,out var prior)||prior.Until<=tick||weight>=prior.Weight)
                     suspicion[b.EntityId]=(tick+(weight==8?600:240),weight);
@@ -124,15 +143,24 @@ namespace Maskyr.Rules
                 .Select(b=>(body:b,distance:me.Position.Distance(b.Position)))
                 .Where(p=>p.distance>=.001f&&p.distance<=16f).OrderBy(p=>p.distance).ThenBy(p=>p.body.EntityId).ToArray();
             // The target appearance is a clue, not an identity. Civilian doubles can fool the bot.
+            bool Suspect(int id)=>suspicion.TryGetValue(id,out var seen)&&seen.Until>tick&&seen.Weight>=2;
             var target=tick<retreatUntil?default:candidates.Where(p=>(own.TargetAppearance<0||p.body.Appearance==own.TargetAppearance)&&
-                (!avoidUntil.TryGetValue(p.body.EntityId,out var until)||until<=tick))
+                (!avoidUntil.TryGetValue(p.body.EntityId,out var until)||until<=tick)&&
+                (Suspect(p.body.EntityId)||!cleared.TryGetValue(p.body.EntityId,out var innocent)||innocent<=tick))
                 .OrderBy(p=>p.distance-(suspicion.TryGetValue(p.body.EntityId,out var seen)&&seen.Until>tick?seen.Weight*policy.EvidenceWeight:0))
                 .ThenBy(p=>p.body.EntityId).FirstOrDefault();
             if(target.body.EntityId>0&&target.distance<=1.95f&&tick>=nextStrike)
             {
                 float dx=target.body.Position.X-me.Position.X,dz=target.body.Position.Z-me.Position.Z;
                 float alignment=(dx*me.FacingX+dz*me.FacingZ)/target.distance;
-                if(alignment>=.65f)
+                bool act=alignment>=.65f&&Suspect(target.body.EntityId);
+                if(alignment>=.65f&&!act&&(!cleared.TryGetValue(target.body.EntityId,out var judged)||judged<=tick))
+                {
+                    // One guess for each person; otherwise look elsewhere.
+                    cleared[target.body.EntityId]=tick+ClearedTicks;
+                    act=random.Next(100)<policy.Hunch;
+                }
+                if(act)
                 {
                     nextStrike=tick+random.Next(policy.StrikeMin,policy.StrikeMax);leaveSocial=0;
                     pendingTarget=target.body.EntityId;pendingScore=own.Score;pendingUntil=tick+24;retreatUntil=tick+60;
@@ -156,6 +184,9 @@ namespace Maskyr.Rules
             if(TryExplore(tick,sequence,me,target.body.EntityId==0||target.distance>7&&
                 (!suspicion.TryGetValue(target.body.EntityId,out var pursuitEvidence)||pursuitEvidence.Until<=tick),out var traversal))
             {lastProgress=-1;patrol=-1;return traversal;}
+            bool chasing=target.body.EntityId>0&&(target.distance<=7||Suspect(target.body.EntityId));
+            // Stop at each post for a while, as the townsfolk do.
+            if(!chasing&&tick<pauseUntil){lastProgress=-1;return Command();}
             if(lastProgress<0){lastProgress=tick;lastPosition=me.Position;}
             else if(tick-lastProgress>=24)
             {
@@ -169,12 +200,17 @@ namespace Maskyr.Rules
                 lastProgress=tick;lastPosition=me.Position;
             }
             SpatialPoint goal;
-            if(target.body.EntityId>0&&(target.distance<=7||suspicion.TryGetValue(target.body.EntityId,out var evidence)&&evidence.Until>tick))
+            if(chasing)
             {goal=target.body.Position;patrol=-1;}
             else
             {
                 if(patrol<0)patrol=Enumerable.Range(0,Street.Length).OrderBy(i=>me.Position.Distance(Street[i])).First();
-                if(me.Position.Distance(Street[patrol])<1.2f)patrol=(patrol+patrolDirection+Street.Length)%Street.Length;
+                if(me.Position.Distance(Street[patrol])<1.2f)
+                {
+                    patrol=(patrol+patrolDirection+Street.Length)%Street.Length;
+                    pauseUntil=tick+random.Next(60,181);lastProgress=-1;
+                    return Command();
+                }
                 goal=Street[patrol];
             }
             float x=goal.X-me.Position.X,z=goal.Z-me.Position.Z;
@@ -187,7 +223,7 @@ namespace Maskyr.Rules
                 float old=x;x=.5f*x-.8660254f*z*detourSign;z=.5f*z+.8660254f*old*detourSign;
             }
             // Default walking pace matches the crowd; occasional long pursuit runs vary by slot.
-            bool run=target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%policy.RunPeriod==0);
+            bool run=policy.RunPeriod>0&&target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%policy.RunPeriod==0);
             return Command(Math.Max(-1,Math.Min(1,x)),Math.Max(-1,Math.Min(1,z)),run);
         }
 
