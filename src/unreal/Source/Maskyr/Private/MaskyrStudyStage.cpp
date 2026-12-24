@@ -178,9 +178,9 @@ void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Compon
 }
 bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing,float StrikePhase,bool bDown,float LookYaw,float Speaker,const FQuat& TorsoLean,const FMaskyrHandTargets& Hands,float ClimbRate,MaskyrActivity::Kind Activity,float ActivityPhase,const FMaskyrLimbTargets& Limbs,float MantlePhase)
 {
-    const auto& Cast=MaskyrLooks::IsRole(Appearance)?RoleMeshes:SkinnedMeshes;
+    const auto& Wardrobe=MaskyrLooks::IsRole(Appearance)?RoleMeshes:SkinnedMeshes;
     const int32 Member=MaskyrLooks::IsRole(Appearance)?Appearance-MaskyrLooks::FirstRole:Appearance;
-    if(!bSkinned||Id<=0||!Cast.IsValidIndex(Member)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
+    if(!bSkinned||Id<=0||!Wardrobe.IsValidIndex(Member)||World.ContainsNaN()||SeenBodies.Contains(Id))return false;
     auto* Found=SkinnedBodies.Find(Id);
     USkeletalMeshComponent* C=Found?Found->Get():nullptr;
     if(!C)
@@ -190,7 +190,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
         C=NewObject<USkeletalMeshComponent>(this);
         if(!C)return false;
         AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());
-        C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(Cast[Member]);
+        C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(Wardrobe[Member]);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
         C->SetCanEverAffectNavigation(false);
         // The custom instance cross-fades clips; a single-node instance would pop on every state change.
