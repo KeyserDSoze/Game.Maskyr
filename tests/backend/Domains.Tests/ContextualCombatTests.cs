@@ -31,6 +31,31 @@ public sealed class ContextualCombatTests
         Assert.False(combat.TryParry(2));
     }
     [Fact]
+    public void ADropWarnsOnlyInItsLastNineTicksAndLandsBeforeItResolves()
+    {
+        var world=new World();var combat=new ContextualCombat(world);
+        Assert.True(combat.TryBeginAerial(1,2,PracticeModeCatalog.Deathmatch,false,20,()=>true));
+        int due=20+ContextualCombat.PlungeStrikeTicks;
+        Assert.True(combat.IsWindingUp(1));
+        for(int i=0;i<due-ContextualCombat.WindupTicks-1;i++){combat.Step();Assert.Equal(0,combat.IncomingUntil(2));}
+        Assert.False(combat.TryParry(2));
+        combat.Step();
+        Assert.Equal(due,combat.IncomingUntil(2));
+        while(combat.Tick<due-1)combat.Step();
+        Assert.Empty(world.Resolved);
+        combat.Step();
+        Assert.Single(world.Resolved);
+    }
+    [Fact]
+    public void ADropThatCannotStartLeavesNoAttackOrCooldown()
+    {
+        var world=new World();var combat=new ContextualCombat(world);
+        Assert.False(combat.TryBeginAerial(1,2,PracticeModeCatalog.Deathmatch,false,20,()=>false));
+        Assert.False(combat.IsWindingUp(1));
+        Assert.False(combat.TryBeginAerial(1,2,PracticeModeCatalog.Manhunt,false,20,()=>true));
+        Assert.True(combat.TryBegin(1,PracticeModeCatalog.Deathmatch,false));
+    }
+    [Fact]
     public void SuccessfulEliminationProtectsTheActorForTwoSeconds()
     {
         var world=new World();var combat=new ContextualCombat(world);

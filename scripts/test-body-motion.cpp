@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <string>
+#include <vector>
 
 using namespace MaskyrPresentationMath::BodyMotion;
 
@@ -181,6 +182,79 @@ static void Air()
     assert(LandingFor(NAN,5)==Landing::Soft);
 }
 
+static void Ledges()
+{
+    // A six metre roof edge along X with open air toward +Y.
+    const Ledge Wall{{-2,0,6},{2,0,6},{0,1,0},true},Higher{{-2,0,9},{2,0,9},{0,1,0},true};
+    const Ledge Other{{2,0,6},{2,-3,6},{1,0,0},true};
+    const Ledge All[]={Wall,Higher,Other};
+    const Vec Facing{0,-1,0},Hung{0,HangOut,6-HangDrop};
+    assert(FindLedge(All,3,Hung,Facing,-1)==0);
+    // Climbing down and pulling up keep the same edge, though another one hangs above.
+    assert(FindLedge(All,3,{0,-.6,6},Facing,-1)==0);
+    assert(FindLedge(All,3,{0,.5,6},Facing,0)==0);
+    // Round the corner the body faces the other wall.
+    assert(FindLedge(All,3,{2.5,-1,6-HangDrop},{-1,0,0},0)==2);
+    assert(FindLedge(All,3,{0,6,0},Facing,-1)==-1);
+    assert(FindLedge(All,3,Hung,{0,1,0},-1)==-1);
+    assert(FindLedge(nullptr,0,Hung,Facing,-1)==-1);
+
+    const Limbs Still=HangPose(Hung,Wall,false);
+    // Facing the wall toward -Y the left hand is on -X.
+    assert(Still.Hand[0].X<-.1&&Still.Hand[1].X>.1);
+    for(int Side=0;Side<2;++Side)
+    {
+        assert(Near(Still.Hand[Side].Z,6.02,.01)&&std::abs(Still.Hand[Side].Y)<.05&&Still.HandWeight[Side]>.99);
+        assert(Still.FootWeight[Side]>.99&&Still.Foot[Side].Y<.12&&Still.Foot[Side].Z>Hung.Z+.1&&Still.Foot[Side].Z<Hung.Z+.7);
+        // The drawn body closes on the wall until the arms reach the edge.
+        const Vec Shoulder{Hung.X+(Side==0?-.18:.18),Hung.Y-Still.IntoWall,Hung.Z+1.45};
+        assert(Distance(Shoulder,Still.Hand[Side])<.66);
+    }
+    // Moving along the edge, one hand reaches while the other holds its place.
+    int Lifted=0;
+    for(double X=-1;X<1;X+=.02)
+    {
+        const Limbs Now=HangPose({X,HangOut,6-HangDrop},Wall,true),Next=HangPose({X+.02,HangOut,6-HangDrop},Wall,true);
+        const bool Held0=Near(Now.Hand[0].X,Next.Hand[0].X,1e-6),Held1=Near(Now.Hand[1].X,Next.Hand[1].X,1e-6);
+        Lifted+=Now.Hand[0].Z>6.04;
+        assert(Held0||Held1);
+        for(int Side=0;Side<2;++Side)
+            assert(std::abs(Now.Hand[Side].X-Next.Hand[Side].X)<.08&&std::abs(Now.Hand[Side].X-X)<.45);
+    }
+    assert(Lifted>5);
+    // Hands stay on the stone at the end of an edge.
+    const Limbs End=HangPose({2,HangOut,6-HangDrop},Wall,false);
+    assert(End.Hand[0].X<=2.0001&&End.Hand[1].X<=2.0001);
+    // Under a balcony slab the feet have nothing to brace on.
+    const Limbs Slab=HangPose(Hung,{Wall.A,Wall.B,Wall.Outward,false},false);
+    assert(Slab.FootWeight[0]==0&&Slab.FootWeight[1]==0&&Slab.HandWeight[0]>.99);
+    // Over the edge itself the hands let go.
+    assert(HangPose({0,-.6,6},Wall,false).HandWeight[0]<.05);
+    // The clamber runs from hanging (0) to standing on top (1) without a jump.
+    double Last=LedgePhase(Wall,{0,HangOut,6-1.1});
+    assert(Near(Last,0,1e-6));
+    for(double Z=6-1.1;Z<=6;Z+=.05){const double Now=LedgePhase(Wall,{0,HangOut,Z});assert(Now>=Last&&Now-Last<.1);Last=Now;}
+    for(double Y=HangOut;Y>=-.8;Y-=.05){const double Now=LedgePhase(Wall,{0,Y,6});assert(Now>=Last-1e-9&&Now-Last<.1);Last=Now;}
+    assert(Last>.95&&LedgePhase(Wall,Hung)<0);
+
+    // The rim hint needs the body turned outward, close to the edge of the same floor.
+    assert(AtRim(Wall,{0,-.6,6},{0,1,0}));
+    assert(!AtRim(Wall,{0,-.6,6},{0,-1,0})&&!AtRim(Wall,{0,-2,6},{0,1,0})&&!AtRim(Wall,{0,-.6,3},{0,1,0})&&!AtRim(Wall,{4,-.6,6},{0,1,0}));
+}
+
+static void Drops()
+{
+    const Vec Roof{0,0,6},Street{0,2.5,0},Ahead{0,1,0};
+    assert(DropTarget(Roof,Ahead,Street,false));
+    assert(!DropTarget(Roof,{0,-1,0},Street,false)&&DropTarget(Roof,{0,-1,0},Street,true));
+    assert(!DropTarget(Roof,Ahead,{0,2.5,5},true)&&!DropTarget(Roof,Ahead,{0,5,0},true)&&!DropTarget({0,0,12},Ahead,Street,true));
+    const Limbs Dive=PlungePose({0,0,3},{1,0,0});
+    // The blade hand is raised over the head and the other reaches for the target.
+    assert(Dive.Hand[1].Z>3+1.8&&Dive.Hand[0].X>.4&&Dive.Hand[0].Z<3+1.5);
+    for(int Side=0;Side<2;++Side)assert(Dive.HandWeight[Side]>.9&&Dive.FootWeight[Side]>.5&&Dive.Foot[Side].Z>3);
+    assert(PlungePose({0,0,3},{0,0,0}).HandWeight[0]==0);
+}
+
 // Every authored climb in the district is recognised along its own path.
 static int CheckLayout()
 {
@@ -208,9 +282,36 @@ static int CheckLayout()
     return 0;
 }
 
+// From every exported edge's own hang position the client finds an edge holding that point.
+static int CheckLedges()
+{
+    int Total=0;
+    if(!(std::cin>>Total)||Total<1||Total>4096)return 1;
+    std::vector<Ledge> All(Total);
+    for(Ledge& Edge:All)
+    {
+        int Wall=0;
+        if(!(std::cin>>Edge.A.X>>Edge.A.Y>>Edge.A.Z>>Edge.B.X>>Edge.B.Y>>Edge.B.Z>>Edge.Outward.X>>Edge.Outward.Y>>Wall))return 1;
+        Edge.Wall=Wall!=0;
+    }
+    for(const Ledge& Edge:All)
+    {
+        const Vec Middle=Mix(Edge.A,Edge.B,.5),Facing=Scale(Edge.Outward,-1);
+        const Vec Hung=Add(Middle,Add(Scale(Edge.Outward,HangOut),{0,0,-HangDrop}));
+        const int Found=FindLedge(All.data(),Total,Hung,Facing,-1);
+        LedgeSample S;
+        if(Found<0||!Measure(All[Found],Hung,S)||std::abs(S.Below-HangDrop)>.01||std::abs(S.Out-HangOut)>.01||
+           S.Along< -.01||S.Along>S.Length+.01)return 2;
+        if(!AtRim(Edge,Add(Middle,Scale(Edge.Outward,-.6)),Edge.Outward))return 3;
+    }
+    std::cout<<Total<<"\n";
+    return 0;
+}
+
 int main(int argc,char** argv)
 {
     if(argc==2&&std::string(argv[1])=="--layout")return CheckLayout();
-    Sides();Limb();Route();Climbing();Holds();Edge();Takedowns();Air();
+    if(argc==2&&std::string(argv[1])=="--ledges")return CheckLedges();
+    Sides();Limb();Route();Climbing();Holds();Edge();Takedowns();Air();Ledges();Drops();
     return 0;
 }

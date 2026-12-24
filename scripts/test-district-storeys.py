@@ -92,11 +92,13 @@ class StoreyTests(unittest.TestCase):
         # Windows split wall boxes and append surfaces and links. The original
         # geometry is checked separately by the managed baseline test.
         self.assertGreaterEqual(len(exported["boxes"]),len(self.layout["boxes"]))
+        # Hang edges follow from the boxes; window balconies add more of them.
+        self.assertGreaterEqual(len(exported["hangEdges"]),len(self.layout["hangEdges"]))
         # The baseline already holds the palazzo's authored windows.
         for key in ("surfaces","links","windows"):
             compare(self.layout[key],exported[key][:len(self.layout[key])],"district."+key)
         for key,value in self.layout.items():
-            if key not in ("boxes","surfaces","links","windows","activities"):
+            if key not in ("boxes","surfaces","links","windows","activities","hangEdges"):
                 compare(value,exported[key],"district."+key)
         # Real window openings can change the side a table is used from, not how many are usable.
         self.assertEqual(len(self.layout["activities"]),len(exported["activities"]))

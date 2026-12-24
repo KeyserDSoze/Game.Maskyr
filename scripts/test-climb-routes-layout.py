@@ -22,4 +22,10 @@ result = subprocess.run([binary, "--layout"], input="\n".join(lines), text=True,
 assert result.returncode == 0, result.returncode
 walls, hops = map(int, result.stdout.split())
 assert walls + hops == len(climbs) and walls > 500 and hops > 0, result.stdout
-print(f"Authored climbs recognised: {walls} walls, {hops} hops")
+edges = layout["hangEdges"]
+lines = [str(len(edges))]
+lines.extend(" ".join(map(str, [*edge["a"], *edge["b"], *edge["outward"], int(edge["wall"])])) for edge in edges)
+result = subprocess.run([binary, "--ledges"], input="\n".join(lines), text=True, capture_output=True)
+assert result.returncode == 0, result.returncode
+assert int(result.stdout) == len(edges) > 300, result.stdout
+print(f"Authored climbs recognised: {walls} walls, {hops} hops; hang edges: {len(edges)}")

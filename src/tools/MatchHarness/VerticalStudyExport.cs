@@ -29,6 +29,7 @@ internal static class VerticalStudyExport
             bridges=d.Bridges.Select(b=>new{id=b.Id,surface=b.Surface,from=b.From,to=b.To,alongX=b.AlongX,height=b.Height,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ}}),
             rooms=d.Rooms.Select(r=>new{block=r.Block,kind=r.Kind,min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,door=new[]{r.DoorX,r.DoorZ},normal=new[]{r.NormalX,r.NormalZ},doorU=r.DoorU,width=r.Width}),
             handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
+            hangEdges=d.HangEdges.Select(e=>new{a=Point(e.A),b=Point(e.B),outward=new[]{e.OutwardX,e.OutwardZ},wall=e.Wall}),
             lofts=d.Lofts.Select(l=>new{block=l.Block,surface=l.Surface,kind=l.Kind,min=new[]{l.MinX,l.MinZ},max=new[]{l.MaxX,l.MaxZ},floor=l.Floor,ceiling=l.Ceiling,
                 stairFrom=new[]{l.StairX0,l.StairZ0},stairTo=new[]{l.StairX1,l.StairZ1},normal=new[]{l.NormalX,l.NormalZ}}),
             storeys=d.Storeys.Select(s=>new{block=s.Block,surface=s.Surface,min=new[]{s.MinX,s.MinZ},max=new[]{s.MaxX,s.MaxZ},

@@ -103,11 +103,14 @@ namespace Maskyr.Rules
         private readonly SolidStairFlight[] stairFlights;
         // Still null while the constructor validates anchors against plain surfaces.
         private readonly Dictionary<int,TraversalLink[]>? walkways;
+        // Edges a body can hang from; the district derives them from its own boxes.
+        internal HangEdge[] Edges=Array.Empty<HangEdge>();
         // Wall climbs that a jump can catch in mid-air. Window routes keep their own sill hold.
         internal readonly TraversalLink[] Catchable;
         public readonly string Id;
         public readonly SpatialBounds Bounds;
-        public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions)
+        public TraversalMap(string id,SpatialBounds bounds,IEnumerable<WalkSurface> regions,IEnumerable<TraversalLink> transitions,
+            IEnumerable<HangEdge>? edges=null)
         {
             if(string.IsNullOrWhiteSpace(id)||id.Length>64||!bounds.Valid)throw new ArgumentException("Invalid map.");
             Id=id;Bounds=bounds;
@@ -127,6 +130,7 @@ namespace Maskyr.Rules
                         $"entry={Contains(link.From,link.Entry)}, exit={Contains(link.To,link.Exit)}.");
                 links.Add(link.Id,link);
             }
+            if(edges!=null)Edges=edges.ToArray();
             walkways=links.Values.Where(l=>l.IsWalkway).GroupBy(l=>l.From).ToDictionary(g=>g.Key,g=>g.OrderBy(l=>l.Id).ToArray());
             stairFlights=links.Values.Where(l=>l.IsStair&&l.SolidHalfWidth>0&&l.Exit.Height>l.Entry.Height)
                 .Select(l=>new SolidStairFlight(l,Id==VerticalDistrict.IdV3&&StairEnclosure.Closed(l.To))).ToArray();
@@ -178,9 +182,9 @@ namespace Maskyr.Rules
         bool TrySweep(int entity,SpatialPoint from,SpatialPoint to);
         bool HasSupport(int entity,SpatialPoint point);
     }
-    public enum TraversalState {Grounded,Traversing,Interrupted,Airborne}
+    public enum TraversalState {Grounded,Traversing,Interrupted,Airborne,Hanging}
     // Reference deterministic traversal body. Only simulation ticks invoke it; not wired into v1.
-    public sealed class TraversalBody
+    public sealed partial class TraversalBody
     {
         public const float WalkSpeed=2.2f,RunSpeed=5f,Acceleration=16f,Deceleration=30f;
         private const float LowClimbRise=1.3f,LowReach=1.2f,RunLowReach=1.8f,StepDownLaunch=2.6f,CatchRise=1.9f,CatchReach=.9f;
@@ -633,6 +637,7 @@ namespace Maskyr.Rules
         // Release is an explicit action. Directional movement never drops a grip.
         public bool TryReleaseGrip()
         {
+            if(State==TraversalState.Hanging)return TryLetGoOfEdge();
             if(HangingAtWindow&&!windowContinued)
             {
                 State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=0;Halt();return true;
@@ -689,7 +694,7 @@ namespace Maskyr.Rules
                 if(index>0&&lengths[lengths.Length-1]>0)
                     windowHoldTick=(int)Math.Ceiling(ticks*lengths[index]/lengths[lengths.Length-1]);
             }
-            Halt();State=TraversalState.Traversing;return true;
+            ForgetEdge();Halt();State=TraversalState.Traversing;return true;
         }
         private const float AirAcceleration=8f;
         // Steer the horizontal velocity by a bounded amount per simulation tick.
@@ -722,7 +727,7 @@ namespace Maskyr.Rules
                 }
                 SurfaceId=stairOrigin;walkingStair=false;stairLink=null;
             }
-            jump=new JumpArc(Position,x,z,(running?RunSpeed:WalkSpeed)*speedScale);jumpTick=0;
+            jump=new JumpArc(Position,x,z,(running?RunSpeed:WalkSpeed)*speedScale);jumpTick=0;ForgetEdge();
             if(HorizontalSpeed>.02f)
             {
                 // Inherit the run-up. A new direction can only steer it gradually.
@@ -743,13 +748,16 @@ namespace Maskyr.Rules
         public TraversalState StepAirborne(float x,float z,bool running,bool catchLedges=true)
         {
             if(State!=TraversalState.Airborne)return State;
+            if(plungeTicks>0){StepPlunge();return State;}
             SteerAir(x,z,running);
             if(catchLedges&&x>=-1&&x<=1&&z>=-1&&z<=1&&TryCatchLedge(x,z))return State;
+            if(catchLedges&&TryCatchEdge(x,z))return State;
             return StepJump();
         }
         // A jump may touch down between the ends of a flight. Join its
         // existing walking path at the contact point, preserving horizontal speed.
-        private bool LandOnStair(TraversalLink link,SpatialPoint landing)
+        // A fall may touch down beside the walking lane and settles into it.
+        private bool LandOnStair(TraversalLink link,SpatialPoint landing,bool fallen=false)
         {
             if((allowLink!=null&&!allowLink(link))||
                (allowSurface!=null&&!allowSurface(lastSurface,link.To))||
@@ -768,13 +776,22 @@ namespace Maskyr.Rules
                 float t=((landing.X-a.X)*dx+(landing.Z-a.Z)*dz)/(len*len);
                 if(t<-.001f||t>1.001f||Math.Abs(landing.Height-(a.Height+(b.Height-a.Height)*t))>.02f)continue;
                 float side=(-(landing.X-a.X)*dz+(landing.Z-a.Z)*dx)/len;
-                float limit=Math.Min(StairTraffic.SideOffset,link.SolidHalfWidth-SpatialBlockoutWorld.Radius);
-                if(Math.Abs(side)>limit+.001f)continue;
+                float usable=link.SolidHalfWidth-SpatialBlockoutWorld.Radius,limit=Math.Min(StairTraffic.SideOffset,usable);
+                if(Math.Abs(side)>(fallen?usable:limit)+.001f)continue;
                 contact=i;distance=lengths[i-1]+len*Math.Max(0,Math.Min(1,t));
                 offset=side;nx=-dz/len;nz=dx/len;
                 speed=(jumpVelocityX*dx+jumpVelocityZ*dz)/len;
             }
-            if(contact<0||!Sweep(Position,landing))return false;
+            if(contact<0)return false;
+            if(fallen)
+            {
+                float limit=Math.Min(StairTraffic.SideOffset,link.SolidHalfWidth-SpatialBlockoutWorld.Radius);
+                float lane=Math.Max(-limit,Math.Min(limit,offset));
+                landing=new SpatialPoint(landing.X+nx*(lane-offset),landing.Z+nz*(lane-offset),landing.Height);
+                offset=lane;
+                if(!world.HasSupport(entity,landing))return false;
+            }
+            if(!Sweep(Position,landing))return false;
             Position=landing;path=points.ToArray();cumulative=lengths;
             stairOrigin=link.From;destination=link.To;stairLink=link;stairDistance=distance;
             stairOffset=offset;stairSideX=nx;stairSideZ=nz;stairSpeed=speed;
@@ -823,7 +840,12 @@ namespace Maskyr.Rules
         }
         public TraversalState Step()
         {
-            if(State==TraversalState.Airborne)return StepJump();
+            if(State==TraversalState.Hanging){if(edgeMove.Length>0)StepEdgeMove();return State;}
+            if(State==TraversalState.Airborne)
+            {
+                if(plungeTicks==0)return StepJump();
+                StepPlunge();return State;
+            }
             if(walkingStair&&State==TraversalState.Traversing)
             {
                 // Autonomous traversal follows the current segment at each
@@ -871,6 +893,10 @@ namespace Maskyr.Rules
                 if(TryRecover(surface.Id)){fallVelocity=0;return true;}
             fallVelocity=Math.Min(10f,fallVelocity+9.81f/AuthoritativeArena.TickRate);
             var next=new SpatialPoint(Position.X,Position.Z,Math.Max(map.Bounds.MinHeight,Position.Height-fallVelocity/AuthoritativeArena.TickRate));
+            // Falling onto a flight ends on its treads, with no momentum along them.
+            jumpVelocityX=jumpVelocityZ=0;
+            foreach(var (link,tread) in map.StairLandings(Position,next))
+                if(LandOnStair(link,tread,true)){fallVelocity=0;return true;}
             foreach(var surface in map.LandingSurfaces(Position,next))
             {
                 var landing=new SpatialPoint(Position.X,Position.Z,surface.Height);

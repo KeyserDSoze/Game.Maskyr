@@ -28,13 +28,15 @@ struct FMaskyrAirMotion
         if(LastTime>=0&&Now<LastTime)Reset();
         LastTime=Now;
         if(!FMath::IsFinite(Height))Height=0.;
-        const bool Airborne=Motion==TEXT("airborne")||Motion==TEXT("interrupted")||Motion==TEXT("descending");
+        // A drop attack takes off like any jump.
+        const bool Jumped=Motion==TEXT("airborne")||Motion==TEXT("plunge");
+        const bool Airborne=Jumped||Motion==TEXT("interrupted")||Motion==TEXT("descending");
         if(Airborne)
         {
             if(!bAir)
             {
-                AirStart=Now;Peak=Height;bTakeoff=bSawGround&&Motion==TEXT("airborne");
-                bLeap=bTakeoff&&MaskyrPresentationMath::BodyMotion::RunningTakeoff(GroundSpeed);
+                AirStart=Now;Peak=Height;bTakeoff=bSawGround&&Jumped;
+                bLeap=bTakeoff&&Motion==TEXT("airborne")&&MaskyrPresentationMath::BodyMotion::RunningTakeoff(GroundSpeed);
             }
             Peak=FMath::Max(Peak,Height);
             bAir=true;bSawGround=false;bLanding=bRolling=false;
@@ -42,7 +44,7 @@ struct FMaskyrAirMotion
             // A running jump holds one long stride before gathering the legs.
             if(bLeap&&Motion==TEXT("airborne")&&Age<.42f){Result.Clip=C::Run;Result.JumpPhase=.42f;}
             // The push-off and tuck carry the rise of the .89 s managed jump arc.
-            else if(bTakeoff&&Motion==TEXT("airborne")&&Age<.40f)Result.Clip=C::JumpStart;
+            else if(bTakeoff&&Jumped&&Age<.40f)Result.Clip=C::JumpStart;
             else if(Result.Clip==C::Jump)
             {
                 // Then scrub the airborne loop on the way down, so it never freezes.
@@ -93,10 +95,12 @@ struct FMaskyrAirMotion
 // it cannot imply that the strike hit, killed or targeted a particular role.
 struct FMaskyrStrikePhase
 {
-    static constexpr int32 WindupTicks=9,RecoveryTicks=6;
+    static constexpr int32 WindupTicks=9,RecoveryTicks=6,PlungeStrikeTicks=4;
     static constexpr float Extension=.66f;
     int32 Start=-1,End=-1;
     void Reset(){Start=End=-1;}
+    // A drop attack resolves a few ticks after landing, so its swing starts part way through.
+    void Land(int32 Tick){Start=Tick-(WindupTicks-PlungeStrikeTicks);End=-1;}
     void Observe(int32 Tick,bool bWindup,bool bEligible)
     {
         if(!bEligible||Tick<0){Reset();return;}
@@ -134,10 +138,11 @@ public:
         if(bWindup)return C::Strike;
         // Letting go of a ledge is a fall, not a climb.
         if(Motion==TEXT("descending"))return C::Jump;
-        if(Motion==TEXT("traversing")||Motion==TEXT("mantle"))return C::Climb;
+        // Hanging shows this only if no exported edge matches the body.
+        if(Motion==TEXT("traversing")||Motion==TEXT("mantle")||Motion==TEXT("hanging"))return C::Climb;
         // On the wall the limbs are placed one by one over a still body.
         if(Motion==TEXT("wall"))return C::Idle;
-        if(Motion==TEXT("airborne")||Motion==TEXT("interrupted"))return C::Jump;
+        if(Motion==TEXT("airborne")||Motion==TEXT("interrupted")||Motion==TEXT("plunge"))return C::Jump;
         if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
         return Speed>=3.5f?C::Run:Speed>=.08f?C::Walk:C::Idle;
     }

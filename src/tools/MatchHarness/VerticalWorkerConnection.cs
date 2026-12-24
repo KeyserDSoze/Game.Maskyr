@@ -86,7 +86,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
         {
             var pos=body.GetProperty("Position");
             float fx=body.GetProperty("FacingX").GetSingle(),fz=body.GetProperty("FacingZ").GetSingle();
-            if(!(Math.Abs(fx*fx+fz*fz-1)<.01f)||body.GetProperty("Motion").GetInt32() is <0 or >3||
+            if(!(Math.Abs(fx*fx+fz*fz-1)<.01f)||body.GetProperty("Motion").GetInt32() is <0 or >4||
                (body.GetProperty("Windup").GetBoolean()&&body.GetProperty("Staggered").GetBoolean())||
                (!body.GetProperty("Visible").GetBoolean()&&(body.GetProperty("Speed").GetSingle()!=0||body.GetProperty("Windup").GetBoolean()||body.GetProperty("Staggered").GetBoolean())))
                 throw new InvalidDataException("Invalid body motion.");
@@ -145,7 +145,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
         {
             var p=e.GetProperty("Position");
             int motion=e.GetProperty("Motion").GetInt32();
-            if(motion<0||motion>3)throw new InvalidDataException("Invalid motion.");
+            if(motion<0||motion>4)throw new InvalidDataException("Invalid motion.");
             return new{entityId=e.GetProperty("EntityId").GetInt32(),appearance=e.GetProperty("Appearance").GetInt32(),
                 x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
                 facingX=e.GetProperty("FacingX").GetSingle(),facingZ=e.GetProperty("FacingZ").GetSingle(),speed=e.GetProperty("Speed").GetSingle(),

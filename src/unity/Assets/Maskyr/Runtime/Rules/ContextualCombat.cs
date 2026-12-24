@@ -29,12 +29,16 @@ namespace Maskyr.Rules
     public sealed class ContextualCombat
     {
         public const int WindupTicks=9,EscapeStunTicks=150,ParryStaggerTicks=12,RecoveryTicks=30,ProtectionTicks=60;
+        // A drop attack strikes this long after the attacker lands.
+        public const int PlungeStrikeTicks=4;
         private readonly struct Attack
         {
             public readonly int Actor,Victim,Start,Due;
             public readonly ContextAction Action;
-            public Attack(int actor,int victim,int tick,ContextAction action)
-            {Actor=actor;Victim=victim;Start=tick;Due=checked(tick+WindupTicks);Action=action;}
+            // An attack dropping from above: the attacker is not yet within reach.
+            public readonly bool Aerial;
+            public Attack(int actor,int victim,int tick,ContextAction action,int delay=WindupTicks,bool aerial=false)
+            {Actor=actor;Victim=victim;Start=tick;Due=checked(tick+delay);Action=action;Aerial=aerial;}
         }
         private readonly IContextualCombatWorld world;
         private readonly Dictionary<int,Attack> pending=new();
@@ -50,7 +54,8 @@ namespace Maskyr.Rules
         {
             int due=0;
             foreach(var attack in pending.Values)
-                if(attack.Victim==entity&&(due==0||attack.Due<due))due=attack.Due;
+                // The defender is warned for the same length of time however the attack arrives.
+                if(attack.Victim==entity&&attack.Due-WindupTicks<=Tick&&(due==0||attack.Due<due))due=attack.Due;
             return due;
         }
         // Only authenticated player intent reaches this method, with server-owned mode/role.
@@ -65,15 +70,28 @@ namespace Maskyr.Rules
             readyAt[actor]=checked(Tick+WindupTicks+RecoveryTicks);
             return true;
         }
+        // The server has already chosen a target below from public geometry. The movement
+        // starts only if the attack may begin, and nothing is recorded if it cannot.
+        public bool TryBeginAerial(int actor,int victim,string mode,bool hunter,int flightTicks,Func<bool> startMovement)
+        {
+            if(actor<=0||victim<=0||victim==actor||flightTicks<1||flightTicks>60||startMovement==null||pending.Count>=8||
+               pending.ContainsKey(actor)||IsStunned(actor)||(readyAt.TryGetValue(actor,out var ready)&&Tick<ready)||
+               ContextualActionPolicy.ForMode(mode,hunter)!=ContextAction.Assassinate||!world.CanAct(victim)||
+               IsProtected(victim)||!startMovement())return false;
+            int delay=flightTicks+PlungeStrikeTicks;
+            pending.Add(actor,new Attack(actor,victim,Tick,ContextAction.Assassinate,delay,true));
+            readyAt[actor]=checked(Tick+delay+RecoveryTicks);
+            return true;
+        }
         // Reactive input only, no held-button/prebuffer, no client timestamp or target ID.
         public bool TryParry(int defender)=>TryParry(defender,out _);
         public bool TryParry(int defender,out int attacker)
         {
             attacker=0;
             if(defender<=0||IsStunned(defender)||!world.CanAct(defender))return false;
-            var attack=pending.Values.Where(a=>a.Victim==defender&&a.Start<Tick&&Tick<a.Due)
+            var attack=pending.Values.Where(a=>a.Victim==defender&&a.Due-WindupTicks<Tick&&Tick<a.Due)
                 .OrderBy(a=>a.Due).ThenBy(a=>a.Actor).FirstOrDefault();
-            if(attack.Actor==0||!world.CanResolve(attack.Actor,defender,attack.Action))return false;
+            if(attack.Actor==0||!attack.Aerial&&!world.CanResolve(attack.Actor,defender,attack.Action))return false;
             pending.Remove(attack.Actor);
             // Cancel own windup, permit a new contextual counter or movement; no auto-kill.
             pending.Remove(defender);readyAt.Remove(defender);

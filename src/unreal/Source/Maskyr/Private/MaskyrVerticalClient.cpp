@@ -104,6 +104,34 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             ClimbHolds.Add({{X,Y,Z},{NX*Scale,NY*Scale,0}});
         }
     }
+    Ledges.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Edges=nullptr;
+    if(Root->TryGetArrayField(TEXT("hangEdges"),Edges)&&Edges)
+    {
+        if(Edges->Num()>4096)return false;
+        const auto Numbers=[](const TSharedPtr<FJsonObject>& O,const TCHAR* Name,int32 Count,double* Result)
+        {
+            const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+            if(!O->TryGetArrayField(Name,Values)||!Values||Values->Num()!=Count)return false;
+            for(int32 I=0;I<Count;++I)
+            {
+                if(!(*Values)[I].IsValid()||(*Values)[I]->Type!=EJson::Number)return false;
+                Result[I]=(*Values)[I]->AsNumber();if(!FMath::IsFinite(Result[I]))return false;
+            }
+            return true;
+        };
+        for(const auto& Item:*Edges)
+        {
+            double A[3],B[3],N[2];bool bWall=false;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||!Numbers(Item->AsObject(),TEXT("a"),3,A)||
+               !Numbers(Item->AsObject(),TEXT("b"),3,B)||!Numbers(Item->AsObject(),TEXT("outward"),2,N)||
+               !Item->AsObject()->TryGetBoolField(TEXT("wall"),bWall)||
+               FMath::Abs(A[0])>60||FMath::Abs(A[1])>50||A[2]< -2||A[2]>20||
+               FMath::Abs(B[0])>60||FMath::Abs(B[1])>50||B[2]!=A[2]||
+               FMath::Abs(FMath::Abs(N[0])+FMath::Abs(N[1])-1.)>.001)return false;
+            Ledges.Add({{A[0],A[1],A[2]},{B[0],B[1],B[2]},{N[0],N[1],0},bWall});
+        }
+    }
     const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
     if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
     {
@@ -456,6 +484,8 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
             if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
+            else if(Previous&&Previous->Motion==TEXT("airborne")&&Previous->bWindup&&B.bWindup&&B.Motion==TEXT("grounded"))
+                V.Strike.Land(Frame.Tick);
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
         }
@@ -526,6 +556,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Running=!bFailed&&!bTerminal&&bConnected&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running");
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
+    EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
     if(Focused)
     {
@@ -547,11 +578,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     Controls.UpdateShoulder(Dt);
     if(Running&&Own&&Own->bVisible&&!Controls.bMenu)
     {
+        namespace Move=MaskyrPresentationMath::BodyMotion;
         auto Line=[&](const FMaskyrVerticalBody& B)
         {
-            return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<=16&&
-                FMath::Abs(Own->Position.Z-B.Position.Z)<=.75&&
-                !GetWorld()->LineTraceTestByChannel(Center(*Own),Center(B),ECC_Visibility);
+            // Bodies well below can be marked too, for a strike from above; look over the rim at them.
+            const double Above=Own->Position.Z-B.Position.Z;
+            return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<=16&&Above>=-.75&&Above<=9&&
+                !GetWorld()->LineTraceTestByChannel(Center(*Own)+FVector(0,0,Above>.75?70:0),Center(B),ECC_Visibility);
         };
         const auto* Locked=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
         if(!Locked||!Line(*Locked))LockedId=0;
@@ -573,11 +606,24 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector2D Direction=FVector2D(Delta.X,Delta.Y).GetSafeNormal();
             bStrikeHint=Delta.Size()<=1.95&&FVector2D::DotProduct(Direction,Own->Facing)>=.65;
         }
+        const Move::Vec OwnFeet{Own->Position.X,Own->Position.Y,Own->Position.Z},OwnFacing{Own->Facing.X,Own->Facing.Y,0};
+        if(!bStrikeHint&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick&&
+           (VerticalLatest->Mode!=TEXT("manhunt")||VerticalLatest->bHunter)&&
+           (Own->Motion==TEXT("grounded")||Own->Motion==TEXT("hanging")||Own->Motion==TEXT("airborne")))
+        {
+            // Hands on an edge the body faces the wall, so it drops onto what lies behind.
+            const Move::Vec Ahead=Own->Motion==TEXT("hanging")?Move::Scale(OwnFacing,-1):OwnFacing;
+            for(const auto& B:VerticalLatest->Bodies)
+                if((!LockedId||B.Id==LockedId)&&B.Motion==TEXT("grounded")&&
+                    Move::DropTarget(OwnFeet,Ahead,{B.Position.X,B.Position.Y,B.Position.Z},LockedId!=0)&&Line(B))
+                {bDropStrikeHint=true;break;}
+        }
         if(Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
             TArray<FMaskyrLockCandidate> Nearby;
             for(const auto& B:VerticalLatest->Bodies)
-                if(B.Motion==TEXT("grounded")&&!B.bStaggered&&!B.bWindup&&FVector::Dist(Own->Position,B.Position)<=2.4&&Line(B))
+                if(B.Motion==TEXT("grounded")&&!B.bStaggered&&!B.bWindup&&FVector::Dist(Own->Position,B.Position)<=2.4&&
+                    FMath::Abs(Own->Position.Z-B.Position.Z)<=.75&&Line(B))
                     Nearby.Add({B.Id,FVector2D(B.Position.X,B.Position.Y),true});
             SocialCandidate=FMaskyrViewControls::ChooseSocial(Own->Id,FVector2D(Own->Position.X,Own->Position.Y),Controls.Yaw,LockedId,Nearby);
         }
@@ -614,6 +660,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(L.bClimb&&D<NearestClimb){NearestClimb=D;NearbyClimbLink=L.Id;}
                 if(L.bDrop&&D<NearestDrop){NearestDrop=D;NearbyDropLink=L.Id;}
             }
+        if(Own->Motion==TEXT("hanging"))EdgeHintState=1;
+        else if(Own->Motion==TEXT("grounded")&&!NearbyDropLink&&Ledges.ContainsByPredicate(
+            [&](const Move::Ledge& Edge){return Move::AtRim(Edge,OwnFeet,OwnFacing);}))EdgeHintState=2;
         if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
             if(PC->WasInputKeyJustPressed(EKeys::F)){VerticalAction=TEXT("parry");VerticalActionTarget=VerticalActionLink=0;}
@@ -632,6 +681,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     VerticalAction=TEXT("jump");
                 }
                 else if(NearbyDropLink&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyDropLink;}
+                // Elsewhere on a rim the same key climbs down to hang, and lets go once hanging.
+                else if((Own->Motion==TEXT("grounded")||Own->Motion==TEXT("hanging"))&&PC->WasInputKeyJustPressed(EKeys::C))
+                    {VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
                 else if(NearbyLink&&PC->WasInputKeyJustPressed(EKeys::R)){VerticalAction=TEXT("traverse");VerticalActionLink=NearbyLink;}
             }
         }
@@ -828,7 +880,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const float HandGesture=Brush?Brush->Side*2.f:bComplaint?1.1f:V->GestureBlend;
             if(Brush){Pose.GestureSide=Brush->Side;Pose.GestureArm=-65;Pose.GestureElbow=18;}
             else if(bComplaint){Pose.GestureSide=1;Pose.GestureArm=-38;Pose.GestureElbow=32;}
-            if(Running&&B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump)
+            if(Running&&(B.Motion==TEXT("hanging")||B.Motion==TEXT("traversing")&&!V->bStairWalk&&!V->bDoorWalk&&!V->bRouteJump))
             {Pose.Arm=50;Pose.Leg=20;Pose.Elbow=35;}
             if(Running&&(B.Motion==TEXT("airborne")||V->bRouteJump)){Pose.Leg=35;Pose.Knee=40;Pose.Arm=25;}
             const float Confirmed=Running&&B.Id==VerticalLatest->OwnId?
@@ -976,6 +1028,23 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 }
                 Shift=-W.Normal*FMath::Max(0.,Out-36.);
             }
+            // A hanging body holds the edge its facing and height put it on.
+            V->Ledge=Running&&B.Motion==TEXT("hanging")?
+                Move::FindLedge(Ledges.GetData(),Ledges.Num(),At,{B.Facing.X,B.Facing.Y,0},V->Ledge):-1;
+            const bool bOnLedge=V->Ledge>=0&&!B.bStaggered;
+            if(bOnLedge)
+            {
+                const Move::Ledge& Edge=Ledges[V->Ledge];
+                const FVector2D Out(Edge.Outward.X,Edge.Outward.Y);
+                BodyRotation=V->WallFacing.Update(BodyRotation,Out,Dt);
+                bFacingWall=true;
+                Wanted=Move::HangPose(At,Edge,V->MotionSampleSpeed>.15f);
+                Shift=-FVector(Out.X,Out.Y,0)*Wanted.IntoWall*100.;
+                MantlePhase=static_cast<float>(Move::LedgePhase(Edge,At));
+            }
+            // A body dropping on someone leads with the blade.
+            const bool bPlunging=Running&&B.Motion==TEXT("airborne")&&B.bWindup;
+            if(bPlunging)Wanted=Move::PlungePose(At,{Ahead.X,Ahead.Y,0});
             if(!bFacingWall)V->WallFacing.Reset();
             // A takedown puts one hand on the shoulder and drives the blade in with the other.
             if(Strike>=0&&Mark)
@@ -1037,12 +1106,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // Stairs keep the ground gait and foot cadence while following
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);
-            const FString Motion=V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
-                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill))?FString(TEXT("wall")):
+            const FString Motion=bPlunging?FString(TEXT("plunge")):V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
+                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge))?FString(TEXT("wall")):
                 B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
                     Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,MantlePhase)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));

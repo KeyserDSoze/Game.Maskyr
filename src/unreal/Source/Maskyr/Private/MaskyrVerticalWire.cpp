@@ -31,7 +31,8 @@ namespace
            !Bool(O,TEXT("windup"),B.bWindup)||!Bool(O,TEXT("staggered"),B.bStaggered))return false;
         B.Facing=FVector2D(X,Y);B.Speed=static_cast<float>(S);
         return FMath::Abs(B.Facing.SizeSquared()-1)<.01&&
-            (B.Motion==TEXT("grounded")||B.Motion==TEXT("traversing")||B.Motion==TEXT("interrupted")||B.Motion==TEXT("airborne"))&&
+            (B.Motion==TEXT("grounded")||B.Motion==TEXT("traversing")||B.Motion==TEXT("interrupted")||B.Motion==TEXT("airborne")||
+             B.Motion==TEXT("hanging"))&&
             !(B.bWindup&&B.bStaggered)&&(!B.bWindup||B.bVisible)&&(!B.bStaggered||B.bVisible)&&
             (B.bVisible||B.Speed==0);
     }

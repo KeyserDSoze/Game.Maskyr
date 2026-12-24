@@ -39,9 +39,8 @@ Takedowns (#281)
   it in. An arm that cannot reach keeps the plain swing.
 - A target struck from behind turns as it falls.
 
-Not included: hanging and shimmying along ledges, and takedowns from above.
-Both move the body in ways the server does not simulate and need a gameplay
-decision.
+Not included here: hanging and shimmying along ledges, and takedowns from above.
+They were added later with server rules in ADR 0143.
 
 ## Consequences
 

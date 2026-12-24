@@ -64,6 +64,9 @@ public:
     bool AtWindowHang() const{return bWindowHang;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
+    // 0 none, 1 hanging from an edge, 2 standing on a rim that can be climbed down.
+    int32 EdgeHint() const{return EdgeHintState;}
+    bool HasDropStrikeHint() const{return bDropStrikeHint;}
     // 0 none, 1 an object is within reach, 2 the player is carrying one.
     int32 LooseHint() const{return bCarryingLoose?2:bLooseNearby?1:0;}
     bool IsMainMenu() const{return bInMenu&&OverviewPose<0;}
@@ -100,6 +103,8 @@ private:
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
         float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,GestureBlend=0;
+        // The exported edge this body hangs from, held while it still fits.
+        int32 Ledge=-1;
         double NextTalk=0;
         bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false,bDoorWalk=false,bStairWalk=false,bRouteJump=false;
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
@@ -202,11 +207,14 @@ private:
     void BuildPalaceDoors();
     void UpdatePalaceDoors(float DeltaSeconds);
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
+    TArray<MaskyrPresentationMath::BodyMotion::Ledge> Ledges;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;
     struct FActivitySpot{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;MaskyrActivity::Kind Use=MaskyrActivity::Kind::None;};
     TArray<FActivitySpot> ActivitySpots;
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
+    int32 EdgeHintState=0;
+    bool bDropStrikeHint=false;
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
     bool LoadVerticalLayout();

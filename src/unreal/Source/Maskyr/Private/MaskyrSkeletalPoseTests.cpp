@@ -22,6 +22,13 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         TestTrue(TEXT("Each hand stays on its own side"),Pose.Hand[0].X<Pose.Hand[1].X);
         TestTrue(TEXT("A rear takedown is recognised"),Move::RearTakedown({0,-1,0},{0,0,0},{0,1,0})&&
             !Move::RearTakedown({0,1,0},{0,0,0},{0,1,0}));
+        const Move::Ledge Edge{{-2,0,3},{2,0,3},{0,1,0},true};
+        TestTrue(TEXT("A hanging body finds its edge"),Move::FindLedge(&Edge,1,{0,.5,1.05},{0,-1,0},-1)==0);
+        const Move::Limbs Hung=Move::HangPose({0,.5,1.05},Edge,false);
+        TestTrue(TEXT("Both hands hold the edge"),Hung.HandWeight[0]>.9&&Hung.HandWeight[1]>.9&&
+            FMath::IsNearlyEqual(Hung.Hand[0].Z,3.02,.01)&&Hung.Hand[0].X<Hung.Hand[1].X);
+        TestTrue(TEXT("Low on the edge is no clamber"),Move::LedgePhase(Edge,{0,.5,1.05})<0);
+        TestTrue(TEXT("A dive raises the blade"),Move::PlungePose({0,0,3},{0,1,0}).Hand[1].Z>4.8);
     }
     {
         namespace Gesture=MaskyrPresentationMath::SocialGesture;
@@ -76,6 +83,8 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("A wall pose starts from a still body"),FMaskyrSkeletalPose::Select(TEXT("wall"),2,false,false)==C::Idle);
     TestTrue(TEXT("Stepping over an edge clambers"),FMaskyrSkeletalPose::Select(TEXT("mantle"),2,false,false)==C::Climb);
     TestTrue(TEXT("Jump"),FMaskyrSkeletalPose::Select(TEXT("airborne"),3,false,false)==C::Jump);
+    TestTrue(TEXT("Dive"),FMaskyrSkeletalPose::Select(TEXT("plunge"),3,false,false)==C::Jump);
+    TestTrue(TEXT("Unmatched hang still climbs"),FMaskyrSkeletalPose::Select(TEXT("hanging"),0,false,false)==C::Climb);
     TestTrue(TEXT("Fall recovery"),FMaskyrSkeletalPose::Select(TEXT("interrupted"),1,false,false)==C::Jump);
     TestTrue(TEXT("Windup"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,true,false)==C::Strike);
     TestTrue(TEXT("Stun priority"),FMaskyrSkeletalPose::Select(TEXT("grounded"),3,true,true)==C::Stun);
@@ -130,6 +139,9 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         Air.Update(TEXT("descending"),C::Jump,0,30.4,true,1.);
         const auto Heavy=Air.Update(TEXT("grounded"),C::Idle,0,30.8,true,0.);
         TestTrue(TEXT("A standing drop lands deeply"),Heavy.Clip==C::Idle&&Heavy.LandingWeight>.9f&&Heavy.LandingWeight<=1.f);
+        Air.Reset();
+        Air.Update(TEXT("grounded"),C::Walk,5,40.,true,3.);
+        TestTrue(TEXT("A dive pushes off instead of striding"),Air.Update(TEXT("plunge"),C::Jump,5,40.02,true,3.1).Clip==C::JumpStart);
     }
     {
         const FQuat Start=FQuat::Identity;
@@ -227,6 +239,11 @@ bool FMaskyrStrikePhaseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Stun, hiding or traversal resets strike pose"),Phase.Sample(131)<0);
     Phase.Observe(140,true,true);Phase.Reset();
     TestTrue(TEXT("Network snap resets pose"),Phase.Sample(141)<0);
+    // A drop attack resolves four ticks after the attacker lands.
+    Phase.Land(200);Phase.Observe(200,true,true);
+    TestTrue(TEXT("A landing strike starts part way"),Phase.Sample(200)>.3f&&Phase.Sample(200)<.5f);
+    Phase.Observe(204,false,true);
+    TestTrue(TEXT("It extends as the attack resolves"),FMath::IsNearlyEqual(Phase.Sample(204),.66f,.001f));
     return true;
 }
 #endif

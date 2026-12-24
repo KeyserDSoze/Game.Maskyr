@@ -217,6 +217,113 @@ namespace MaskyrPresentationMath::BodyMotion
         return Result;
     }
 
+    // A top edge a body hangs from, exported with the layout. Outward points into open air.
+    struct Ledge{Vec A,B,Outward;bool Wall=true;};
+    // As HangEdge in the rules: the feet hang this far below the edge and out from its face.
+    constexpr double HangDrop=1.95,HangOut=.5;
+    constexpr double HangDrawn=.3,ShimmyStride=.4,HandApart=.2,ClamberBelow=1.1;
+
+    struct LedgeSample{double Below=0.,Out=0.,Along=0.,Length=0.;};
+    inline bool Measure(const Ledge& Edge,Vec Feet,LedgeSample& Sample)
+    {
+        const Vec Span=Sub(Edge.B,Edge.A),Outward=Flat(Edge.Outward);
+        const double Long=Length(Span);
+        if(!Finite(Feet)||!Finite(Edge.A)||!Finite(Edge.B)||!(Long>.05)||Length(Outward)<.5)return false;
+        const Vec From=Sub(Feet,Edge.A);
+        Sample={Edge.A.Z-Feet.Z,Dot(From,Outward),Dot(From,Span)/Long,Long};
+        return true;
+    }
+    // The ledge of a body facing its wall, or -1. The one already held wins while it still fits.
+    inline int FindLedge(const Ledge* Ledges,int Count,Vec Feet,Vec Facing,int Held)
+    {
+        if(!Ledges)return -1;
+        const Vec Toward=Scale(Flat(Facing),-1);
+        constexpr double Never=1e9;
+        const auto Misfit=[&](int Index)
+        {
+            LedgeSample S;
+            if(!Measure(Ledges[Index],Feet,S)||Dot(Toward,Flat(Ledges[Index].Outward))<.9||S.Below< -.15||S.Below>2.6||
+               S.Out< -1.2||S.Out>1.||S.Along< -.6||S.Along>S.Length+.6)return Never;
+            // Either hanging below the edge or standing on it, about to climb down.
+            return std::min(std::abs(S.Below-HangDrop),std::abs(S.Below))+.5*std::abs(S.Out-HangOut)+
+                std::max({0.,-S.Along,S.Along-S.Length});
+        };
+        if(Held>=0&&Held<Count&&Misfit(Held)<Never)return Held;
+        int Best=-1;double Least=Never;
+        for(int I=0;I<Count;++I)
+        {
+            const double Now=Misfit(I);
+            if(Now<Least){Least=Now;Best=I;}
+        }
+        return Best;
+    }
+    // Hands hold the edge and take turns moving along it; feet brace on the wall if there is one.
+    inline Limbs HangPose(Vec Feet,const Ledge& Edge,bool Moving)
+    {
+        Limbs Result;LedgeSample S;
+        if(!Measure(Edge,Feet,S))return Result;
+        const Vec Outward=Flat(Edge.Outward),Left=LeftOf(Scale(Outward,-1)),Run=Scale(Sub(Edge.B,Edge.A),1./S.Length);
+        const auto At=[&](double Along){return Add(Edge.A,Scale(Run,std::clamp(Along,0.,S.Length)));};
+        const double Grip=Smooth(.2,.9,S.Below);
+        for(int Side=0;Side<2;++Side)
+        {
+            const double Offset=Dot(Left,Run)*(Side==0?HandApart:-HandApart);
+            double Along=S.Along,Lift=0;
+            if(Moving)
+            {
+                // As on a climb: a hand keeps its point while the body passes, then reaches on.
+                const double Phase=S.Along/ShimmyStride+(Side==0?0.:.5),P=Phase-std::floor(Phase);
+                const double T=P<ClimbDuty?0.:(P-ClimbDuty)/(1.-ClimbDuty);
+                Along+=ShimmyStride*(ClimbDuty*.5-P+T*T*(3.-2.*T));
+                Lift=std::sin(TwoPi*.5*T);
+            }
+            Vec Hand=Add(At(Along+Offset),Scale(Outward,.02));
+            Hand.Z=Edge.A.Z+.02+.05*Lift;
+            Result.Hand[Side]=Hand;Result.HandWeight[Side]=Grip;
+            Vec Foot=Add(At(S.Along+Offset*.9),Scale(Outward,.08));
+            Foot.Z=Feet.Z+(Side==0?.3:.52)+.04*Lift;
+            Result.Foot[Side]=Foot;Result.FootWeight[Side]=Edge.Wall?Grip:0.;
+        }
+        Result.IntoWall=std::max(0.,S.Out-HangDrawn)*Grip;
+        return Result;
+    }
+    // The clamber onto or off a ledge: -1 while hanging well below it, then 0 to 1 until standing inside it.
+    inline double LedgePhase(const Ledge& Edge,Vec Feet)
+    {
+        LedgeSample S;
+        if(!Measure(Edge,Feet,S)||S.Below>ClamberBelow+1e-9)return -1.;
+        return S.Below>.02?.5*std::max(0.,1.-S.Below/ClamberBelow):.5+.5*std::clamp((HangOut-S.Out)/1.2,0.,1.);
+    }
+    // Standing close to a rim and turned outward, where the body can climb down and hang.
+    inline bool AtRim(const Ledge& Edge,Vec Feet,Vec Facing)
+    {
+        LedgeSample S;
+        return Measure(Edge,Feet,S)&&std::abs(S.Below)<=.02&&S.Along>=-.2&&S.Along<=S.Length+.2&&
+            S.Out<=.1&&S.Out>=-1.3&&Dot(Flat(Facing),Flat(Edge.Outward))>=.5;
+    }
+    // Close enough to the server's choice of a drop attack to hint at it; the server decides.
+    inline bool DropTarget(Vec From,Vec Facing,Vec Target,bool Locked)
+    {
+        const double Drop=From.Z-Target.Z;
+        const Vec To=Sub(Target,From);
+        const double Across=std::hypot(To.X,To.Y);
+        return Drop>=1.8&&Drop<=9.&&Across<=4.5&&(Locked||Across<=.8||Dot(Flat(To),Flat(Facing))>=.4);
+    }
+    // A committed drop: one hand reaches for the target, the other raises the blade.
+    inline Limbs PlungePose(Vec Feet,Vec Forward)
+    {
+        Limbs Result;
+        const Vec Ahead=Flat(Forward);
+        if(!Finite(Feet)||Length(Ahead)<.5)return Result;
+        const Vec Left=LeftOf(Ahead);
+        const auto At=[&](double Forth,double Side,double Up)
+        {return Add(Feet,Add(Scale(Ahead,Forth),Add(Scale(Left,Side),Vec{0,0,Up})));};
+        Result.Hand[0]=At(.55,.2,1.2);Result.Hand[1]=At(-.05,-.28,1.95);
+        Result.Foot[0]=At(.28,.14,.42);Result.Foot[1]=At(-.3,-.14,.22);
+        for(int Side=0;Side<2;++Side){Result.HandWeight[Side]=1.;Result.FootWeight[Side]=.8;}
+        return Result;
+    }
+
     // Behind means the attacker looks the same way the target does.
     inline bool RearTakedown(Vec Attacker,Vec Victim,Vec VictimForward)
     {return Dot(Flat(Sub(Victim,Attacker)),Flat(VictimForward))>.35;}

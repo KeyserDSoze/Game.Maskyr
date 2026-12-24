@@ -54,7 +54,7 @@ internal sealed class NativeFrameContract
             if(speed is <0 or >32)return $"speed {speed} of {motion} body";
             bool visible=body.GetProperty("visible").GetBoolean(),windup=body.GetProperty("windup").GetBoolean(),
                 staggered=body.GetProperty("staggered").GetBoolean();
-            if(motion is not ("grounded" or "traversing" or "interrupted" or "airborne"))return "motion";
+            if(motion is not ("grounded" or "traversing" or "interrupted" or "airborne" or "hanging"))return "motion";
             if(windup&&(staggered||!visible)||staggered&&!visible||!visible&&speed!=0)return "body flags";
             if(entity==id)
             {

@@ -59,7 +59,7 @@ namespace Maskyr.Rules
             public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
             public bool YieldFast,Immovable;
             public bool Visible=true;
-            public int CivilianRespawn;
+            public int CivilianRespawn,PlungeVictim;
             public VerticalCivilianRoute? Route;
             public VerticalRoundsRoutine? Rounds;
             public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
@@ -489,7 +489,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,b.Spawn.Surface,b.Spawn.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -541,7 +541,9 @@ namespace Maskyr.Rules
             foreach(var b in bodies.Values.OrderByDescending(v=>v.YieldUntil>Tick).ToArray())
             {
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
-                if(!Live(b)||combat.IsStunned(b.Id)){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                // A parried attacker keeps falling and is staggered where it lands.
+                bool falling=b.Motion.Plunging||b.Motion.State==TraversalState.Interrupted;
+                if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id,Tick);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
@@ -552,8 +554,14 @@ namespace Maskyr.Rules
                     b.Motion.Halt();
                     if(!StepAside(b))b.YieldUntil=0;
                 }
-                else if(b.Motion.State==TraversalState.Interrupted)b.Motion.TryRecoverFall();
+                else if(b.Motion.State==TraversalState.Interrupted)
+                {
+                    // A falling player holding toward a wall catches the next edge down.
+                    if(!(b.Slot>0&&!combat.IsStunned(b.Id)&&movables?.Carrying(b.Id)!=true&&Tick-inputs[b.Slot].Received<=8&&
+                         b.Motion.TryCatchEdge(inputs[b.Slot].X,inputs[b.Slot].Z)))b.Motion.TryRecoverFall();
+                }
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
+                else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
                 else if(b.Rounds!=null)b.Rounds.Step(b.Motion);
                 else if(b.Route!=null)b.Route.Step(b.Motion);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
@@ -610,6 +618,10 @@ namespace Maskyr.Rules
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
+                        else if(input.Action==VerticalAction.Release)
+                        {
+                            if(carrying||!b.Motion.TryHangDown(input.X,input.Z,b.FacingX,b.FacingZ))b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
                         else if(b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
                         else if(!(!carrying&&input.Steady>=5&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&
                             !b.Motion.TryStepDown(input.X,input.Z)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
@@ -644,6 +656,13 @@ namespace Maskyr.Rules
                     else if(social.Contains(b.Id))TurnSocial(b,dx,dz);
                     else {b.FacingX=dx/length;b.FacingZ=dz/length;}
                 }
+                // On an edge the body faces the wall; dropping on someone, it faces them.
+                if(b.Motion.State==TraversalState.Hanging)(b.FacingX,b.FacingZ)=b.Motion.EdgeFacing;
+                if(b.PlungeVictim!=0)
+                {
+                    if(combat.IsWindingUp(b.Id)&&bodies.TryGetValue(b.PlungeVictim,out var target))Face(b,target.Motion.Position);
+                    else b.PlungeVictim=0;
+                }
             }
             // Defense first; attack selection then runs on current authoritative geometry.
             foreach(int slot in OrderedSlots())
@@ -659,11 +678,65 @@ namespace Maskyr.Rules
                 {
                     // A carried object is thrown instead of a blow; otherwise the swing also hits loose objects within reach.
                     if(movables!=null&&movables.Carrying(b.Id))movables.Throw(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick);
-                    else{movables?.Smash(b.Motion.Position,b.FacingX,b.FacingZ);combat.TryBegin(b.Id,mode,match.IsHunter(slot));}
+                    else
+                    {
+                        movables?.Smash(b.Motion.Position,b.FacingX,b.FacingZ);
+                        if(!combat.TryBegin(b.Id,mode,match.IsHunter(slot)))TryDropAttack(b,slot,input.Target);
+                    }
                 }
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
+        }
+        private void StepOnEdge(Body b,Input input)
+        {
+            if(Tick-input.Received>8)input.Clear();
+            bool fresh=Tick-input.ActionReceived<=8;
+            if(fresh&&input.Action==VerticalAction.Release&&b.Motion.TryReleaseGrip())return;
+            // Jump leaps away when pushing off the wall, and pulls up otherwise.
+            if(fresh&&input.Action==VerticalAction.Jump&&!b.Motion.TryLeapFromEdge(input.X,input.Z))b.Motion.TryClimbUp();
+            b.Motion.StepHanging(input.X,input.Z,input.Run);
+        }
+        private const float DropReach=4.5f,DropLimit=9f,DropAlignment=.4f,DropLandingGap=.9f;
+        private static readonly float[] DropAngles={0,.87f,-.87f,1.75f,-1.75f,(float)Math.PI};
+        // A strike with nobody within reach, from above: drop onto a visible body below.
+        // Selection reads public geometry only, exactly as for a strike on the ground.
+        private bool TryDropAttack(Body b,int slot,int locked)
+        {
+            if(!Live(b)||!(b.Motion.State==TraversalState.Grounded||b.Motion.State==TraversalState.Airborne||b.Motion.Hanging))return false;
+            var from=b.Motion.Position;
+            // A hanging body faces the wall: what it can drop on lies the other way.
+            float aheadX=b.Motion.Hanging?-b.FacingX:b.FacingX,aheadZ=b.Motion.Hanging?-b.FacingZ:b.FacingZ;
+            var below=new List<(Body Body,float Distance)>();
+            foreach(var other in bodies.Values)
+            {
+                if(other==b||!Live(other)||Posture(other)!=TraversalState.Grounded||combat.IsProtected(other.Id)||
+                   locked!=0&&other.Id!=locked)continue;
+                var p=other.Motion.Position;
+                float drop=from.Height-p.Height,dx=p.X-from.X,dz=p.Z-from.Z,distance=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(drop<TraversalBody.PlungeMinimumDrop||drop>DropLimit||distance>DropReach||
+                   locked==0&&distance>.8f&&(dx*aheadX+dz*aheadZ)/distance<DropAlignment)continue;
+                below.Add((other,distance));
+            }
+            foreach(var (victim,_) in below.OrderBy(v=>v.Distance).ThenBy(v=>v.Body.Id))
+            {
+                var p=victim.Motion.Position;
+                float dx=from.X-p.X,dz=from.Z-p.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+                if(length<.05f){dx=-b.FacingX;dz=-b.FacingZ;length=1;}
+                dx/=length;dz/=length;
+                foreach(float angle in DropAngles)
+                {
+                    float cos=(float)Math.Cos(angle),sin=(float)Math.Sin(angle);
+                    var landing=new SpatialPoint(p.X+(dx*cos-dz*sin)*DropLandingGap,p.Z+(dx*sin+dz*cos)*DropLandingGap,p.Height);
+                    if(!world.ClearLine(b.Id,victim.Id,new SpatialPoint(landing.X,landing.Z,landing.Height+1.2f),
+                           new SpatialPoint(p.X,p.Z,p.Height+1.2f)))continue;
+                    int surface=victim.Motion.SurfaceId;
+                    if(!combat.TryBeginAerial(b.Id,victim.Id,mode,match.IsHunter(slot),TraversalBody.PlungeTicks(from,landing),
+                           ()=>b.Motion.TryPlunge(landing,surface)))continue;
+                    b.PlungeVictim=victim.Id;Face(b,p);return true;
+                }
+            }
+            return false;
         }
         private IEnumerable<int> OrderedSlots(){for(int i=0;i<4;i++)yield return 1+(Tick+i)%4;}
         bool IContextualCombatWorld.CanAct(int entity)=>bodies.TryGetValue(entity,out var b)&&Live(b)&&Posture(b)==TraversalState.Grounded;

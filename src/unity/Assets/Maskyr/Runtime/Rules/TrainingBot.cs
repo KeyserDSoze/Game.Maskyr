@@ -75,6 +75,8 @@ namespace Maskyr.Rules
             VerticalIntent Command(float x=0,float z=0,bool run=false,VerticalAction action=VerticalAction.None,int target=0)
                 =>new VerticalIntent(sequence,x,z,run,action,target);
             var me=perceived.FirstOrDefault(b=>b.EntityId==own.EntityId);
+            // Bots never aim to hang; one that caught an edge pulls itself back up.
+            if(own.Alive&&me.Motion==TraversalState.Hanging)return Command(action:VerticalAction.Jump);
             if(!own.Alive||own.StunnedUntil>tick||me.EntityId<=0||!me.Visible||me.Motion!=TraversalState.Grounded)
             {
                 lastProgress=-1;patrol=-1;incomingSeen=parryAt=0;leaveSocial=0;exploration=null;

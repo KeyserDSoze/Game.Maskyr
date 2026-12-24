@@ -218,7 +218,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
             !Old?0.f:bScrubAir&&Clip==EMaskyrSkeletalClip::Run?.12f:FMaskyrSkeletalPose::BlendSeconds(*Old,Clip));
         Playing.Add(Id,Clip);
     }
-    if(!bDown&&(Clip==EMaskyrSkeletalClip::Strike||Clip==EMaskyrSkeletalClip::Parry)&&C->DoesSocketExist(TEXT("hand_r")))
+    if(!bDown&&(Clip==EMaskyrSkeletalClip::Strike||Clip==EMaskyrSkeletalClip::Parry||Motion==TEXT("plunge"))&&
+       C->DoesSocketExist(TEXT("hand_r")))
     {
         // Short blade held in the right hand, drawn through the batched metal boxes: identical for every body.
         const FTransform Hand=C->GetSocketTransform(TEXT("hand_r"),RTS_World);

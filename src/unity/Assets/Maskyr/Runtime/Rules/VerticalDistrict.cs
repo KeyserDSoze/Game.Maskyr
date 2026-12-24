@@ -43,6 +43,7 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalRoofBridge> Bridges {get;}
         public IReadOnlyList<VerticalRoom> Rooms {get;}
         public IReadOnlyList<VerticalHandhold> Handholds {get;}
+        public IReadOnlyList<HangEdge> HangEdges {get;}
         public IReadOnlyList<VerticalLoft> Lofts {get;}
         public IReadOnlyList<VerticalWindow> Windows {get;}
         public int ResidentialPartitionCount {get;}
@@ -79,6 +80,7 @@ namespace Maskyr.Rules
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
+            Map.Edges=VerticalHangEdges.Build(Boxes,Surfaces,Map);HangEdges=Array.AsReadOnly(Map.Edges);
             Activities=VerticalActivities.Build(this).AsReadOnly();
         }
         // Whether a standing body can move straight between two points, ignoring other bodies.
