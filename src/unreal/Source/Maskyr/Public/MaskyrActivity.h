@@ -7,7 +7,7 @@
 // the public pose and the public layout, so players and townsfolk look the same.
 namespace MaskyrActivity
 {
-    enum class Kind:std::uint8_t {None,Work,Browse,Kneel,Drink};
+    enum class Kind:std::uint8_t {None,Work,Browse,Kneel,Drink,Sit};
 
     // Offsets in metres from the spot; faces are horizontal directions.
     inline bool AtSpot(double Dx,double Dy,double Height,double FaceX,double FaceY,double SpotX,double SpotY,double Speed)
@@ -15,6 +15,15 @@ namespace MaskyrActivity
         const double Length=std::hypot(FaceX,FaceY);
         return Dx*Dx+Dy*Dy<=.45*.45&&std::abs(Height)<.2&&Speed>=0.&&Speed<=.15&&Length>1e-4&&
             (FaceX*SpotX+FaceY*SpotY)/Length>=.7;
+    }
+
+    // Sitting is read only from a body placed exactly on a seat looking out, as the server places
+    // whoever takes one; somebody merely standing by it does not seem to sit.
+    inline bool AtSeat(double Dx,double Dy,double Height,double FaceX,double FaceY,double SeatX,double SeatY,double Speed)
+    {
+        const double Length=std::hypot(FaceX,FaceY);
+        return Dx*Dx+Dy*Dy<=.12*.12&&std::abs(Height)<.2&&Speed>=0.&&Speed<=.15&&Length>1e-4&&
+            (FaceX*SeatX+FaceY*SeatY)/Length>=.95;
     }
 
     // Normalized clip time. Every motion starts and ends standing, except kneeling work,

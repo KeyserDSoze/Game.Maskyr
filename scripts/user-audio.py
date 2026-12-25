@@ -15,7 +15,7 @@ def _asset(relative, spoken):
     """(asset name, looping) for a file, or None when its place or name means nothing to the game."""
     parts, name = relative.parts, relative.stem
     if len(parts) == 2 and parts[0] == "music":
-        return ("music_" + name, True) if name == "square" or name in spoken else None
+        return ("music_" + name, True) if name == "square" or name in spoken and not name.startswith("chat_") else None
     if len(parts) == 3 and parts[0] == "voices" and parts[1] in ("it", "en"):
         kind, _, number = name.rpartition("_")
         if number.isdigit() and int(number) < spoken.get(kind, 0):
@@ -28,7 +28,9 @@ def _asset(relative, spoken):
 
 def plan(folder):
     """[(file, asset name, looping)] for the WAV files of the folder; raises naming every bad file."""
-    spoken = {kind: len(lines) for kind, _, lines in runpy.run_path(str(_HERE / "city-voices.py"))["scenes"]()}
+    voices = runpy.run_path(str(_HERE / "city-voices.py"))
+    spoken = {kind: len(lines) for kind, _, lines in voices["scenes"]()}
+    spoken.update({kind: len(lines) for kind, lines in voices["talks"]()})
     wanted, refused = [], []
     for file in sorted(Path(folder).rglob("*")):
         if not file.is_file() or file.name in (".gitkeep", "README.md", "voice-script.csv"):

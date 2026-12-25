@@ -475,6 +475,110 @@ public sealed class VerticalPiazzaTests
         Assert.True(lost.Count==0,string.Join("; ",lost));
     }
 
+    private static VerticalActivitySpot[] Seats()=>District.Activities.Where(a=>a.Kind==VerticalActivity.Sit).ToArray();
+    private static bool SitsAt(SpatialPoint p,VerticalActivitySpot seat)=>p.Distance(seat.Stand)<.05f;
+    private static bool TownsfolkAt(VerticalActivitySpot seat)=>District.Roster.Civilians.Any(p=>SitsAt(p,seat));
+    // Those placed to sit for the whole match; a walker may also start on a bench and move on.
+    private static bool SitterAt(VerticalActivitySpot seat)=>District.Roster.SceneMembers.Any(m=>SitsAt(District.Roster.Civilians[m.Ordinal],seat));
+
+    [Fact]
+    public void TownsfolkSitAboutTheQuarterAndLeaveRoomBesideThem()
+    {
+        var seats=Seats();
+        var taken=seats.Where(SitterAt).ToArray();
+        output.WriteLine($"seats {seats.Length} taken {taken.Length}");
+        Assert.True(taken.Length>=24,$"only {taken.Length} townsfolk sit");
+        // Beside somebody seated there is a free place on the same piece.
+        var beside=taken.Where(t=>seats.Any(s=>!TownsfolkAt(s)&&s.Surface==t.Surface&&s.Stand.Distance(t.Stand)<1f)).ToArray();
+        Assert.True(beside.Length>=12,$"only {beside.Length} with room beside them");
+        Assert.True(beside.Any(t=>t.Surface==1),"nobody to join at street level");
+        foreach(var seat in taken)
+        {
+            int ordinal=Array.FindIndex(District.Roster.Civilians,p=>SitsAt(p,seat));
+            var sitter=District.Roster.SceneMembers.Single(m=>m.Ordinal==ordinal);
+            Assert.True(sitter.FacingX*seat.FaceX+sitter.FacingZ*seat.FaceZ>.99f,"a sitter faces the wall");
+        }
+    }
+
+    private static VerticalPracticeArena Town(SpatialPoint first,int seed=3)
+    {
+        var roster=District.Roster;
+        var spawns=new[]{new SpatialSpawn(1,first),new SpatialSpawn(2,roster.Spawns[2].Position),
+            new SpatialSpawn(3,roster.Spawns[4].Position),new SpatialSpawn(4,roster.Spawns[6].Position)};
+        return new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,seed,spawns,
+            roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
+    }
+    private static void Run(VerticalPracticeArena arena,int ticks,ref int sequence,float x=0,float z=0,VerticalAction first=VerticalAction.None)
+    {
+        for(int i=0;i<ticks;i++)
+        {
+            arena.Submit(1,new VerticalIntent(++sequence,x,z,false,i==0?first:VerticalAction.None));
+            arena.Step();
+        }
+    }
+    // A free seat at street level with a clear step in front of it.
+    private static IEnumerable<(VerticalActivitySpot Seat,SpatialPoint Before)> FreeSeats(bool besideSomeone)
+    {
+        var seats=Seats();
+        foreach(var seat in seats.Where(s=>s.Surface==1&&!TownsfolkAt(s)))
+        {
+            if(besideSomeone&&!seats.Any(o=>TownsfolkAt(o)&&o.Surface==1&&o.Stand.Distance(seat.Stand)<1f))continue;
+            var before=new SpatialPoint(seat.Stand.X+seat.FaceX*.8f,seat.Stand.Z+seat.FaceZ*.8f,0);
+            if(Stands(1,before)&&District.ClearForBody(before,seat.Stand)&&
+               District.Roster.Civilians.All(p=>p.Distance(before)>.9f))yield return (seat,before);
+        }
+    }
+
+    [Fact]
+    public void APlayerSitsDownBesideThemAndGetsUpAgain()
+    {
+        var (seat,before)=FreeSeats(true).First();
+        var arena=Town(before);int sequence=0;
+        Run(arena,60,ref sequence,first:VerticalAction.Interact);
+        var me=arena.PublicSnapshot().Single(b=>b.EntityId==arena.PrivateFor(1).EntityId);
+        Assert.True(SitsAt(me.Position,seat),$"not on the seat: {me.Position.Distance(seat.Stand):0.00} m away");
+        Assert.True(me.FacingX*seat.FaceX+me.FacingZ*seat.FaceZ>.99f,"facing the wall");
+        Assert.True(me.Speed<.01f);
+        // Sitting on, undisturbed, then up with the same key.
+        Run(arena,200,ref sequence);
+        Assert.True(SitsAt(arena.PrivateFor(1).Position,seat),"did not stay seated");
+        Run(arena,45,ref sequence,first:VerticalAction.Interact);
+        Assert.True(arena.PrivateFor(1).Position.Distance(seat.Stand)>.3f,"still on the seat");
+    }
+
+    [Fact]
+    public void ThePlayerLeavesASeatByWalkingOffAndCannotTakeSomebodyElses()
+    {
+        var (seat,before)=FreeSeats(false).First();
+        var arena=Town(before);int sequence=0;
+        Run(arena,60,ref sequence,first:VerticalAction.Interact);
+        Assert.True(SitsAt(arena.PrivateFor(1).Position,seat));
+        Run(arena,30,ref sequence,seat.FaceX,seat.FaceZ);
+        Assert.True(arena.PrivateFor(1).Position.Distance(seat.Stand)>.6f,"could not walk off");
+
+        var taken=Seats().Where(s=>s.Surface==1&&TownsfolkAt(s)).First(s=>
+        {
+            var at=new SpatialPoint(s.Stand.X+s.FaceX*.85f,s.Stand.Z+s.FaceZ*.85f,0);
+            return Stands(1,at)&&District.Roster.Civilians.All(p=>p.Distance(at)>.8f)&&
+                Seats().Where(o=>!TownsfolkAt(o)).All(o=>o.Stand.Distance(at)>1.5f);
+        });
+        var front=new SpatialPoint(taken.Stand.X+taken.FaceX*.85f,taken.Stand.Z+taken.FaceZ*.85f,0);
+        arena=Town(front);sequence=0;
+        Run(arena,60,ref sequence,first:VerticalAction.Interact);
+        Assert.True(arena.PrivateFor(1).Position.Distance(front)<.05f,"moved onto an occupied seat");
+    }
+
+    [Fact]
+    public void SeatedTownsfolkStayPut()
+    {
+        var arena=Town(District.Roster.Spawns[0].Position);
+        var seats=Seats().Where(SitterAt).ToArray();
+        for(int tick=0;tick<900;tick++)arena.Step();
+        var bodies=arena.PublicSnapshot();
+        var left=seats.Count(s=>!bodies.Any(b=>SitsAt(b.Position,s)&&b.FacingX*s.FaceX+b.FacingZ*s.FaceZ>.99f&&b.Speed<.01f));
+        Assert.True(left==0,$"{left} of {seats.Length} left their seats");
+    }
+
     private static string Told(VerticalCityEvent[] program)=>string.Join("|",program.Select(e=>
         $"{e.Kind} {e.Start} {e.End} {e.At.X:0.0},{e.At.Z:0.0} {string.Join(",",e.Errands.Select(x=>x.Ordinal))} {string.Join(",",e.Lines)}"));
 

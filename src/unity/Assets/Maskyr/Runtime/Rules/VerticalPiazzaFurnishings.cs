@@ -15,7 +15,7 @@ namespace Maskyr.Rules
             {"hearth",(2.2f,.7f,2.2f)},{"preparation_table",(1.8f,.8f,.9f)},{"kitchen_table",(2f,1f,.85f)},
             {"shelves",(1.6f,.45f,2f)},{"barrel",(.8f,.8f,1f)},{"cassone",(1.4f,.55f,.65f)},{"sacks",(1.2f,.8f,.8f)},
             {"chest",(1f,.55f,.6f)},{"crate",(1f,1f,.9f)},{"desk",(1.5f,.75f,.8f)},{"weapon_rack",(1.6f,.45f,1.8f)},
-            {"bench",(1.8f,.45f,.5f)},{"bed",(2.1f,1.7f,1f)},{"cot",(1.9f,.9f,.6f)},{"table",(1.5f,.9f,.8f)},
+            {"bench",(1.8f,.45f,.5f)},{"settle",(2.5f,.65f,1.1f)},{"bed",(2.1f,1.7f,1f)},{"cot",(1.9f,.9f,.6f)},{"table",(1.5f,.9f,.8f)},
             {"manger",(2f,.7f,.9f)},{"hay",(1.4f,1.2f,1.1f)},{"carriage",(3f,1.6f,1.8f)},{"washtub",(1.1f,1f,.7f)},
             {"serving_shelf",(2f,.55f,1.4f)},{"banquet_table",(3.2f,1.2f,.85f)},{"table_long",(2.6f,1f,.8f)},
             {"statue",(.8f,.8f,1.9f)},{"bookcase",(1.8f,.45f,2.2f)},{"lectern",(.7f,.6f,1.2f)},{"throne",(1.4f,.9f,1.8f)},
@@ -40,10 +40,10 @@ namespace Maskyr.Rules
             RoomUse.ServiceRoom=>("shelves,washtub,cassone,bench,barrel,shelves,chest,drying_rack","table,table"),
             RoomUse.WaitingRoom=>("bench,bench,cassone,statue,bench,bench,candelabrum,planter,chest","table"),
             RoomUse.BanquetHall=>("hearth,serving_shelf,cassone,serving_shelf,statue,cassone,candelabrum,candelabrum","banquet_table,banquet_table,banquet_table,banquet_table"),
-            RoomUse.GreatHall=>("hearth,cassone,weapon_rack,statue,cassone,bench,candelabrum,weapon_rack,statue,bench","table_long,table_long,statue,statue"),
+            RoomUse.GreatHall=>("hearth,settle,cassone,weapon_rack,statue,cassone,bench,candelabrum,weapon_rack,statue,bench","table_long,table_long,statue,statue"),
             RoomUse.Study=>("bookcase,desk,bookcase,chest,lectern,bookcase,cassone,candelabrum","desk,desk"),
             RoomUse.AudienceHall=>("throne,bench,bench,statue,cassone,bench,bench,statue,candelabrum,candelabrum","statue,statue,table"),
-            RoomUse.MusicRoom=>("bench,lute_stand,bench,cassone,lute_stand,bench,candelabrum","harpsichord,harpsichord,chair,chair"),
+            RoomUse.MusicRoom=>("settle,lute_stand,bench,cassone,lute_stand,bench,candelabrum","harpsichord,harpsichord,chair,chair"),
             RoomUse.Library=>("bookcase,bookcase,bookcase,lectern,bookcase,bookcase,lectern,bookcase,bookcase,cassone","desk,desk,lectern"),
             RoomUse.EmbroideryRoom=>("loom,cloth_rack,bench,loom,cloth_rack,chest,shelves","cutting_table,chair,chair"),
             RoomUse.Bedroom=>("bed,wardrobe,cassone,chest,washstand,bench,prie_dieu,mirror","table,chair"),
@@ -53,11 +53,11 @@ namespace Maskyr.Rules
             RoomUse.DressingRoom=>("wardrobe,mirror,washstand,wardrobe,cassone,cloth_rack,wardrobe","chair,cassone"),
             RoomUse.ReadingRoom=>("bookcase,desk,bookcase,lectern,bench,bookcase,candelabrum","table,chair"),
             RoomUse.PrivateRoom=>("bed,desk,cassone,prie_dieu,wardrobe,chest,candelabrum","chair"),
-            RoomUse.Parlour=>("hearth,bench,cassone,bench,serving_shelf,bench,candelabrum","table,table"),
+            RoomUse.Parlour=>("hearth,settle,cassone,bench,serving_shelf,bench,candelabrum","table,table"),
             RoomUse.WineRoom=>("tavern_barrel,tavern_barrel,tavern_barrel,shelves,tavern_barrel,tavern_barrel,shelves,barrel","barrel,barrel,table"),
-            RoomUse.LivingRoom=>("hearth,cassone,bench,shelves,cassone,bench,serving_shelf,candelabrum","table,chair,chair"),
+            RoomUse.LivingRoom=>("hearth,settle,cassone,shelves,cassone,bench,serving_shelf,candelabrum","table,chair,chair"),
             RoomUse.DiningRoom=>("serving_shelf,cassone,shelves,hearth,bench,candelabrum","table_long,table_long,table_long,table_long"),
-            RoomUse.CommonRoom=>("hearth,loom,bench,cassone,shelves,bench,barrel","table,table"),
+            RoomUse.CommonRoom=>("hearth,settle,loom,cassone,shelves,bench,barrel","table,table"),
             RoomUse.Washhouse=>("washtub,washtub,drying_rack,barrel,washtub,drying_rack,barrel,shelves","washtub,washtub"),
             RoomUse.Storeroom=>("shelves,crate,barrel,sacks,shelves,crate,barrel,sacks,shelves,crate","crate,crate,sacks"),
             RoomUse.Attic=>("chest,crate,sacks,drying_rack,chest,crate,barrel,shelves","crate,sacks"),
@@ -82,7 +82,7 @@ namespace Maskyr.Rules
             RoomUse.Apothecary=>("apothecary_cabinet,apothecary_cabinet,herb_rack,apothecary_cabinet,herb_rack,apothecary_cabinet,shelves","counter,preparation_table"),
             RoomUse.Goldsmith=>("desk,chest,shelves,kiln,desk,chest,shelves","counter,desk"),
             RoomUse.Barber=>("washstand,shelves,bench,washstand,mirror,bench,cassone","chair,chair,chair"),
-            RoomUse.GuildHall=>("cassone,weapon_rack,statue,cassone,bench,candelabrum,bench,lectern","table_long,table_long,table_long,table_long"),
+            RoomUse.GuildHall=>("settle,weapon_rack,statue,cassone,bench,candelabrum,bench,lectern","table_long,table_long,table_long,table_long"),
             RoomUse.Laboratory=>("apothecary_cabinet,desk,kiln,herb_rack,apothecary_cabinet,shelves,barrel","preparation_table,preparation_table"),
             RoomUse.Bookshop=>("bookcase,bookcase,bookcase,lectern,bookcase,bookcase,bookcase,bookcase","counter,desk"),
             RoomUse.Cobbler=>("shelves,desk,shelves,bench,chest,desk,barrel","counter,table"),
@@ -106,6 +106,7 @@ namespace Maskyr.Rules
             "kiln" or "tavern_barrel" or "barrel" or "chest" or "cassone" or "hearth" or "sacks" or "hay" or "bed" or "cot" or
                 "prie_dieu" or "shrine"=>VerticalActivity.Kneel,
             "table" or "table_long" or "communal_table" or "banquet_table" or "fountain" or "well"=>VerticalActivity.Drink,
+            "bench" or "settle" or "throne"=>VerticalActivity.Sit,
             _=>null
         };
 
@@ -135,6 +136,14 @@ namespace Maskyr.Rules
         {
             foreach(var box in boxes)
                 if(SpatialBlockoutWorld.Segment(p,p,box,Berth,SpatialBlockoutWorld.Height))return false;
+            return true;
+        }
+
+        // Room for a body with nothing to spare.
+        private bool Fits(SpatialPoint p)
+        {
+            foreach(var box in boxes)
+                if(SpatialBlockoutWorld.Segment(p,p,box,SpatialBlockoutWorld.Radius+.01f,SpatialBlockoutWorld.Height))return false;
             return true;
         }
 
@@ -564,18 +573,22 @@ namespace Maskyr.Rules
                 if(use==null)continue;
                 bool free=f.FaceX==0&&f.FaceZ==0;
                 var sides=free?new[]{(0f,1f),(0f,-1f),(1f,0f),(-1f,0f)}:new[]{(f.FaceX,f.FaceZ)};
+                bool seat=use==VerticalActivity.Sit;
                 foreach(var (nx,nz) in sides)
                 {
-                    float reach=(nx!=0?f.SizeX:f.SizeZ)/2+Reach;
+                    // A seat is taken from just in front of it; the client draws the hips back on it.
+                    float reach=(nx!=0?f.SizeX:f.SizeZ)/2+(seat?SpatialBlockoutWorld.Radius+.03f:Reach);
                     float along=nx!=0?f.SizeZ:f.SizeX;
                     // Wide things take several people side by side.
-                    var places=along>=5?new[]{-2.2f,0f,2.2f}:along>=2.4f?new[]{-.6f,.6f}:new[]{0f};
+                    var places=seat?f.Kind=="throne"?new[]{0f}:along>=2.4f?new[]{-.84f,0f,.84f}:along>=1.4f?new[]{-.42f,.42f}:new[]{0f}:
+                        along>=5?new[]{-2.2f,0f,2.2f}:along>=2.4f?new[]{-.6f,.6f}:new[]{0f};
                     foreach(float offset in places)
                     {
                         var stand=new SpatialPoint(f.X+nx*reach+(nz!=0?offset:0),f.Z+nz*reach+(nx!=0?offset:0),f.Height);
                         var region=surfaces.First(s=>s.Id==f.Surface);
-                        if(!region.Contains(stand)||!Stands(stand))continue;
-                        plan.Spots.Add(new VerticalActivitySpot(f.Surface,stand,0-nx,0-nz,use.Value));
+                        if(!region.Contains(stand)||!(seat?Fits(stand):Stands(stand)))continue;
+                        // One sits looking away from the seat, and works looking at the piece.
+                        plan.Spots.Add(new VerticalActivitySpot(f.Surface,stand,seat?nx:0-nx,seat?nz:0-nz,use.Value));
                     }
                 }
             }

@@ -11,6 +11,7 @@ The map matches are played on ([ADR 0150](../adr/0150-piazza-del-pavone-and-city
 | Townsfolk, their rounds and where city events can be held | `VerticalPiazzaPeople.cs` |
 | Which events a match holds, when, and with how many | `VerticalCityProgram.cs` |
 | What is said at them, in English and Italian | `src/unreal/Source/Maskyr/Public/MaskyrCityLines.h` |
+| What people sitting together talk about | `src/unreal/Source/Maskyr/Public/MaskyrTalk.h` |
 | Your music, voices and effects | [`audio/`](../audio/README.md) |
 | Art plan and editor script | `scripts/pavone-dressing.py`, `src/unreal/Editor/dress_piazza.py` |
 
@@ -32,6 +33,21 @@ Each draws its place, its crowd (from 4 to 24 people, not always the same
 neighbours) and the order of its six lines, one every seven seconds. To add one:
 a place and formation in `Scenes()`, its name in `VerticalCityProgram.Kinds`,
 its words in `MaskyrCityLines.h`, then `python3 scripts/city-voices.py`.
+
+## Sitting and talking
+
+Settles, benches and the throne can be sat on. Stand by a free place and press
+X; X again, or moving, gets up. One or two townsfolk sit in the rooms that have
+a settle and leave a place free ([ADR 0153](../adr/0153-seats-and-talk-without-the-server.md)).
+
+Two or more together trade six lines on one of twelve subjects of 1508, pause,
+and move on. Sit beside them, or stand before them facing the seat, and you can
+press 1 to ask something, 2 to have your say and 3 to change the subject. The
+words are written in `MaskyrTalk.h`; after editing them run
+`python3 scripts/city-voices.py`.
+
+Whoever dies comes back in a street, room or roof chosen at random, at least
+15 m from the other players.
 
 ## Checking it
 

@@ -5,7 +5,7 @@ using System.Linq;
 #nullable enable
 namespace Maskyr.Rules
 {
-    public enum VerticalActivity {Work,Browse,Kneel,Drink}
+    public enum VerticalActivity {Work,Browse,Kneel,Drink,Sit}
 
     // Where a body can stand to use a piece of furniture. It is public layout data: the client
     // animates anyone who stands there, so it says nothing about who controls a body.

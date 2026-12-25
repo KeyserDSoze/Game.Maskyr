@@ -34,5 +34,8 @@ int main()
     // A kneeling worker stays down instead of bobbing up and down.
     for(double T=1.;T<30;T+=.1)assert(Phase(Kind::Kneel,T)>=.19f&&Phase(Kind::Kneel,T)<=.71f);
     assert(Phase(Kind::None,5)==0.f&&Phase(Kind::Work,-1)==0.f);
+    // Only a body set exactly on a seat, looking out from it, sits.
+    assert(AtSeat(.05,0,0,0,1,0,1,0));
+    assert(!AtSeat(.3,0,0,0,1,0,1,0)&&!AtSeat(0,0,0,.5,.87,0,1,0)&&!AtSeat(0,0,.5,0,1,0,1,0)&&!AtSeat(0,0,0,0,1,0,1,1.));
     return 0;
 }

@@ -89,6 +89,8 @@ jobs:
           "${RUNNER_TEMP}/maskyr-daylight"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-city-lines.cpp -o "${RUNNER_TEMP}/maskyr-city-lines"
           "${RUNNER_TEMP}/maskyr-city-lines"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-talk.cpp -o "${RUNNER_TEMP}/maskyr-talk"
+          "${RUNNER_TEMP}/maskyr-talk"
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py
           python3 scripts/test-native-session-flow-contract.py

@@ -13,6 +13,8 @@ music of an event, effects); stereo suits `music/square.wav` and `music/dusk.wav
 | `music/<event>.wav` | while that event is on, from where it happens (`dusk`: everywhere) | yes |
 | `voices/it/<event>_<0-5>.wav` | the spoken line, within 22 m of the event | no |
 | `voices/en/<event>_<0-5>.wav` | the same in English | no |
+| `voices/it/chat_<subject>_<0-7>.wav` | what people sitting together say: 0-5 their talk, 6 the answer to your question, 7 the reply to your remark | no |
+| `voices/en/chat_<subject>_<0-7>.wav` | the same in English | no |
 | `sfx/<Name>.wav` | replaces the synthetic `Step0`-`Step2`, `Water`, `Wind`, `Market`, `Talk0`-`Talk2`, `CueThreat`, `CueGain`, `CueLoss` or `CueSwing` | as the original |
 
 Events: `crier` `preacher` `charlatan` `auction` `edict` `musicians` `jugglers`
@@ -25,7 +27,7 @@ A wrong name or format stops the build and says which file.
 
 `voice-script.csv` lists every line with its speaker and file name. Keep each file
 under six seconds. After changing the lines in
-`src/unreal/Source/Maskyr/Public/MaskyrCityLines.h`, run
+`src/unreal/Source/Maskyr/Public/MaskyrCityLines.h` or `MaskyrTalk.h`, run
 `python3 scripts/city-voices.py`.
 
 ## Music

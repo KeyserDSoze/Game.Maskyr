@@ -3,7 +3,7 @@
 #include "MaskyrBodyMotion.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -149,7 +149,8 @@ public:
     static bool Loops(EMaskyrSkeletalClip Clip)
     {
         using C=EMaskyrSkeletalClip;
-        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun||Clip==C::TalkIdle||Clip==C::TalkWalk;
+        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun||Clip==C::TalkIdle||Clip==C::TalkWalk||
+            Clip==C::Sit||Clip==C::SitTalk;
     }
     static bool PreservePhase(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
     {
@@ -180,6 +181,10 @@ public:
         if(To==C::Down)return .15f;
         if(To==C::Roll)return .1f;
         if(From==C::Roll)return .18f;
+        // Sitting down and getting up take their time; starting to talk on the seat less.
+        const auto Seated=[](C Each){return Each==C::Sit||Each==C::SitTalk;};
+        if(Seated(From)!=Seated(To))return .45f;
+        if(Seated(From))return .35f;
         // Getting down to the floor and up again takes longer than changing gait.
         if(From==C::Kneel||To==C::Kneel)return .45f;
         if(From==C::JumpStart&&To==C::Jump)return .22f;

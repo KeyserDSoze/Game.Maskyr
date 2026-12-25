@@ -85,6 +85,12 @@ public:
     bool HasDropStrikeHint() const{return bDropStrikeHint;}
     // 0 none, 1 an object is within reach, 2 the player is carrying one.
     int32 LooseHint() const{return bCarryingLoose?2:bLooseNearby?1:0;}
+    // A seat: 0 none within reach, 1 a free one, 2 sitting.
+    int32 SeatHint() const{return SeatState;}
+    // What is being said within earshot, whether it is the player saying it, and whether they may answer.
+    const FString& ChatLine() const{return Chat.Line;}
+    bool IsChatMine() const{return Chat.bMine;}
+    bool HasChatChoices() const{return Chat.bChoices;}
     bool IsMainMenu() const{return bInMenu&&OverviewPose<0;}
     bool IsOverview() const{return OverviewPose>=0;}
     bool HasMainMenu() const{return bMenuMode;}
@@ -136,6 +142,10 @@ private:
         // Furniture this body stands at, and since when.
         MaskyrActivity::Kind Activity=MaskyrActivity::Kind::None;
         double ActivitySince=0;
+        // The seat this body is on, whether it is their turn to talk, and how far the hips are back on it.
+        int32 Seat=-1;
+        bool bTalking=false;
+        float SeatBlend=0;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -281,6 +291,22 @@ private:
     TArray<FVector2D> KeeperPosts;
     struct FActivitySpot{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;MaskyrActivity::Kind Use=MaskyrActivity::Kind::None;};
     TArray<FActivitySpot> ActivitySpots;
+    // The places to sit among them (metres); seats side by side are one piece and share their talk.
+    struct FSeat{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;int32 Piece=0;uint32 Words=0;};
+    TArray<FSeat> Seats;
+    int32 SeatState=0;
+    struct FChat
+    {
+        // The piece whose talk the player has joined, the subjects they moved on, and what they said.
+        int32 Piece=-1,Changes=0,Choice=0,Subject=0;
+        double ChosenAt=0;
+        FString Line;
+        bool bMine=false,bChoices=false;
+    };
+    FChat Chat;
+    void BuildSeats();
+    int32 SeatOf(const FMaskyrVerticalBody& Body) const;
+    void UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening);
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     int32 EdgeHintState=0;
     bool bDropStrikeHint=false;

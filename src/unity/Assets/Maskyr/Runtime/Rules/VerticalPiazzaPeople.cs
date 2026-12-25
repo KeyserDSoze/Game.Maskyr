@@ -121,7 +121,9 @@ namespace Maskyr.Rules
                     for(int i=0;i<counts[level];i++,resident++)
                     {
                         var room=here[i%here.Length];
-                        var spots=SpotsIn(room);
+                        var seats=SeatsIn(room);
+                        // Seats go to the household; keepers and walkers use everything else.
+                        var spots=SpotsIn(room).Where(s=>s.Kind!=VerticalActivity.Sit).ToList();
                         if(i<here.Length&&Tended(room.Use))
                         {
                             var post=spots.Where(s=>Apart(s.Stand)).Select(s=>(VerticalActivitySpot?)s).FirstOrDefault();
@@ -131,20 +133,32 @@ namespace Maskyr.Rules
                             Keeper(at,room.Surface,post==null?0:-post.Value.FaceX,post==null?-1:-post.Value.FaceZ);
                             continue;
                         }
+                        // One or two sit, always leaving a place beside them for whoever comes.
+                        // Side by side on one piece is closer than two people otherwise stand.
+                        var free=seats.Where(s=>taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)).Take(1).ToList();
+                        if(free.Count>0&&seats.Count(s=>taken.Any(q=>q.Distance(s.Stand)<.05f))<Math.Min(2,seats.Count-1))
+                        {
+                            var seat=free[0];taken.Add(seat.Stand);
+                            int sitter=Add(seat.Stand,room.Surface);
+                            scene.Add(new VerticalSceneMember(sitter,room.Surface,seat.FaceX,seat.FaceZ));
+                            if((id=='A'||id=='B')&&level==1&&lords<3)
+                            {looks.Add(new VerticalRoleLook(sitter,VerticalAvatarCatalog.LordLook));lords++;}
+                            continue;
+                        }
                         var stops=new List<SpatialPoint>();
                         for(int k=0;k<Math.Min(3,spots.Count);k++)stops.Add(spots[(resident*2+k*3)%spots.Count].Stand);
                         // Through the door into the next room.
                         var next=Neighbour(rooms,room,resident);
                         if(next is PiazzaRoom other)
                         {
-                            var there=SpotsIn(other);
+                            var there=SpotsIn(other).Where(s=>s.Kind!=VerticalActivity.Sit).ToList();
                             if(there.Count>0)stops.Add(there[resident%there.Count].Stand);
                         }
                         // Servants also run errands up and down the stairs.
                         if(resident%4==1)
                         {
-                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&SpotsIn(r).Count>0).ToArray();
-                            if(away.Length>0)stops.Add(SpotsIn(away[resident%away.Length])[0].Stand);
+                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&SpotsIn(r).Any(s=>s.Kind!=VerticalActivity.Sit)).ToArray();
+                            if(away.Length>0)stops.Add(SpotsIn(away[resident%away.Length]).First(s=>s.Kind!=VerticalActivity.Sit).Stand);
                         }
                         var ground=Walkable(room);
                         for(int k=0;stops.Count<2&&k<ground.Count;k++)stops.Add(ground[(resident+k)%ground.Count]);
@@ -155,6 +169,8 @@ namespace Maskyr.Rules
                 }
             }
         }
+        // Places to sit in a room, those of one piece together.
+        private List<VerticalActivitySpot> SeatsIn(PiazzaRoom room)=>SpotsIn(room).Where(s=>s.Kind==VerticalActivity.Sit).ToList();
         private List<SpatialPoint> Walkable(PiazzaRoom room)=>plan.Walkable.Where(w=>w.Surface==room.Surface&&
             Math.Abs(w.Point.Height-room.Height)<.05f&&w.Point.X>room.MinX&&w.Point.X<room.MaxX&&
             w.Point.Z>room.MinZ&&w.Point.Z<room.MaxZ).Select(w=>w.Point).ToList();
@@ -302,7 +318,7 @@ namespace Maskyr.Rules
             {
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id),floors=PiazzaAtlas.Buildings[building].Floors.Length;
                 int top=PiazzaBuilder.Surface(building,floors-1),roof=PiazzaBuilder.Surface(building,floors);
-                var hung=plan.Spots.Where(s=>s.Surface==roof).Select(s=>s.Stand).ToArray();
+                var hung=plan.Spots.Where(s=>s.Surface==roof&&s.Kind!=VerticalActivity.Sit).Select(s=>s.Stand).ToArray();
                 if(hung.Length<2)continue;
                 foreach(int servant in walkers.Where(o=>levels[o]==top).Take(3))
                 {
@@ -318,7 +334,7 @@ namespace Maskyr.Rules
         private void Streets()
         {
             float fx=PiazzaAtlas.FountainX-PiazzaAtlas.Width/2,fz=PiazzaAtlas.Depth/2-PiazzaAtlas.FountainY;
-            var drinking=plan.Spots.Where(s=>s.Surface==1&&Math.Abs(s.Stand.X-fx)<4&&Math.Abs(s.Stand.Z-fz)<4).Select(s=>s.Stand).ToArray();
+            var drinking=plan.Spots.Where(s=>s.Surface==1&&s.Kind!=VerticalActivity.Sit&&Math.Abs(s.Stand.X-fx)<4&&Math.Abs(s.Stand.Z-fz)<4).Select(s=>s.Stand).ToArray();
             var counters=new List<SpatialPoint>();
             // Six stallholders.
             for(int i=0;i<PiazzaAtlas.Stalls.Length;i++)

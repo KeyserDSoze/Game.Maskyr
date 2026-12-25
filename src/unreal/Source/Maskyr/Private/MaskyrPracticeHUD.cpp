@@ -413,6 +413,16 @@ void AMaskyrPracticeHUD::DrawHUD()
                 Center(Said,H*.25f,.95f,Gold);
             }
         }
+        // What those sitting together say, and what the player may say to them.
+        if(const FString& Said=View->ChatLine();!Said.IsEmpty()&&F->State==TEXT("running"))
+        {
+            float TW=0,TH=0;GetTextSize(Said,TW,TH,nullptr,.95f*U);
+            DrawRect(Ink,(W-TW)*.5f-10*U,H*.66f-4*U,TW+20*U,TH+8*U);
+            Center(Said,H*.66f,.95f,View->IsChatMine()?Ivory:Gold);
+        }
+        if(View->HasChatChoices()&&F->State==TEXT("running"))
+            Center(Local(TEXT("1  Ask    2  Have your say    3  Another subject"),TEXT("1  Chiedi    2  Di' la tua    3  Cambia discorso")),
+                H*.715f,.85f,Muted);
         if(const float Fresh=View->TargetNoticeCue().Opacity(FPlatformTime::Seconds());
            Fresh>0&&F->TargetAppearance>=0&&F->State==TEXT("running"))
             Center(FString::Printf(TEXT("%s: %s"),*Local(TEXT("New target"),TEXT("Nuovo bersaglio")),*LookName(F->TargetAppearance)),
@@ -490,7 +500,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             return;
         }
         FString Hint;FLinearColor HintColor=Gold;using HintKind=EMaskyrContextHint;
-        switch(FMaskyrPresentation::Hint(*F,View->HasSocialCandidate(),View->NearbyTraversal()>0,View->HasStrikeHint()))
+        const HintKind Kind=FMaskyrPresentation::Hint(*F,View->HasSocialCandidate(),View->NearbyTraversal()>0,View->HasStrikeHint());
+        switch(Kind)
         {
             case HintKind::Respawn:Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citta..."));break;
             case HintKind::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
@@ -528,6 +539,9 @@ void AMaskyrPracticeHUD::DrawHUD()
         if(StairHint==2)Hint=Local(TEXT("Hey, watch where you're going!"),TEXT("Ehi, fai attenzione!"));
         if(Hint.IsEmpty()&&View->LooseHint()==1)Hint=Local(TEXT("X   Pick up"),TEXT("X   Raccogli"));
         else if(Hint.IsEmpty()&&View->LooseHint()==2)Hint=Local(TEXT("X   Drop   |   E   Throw"),TEXT("X   Posa   |   E   Lancia"));
+        // A seat matters more than company within earshot, never more than a fight or a way through.
+        if(View->SeatHint()&&F->IncomingUntil<=F->Tick&&(Hint.IsEmpty()||Kind==HintKind::Social||Kind==HintKind::Leave))
+            Hint=View->SeatHint()==2?Local(TEXT("X   Get up"),TEXT("X   Alzati")):Local(TEXT("X   Sit down"),TEXT("X   Siediti"));
         if(!Hint.IsEmpty())
         {
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;

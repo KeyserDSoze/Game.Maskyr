@@ -77,6 +77,10 @@ namespace Maskyr.Rules
             public int SocialWaypoint,SocialPlannedAt;
             public bool SocialMotion;
             public bool Keeper,Scene,Staff;
+            // The seat a person has taken, and the step they get up with.
+            public VerticalActivitySpot? Seat;
+            public SpatialPoint? Rise;
+            public int SeatBlocked;
             public VerticalTrade Trade;
             public int GroupedSince=-1;
             public float SpawnFx,SpawnFz=1;
@@ -336,6 +340,9 @@ namespace Maskyr.Rules
                     body.SpawnFx=body.FacingX=scene.FacingX;
                     body.SpawnFz=body.FacingZ=scene.FacingZ;
                 }
+                // Nobody is shoved off a seat.
+                if(body.Slot==0&&district.Activities.Any(a=>a.Kind==VerticalActivity.Sit&&a.Stand.Distance(spawn.Position)<.05f))
+                    body.Immovable=true;
                 if(body.Slot==0&&movingCrowd)
                 {
                     foreach(var keeper in district.Roster.Keepers)
@@ -616,6 +623,7 @@ namespace Maskyr.Rules
         private void Hide(Body b)
         {
             social.Remove(b.Id,Tick);
+            if(b.Slot>0)LeaveSeat(b);
             world.SetVisible(b.Id,false);b.Visible=false;b.Speed=0;combat.RemoveBody(b.Id);
             if(b.Slot>0)inputs[b.Slot].Clear();
             else b.CivilianRespawn=Tick+90;
@@ -763,7 +771,12 @@ namespace Maskyr.Rules
                         bool carrying=movables?.Carrying(b.Id)==true;
                         b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick||b.SqueezeUntil>Tick?.7f:1f);
                         input.Hold();
-                        if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        if(b.Seat!=null||b.Rise!=null)
+                        {
+                            if(StepSeat(b,input,carrying)){}
+                            else b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
+                        else if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
                         else if(input.Action==VerticalAction.Traverse)
                         {
                             // A heavy load never goes up a wall.
@@ -771,10 +784,11 @@ namespace Maskyr.Rules
                         }
                         else if(input.Action==VerticalAction.Interact)
                         {
+                            // Whatever else is within reach answers first; a seat comes last.
                             if(!(!carrying&&TryPulley(b))&&
                                !windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
-                               !TryPalaceInvite(b)&&movables!=null&&!(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
-                                movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick))){}
+                               !TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                                movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick)))&&!carrying)TrySit(b);
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
@@ -826,6 +840,8 @@ namespace Maskyr.Rules
                     else if(social.Contains(b.Id))TurnSocial(b,dx,dz);
                     else {b.FacingX=dx/length;b.FacingZ=dz/length;}
                 }
+                if(b.Seat is {} taken&&b.Motion.Position.Distance(taken.Stand)<=.02f)
+                {b.FacingX=taken.FaceX;b.FacingZ=taken.FaceZ;b.Immovable=true;}
                 // On an edge the body faces the wall; dropping on someone, it faces them.
                 if(b.Motion.State==TraversalState.Hanging)(b.FacingX,b.FacingZ)=b.Motion.EdgeFacing;
                 if(b.PlungeVictim!=0)
@@ -846,6 +862,7 @@ namespace Maskyr.Rules
                 var b=players[slot];var input=inputs[slot];
                 if(input.Action==VerticalAction.Strike&&Tick-input.ActionReceived<=8)
                 {
+                    LeaveSeat(b);
                     // A carried object is thrown instead of a blow; otherwise the swing also hits loose objects within reach.
                     if(movables!=null&&movables.Carrying(b.Id))movables.Throw(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick);
                     else
@@ -859,6 +876,43 @@ namespace Maskyr.Rules
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
             UpdateRadar();
         }
+        // A free seat within reach is taken by walking the last step to it.
+        private bool TrySit(Body b)
+        {
+            var from=b.Motion.Position;
+            foreach(var seat in district.Activities.Where(a=>a.Kind==VerticalActivity.Sit&&Math.Abs(a.Stand.Height-from.Height)<.2f&&
+                        a.Stand.Distance(from)<=SeatReach).OrderBy(a=>a.Stand.Distance(from)))
+            {
+                if(bodies.Values.Any(o=>o!=b&&Live(o)&&o.Motion.Position.Distance(seat.Stand)<.8f)||
+                   !district.ClearForBody(from,seat.Stand))continue;
+                b.Seat=seat;b.Rise=null;b.SeatBlocked=0;return true;
+            }
+            return false;
+        }
+        private const float SeatReach=1.4f,RiseStep=.45f;
+        // Returns false once the seat is left, so the rest of the command moves the body.
+        private bool StepSeat(Body b,Input input,bool carrying)
+        {
+            bool moving=input.X*input.X+input.Z*input.Z>.04f;
+            if(moving||carrying||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Release)
+            {LeaveSeat(b);return false;}
+            if(b.Seat is {} seat&&input.Action==VerticalAction.Interact)
+            {
+                // Getting up is a step forward, off the seat.
+                LeaveSeat(b);
+                b.Rise=new SpatialPoint(seat.Stand.X+seat.FaceX*RiseStep,seat.Stand.Z+seat.FaceZ*RiseStep,seat.Stand.Height);
+            }
+            input.Action=VerticalAction.None;
+            if((b.Seat?.Stand??b.Rise) is not {} goal)return false;
+            float dx=goal.X-b.Motion.Position.X,dz=goal.Z-b.Motion.Position.Z;
+            float length=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(length<=.01f){b.Rise=null;return true;}
+            float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
+            if(b.Motion.TryWalk(dx*scale,dz*scale,false))b.SeatBlocked=0;
+            else if(++b.SeatBlocked>=30)LeaveSeat(b);
+            return true;
+        }
+        private static void LeaveSeat(Body b){b.Seat=null;b.Rise=null;b.SeatBlocked=0;b.Immovable=false;}
         private readonly Dictionary<int,int> pulleyReady=new();
         private bool TryPulley(Body b)
         {

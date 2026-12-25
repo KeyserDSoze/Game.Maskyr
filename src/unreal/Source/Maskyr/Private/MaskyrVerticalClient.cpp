@@ -214,12 +214,14 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                (*Face)[0]->Type!=EJson::Number||(*Face)[1]->Type!=EJson::Number)return false;
             const FVector2D Toward((*Face)[0]->AsNumber(),(*Face)[1]->AsNumber());
             const auto Kind=Use==TEXT("work")?MaskyrActivity::Kind::Work:Use==TEXT("browse")?MaskyrActivity::Kind::Browse:
-                Use==TEXT("kneel")?MaskyrActivity::Kind::Kneel:Use==TEXT("drink")?MaskyrActivity::Kind::Drink:MaskyrActivity::Kind::None;
+                Use==TEXT("kneel")?MaskyrActivity::Kind::Kneel:Use==TEXT("drink")?MaskyrActivity::Kind::Drink:
+                Use==TEXT("sit")?MaskyrActivity::Kind::Sit:MaskyrActivity::Kind::None;
             if(Kind==MaskyrActivity::Kind::None||Toward.ContainsNaN()||!FMath::IsFinite(X)||!FMath::IsFinite(Y)||
                !FMath::IsFinite(Z)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ||Z< -2||Z>MaxHeight)return false;
             ActivitySpots.Add({FVector(X,Y,Z),Toward,Kind});
         }
     }
+    BuildSeats();
     Report.Part=TEXT("links");
     TSet<int32> Ids;
     for(const auto& Item:*Links)
@@ -536,10 +538,13 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             auto Use=MaskyrActivity::Kind::None;
             if(Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B))
                 for(const auto& Spot:ActivitySpots)
-                    if(MaskyrActivity::AtSpot(B.Position.X-Spot.Stand.X,B.Position.Y-Spot.Stand.Y,B.Position.Z-Spot.Stand.Z,
+                    if(Spot.Use!=MaskyrActivity::Kind::Sit&&
+                        MaskyrActivity::AtSpot(B.Position.X-Spot.Stand.X,B.Position.Y-Spot.Stand.Y,B.Position.Z-Spot.Stand.Z,
                         B.Facing.X,B.Facing.Y,Spot.Face.X,Spot.Face.Y,B.Speed)){Use=Spot.Use;break;}
+            V.Seat=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)?SeatOf(B):-1;
+            if(V.Seat>=0)Use=MaskyrActivity::Kind::Sit;
             if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
-            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             else if(Previous&&Previous->Motion==TEXT("airborne")&&Previous->bWindup&&B.bWindup&&B.Motion==TEXT("grounded"))
                 V.Strike.Land(Frame.Tick);
@@ -666,6 +671,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
     NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
+    UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
     if(Focused)
     {
         Controls.Adjust(int32(PC->IsInputKeyDown(EKeys::Right))-int32(PC->IsInputKeyDown(EKeys::Left)),
@@ -794,7 +800,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0))||
+                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0||SeatState>0))||
                         (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
                     {VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(Own->Motion==TEXT("traversing")&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
@@ -985,9 +991,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 for(const auto& Candidate:VerticalLatest->Bodies)
                     if(AudienceSpeakers.Contains(Candidate.Id)&&FMaskyrAudiencePresentation::Listens(B,Candidate))
                     {Listening=true;break;}
-            // A moment to settle before the hands start on the furniture.
+            // A moment to settle before the hands start on the furniture; a seat is taken at once.
             const double Held=Now-V->ActivitySince-.25;
-            const bool Busy=Running&&V->Activity!=MaskyrActivity::Kind::None&&Held>0.&&!Speaker;
+            const bool Seated=Running&&V->Activity==MaskyrActivity::Kind::Sit;
+            const bool Busy=Seated||(Running&&V->Activity!=MaskyrActivity::Kind::None&&Held>0.&&!Speaker);
             const bool Social=Running&&!Busy&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
             const float SocialAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(4.,Dt));
             V->SocialBlend=FMath::Lerp(V->SocialBlend,Social?1.f:0.f,SocialAlpha);
@@ -1086,10 +1093,17 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 float Wanted=0.f;
                 double Nearest=5.5;
                 const FVector Forward=V->Rotation.RotateVector(FVector(0,1,0));
-                if(Social)
+                if(Social||Seated)
                     for(const auto& Other:VerticalLatest->Bodies)
                     {
-                        if(!FMaskyrSocialPresentation::Pair(B,Other)&&
+                        if(Seated)
+                        {
+                            // Those listening turn to whoever speaks on their seat, the speaker to a neighbour.
+                            const auto* Next=Visuals.Find(Other.Id);
+                            if(Other.Id==B.Id||!Next||!Seats.IsValidIndex(V->Seat)||!Seats.IsValidIndex(Next->Seat)||
+                               Seats[Next->Seat].Piece!=Seats[V->Seat].Piece||!(Next->bTalking||V->bTalking))continue;
+                        }
+                        else if(!FMaskyrSocialPresentation::Pair(B,Other)&&
                            !(Listening&&FMaskyrAudiencePresentation::Listens(B,Other)))continue;
                         const FVector Delta=Other.Position-B.Position;
                         const double Distance=FVector2D(Delta.X,Delta.Y).Size();
@@ -1227,6 +1241,9 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const float LimbAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(16.,Dt));
             V->WallShift=FMath::Lerp(V->WallShift,Shift,static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt)));
             Lunged+=V->WallShift;
+            // The hips go back onto the seat: the server keeps a seated body just in front of it.
+            V->SeatBlend=FMath::Lerp(V->SeatBlend,Seated?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(8.,Dt)));
+            Lunged-=BodyRotation.RotateVector(FVector(0,35,0))*V->SeatBlend;
             // Targets are remembered relative to the body, so releasing a grip fades out.
             FMaskyrLimbTargets Limbs;
             for(int32 I=0;I<4;++I)
@@ -1241,7 +1258,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Feet=(Lunged-FVector(0,0,100))*.01;
             // Both residents and visitors reach for the visible handle while
             // passing through an entrance. Wall contacts retain priority.
-            if(bGrounded&&!bFacingWall&&!bOnSill&&!Social&&Strike<0.f)
+            if(bGrounded&&!bFacingWall&&!bOnSill&&!Social&&!Seated&&Strike<0.f)
             {
                 const FVector Shoulder=Feet*100.+FVector(0,0,135);
                 const FVector Forward=BodyRotation.RotateVector(FVector(0,1,0));
@@ -1272,7 +1289,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Seated?V->bTalking:Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
                     Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,MantlePhase)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));

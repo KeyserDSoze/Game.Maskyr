@@ -34,6 +34,8 @@ public:
     void PlaySwings(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests);
     // The square's music, then the music and the spoken line of what is happening. Silent without files.
     void PlayCity(const FString& Kind,int32 Since,int32 Line,int32 Now,const FVector& Listener,const FVector& At,bool bItalian);
+    // The voice of a line said by those sitting together, once as it appears; empty when nobody speaks.
+    void PlayChat(const FString& Asset,const FVector& At);
     void Stop();
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -44,9 +46,9 @@ private:
     // Wider than footsteps: an event is heard from across its part of the square.
     UPROPERTY() TObjectPtr<USoundAttenuation> Stage;
     TArray<TWeakObjectPtr<UAudioComponent>> Voices,Beds,TalkVoices,CueVoices,SwingVoices;
-    TWeakObjectPtr<UAudioComponent> SquareMusic,EventMusic,SaidVoice;
+    TWeakObjectPtr<UAudioComponent> SquareMusic,EventMusic,SaidVoice,ChatVoice;
     UPROPERTY() TMap<FString,TObjectPtr<USoundBase>> Library;
-    FString EventKind;
+    FString EventKind,ChatSaid;
     int32 SaidSince=-1,SaidWindow=-1;
     USoundBase* Sound(const FString& Name);
     int32 Sequence=0;

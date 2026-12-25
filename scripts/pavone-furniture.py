@@ -57,6 +57,24 @@ def bench(f,w,d,h,style,seed):
     if style["noble"] and chance(seed)%2==0:f.box(0,0,h+.025,w*.8,d*.8,.05,style["accent"])
 
 
+def settle(f,w,d,h,style,seed):
+    # A chest-bench with a back, arms and cushions: the sofa of its day. The front is at +d/2.
+    seat=.45
+    cloth=style["accent"] if style["noble"] else pick(("Wool","Indigo","Moss","Crimson"),seed)
+    f.box(0,0,(seat-.06)/2,w-.08,d*.9,seat-.06,"Walnut")
+    f.box(0,0,seat-.04,w,d,.06,"Oak")
+    f.box(0,-d/2+.05,(h+seat)/2,w,.1,h-seat,"Walnut")
+    f.box(0,-d/2+.07,h-.03,w,.14,.06,"Oak")
+    for u in (-w/2+.05,w/2-.05):
+        f.box(u,0,seat+.1,.1,d,.22,"Walnut")
+        f.ball(u,d/2-.07,seat+.24,.1,.13,.11,"Oak")
+    for k in range(3):
+        u=-w/2+w*(k+.5)/3
+        f.box(u,d*.455,seat*.45,w/3-.16,.012,seat*.55,"Gold" if style["noble"] else "PaleWood",False)
+        f.box(u,.05,seat+.015,w/3-.1,d*.72,.06,cloth)
+        f.box(u,-d/2+.11,(h+seat)/2,w/3-.14,.03,h-seat-.2,cloth,False)
+
+
 def barrel(f,w,d,h,style,seed):
     g=min(w,d)
     f.cyl(0,0,h*.47,g*.86,h*.94,"Oak")
@@ -696,13 +714,14 @@ def shrine(f,w,d,h,style,seed):
 
 def throne(f,w,d,h,style,seed):
     f.box(0,0,.1,w,d,.2,"Walnut")
-    f.box(0,0,.46,w*.66,d*.8,.12,"Walnut")
-    f.box(0,.02,.56,w*.56,d*.66,.09,style["accent"])
+    # The cushion is as high as the settle's, so the same seated pose rests on it.
+    f.box(0,0,.32,w*.66,d*.8,.24,"Walnut")
+    f.box(0,.02,.465,w*.56,d*.66,.06,style["accent"])
     for u in (-w*.34,w*.34):
-        f.box(u,0,.62,.13,d*.82,.5,"Walnut");f.ball(u,d*.38,.9,.15,.15,.13,"Gold")
-    f.box(0,-d*.36,h*.62,w*.7,.12,h*.76,"Walnut")
-    f.box(0,-d*.28,h*.64,w*.48,.02,h*.56,style["accent"],False)
-    for u in (-w*.34,0,w*.34):f.cone(u,-d*.36,h*1.06,.14,.22,"Gold")
+        f.box(u,0,.52,.13,d*.82,.4,"Walnut");f.ball(u,d*.38,.79,.15,.15,.13,"Gold")
+    f.box(0,-d*.22,h*.62,w*.7,.12,h*.76,"Walnut")
+    f.box(0,-d*.14,h*.64,w*.48,.02,h*.56,style["accent"],False)
+    for u in (-w*.34,0,w*.34):f.cone(u,-d*.22,h*1.06,.14,.22,"Gold")
 
 
 def dovecote(f,w,d,h,style,seed):
@@ -716,5 +735,5 @@ MODELS={kind.__name__:kind for kind in (
     apothecary_cabinet,banquet_table,barrel,bed,bench,bookcase,candelabrum,carriage,cart,cassone,chair,chest,chimney,
     cloth_rack,communal_table,cot,counter,crate,cutting_table,desk,dormer,dovecote,drying_rack,dye_vat,harpsichord,hay,
     hearth,herb_rack,kiln,kitchen_table,lectern,loom,lute_stand,manger,mirror,planter,preparation_table,prie_dieu,sacks,
-    serving_shelf,shelves,shrine,stack,stall,statue,table,table_long,tavern_barrel,throne,tree,wardrobe,washstand,
+    serving_shelf,settle,shelves,shrine,stack,stall,statue,table,table_long,tavern_barrel,throne,tree,wardrobe,washstand,
     washtub,weapon_rack,well)}

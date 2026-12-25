@@ -146,9 +146,21 @@ void AMaskyrAudioScene::PlayCity(const FString& Kind,int32 Since,int32 Line,int3
     if(auto* S=Sound(FString::Printf(TEXT("voice_%s_%s_%d"),bItalian?TEXT("it"):TEXT("en"),*Kind,Line)))
         SaidVoice=UGameplayStatics::SpawnSoundAtLocation(this,S,At+FVector(0,0,170),FRotator::ZeroRotator,1.f,1,0,Stage);
 }
+void AMaskyrAudioScene::PlayChat(const FString& Asset,const FVector& At)
+{
+    if(Asset==ChatSaid)return;
+    ChatSaid=Asset;
+    // A pause lets a long line finish; the next one cuts it.
+    if(Asset.IsEmpty())return;
+    if(ChatVoice.IsValid())ChatVoice->Stop();
+    ChatVoice=nullptr;
+    // Without a file the line is only read.
+    if(auto* S=Sound(Asset))ChatVoice=UGameplayStatics::SpawnSoundAtLocation(this,S,At,FRotator::ZeroRotator,1.f,1,0,Stage);
+}
 void AMaskyrAudioScene::Stop()
 {
-    for(auto* Each:{&SquareMusic,&EventMusic,&SaidVoice})
+    ChatSaid.Empty();
+    for(auto* Each:{&SquareMusic,&EventMusic,&SaidVoice,&ChatVoice})
     {if(Each->IsValid())(*Each)->Stop();*Each=nullptr;}
     EventKind.Empty();SaidSince=SaidWindow=-1;
     for(auto& A:Voices)if(A.IsValid())A->Stop();
