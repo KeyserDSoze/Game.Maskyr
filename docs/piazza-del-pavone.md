@@ -37,8 +37,9 @@ its words in `MaskyrCityLines.h`, then `python3 scripts/city-voices.py`.
 ## Sitting and talking
 
 Settles, benches and the throne can be sat on. Stand by a free place and press
-X; X again, or moving, gets up. One or two townsfolk sit in the rooms that have
-a settle and leave a place free ([ADR 0153](../adr/0153-seats-and-talk-without-the-server.md)).
+X; X again, or moving, gets up. Townsfolk sit about the houses, many in pairs: a
+settle keeps a third place free, and where a bench is full you can stand before
+it ([ADR 0153](../adr/0153-seats-and-talk-without-the-server.md)).
 
 Two or more together trade six lines on one of twelve subjects of 1508, pause,
 and move on. Sit beside them, or stand before them facing the seat, and you can

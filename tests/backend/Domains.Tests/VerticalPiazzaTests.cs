@@ -500,6 +500,22 @@ public sealed class VerticalPiazzaTests
         }
     }
 
+    [Fact]
+    public void TownsfolkSitTogetherSoThereIsTalkToJoin()
+    {
+        var sat=Seats().Where(SitterAt).ToArray();
+        // Two on one piece: side by side and looking the same way.
+        var pairs=(from a in sat from b in sat
+            where a.Surface==b.Surface&&a.Stand.Distance(b.Stand) is >0.1f and <1f&&a.FaceX==b.FaceX&&a.FaceZ==b.FaceZ&&
+                (a.Stand.X<b.Stand.X||a.Stand.X==b.Stand.X&&a.Stand.Z<b.Stand.Z)
+            select a).ToArray();
+        output.WriteLine($"sitting {sat.Length} pairs {pairs.Length}");
+        Assert.True(pairs.Length>=14,$"only {pairs.Length} pairs talk");
+        Assert.Contains(pairs,p=>p.Surface==1);
+        // Most of the household is still up and about.
+        Assert.InRange(sat.Length,28,64);
+    }
+
     private static VerticalPracticeArena Town(SpatialPoint first,int seed=3)
     {
         var roster=District.Roster;

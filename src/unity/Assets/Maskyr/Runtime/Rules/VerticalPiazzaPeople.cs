@@ -105,7 +105,7 @@ namespace Maskyr.Rules
 
         private void Households()
         {
-            int resident=0,lords=0;
+            int resident=0,lords=0,benches=0;
             foreach(var (id,counts) in Indoors)
             {
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);
@@ -118,10 +118,10 @@ namespace Maskyr.Rules
                     var here=rooms.Where(r=>r.Floor==level)
                         .OrderBy(r=>Tended(r.Use)?0:r.Use is RoomUse.Kitchen or RoomUse.Tavern or RoomUse.TavernTables or
                             RoomUse.BanquetHall or RoomUse.GreatHall or RoomUse.DyeWorks or RoomUse.Loom?1:2).ThenBy(r=>r.Cell).ToArray();
+                    var resting=new HashSet<int>();
                     for(int i=0;i<counts[level];i++,resident++)
                     {
                         var room=here[i%here.Length];
-                        var seats=SeatsIn(room);
                         // Seats go to the household; keepers and walkers use everything else.
                         var spots=SpotsIn(room).Where(s=>s.Kind!=VerticalActivity.Sit).ToList();
                         if(i<here.Length&&Tended(room.Use))
@@ -133,16 +133,24 @@ namespace Maskyr.Rules
                             Keeper(at,room.Surface,post==null?0:-post.Value.FaceX,post==null?-1:-post.Value.FaceZ);
                             continue;
                         }
-                        // One or two sit, always leaving a place beside them for whoever comes.
-                        // Side by side on one piece is closer than two people otherwise stand.
-                        var free=seats.Where(s=>taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)).Take(1).ToList();
-                        if(free.Count>0&&seats.Count(s=>taken.Any(q=>q.Distance(s.Stand)<.05f))<Math.Min(2,seats.Count-1))
+                        // Somebody in each room that has a seat free sits down on the widest one.
+                        var piece=resting.Contains(room.Cell)?null:Roomiest(room);
+                        if(piece!=null)
                         {
-                            var seat=free[0];taken.Add(seat.Stand);
-                            int sitter=Add(seat.Stand,room.Surface);
-                            scene.Add(new VerticalSceneMember(sitter,room.Surface,seat.FaceX,seat.FaceZ));
-                            if((id=='A'||id=='B')&&level==1&&lords<3)
-                            {looks.Add(new VerticalRoleLook(sitter,VerticalAvatarCatalog.LordLook));lords++;}
+                            resting.Add(room.Cell);
+                            // Usually with company, so there is talk to join: a settle keeps a third
+                            // place free, and every other bench is left with room for one more.
+                            bool pair=piece.Count>1&&i+1<counts[level]&&!(i+1<here.Length&&Tended(here[(i+1)%here.Length].Use))&&
+                                (piece.Count>2||benches++%2==0);
+                            for(int place=0;place<(pair?2:1);place++)
+                            {
+                                if(place==1){i++;resident++;}
+                                var seat=piece[place];taken.Add(seat.Stand);
+                                int sitter=Add(seat.Stand,room.Surface);
+                                scene.Add(new VerticalSceneMember(sitter,room.Surface,seat.FaceX,seat.FaceZ));
+                                if((id=='A'||id=='B')&&level==1&&lords<3)
+                                {looks.Add(new VerticalRoleLook(sitter,VerticalAvatarCatalog.LordLook));lords++;}
+                            }
                             continue;
                         }
                         var stops=new List<SpatialPoint>();
@@ -169,8 +177,22 @@ namespace Maskyr.Rules
                 }
             }
         }
-        // Places to sit in a room, those of one piece together.
-        private List<VerticalActivitySpot> SeatsIn(PiazzaRoom room)=>SpotsIn(room).Where(s=>s.Kind==VerticalActivity.Sit).ToList();
+        // The places of the piece in a room that seats the most and is still empty.
+        private List<VerticalActivitySpot>? Roomiest(PiazzaRoom room)
+        {
+            var pieces=new List<List<VerticalActivitySpot>>();
+            foreach(var seat in SpotsIn(room).Where(s=>s.Kind==VerticalActivity.Sit))
+            {
+                // The places of one piece are listed together, side by side and facing alike.
+                var last=pieces.Count>0?pieces[pieces.Count-1]:null;
+                if(last!=null&&last[last.Count-1].Stand.Distance(seat.Stand)<1&&
+                    last[last.Count-1].FaceX==seat.FaceX&&last[last.Count-1].FaceZ==seat.FaceZ)last.Add(seat);
+                else pieces.Add(new List<VerticalActivitySpot>{seat});
+            }
+            // Side by side on one piece is closer than two people otherwise stand.
+            return pieces.Where(p=>p.All(s=>taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)))
+                .OrderByDescending(p=>p.Count).FirstOrDefault();
+        }
         private List<SpatialPoint> Walkable(PiazzaRoom room)=>plan.Walkable.Where(w=>w.Surface==room.Surface&&
             Math.Abs(w.Point.Height-room.Height)<.05f&&w.Point.X>room.MinX&&w.Point.X<room.MaxX&&
             w.Point.Z>room.MinZ&&w.Point.Z<room.MaxZ).Select(w=>w.Point).ToList();
