@@ -70,10 +70,17 @@ bool AMaskyrPracticeView::FindClimb(const FVector& Feet,MaskyrPresentationMath::
 
 bool AMaskyrPracticeView::LoadVerticalLayout()
 {
+    // Every way out but the last one says in the log what was refused.
+    struct FReport
+    {
+        const TCHAR* Part=TEXT("file");bool bRead=false;
+        ~FReport(){if(!bRead)UE_LOG(LogTemp,Warning,TEXT("Maskyr map refused at %s"),Part);}
+    } Report;
     FString Json;
     FString Path=FPlatformMisc::GetEnvironmentVariable(TEXT("MASKYR_VERTICAL_LAYOUT"));
     if(bNativeGame&&Path.IsEmpty())Path=FPaths::Combine(FPaths::ProjectContentDir(),TEXT("Maskyr/Training/district.json"));
     if(Path.IsEmpty()||!FFileHelper::LoadFileToString(Json,*Path)||Json.Len()>4194304)return false;
+    Report.Part=TEXT("header");
     TSharedPtr<FJsonObject> Root;double Version=0;FString Map;
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
@@ -85,6 +92,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     // The fountain's water and its birds stand where the map puts the basin.
     const TSharedPtr<FJsonObject>* Piazza=nullptr;
     PiazzaLife.Square({0,0},false);
+    Report.Part=TEXT("fountain");
     if(Root->TryGetObjectField(TEXT("piazza"),Piazza)&&Piazza&&Piazza->IsValid())
     {
         const TArray<TSharedPtr<FJsonValue>>* Basin=nullptr;
@@ -98,6 +106,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     KeeperPosts.Reset();
     ActivitySpots.Reset();
     Pulleys.Reset();
+    Report.Part=TEXT("pulleys");
     const TArray<TSharedPtr<FJsonValue>>* Hoists=nullptr;
     if(Root->TryGetArrayField(TEXT("pulleys"),Hoists)&&Hoists)
     {
@@ -120,6 +129,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         }
     }
     ClimbHolds.Reset();
+    Report.Part=TEXT("handholds");
     const TArray<TSharedPtr<FJsonValue>>* Holds=nullptr;
     if(Root->TryGetArrayField(TEXT("handholds"),Holds)&&Holds)
     {
@@ -143,6 +153,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         }
     }
     Ledges.Reset();
+    Report.Part=TEXT("hangEdges");
     const TArray<TSharedPtr<FJsonValue>>* Edges=nullptr;
     if(Root->TryGetArrayField(TEXT("hangEdges"),Edges)&&Edges)
     {
@@ -170,6 +181,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             Ledges.Add({{A[0],A[1],A[2]},{B[0],B[1],B[2]},{N[0],N[1],0},bWall});
         }
     }
+    Report.Part=TEXT("keepers");
     const TArray<TSharedPtr<FJsonValue>>* Keepers=nullptr;
     if(Root->TryGetArrayField(TEXT("keepers"),Keepers)&&Keepers)
     {
@@ -183,6 +195,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             KeeperPosts.Add(FVector2D(X,Z));
         }
     }
+    Report.Part=TEXT("activities");
     const TArray<TSharedPtr<FJsonValue>>* Spots=nullptr;
     if(Root->TryGetArrayField(TEXT("activities"),Spots)&&Spots)
     {
@@ -207,6 +220,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             ActivitySpots.Add({FVector(X,Y,Z),Toward,Kind});
         }
     }
+    Report.Part=TEXT("links");
     TSet<int32> Ids;
     for(const auto& Item:*Links)
     {
@@ -273,7 +287,9 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         }
     WindowVisuals.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Windows=nullptr;
-    if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows)
+    Report.Part=TEXT("windows");
+    // A map without windows, such as the piazza, needs none of their materials.
+    if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows&&!Windows->IsEmpty())
     {
         if(Windows->Num()>64)return false;
         auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
@@ -330,6 +346,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         UpdateWindowVisuals(0);
     }
     BuildPalaceDoors();
+    Report.bRead=true;
     return true;
 }
 

@@ -330,7 +330,13 @@ void AMaskyrPracticeHUD::DrawHUD()
             Button(GameMenu.Options,EMaskyrGameMenuAction::Options,Local(TEXT("OPTIONS  O"),TEXT("IMPOSTAZIONI  O")),.78f);
             Button(GameMenu.Exit,EMaskyrGameMenuAction::Exit,
                 bHome?Local(TEXT("QUIT GAME"),TEXT("ESCI DAL GIOCO")):Local(TEXT("EXIT  ESC"),TEXT("ESCI  ESC")),.78f);
-            Center(View->DisplayStatus(),H-M-18*U,.9f,Ivory);
+            // This line says why a match did not start; bare, it is lost against the sunlit square.
+            if(const FString Notice=View->DisplayStatus();!Notice.IsEmpty())
+            {
+                float TW=0,TH=0;GetTextSize(Notice,TW,TH,nullptr,.9f*U);
+                DrawRect(Ink,(W-TW)*.5f-12*U,H-M-23*U,TW+24*U,TH+10*U);
+                Center(Notice,H-M-18*U,.9f,Ivory);
+            }
             return;
         }
         const auto* F=View->VerticalFrame();

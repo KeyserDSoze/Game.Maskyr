@@ -40,6 +40,13 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## Unreal C++ (`src/unreal/Source/Maskyr`)
 
+- After a graphics rebuild no match started on the piazza: "Local map
+  unavailable" (#321). The export carries `"windows":[]`, and the client then
+  required `MI_Dress_WindowGlass`, which only `dress_vertical.py` makes. A
+  generated asset may be required only when the current map uses it; check every
+  `LoadObject` of one against the scripts that map runs. `-RebuildGraphics`
+  deletes `Generated/Materials`, so a leftover asset hides the dependency until
+  then. The log line `Maskyr map refused at ...` names the part that failed.
 - C4458 is an error: a local named `Owner`, `Skeleton` or similar shadows a member. Pick a different name.
 - `C2872: 'Projection': ambiguous symbol` in `MaskyrWorldABI.cpp`: `Projection` exists in several scopes after `using namespace`. Qualify it as `MaskyrSpatial::SurfaceSupport::Projection`.
 - Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.
