@@ -106,6 +106,7 @@ namespace Maskyr.Rules
         private void Households()
         {
             int resident=0,lords=0,benches=0;
+            var restless=new List<(int Round,int Turn,PiazzaRoom Room,PiazzaRoom? Next)>();
             foreach(var (id,counts) in Indoors)
             {
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);
@@ -172,9 +173,20 @@ namespace Maskyr.Rules
                         for(int k=0;stops.Count<2&&k<ground.Count;k++)stops.Add(ground[(resident+k)%ground.Count]);
                         int? look=(id=='A'||id=='B')&&level==1&&lords<3&&i%2==0?VerticalAvatarCatalog.LordLook:(int?)null;
                         if(look!=null)lords++;
+                        restless.Add((rounds.Count,resident,room,next));
                         Walker(room.Surface,stops,150+resident*37%240,look);
                     }
                 }
+            }
+            // Those on their rounds rest on a free seat now and then, and get up again: if the
+            // townsfolk who sit never rose, whoever did would be a player.
+            foreach(var (round,turn,room,next) in restless)
+            {
+                var free=SpotsIn(room).Concat(next is PiazzaRoom other?SpotsIn(other):Enumerable.Empty<VerticalActivitySpot>())
+                    .Where(s=>s.Kind==VerticalActivity.Sit&&taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)).ToList();
+                if(free.Count==0)continue;
+                var day=rounds[round];
+                rounds[round]=new VerticalRounds(day.Ordinal,day.Rest,day.Look,day.Stops.Append(free[turn%free.Count].Stand).ToArray());
             }
         }
         // The places of the piece in a room that seats the most and is still empty.

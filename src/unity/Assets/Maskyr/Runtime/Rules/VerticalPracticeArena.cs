@@ -339,10 +339,10 @@ namespace Maskyr.Rules
                     body.Scene=true;
                     body.SpawnFx=body.FacingX=scene.FacingX;
                     body.SpawnFz=body.FacingZ=scene.FacingZ;
+                    // Nobody is shoved off a seat.
+                    body.Immovable=district.Activities.Any(a=>a.Kind==VerticalActivity.Sit&&
+                        a.Stand.Distance(spawn.Position)<.05f&&Math.Abs(a.Stand.Height-spawn.Position.Height)<.05f);
                 }
-                // Nobody is shoved off a seat.
-                if(body.Slot==0&&district.Activities.Any(a=>a.Kind==VerticalActivity.Sit&&a.Stand.Distance(spawn.Position)<.05f))
-                    body.Immovable=true;
                 if(body.Slot==0&&movingCrowd)
                 {
                     foreach(var keeper in district.Roster.Keepers)

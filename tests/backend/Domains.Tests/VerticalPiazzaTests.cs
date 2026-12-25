@@ -595,6 +595,29 @@ public sealed class VerticalPiazzaTests
         Assert.True(left==0,$"{left} of {seats.Length} left their seats");
     }
 
+    [Fact]
+    public void TownsfolkOnTheirRoundsSitForAWhileAndGetUpAgain()
+    {
+        // Otherwise whoever got up from a seat could only be a player.
+        var arena=Town(District.Roster.Spawns[0].Position);
+        var seats=Seats().Where(s=>!SitterAt(s)).ToArray();
+        var sat=new HashSet<int>();var rose=new HashSet<int>();
+        for(int tick=0;tick<3600;tick++)
+        {
+            arena.Step();
+            if(tick%15!=0)continue;
+            foreach(var b in arena.PublicSnapshot())
+            {
+                bool sits=b.Speed<.01f&&seats.Any(s=>b.Position.Distance(s.Stand)<=.12f&&
+                    Math.Abs(b.Position.Height-s.Stand.Height)<.2f&&b.FacingX*s.FaceX+b.FacingZ*s.FaceZ>.95f);
+                if(sits)sat.Add(b.EntityId);
+                else if(b.Speed>.1f&&sat.Contains(b.EntityId))rose.Add(b.EntityId);
+            }
+        }
+        output.WriteLine($"sat {sat.Count} rose {rose.Count}");
+        Assert.True(rose.Count>=10,$"only {rose.Count} got up from a seat ({sat.Count} sat)");
+    }
+
     private static string Told(VerticalCityEvent[] program)=>string.Join("|",program.Select(e=>
         $"{e.Kind} {e.Start} {e.End} {e.At.X:0.0},{e.At.Z:0.0} {string.Join(",",e.Errands.Select(x=>x.Ordinal))} {string.Join(",",e.Lines)}"));
 
