@@ -103,10 +103,11 @@ namespace Maskyr.Rules
                 "washtub" or "manger" or "washstand" or "harpsichord" or "lute_stand" or "cart" or "carriage" or "crate"=>VerticalActivity.Work,
             "drying_rack" or "cloth_rack" or "herb_rack" or "apothecary_cabinet" or "serving_shelf" or "shelves" or "bookcase" or
                 "lectern" or "wardrobe" or "weapon_rack" or "stall" or "statue" or "planter" or "mirror"=>VerticalActivity.Browse,
-            "kiln" or "tavern_barrel" or "barrel" or "chest" or "cassone" or "hearth" or "sacks" or "hay" or "bed" or "cot" or
+            "kiln" or "tavern_barrel" or "barrel" or "chest" or "cassone" or "hearth" or "sacks" or "hay" or
                 "prie_dieu" or "shrine"=>VerticalActivity.Kneel,
             "table" or "table_long" or "communal_table" or "banquet_table" or "fountain" or "well"=>VerticalActivity.Drink,
             "bench" or "settle" or "throne"=>VerticalActivity.Sit,
+            "bed" or "cot"=>VerticalActivity.Sleep,
             _=>null
         };
 
@@ -564,6 +565,23 @@ namespace Maskyr.Rules
             }
         }
 
+        // A bed is taken from its open side and lain in along its length, the head at the piece's
+        // right hand, where the dressing puts the pillows. A wide one takes two, side by side.
+        private void Beds(PiazzaFurniture f)
+        {
+            float nx=f.FaceX,nz=f.FaceZ,headX=nz,headZ=0-nx;
+            float depth=nx!=0?f.SizeX:f.SizeZ,reach=depth/2+SpatialBlockoutWorld.Radius+.03f;
+            var places=depth>=1.4f?new[]{(Along:-.5f,Out:.42f),(Along:.5f,Out:-.42f)}:new[]{(Along:0f,Out:0f)};
+            var region=surfaces.First(s=>s.Id==f.Surface);
+            foreach(var (along,outward) in places)
+            {
+                var stand=new SpatialPoint(f.X+nx*reach+headX*along,f.Z+nz*reach+headZ*along,f.Height);
+                if(!region.Contains(stand)||!Fits(stand))continue;
+                plan.Spots.Add(new VerticalActivitySpot(f.Surface,stand,nx,nz,VerticalActivity.Sleep,
+                    f.X+nx*outward,f.Z+nz*outward,headX,headZ));
+            }
+        }
+
         // Where people can stand to use what was placed.
         private void Standing()
         {
@@ -573,6 +591,7 @@ namespace Maskyr.Rules
                 if(use==null)continue;
                 bool free=f.FaceX==0&&f.FaceZ==0;
                 var sides=free?new[]{(0f,1f),(0f,-1f),(1f,0f),(-1f,0f)}:new[]{(f.FaceX,f.FaceZ)};
+                if(use==VerticalActivity.Sleep){if(!free)Beds(f);continue;}
                 bool seat=use==VerticalActivity.Sit;
                 foreach(var (nx,nz) in sides)
                 {

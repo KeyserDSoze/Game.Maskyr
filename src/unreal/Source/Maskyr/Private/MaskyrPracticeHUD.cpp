@@ -541,7 +541,8 @@ void AMaskyrPracticeHUD::DrawHUD()
         else if(Hint.IsEmpty()&&View->LooseHint()==2)Hint=Local(TEXT("X   Drop   |   E   Throw"),TEXT("X   Posa   |   E   Lancia"));
         // A seat matters more than company within earshot, never more than a fight or a way through.
         if(View->SeatHint()&&F->IncomingUntil<=F->Tick&&(Hint.IsEmpty()||Kind==HintKind::Social||Kind==HintKind::Leave))
-            Hint=View->SeatHint()==2?Local(TEXT("X   Get up"),TEXT("X   Alzati")):Local(TEXT("X   Sit down"),TEXT("X   Siediti"));
+            Hint=View->SeatHint()==2||View->SeatHint()==4?Local(TEXT("X   Get up"),TEXT("X   Alzati")):
+                View->SeatHint()==3?Local(TEXT("X   Lie down"),TEXT("X   Stenditi")):Local(TEXT("X   Sit down"),TEXT("X   Siediti"));
         if(!Hint.IsEmpty())
         {
             const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;

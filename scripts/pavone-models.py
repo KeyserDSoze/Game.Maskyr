@@ -29,7 +29,9 @@ RULES={
     "banquet_table":TABLE,"preparation_table":TABLE,"cutting_table":TABLE,"desk":TABLE,
     "chair":{"models":("gallinera_chair",)},
     # A bed may be turned to lie along its footprint, and its posts may stand a little higher.
-    "bed":{"models":("GothicBed_01",),"turn":True,"rise":1.3},
+    # Turned along its footprint with the head at the piece's right hand; at this rise its
+    # mattress is 0.43 m high, where sleepers are drawn.
+    "bed":{"models":("GothicBed_01",),"turn":True,"rise":1.5},
     "wardrobe":{"models":("GothicCabinet_01",)},
     "washtub":{"models":("wooden_bucket_02",),"above":.7},
     "dye_vat":{"models":("wooden_bucket_02",),"above":.75},

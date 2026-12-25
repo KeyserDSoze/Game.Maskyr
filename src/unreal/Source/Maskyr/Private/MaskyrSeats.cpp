@@ -6,9 +6,10 @@
 
 void AMaskyrPracticeView::BuildSeats()
 {
-    Seats.Reset();Chat=FChat();SeatState=0;
+    Seats.Reset();Beds.Reset();Chat=FChat();SeatState=0;
     for(const auto& Spot:ActivitySpots)
     {
+        if(Spot.Use==MaskyrActivity::Kind::Sleep)Beds.Add(Spot);
         if(Spot.Use!=MaskyrActivity::Kind::Sit)continue;
         FSeat Seat;Seat.Stand=Spot.Stand;Seat.Face=Spot.Face;Seat.Piece=Seats.Num();
         // Seats of one piece are listed together, under a metre apart and facing the same way.
@@ -32,12 +33,21 @@ int32 AMaskyrPracticeView::SeatOf(const FMaskyrVerticalBody& Body) const
     return -1;
 }
 
+int32 AMaskyrPracticeView::BedOf(const FMaskyrVerticalBody& Body) const
+{
+    if(!Body.bVisible||Body.Motion!=TEXT("grounded"))return -1;
+    for(int32 I=0;I<Beds.Num();++I)
+        if(MaskyrActivity::AtSeat(Body.Position.X-Beds[I].Stand.X,Body.Position.Y-Beds[I].Stand.Y,
+            Body.Position.Z-Beds[I].Stand.Z,Body.Facing.X,Body.Facing.Y,Beds[I].Face.X,Beds[I].Face.Y,Body.Speed))return I;
+    return -1;
+}
+
 // Everything here is read from public poses and the map, the same for every body.
 void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening)
 {
     Chat.Line.Reset();Chat.bMine=Chat.bChoices=false;SeatState=0;
     for(auto& Pair:Visuals)Pair.Value.bTalking=false;
-    if(!VerticalLatest.IsSet()||VerticalLatest->State!=TEXT("running")||!Seats.Num())return;
+    if(!VerticalLatest.IsSet()||VerticalLatest->State!=TEXT("running")||(!Seats.Num()&&!Beds.Num()))return;
     const int32 Moment=VerticalLatest->Tick;
     // Who sits on each piece, in seat order.
     TMap<int32,TArray<TPair<int32,int32>>> Sitting;
@@ -72,14 +82,22 @@ void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,A
     const auto* Mine=Visuals.Find(Own->Id);
     const int32 OwnSeat=Mine&&Seats.IsValidIndex(Mine->Seat)?Mine->Seat:-1;
     if(OwnSeat>=0)SeatState=2;
+    else if(Mine&&Beds.IsValidIndex(Mine->Bed))SeatState=4;
     else if(Own->Motion==TEXT("grounded"))
-        for(const auto& Seat:Seats)
+    {
+        // The nearest free place to rest, as the server chooses it.
+        double Reach=1.4;
+        const auto Offer=[&](const FVector& Stand,int32 State)
         {
-            if(FMath::Abs(Own->Position.Z-Seat.Stand.Z)>=.2||FVector::Dist(Own->Position,Seat.Stand)>1.4)continue;
-            if(VerticalLatest->Bodies.ContainsByPredicate([Own,&Seat](const FMaskyrVerticalBody& B)
-                {return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(B.Position,Seat.Stand)<.8;}))continue;
-            SeatState=1;break;
-        }
+            const double Distance=FVector::Dist(Own->Position,Stand);
+            if(FMath::Abs(Own->Position.Z-Stand.Z)>=.2||Distance>Reach)return;
+            if(VerticalLatest->Bodies.ContainsByPredicate([Own,&Stand](const FMaskyrVerticalBody& B)
+                {return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(B.Position,Stand)<.8;}))return;
+            Reach=Distance;SeatState=State;
+        };
+        for(const auto& Seat:Seats)Offer(Seat.Stand,1);
+        for(const auto& Bed:Beds)Offer(Bed.Stand,3);
+    }
     // The talk joined, from the seat or from before it, or else the nearest one overheard.
     int32 Piece=-1;bool bJoined=false;double Nearest=MaskyrTalk::Earshot;
     const auto Others=[&](int32 Each)

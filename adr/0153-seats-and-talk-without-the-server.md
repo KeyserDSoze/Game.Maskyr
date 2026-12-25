@@ -1,4 +1,4 @@
-# 0153 Seats, and talk the server knows nothing about
+# 0153 Seats and beds, and talk the server knows nothing about
 
 ## Context
 
@@ -19,6 +19,14 @@ whom a player can join, without spending the server or the network on them
   (`MaskyrTalk.h`), so everybody hears the same words and nothing is sent.
   A question or remark of the player, and its answer, exist only on the
   player's screen.
+
+- A bed is one more resting spot (`VerticalActivity.Sleep`), taken the same
+  way. The layout also says where its sleeper lies and which way the head goes;
+  the client draws the body there, on the first frame of getting up from the
+  floor. The body stays beside the bed for the server, so it can be struck there
+  as anybody can.
+- Townsfolk on their rounds use seats and beds for a while too. If those resting
+  never rose, whoever got up would be a player.
 
 ## Consequences
 

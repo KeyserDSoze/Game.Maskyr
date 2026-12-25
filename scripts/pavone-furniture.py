@@ -338,26 +338,27 @@ def desk(f,w,d,h,style,seed):
 
 
 def bed(f,w,d,h,style,seed):
-    head=-1 if chance(seed)%2 else 1
-    legs(f,w,d,.22,.12,"Walnut",.07)
-    f.box(0,0,.3,w,d,.2,"Walnut")
-    f.box(0,0,.5,w-.1,d-.1,.22,"Linen")
-    f.box(-head*w*.16,0,.625,w*.66,d-.06,.05,style["accent"])
-    f.box(head*w*.2,0,.645,.14,d-.06,.035,"Linen",False)
-    for v in (-d*.22,d*.22):f.ball(head*(w/2-.3),v,.69,.36,d*.34,.16,"Linen")
-    f.box(head*(w/2-.04),0,h*.72,.08,d,h*1.44 if style["noble"] else h*1.1,"Walnut")
-    f.box(-head*(w/2-.04),0,h*.42,.08,d,h*.84,"Walnut")
+    # The head is always at the piece's right hand (+u): that is where the server lays heads.
+    # The mattress is as high as the 3D model's and the cot's, so one lying pose rests on all.
+    legs(f,w,d,.18,.12,"Walnut",.07)
+    f.box(0,0,.24,w,d,.16,"Walnut")
+    f.box(0,0,.365,w-.1,d-.1,.13,"Linen")
+    f.box(-w*.16,0,.435,w*.66,d-.06,.03,style["accent"])
+    f.box(w*.2,0,.445,.14,d-.06,.02,"Linen",False)
+    for v in (-d*.22,d*.22):f.ball(w/2-.3,v,.49,.36,d*.34,.14,"Linen")
+    f.box(w/2-.04,0,h*.6,.08,d,h*1.2 if style["noble"] else h*.9,"Walnut")
+    f.box(-(w/2-.04),0,h*.35,.08,d,h*.7,"Walnut")
     if style["noble"]:
-        for v in (-d/2+.06,d/2-.06):f.ball(head*(w/2-.04),v,h*1.47,.13,.13,.15,"Gold",False)
-    f.box(-head*(w/2+.001),0,.5,.02,d*.5,.3,style["accent"],False)
+        for v in (-d/2+.06,d/2-.06):f.ball(w/2-.04,v,h*1.23,.13,.13,.15,"Gold",False)
+    f.box(-(w/2+.001),0,.4,.02,d*.5,.26,style["accent"],False)
 
 
 def cot(f,w,d,h,style,seed):
     legs(f,w,d,.24,.09,"Oak",.06)
     f.box(0,0,.28,w,d,.09,"Oak")
-    f.box(0,0,.4,w-.08,d-.08,.16,"Straw")
-    f.box(-w*.14,0,.5,w*.64,d-.04,.05,pick(("Wool","Sack","Indigo","Moss"),seed))
-    f.ball(w/2-.24,0,.55,.34,d*.66,.14,"Linen")
+    f.box(0,0,.33,w-.08,d-.08,.16,"Straw")
+    f.box(-w*.14,0,.43,w*.64,d-.04,.05,pick(("Wool","Sack","Indigo","Moss"),seed))
+    f.ball(w/2-.24,0,.47,.34,d*.66,.14,"Linen")
     for u in (-w/2+.03,w/2-.03):f.box(u,0,h*.62,.06,d,h*.5,"Oak")
 
 

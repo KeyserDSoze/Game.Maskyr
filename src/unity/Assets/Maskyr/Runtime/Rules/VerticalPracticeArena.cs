@@ -79,6 +79,8 @@ namespace Maskyr.Rules
             public bool Keeper,Scene,Staff;
             // The seat a person has taken, and the step they get up with.
             public VerticalActivitySpot? Seat;
+            // Where this townsperson goes to lie down once the light goes.
+            public SpatialPoint? Night;
             public SpatialPoint? Rise;
             public int SeatBlocked;
             public VerticalTrade Trade;
@@ -340,7 +342,7 @@ namespace Maskyr.Rules
                     body.SpawnFx=body.FacingX=scene.FacingX;
                     body.SpawnFz=body.FacingZ=scene.FacingZ;
                     // Nobody is shoved off a seat.
-                    body.Immovable=district.Activities.Any(a=>a.Kind==VerticalActivity.Sit&&
+                    body.Immovable=district.Activities.Any(a=>Rests(a.Kind)&&
                         a.Stand.Distance(spawn.Position)<.05f&&Math.Abs(a.Stand.Height-spawn.Position.Height)<.05f);
                 }
                 if(body.Slot==0&&movingCrowd)
@@ -353,7 +355,7 @@ namespace Maskyr.Rules
                     if(district.Piazza!=null&&canonicalRoster)
                     {
                         if(rounds.Ordinal==ordinal&&rounds.Stops!=null)
-                        {body.Rounds=new VerticalRoundsRoutine(district,rounds,delay:ordinal%13*17);body.Scene=true;}
+                        {body.Rounds=new VerticalRoundsRoutine(district,rounds,delay:ordinal%13*17);body.Scene=true;body.Night=rounds.Night;}
                         else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,true);
                     }
                     else if(home.Id>0)
@@ -428,6 +430,18 @@ namespace Maskyr.Rules
             var e=cityProgram[cityEvent];
             int line=e.Lines.Length==0?-1:e.Lines[(Tick-e.Start)/VerticalCityProgram.LineTicks%e.Lines.Length];
             return new VerticalCityNews(e.Kind,e.Start,line,e.At);
+        }
+        // As the light goes, those who keep early hours give up their rounds for their bed.
+        private void NightStep()
+        {
+            if(!movingCrowd||Tick!=VerticalCityProgram.Bedtime)return;
+            for(int ordinal=0;ordinal<civilianBodies.Count;ordinal++)
+            {
+                var b=civilianBodies[ordinal];
+                if(b.Night is {} bed)
+                    b.Rounds=new VerticalRoundsRoutine(district,
+                        new VerticalRounds(ordinal,VerticalCityProgram.EndTick,bed,bed),delay:ordinal%17*9);
+            }
         }
         private void CityStep()
         {
@@ -684,6 +698,7 @@ namespace Maskyr.Rules
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
+            NightStep();
             CityStep();
             SocialStep();
             // Freeze observations for this tick so avoidance is independent of update order.
@@ -842,6 +857,10 @@ namespace Maskyr.Rules
                 }
                 if(b.Seat is {} taken&&b.Motion.Position.Distance(taken.Stand)<=.02f)
                 {b.FacingX=taken.FaceX;b.FacingZ=taken.FaceZ;b.Immovable=true;}
+                // Nobody is shoved out of bed either; an errand may still get them up.
+                if(b.Night is {} place&&Tick>=VerticalCityProgram.Bedtime)
+                    b.Immovable=b.Errand==null&&b.Motion.Position.Distance(place)<=.1f&&
+                        Math.Abs(b.Motion.Position.Height-place.Height)<.1f;
                 // On an edge the body faces the wall; dropping on someone, it faces them.
                 if(b.Motion.State==TraversalState.Hanging)(b.FacingX,b.FacingZ)=b.Motion.EdgeFacing;
                 if(b.PlungeVictim!=0)
@@ -876,11 +895,12 @@ namespace Maskyr.Rules
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
             UpdateRadar();
         }
-        // A free seat within reach is taken by walking the last step to it.
+        private static bool Rests(VerticalActivity use)=>use==VerticalActivity.Sit||use==VerticalActivity.Sleep;
+        // A free seat or bed within reach is taken by walking the last step to it.
         private bool TrySit(Body b)
         {
             var from=b.Motion.Position;
-            foreach(var seat in district.Activities.Where(a=>a.Kind==VerticalActivity.Sit&&Math.Abs(a.Stand.Height-from.Height)<.2f&&
+            foreach(var seat in district.Activities.Where(a=>Rests(a.Kind)&&Math.Abs(a.Stand.Height-from.Height)<.2f&&
                         a.Stand.Distance(from)<=SeatReach).OrderBy(a=>a.Stand.Distance(from)))
             {
                 if(bodies.Values.Any(o=>o!=b&&Live(o)&&o.Motion.Position.Distance(seat.Stand)<.8f)||

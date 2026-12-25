@@ -69,6 +69,8 @@ namespace Maskyr.Rules
     public static class VerticalCityProgram
     {
         public const int LineTicks=210,DuskTick=12600,EndTick=14401,Spoken=6;
+        // As the light goes, some of the townsfolk make for their beds.
+        public const int Bedtime=11700;
         public static readonly string[] Kinds=
         {
             "crier","preacher","charlatan","auction","edict","musicians","jugglers","unveiling","storyteller","astrologer",

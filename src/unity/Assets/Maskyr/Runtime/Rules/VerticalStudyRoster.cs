@@ -30,8 +30,12 @@ namespace Maskyr.Rules
         public readonly int Ordinal,Rest;
         public readonly SpatialPoint Look;
         public readonly SpatialPoint[] Stops;
+        // The bed they make for as the light goes, if they keep early hours.
+        public readonly SpatialPoint? Night;
         public VerticalRounds(int ordinal,int rest,SpatialPoint look,params SpatialPoint[] stops)
-        {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;}
+        {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;Night=null;}
+        public VerticalRounds(int ordinal,int rest,SpatialPoint look,SpatialPoint[] stops,SpatialPoint? night)
+        {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;Night=night;}
     }
     // A civilian whose role shows: a shopkeeper, a lord, a guard or the preacher.
     public readonly struct VerticalRoleLook

@@ -5,7 +5,7 @@ using System.Linq;
 #nullable enable
 namespace Maskyr.Rules
 {
-    public enum VerticalActivity {Work,Browse,Kneel,Drink,Sit}
+    public enum VerticalActivity {Work,Browse,Kneel,Drink,Sit,Sleep}
 
     // Where a body can stand to use a piece of furniture. It is public layout data: the client
     // animates anyone who stands there, so it says nothing about who controls a body.
@@ -15,8 +15,11 @@ namespace Maskyr.Rules
         public readonly SpatialPoint Stand;
         public readonly float FaceX,FaceZ;
         public readonly VerticalActivity Kind;
-        public VerticalActivitySpot(int surface,SpatialPoint stand,float faceX,float faceZ,VerticalActivity kind)
-        {Surface=surface;Stand=stand;FaceX=faceX;FaceZ=faceZ;Kind=kind;}
+        // Of a bed only: the middle of the place to lie and which way the head goes.
+        public readonly float LieX,LieZ,HeadX,HeadZ;
+        public VerticalActivitySpot(int surface,SpatialPoint stand,float faceX,float faceZ,VerticalActivity kind,
+            float lieX=0,float lieZ=0,float headX=0,float headZ=0)
+        {Surface=surface;Stand=stand;FaceX=faceX;FaceZ=faceZ;Kind=kind;LieX=lieX;LieZ=lieZ;HeadX=headX;HeadZ=headZ;}
     }
 
     internal static class VerticalActivities

@@ -132,6 +132,12 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
         Animations.Add(Clip);
     }
+    if(bRenaissance)
+    {
+        // Lying in bed holds the first frame of getting up from the floor.
+        const TObjectPtr<UAnimSequence> Rising=Animations[static_cast<int32>(EMaskyrSkeletalClip::Respawn)];
+        Animations.Add(Rising);
+    }
     SkinnedMeshes=MoveTemp(Meshes);RoleMeshes=MoveTemp(Roles);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
 }
 void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
@@ -219,14 +225,21 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     // A still body at a piece of furniture uses it.
     const bool bBusy=Activity!=MaskyrActivity::Kind::None&&SkinnedClips.Num()>=19&&AirEnabled&&Air.LandingWeight<=0.f&&Speed<=.15f&&
         (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::TalkIdle);
-    const bool bSitting=bBusy&&Activity==MaskyrActivity::Kind::Sit&&SkinnedClips.Num()>=22;
+    const bool bSitting=bBusy&&Activity==MaskyrActivity::Kind::Sit&&SkinnedClips.Num()>=23;
+    const bool bLying=bBusy&&Activity==MaskyrActivity::Kind::Sleep&&SkinnedClips.Num()>=23;
+    const bool bResting=Activity==MaskyrActivity::Kind::Sit||Activity==MaskyrActivity::Kind::Sleep;
     if(bSitting)
     {
         // On a seat bConversing says it is this one's turn to talk.
         Clip=bConversing?EMaskyrSkeletalClip::SitTalk:EMaskyrSkeletalClip::Sit;
         bLocomotion=false;
     }
-    else if(bBusy&&Activity!=MaskyrActivity::Kind::Sit)
+    else if(bLying)
+    {
+        Clip=EMaskyrSkeletalClip::Lie;
+        bLocomotion=false;
+    }
+    else if(bBusy&&!bResting)
     {
         Clip=static_cast<EMaskyrSkeletalClip>(static_cast<int32>(EMaskyrSkeletalClip::Work)+static_cast<int32>(Activity)-1);
         bLocomotion=false;
@@ -285,7 +298,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(bScrubAir)Blend->Scrub(Air.JumpPhase);
     // Stepping over an edge plays the authored clamber once, at the pace of the route.
     else if(Clip==EMaskyrSkeletalClip::Climb&&FMath::IsFinite(MantlePhase)&&MantlePhase>=0.f)Blend->Scrub(FMath::Min(MantlePhase,.999f));
-    else if(bBusy&&Activity!=MaskyrActivity::Kind::Sit)Blend->Scrub(ActivityPhase);
+    else if(bLying)Blend->Scrub(0.f);
+    else if(bBusy&&!bResting)Blend->Scrub(ActivityPhase);
     else if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);
     else
     {

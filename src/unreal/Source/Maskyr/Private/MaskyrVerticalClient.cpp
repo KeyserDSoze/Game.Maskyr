@@ -215,10 +215,24 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const FVector2D Toward((*Face)[0]->AsNumber(),(*Face)[1]->AsNumber());
             const auto Kind=Use==TEXT("work")?MaskyrActivity::Kind::Work:Use==TEXT("browse")?MaskyrActivity::Kind::Browse:
                 Use==TEXT("kneel")?MaskyrActivity::Kind::Kneel:Use==TEXT("drink")?MaskyrActivity::Kind::Drink:
-                Use==TEXT("sit")?MaskyrActivity::Kind::Sit:MaskyrActivity::Kind::None;
+                Use==TEXT("sit")?MaskyrActivity::Kind::Sit:Use==TEXT("sleep")?MaskyrActivity::Kind::Sleep:MaskyrActivity::Kind::None;
             if(Kind==MaskyrActivity::Kind::None||Toward.ContainsNaN()||!FMath::IsFinite(X)||!FMath::IsFinite(Y)||
                !FMath::IsFinite(Z)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ||Z< -2||Z>MaxHeight)return false;
-            ActivitySpots.Add({FVector(X,Y,Z),Toward,Kind});
+            FActivitySpot Spot;Spot.Stand=FVector(X,Y,Z);Spot.Face=Toward;Spot.Use=Kind;
+            if(Kind==MaskyrActivity::Kind::Sleep)
+            {
+                const auto Pair=[&Item](const TCHAR* Field,FVector2D& Into)
+                {
+                    const TArray<TSharedPtr<FJsonValue>>* Values=nullptr;
+                    if(!Item->AsObject()->TryGetArrayField(Field,Values)||!Values||Values->Num()!=2||
+                       !(*Values)[0].IsValid()||!(*Values)[1].IsValid()||
+                       (*Values)[0]->Type!=EJson::Number||(*Values)[1]->Type!=EJson::Number)return false;
+                    Into=FVector2D((*Values)[0]->AsNumber(),(*Values)[1]->AsNumber());
+                    return !Into.ContainsNaN();
+                };
+                if(!Pair(TEXT("lie"),Spot.Lie)||!Pair(TEXT("head"),Spot.Head))return false;
+            }
+            ActivitySpots.Add(Spot);
         }
     }
     BuildSeats();
@@ -538,13 +552,16 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             auto Use=MaskyrActivity::Kind::None;
             if(Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B))
                 for(const auto& Spot:ActivitySpots)
-                    if(Spot.Use!=MaskyrActivity::Kind::Sit&&
+                    if(Spot.Use!=MaskyrActivity::Kind::Sit&&Spot.Use!=MaskyrActivity::Kind::Sleep&&
                         MaskyrActivity::AtSpot(B.Position.X-Spot.Stand.X,B.Position.Y-Spot.Stand.Y,B.Position.Z-Spot.Stand.Z,
                         B.Facing.X,B.Facing.Y,Spot.Face.X,Spot.Face.Y,B.Speed)){Use=Spot.Use;break;}
             V.Seat=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)?SeatOf(B):-1;
+            V.Bed=Frame.State==TEXT("running")&&FMaskyrSocialPresentation::Eligible(B)&&V.Seat<0?BedOf(B):-1;
+            if(V.Bed>=0)V.LastBed=V.Bed;
             if(V.Seat>=0)Use=MaskyrActivity::Kind::Sit;
+            else if(V.Bed>=0)Use=MaskyrActivity::Kind::Sleep;
             if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
-            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.LieBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             else if(Previous&&Previous->Motion==TEXT("airborne")&&Previous->bWindup&&B.bWindup&&B.Motion==TEXT("grounded"))
                 V.Strike.Land(Frame.Tick);
@@ -991,10 +1008,11 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 for(const auto& Candidate:VerticalLatest->Bodies)
                     if(AudienceSpeakers.Contains(Candidate.Id)&&FMaskyrAudiencePresentation::Listens(B,Candidate))
                     {Listening=true;break;}
-            // A moment to settle before the hands start on the furniture; a seat is taken at once.
+            // A moment to settle before the hands start on the furniture; a seat or a bed is taken at once.
             const double Held=Now-V->ActivitySince-.25;
             const bool Seated=Running&&V->Activity==MaskyrActivity::Kind::Sit;
-            const bool Busy=Seated||(Running&&V->Activity!=MaskyrActivity::Kind::None&&Held>0.&&!Speaker);
+            const bool Lying=Running&&V->Activity==MaskyrActivity::Kind::Sleep;
+            const bool Busy=Seated||Lying||(Running&&V->Activity!=MaskyrActivity::Kind::None&&Held>0.&&!Speaker);
             const bool Social=Running&&!Busy&&(V->bConversing||V->bWorking||Speaker||Listening)&&FMaskyrSocialPresentation::Eligible(B);
             const float SocialAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(4.,Dt));
             V->SocialBlend=FMath::Lerp(V->SocialBlend,Social?1.f:0.f,SocialAlpha);
@@ -1244,6 +1262,16 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // The hips go back onto the seat: the server keeps a seated body just in front of it.
             V->SeatBlend=FMath::Lerp(V->SeatBlend,Seated?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(8.,Dt)));
             Lunged-=BodyRotation.RotateVector(FVector(0,35,0))*V->SeatBlend;
+            // Onto the mattress and turned along it, and off it again.
+            V->LieBlend=FMath::Lerp(V->LieBlend,Lying?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(6.,Dt)));
+            if(V->LieBlend>.002f&&Beds.IsValidIndex(V->LastBed))
+            {
+                const FActivitySpot& Bed=Beds[V->LastBed];
+                const MaskyrActivity::Rest Down=MaskyrActivity::LyingRoot(Bed.Lie.X,Bed.Lie.Y,Bed.Stand.Z,Bed.Head.X,Bed.Head.Y);
+                // The body's place is measured from 100 above its feet.
+                Lunged=FMath::Lerp(Lunged,FVector(Down.X,Down.Y,Down.Z)*100.+FVector(0,0,100),V->LieBlend);
+                BodyRotation=FQuat::Slerp(BodyRotation,FMaskyrSkeletalPose::FacingRotation(FVector2D(Down.FaceX,Down.FaceY)),V->LieBlend);
+            }
             // Targets are remembered relative to the body, so releasing a grip fades out.
             FMaskyrLimbTargets Limbs;
             for(int32 I=0;I<4;++I)
@@ -1258,7 +1286,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Feet=(Lunged-FVector(0,0,100))*.01;
             // Both residents and visitors reach for the visible handle while
             // passing through an entrance. Wall contacts retain priority.
-            if(bGrounded&&!bFacingWall&&!bOnSill&&!Social&&!Seated&&Strike<0.f)
+            if(bGrounded&&!bFacingWall&&!bOnSill&&!Social&&!Seated&&!Lying&&Strike<0.f)
             {
                 const FVector Shoulder=Feet*100.+FVector(0,0,135);
                 const FVector Forward=BodyRotation.RotateVector(FVector(0,1,0));

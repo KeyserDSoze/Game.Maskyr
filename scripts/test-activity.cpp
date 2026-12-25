@@ -37,5 +37,10 @@ int main()
     // Only a body set exactly on a seat, looking out from it, sits.
     assert(AtSeat(.05,0,0,0,1,0,1,0));
     assert(!AtSeat(.3,0,0,0,1,0,1,0)&&!AtSeat(0,0,0,.5,.87,0,1,0)&&!AtSeat(0,0,.5,0,1,0,1,0)&&!AtSeat(0,0,0,0,1,0,1,1.));
+    // Lying down, the head ends on the pillows of a 2.1 m bed and the feet stay on it.
+    const Rest Down=LyingRoot(10,5,4,1,0);
+    assert(Down.FaceX==-1&&Down.FaceY==0&&Down.Z>4.4&&Down.Z<4.6&&Down.Y==5);
+    const double Head=Down.X+.89,Feet=Down.X-.56;
+    assert(Head>10.6&&Head<10.85&&Feet>10-1.05);
     return 0;
 }

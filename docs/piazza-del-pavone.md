@@ -47,6 +47,13 @@ press 1 to ask something, 2 to have your say and 3 to change the subject. The
 words are written in `MaskyrTalk.h`; after editing them run
 `python3 scripts/city-voices.py`.
 
+## Beds and the evening
+
+X by a free bed lies down in it, X again or moving gets up; a double bed takes
+two. About a dozen townsfolk keep to their bed all match, ill or grand. Others
+nap now and then on their round, and from 6:30 many of them make for a bed and
+stay there.
+
 Whoever dies comes back in a street, room or roof chosen at random, at least
 15 m from the other players.
 

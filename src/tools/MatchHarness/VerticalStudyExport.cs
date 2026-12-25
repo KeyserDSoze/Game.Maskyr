@@ -23,8 +23,11 @@ internal static class VerticalStudyExport
             links=d.Links.Select(l=>new{id=l.Id,from=l.From,to=l.To,kind=l.Kind.ToString().ToLowerInvariant(),
                 durationTicks=l.DurationTicks,entry=Point(l.Entry),exit=Point(l.Exit),
                 path=l.PathFrom(l.Entry).Skip(1).Select(Point),outward=new[]{l.Outward.X,l.Outward.Z},walkway=l.IsWalkway}),
-            activities=d.Activities.Select(a=>new{x=a.Stand.X,z=a.Stand.Z,height=a.Stand.Height,
-                face=new[]{a.FaceX,a.FaceZ},kind=a.Kind.ToString().ToLowerInvariant()}),
+            // A bed also says where its sleeper lies and which way the head goes.
+            activities=d.Activities.Select(a=>a.Kind==VerticalActivity.Sleep?
+                (object)new{x=a.Stand.X,z=a.Stand.Z,height=a.Stand.Height,face=new[]{a.FaceX,a.FaceZ},
+                    kind=a.Kind.ToString().ToLowerInvariant(),lie=new[]{a.LieX,a.LieZ},head=new[]{a.HeadX,a.HeadZ}}:
+                new{x=a.Stand.X,z=a.Stand.Z,height=a.Stand.Height,face=new[]{a.FaceX,a.FaceZ},kind=a.Kind.ToString().ToLowerInvariant()}),
             buildings=d.Buildings.Select(x=>new{kind=x.Kind,street=x.Street,min=new[]{x.MinX,x.MinZ},max=new[]{x.MaxX,x.MaxZ},height=x.Height}),
             ledges=d.Ledges.Select(l=>new{id=l.Id,surface=l.Surface,block=l.Block,height=l.Height,x=l.X,z=l.Z,normal=new[]{l.NormalX,l.NormalZ}}),
             bridges=d.Bridges.Select(b=>new{id=b.Id,surface=b.Surface,from=b.From,to=b.To,alongX=b.AlongX,height=b.Height,min=new[]{b.MinX,b.MinZ},max=new[]{b.MaxX,b.MaxZ}}),

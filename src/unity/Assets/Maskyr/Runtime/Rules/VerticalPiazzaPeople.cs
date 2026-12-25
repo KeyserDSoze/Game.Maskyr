@@ -105,13 +105,14 @@ namespace Maskyr.Rules
 
         private void Households()
         {
-            int resident=0,lords=0,benches=0;
-            var restless=new List<(int Round,int Turn,PiazzaRoom Room,PiazzaRoom? Next)>();
+            int resident=0,lords=0,benches=0,alone=0,walking=0,bedridden=0,lordsAbed=0;
+            var restless=new List<(int Round,int Turn,PiazzaRoom Room,PiazzaRoom? Next,PiazzaRoom[] House)>();
             foreach(var (id,counts) in Indoors)
             {
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);
                 var floors=PiazzaAtlas.Buildings[building].Floors;
                 var rooms=plan.Rooms.Where(r=>r.Building==building&&r.Use!=RoomUse.Stair).ToArray();
+                int ill=0;
                 for(int level=0;level<counts.Length;level++)
                 {
                     if(level>=floors.Length){Roof(building,counts[level],ref resident);continue;}
@@ -123,8 +124,8 @@ namespace Maskyr.Rules
                     for(int i=0;i<counts[level];i++,resident++)
                     {
                         var room=here[i%here.Length];
-                        // Seats go to the household; keepers and walkers use everything else.
-                        var spots=SpotsIn(room).Where(s=>s.Kind!=VerticalActivity.Sit).ToList();
+                        // Seats and beds go to the household; keepers and walkers use everything else.
+                        var spots=SpotsIn(room).Where(s=>!Rests(s)).ToList();
                         if(i<here.Length&&Tended(room.Use))
                         {
                             var post=spots.Where(s=>Apart(s.Stand)).Select(s=>(VerticalActivitySpot?)s).FirstOrDefault();
@@ -136,13 +137,14 @@ namespace Maskyr.Rules
                         }
                         // Somebody in each room that has a seat free sits down on the widest one.
                         var piece=resting.Contains(room.Cell)?null:Roomiest(room);
-                        if(piece!=null)
+                        // Usually with company, so there is talk to join: a settle keeps a third place
+                        // free, and every other bench is left with room for one more.
+                        bool pair=piece!=null&&piece.Count>1&&i+1<counts[level]&&
+                            !(i+1<here.Length&&Tended(here[(i+1)%here.Length].Use))&&(piece.Count>2||benches++%2==0);
+                        // Someone resting alone waits for company; only every other time.
+                        if(piece!=null&&(pair||alone++%2==0))
                         {
                             resting.Add(room.Cell);
-                            // Usually with company, so there is talk to join: a settle keeps a third
-                            // place free, and every other bench is left with room for one more.
-                            bool pair=piece.Count>1&&i+1<counts[level]&&!(i+1<here.Length&&Tended(here[(i+1)%here.Length].Use))&&
-                                (piece.Count>2||benches++%2==0);
                             for(int place=0;place<(pair?2:1);place++)
                             {
                                 if(place==1){i++;resident++;}
@@ -154,41 +156,76 @@ namespace Maskyr.Rules
                             }
                             continue;
                         }
+                        // A few are ill, or grand enough to keep to their bed all match. They are taken from
+                        // upstairs: the city calls on the ground floor, and some top floors hang the washing.
+                        if(bedridden<Bedridden&&ill<3&&level>0&&(level<floors.Length-1||id is 'B' or 'D' or 'E')&&
+                            FreeBeds(rooms).FirstOrDefault() is {Count:>0} sickbed)
+                        {
+                            var bed=sickbed[0];taken.Add(bed.Stand);bedridden++;ill++;
+                            int patient=Add(bed.Stand,bed.Surface);
+                            scene.Add(new VerticalSceneMember(patient,bed.Surface,bed.FaceX,bed.FaceZ));
+                            if((id=='A'||id=='B')&&lordsAbed<2)
+                            {looks.Add(new VerticalRoleLook(patient,VerticalAvatarCatalog.LordLook));lordsAbed++;}
+                            continue;
+                        }
                         var stops=new List<SpatialPoint>();
                         for(int k=0;k<Math.Min(3,spots.Count);k++)stops.Add(spots[(resident*2+k*3)%spots.Count].Stand);
                         // Through the door into the next room.
                         var next=Neighbour(rooms,room,resident);
                         if(next is PiazzaRoom other)
                         {
-                            var there=SpotsIn(other).Where(s=>s.Kind!=VerticalActivity.Sit).ToList();
+                            var there=SpotsIn(other).Where(s=>!Rests(s)).ToList();
                             if(there.Count>0)stops.Add(there[resident%there.Count].Stand);
                         }
                         // Servants also run errands up and down the stairs.
-                        if(resident%4==1)
+                        if(walking++%3==0)
                         {
-                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&SpotsIn(r).Any(s=>s.Kind!=VerticalActivity.Sit)).ToArray();
-                            if(away.Length>0)stops.Add(SpotsIn(away[resident%away.Length]).First(s=>s.Kind!=VerticalActivity.Sit).Stand);
+                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&SpotsIn(r).Any(s=>!Rests(s))).ToArray();
+                            if(away.Length>0)stops.Add(SpotsIn(away[resident%away.Length]).First(s=>!Rests(s)).Stand);
                         }
                         var ground=Walkable(room);
                         for(int k=0;stops.Count<2&&k<ground.Count;k++)stops.Add(ground[(resident+k)%ground.Count]);
                         int? look=(id=='A'||id=='B')&&level==1&&lords<3&&i%2==0?VerticalAvatarCatalog.LordLook:(int?)null;
                         if(look!=null)lords++;
-                        restless.Add((rounds.Count,resident,room,next));
+                        restless.Add((rounds.Count,resident,room,next,rooms));
                         Walker(room.Surface,stops,150+resident*37%240,look);
                     }
                 }
             }
-            // Those on their rounds rest on a free seat now and then, and get up again: if the
-            // townsfolk who sit never rose, whoever did would be a player.
-            foreach(var (round,turn,room,next) in restless)
+            // By day they also rest on a free seat, or nap, and get up again: if the townsfolk
+            // who sit or lie never rose, whoever did would be a player.
+            foreach(var (round,turn,room,next,house) in restless)
             {
-                var free=SpotsIn(room).Concat(next is PiazzaRoom other?SpotsIn(other):Enumerable.Empty<VerticalActivitySpot>())
-                    .Where(s=>s.Kind==VerticalActivity.Sit&&taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)).ToList();
-                if(free.Count==0)continue;
                 var day=rounds[round];
-                rounds[round]=new VerticalRounds(day.Ordinal,day.Rest,day.Look,day.Stops.Append(free[turn%free.Count].Stand).ToArray());
+                var stops=day.Stops.ToList();
+                var seats=SpotsIn(room).Concat(next is PiazzaRoom other?SpotsIn(other):Enumerable.Empty<VerticalActivitySpot>())
+                    .Where(s=>s.Kind==VerticalActivity.Sit&&Unclaimed(s.Stand)).ToList();
+                if(seats.Count>0)stops.Add(seats[turn%seats.Count].Stand);
+                // A nap only on their own floor: nobody climbs stairs for it, so the city still finds them.
+                var beds=FreeBeds(house).SelectMany(b=>b).Where(b=>b.Surface==room.Surface).ToList();
+                if(beds.Count>0)stops.Add(beds[turn%beds.Count].Stand);
+                rounds[round]=new VerticalRounds(day.Ordinal,day.Rest,day.Look,stops.ToArray());
+            }
+            // As the light goes, many of those on their rounds make for a bed of the house. By day
+            // these stand empty, so anyone may have napped on them.
+            int early=0;
+            foreach(var (round,_,_,_,house) in restless)
+            {
+                if(early>=EarlySleepers)break;
+                if(FreeBeds(house).FirstOrDefault() is not {Count:>0} free)continue;
+                taken.Add(free[0].Stand);early++;
+                var day=rounds[round];
+                rounds[round]=new VerticalRounds(day.Ordinal,day.Rest,day.Look,day.Stops,free[0].Stand);
             }
         }
+        private const int Bedridden=12,EarlySleepers=28;
+        private static bool Rests(VerticalActivitySpot s)=>s.Kind is VerticalActivity.Sit or VerticalActivity.Sleep;
+        // Side by side on one piece is closer than two people otherwise stand.
+        private bool Unclaimed(SpatialPoint p)=>taken.All(q=>Math.Abs(q.Height-p.Height)>1||q.Distance(p)>=.82f);
+        // The places to lie that nobody has, room by room of a house.
+        private IEnumerable<List<VerticalActivitySpot>> FreeBeds(PiazzaRoom[] house)=>house
+            .Select(r=>SpotsIn(r).Where(s=>s.Kind==VerticalActivity.Sleep&&Unclaimed(s.Stand)).ToList())
+            .Where(beds=>beds.Count>0);
         // The places of the piece in a room that seats the most and is still empty.
         private List<VerticalActivitySpot>? Roomiest(PiazzaRoom room)
         {
@@ -201,8 +238,7 @@ namespace Maskyr.Rules
                     last[last.Count-1].FaceX==seat.FaceX&&last[last.Count-1].FaceZ==seat.FaceZ)last.Add(seat);
                 else pieces.Add(new List<VerticalActivitySpot>{seat});
             }
-            // Side by side on one piece is closer than two people otherwise stand.
-            return pieces.Where(p=>p.All(s=>taken.All(q=>Math.Abs(q.Height-s.Stand.Height)>1||q.Distance(s.Stand)>=.82f)))
+            return pieces.Where(p=>p.All(s=>Unclaimed(s.Stand)))
                 .OrderByDescending(p=>p.Count).FirstOrDefault();
         }
         private List<SpatialPoint> Walkable(PiazzaRoom room)=>plan.Walkable.Where(w=>w.Surface==room.Surface&&

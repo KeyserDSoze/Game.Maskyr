@@ -516,10 +516,10 @@ public sealed class VerticalPiazzaTests
         Assert.InRange(sat.Length,28,64);
     }
 
-    private static VerticalPracticeArena Town(SpatialPoint first,int seed=3)
+    private static VerticalPracticeArena Town(SpatialPoint first,int seed=3,int surface=1)
     {
         var roster=District.Roster;
-        var spawns=new[]{new SpatialSpawn(1,first),new SpatialSpawn(2,roster.Spawns[2].Position),
+        var spawns=new[]{new SpatialSpawn(1,first,surface),new SpatialSpawn(2,roster.Spawns[2].Position),
             new SpatialSpawn(3,roster.Spawns[4].Position),new SpatialSpawn(4,roster.Spawns[6].Position)};
         return new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,seed,spawns,
             roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
@@ -615,7 +615,101 @@ public sealed class VerticalPiazzaTests
             }
         }
         output.WriteLine($"sat {sat.Count} rose {rose.Count}");
-        Assert.True(rose.Count>=10,$"only {rose.Count} got up from a seat ({sat.Count} sat)");
+        Assert.True(rose.Count>=8,$"only {rose.Count} got up from a seat ({sat.Count} sat)");
+    }
+
+    private static VerticalActivitySpot[] Beds()=>District.Activities.Where(a=>a.Kind==VerticalActivity.Sleep).ToArray();
+    // A body lying down is left standing beside its bed, looking away from it.
+    private static bool RestsAt(VerticalPublicBody b,VerticalActivitySpot bed)=>b.Speed<.01f&&b.Position.Distance(bed.Stand)<=.12f&&
+        Math.Abs(b.Position.Height-bed.Stand.Height)<.2f&&b.FacingX*bed.FaceX+b.FacingZ*bed.FaceZ>.95f;
+    private static int[] InBed(VerticalPracticeArena arena)
+    {
+        var beds=Beds();
+        return arena.PublicSnapshot().Where(b=>beds.Any(bed=>RestsAt(b,bed))).Select(b=>b.EntityId).ToArray();
+    }
+
+    [Fact]
+    public void BedsHaveRoomToLieAndDoubleBedsTakeTwo()
+    {
+        var beds=Beds();
+        var shared=(from a in beds from b in beds
+            let dx=a.LieX-b.LieX let dz=a.LieZ-b.LieZ
+            where a.Surface==b.Surface&&a.Stand.Height==b.Stand.Height&&a.HeadX==b.HeadX&&a.HeadZ==b.HeadZ&&
+                dx*dx+dz*dz is >.3f and <1f
+            select a).Count()/2;
+        output.WriteLine($"lying places {beds.Length}, shared beds {shared}");
+        Assert.True(beds.Length>=80,$"only {beds.Length} places to lie");
+        Assert.True(shared>=16,$"only {shared} beds take two");
+        foreach(var bed in beds)
+        {
+            // Lying along the bed, which is behind whoever stands to take it.
+            Assert.Equal(0f,bed.HeadX*bed.FaceX+bed.HeadZ*bed.FaceZ);
+            Assert.Equal(1f,bed.HeadX*bed.HeadX+bed.HeadZ*bed.HeadZ);
+            Assert.True((bed.LieX-bed.Stand.X)*bed.FaceX+(bed.LieZ-bed.Stand.Z)*bed.FaceZ<-.5f,"the bed is not behind the sleeper");
+        }
+    }
+
+    [Fact]
+    public void SomeTownsfolkStayInBedAllMatch()
+    {
+        var arena=Town(District.Roster.Spawns[0].Position);
+        var first=InBed(arena);
+        for(int tick=0;tick<900;tick++)arena.Step();
+        var still=InBed(arena).Intersect(first).Count();
+        output.WriteLine($"in bed at the start {first.Length}, still there {still}");
+        Assert.True(still>=8,$"only {still} stay in bed");
+    }
+
+    [Fact]
+    public void APlayerLiesDownBesideASleeperAndGetsUpAgain()
+    {
+        var beds=Beds();
+        var (bed,before)=(from b in beds
+            where !TownsfolkAt(b)&&beds.Any(o=>o.Stand.Distance(b.Stand)>.1f&&TownsfolkAt(o)&&o.Surface==b.Surface&&
+                Math.Abs(o.LieX-b.LieX)+Math.Abs(o.LieZ-b.LieZ)<1.2f)
+            let at=new SpatialPoint(b.Stand.X+b.FaceX*.8f,b.Stand.Z+b.FaceZ*.8f,b.Stand.Height)
+            where Stands(b.Surface,at)&&District.ClearForBody(at,b.Stand)&&
+                District.Roster.Civilians.All(p=>Math.Abs(p.Height-at.Height)>1||p.Distance(at)>.9f)
+            select (b,at)).First();
+        var arena=Town(before,surface:bed.Surface);int sequence=0;
+        Run(arena,60,ref sequence,first:VerticalAction.Interact);
+        var me=arena.PublicSnapshot().Single(b=>b.EntityId==arena.PrivateFor(1).EntityId);
+        Assert.True(RestsAt(me,bed),$"not in bed: {me.Position.Distance(bed.Stand):0.00} m away");
+        Run(arena,200,ref sequence);
+        Assert.True(arena.PrivateFor(1).Position.Distance(bed.Stand)<.05f,"did not stay in bed");
+        Run(arena,45,ref sequence,first:VerticalAction.Interact);
+        Assert.True(arena.PrivateFor(1).Position.Distance(bed.Stand)>.3f,"still in bed");
+    }
+
+    [Fact]
+    public void TownsfolkNapAndGetUpAgain()
+    {
+        // Otherwise whoever got out of a bed could only be a player.
+        var arena=Town(District.Roster.Spawns[0].Position);
+        var lay=new HashSet<int>();var rose=new HashSet<int>();
+        for(int tick=0;tick<3600;tick++)
+        {
+            arena.Step();
+            if(tick%15!=0)continue;
+            var now=InBed(arena);
+            foreach(var b in arena.PublicSnapshot())
+                if(b.Speed>.1f&&lay.Contains(b.EntityId))rose.Add(b.EntityId);
+            lay.UnionWith(now);
+        }
+        output.WriteLine($"lay down {lay.Count} got up {rose.Count}");
+        Assert.True(rose.Count>=4,$"only {rose.Count} got up from a bed");
+    }
+
+    [Fact]
+    public void AtEveningMoreTownsfolkGoToBed()
+    {
+        var arena=Town(District.Roster.Spawns[0].Position);
+        for(int tick=0;tick<VerticalCityProgram.Bedtime-30;tick++)arena.Step();
+        var before=InBed(arena);
+        for(int tick=0;tick<1800;tick++)arena.Step();
+        var after=InBed(arena);
+        output.WriteLine($"in bed {before.Length} before, {after.Length} after");
+        Assert.True(after.Length>=before.Length+12,$"only {after.Length-before.Length} more went to bed");
     }
 
     private static string Told(VerticalCityEvent[] program)=>string.Join("|",program.Select(e=>

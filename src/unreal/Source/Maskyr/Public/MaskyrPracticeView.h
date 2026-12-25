@@ -85,7 +85,7 @@ public:
     bool HasDropStrikeHint() const{return bDropStrikeHint;}
     // 0 none, 1 an object is within reach, 2 the player is carrying one.
     int32 LooseHint() const{return bCarryingLoose?2:bLooseNearby?1:0;}
-    // A seat: 0 none within reach, 1 a free one, 2 sitting.
+    // A place to rest: 0 none within reach, 1 a free seat, 2 sitting, 3 a free bed, 4 lying.
     int32 SeatHint() const{return SeatState;}
     // What is being said within earshot, whether it is the player saying it, and whether they may answer.
     const FString& ChatLine() const{return Chat.Line;}
@@ -146,6 +146,9 @@ private:
         int32 Seat=-1;
         bool bTalking=false;
         float SeatBlend=0;
+        // The bed this body lies on or is getting out of, and how far into it.
+        int32 Bed=-1,LastBed=-1;
+        float LieBlend=0;
         FVector Start=FVector::ZeroVector,Target=FVector::ZeroVector;
         FQuat StartRotation=FQuat::Identity,TargetRotation=FQuat::Identity;
         float Elapsed=0,Duration=0;
@@ -289,11 +292,17 @@ private:
     TArray<MaskyrPresentationMath::BodyMotion::Ledge> Ledges;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;
-    struct FActivitySpot{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;MaskyrActivity::Kind Use=MaskyrActivity::Kind::None;};
+    struct FActivitySpot
+    {
+        FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;MaskyrActivity::Kind Use=MaskyrActivity::Kind::None;
+        // Beds only: the middle of the place to lie and the way the head goes.
+        FVector2D Lie=FVector2D::ZeroVector,Head=FVector2D::ZeroVector;
+    };
     TArray<FActivitySpot> ActivitySpots;
     // The places to sit among them (metres); seats side by side are one piece and share their talk.
     struct FSeat{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;int32 Piece=0;uint32 Words=0;};
     TArray<FSeat> Seats;
+    TArray<FActivitySpot> Beds;
     int32 SeatState=0;
     struct FChat
     {
@@ -306,6 +315,7 @@ private:
     FChat Chat;
     void BuildSeats();
     int32 SeatOf(const FMaskyrVerticalBody& Body) const;
+    int32 BedOf(const FMaskyrVerticalBody& Body) const;
     void UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening);
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     int32 EdgeHintState=0;
