@@ -138,6 +138,11 @@ namespace Maskyr.Rules
             return result;
         }
         private SpatialPoint Point(int cell)=>new(x0+cell%width,z0+cell/width,0);
+        // Open places of the streets, one every few metres.
+        public IEnumerable<SpatialPoint> Streets(int every)
+        {
+            for(int i=0;i<streets.Length;i++)if(streets[i]&&i%width%every==0&&i/width%every==0)yield return Point(i);
+        }
         public bool Clear(SpatialPoint a,SpatialPoint b)=>district.ClearForBody(a,b);
         // A shortcut keeps a shoulder's width from corners, so there is room to pass someone.
         private bool Wide(SpatialPoint a,SpatialPoint b)

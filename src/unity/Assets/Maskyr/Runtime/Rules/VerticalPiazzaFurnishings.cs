@@ -198,75 +198,107 @@ namespace Maskyr.Rules
             Keep(room.Surface,room.CentreX-Walk,room.CentreX+Walk,room.CentreZ-Walk,room.CentreZ+Walk);
         }
 
+        // Places a body can stand, one every step, and the ways that must stay joined through them.
+        private sealed class Lattice
+        {
+            public readonly float Step,X0,Z0;
+            public readonly int Width,Depth;
+            private readonly float height,berth;
+            private readonly List<int> ways=new();
+            public bool[] Blocked{get;private set;}
+            public Lattice(float x0,float z0,float sizeX,float sizeZ,float step,float berth,float height,
+                List<SpatialBox> boxes,SolidStairFlight[] flights,SpatialPoint[] targets)
+            {
+                Step=step;X0=x0;Z0=z0;this.height=height;this.berth=berth;
+                Width=(int)(sizeX/step)+1;Depth=(int)(sizeZ/step)+1;
+                Blocked=new bool[Width*Depth];
+                foreach(var box in boxes)Mark(Blocked,box);
+                for(int i=0;i<Blocked.Length;i++)
+                {
+                    var p=Point(i);
+                    foreach(var flight in flights)if(flight.Blocks(p,p)){Blocked[i]=true;break;}
+                }
+                var found=targets.Select(Nearest).Where(i=>i>=0).ToArray();
+                if(found.Length==0)return;
+                var reached=Flood(Blocked,found[0]);
+                ways.AddRange(found.Where(i=>reached[i]));
+            }
+            public bool Joined=>ways.Count>0;
+            public int First=>ways[0];
+            public SpatialPoint Point(int i)=>new(X0+i%Width*Step,Z0+i/Width*Step,height);
+            private void Mark(bool[] grid,SpatialBox box)
+            {
+                var c=box.Center;var s=box.Size;
+                if(c.Height+s.Height/2<=height+.001f||c.Height-s.Height/2>=height+SpatialBlockoutWorld.Height)return;
+                float r=berth;
+                int a=Math.Max(0,(int)Math.Floor((c.X-s.X/2-r-X0)/Step)+1),b=Math.Min(Width-1,(int)Math.Ceiling((c.X+s.X/2+r-X0)/Step)-1);
+                int e=Math.Max(0,(int)Math.Floor((c.Z-s.Z/2-r-Z0)/Step)+1),f=Math.Min(Depth-1,(int)Math.Ceiling((c.Z+s.Z/2+r-Z0)/Step)-1);
+                for(int z=e;z<=f;z++)for(int x=a;x<=b;x++)grid[z*Width+x]=true;
+            }
+            private int Nearest(SpatialPoint p)
+            {
+                int cx=(int)Math.Round((p.X-X0)/Step),cz=(int)Math.Round((p.Z-Z0)/Step);
+                for(int reach=0;reach<=2;reach++)
+                    for(int z=cz-reach;z<=cz+reach;z++)
+                        for(int x=cx-reach;x<=cx+reach;x++)
+                            if(x>=0&&x<Width&&z>=0&&z<Depth&&!Blocked[z*Width+x])return z*Width+x;
+                return -1;
+            }
+            public bool[] Flood(bool[] grid,int start)
+            {
+                var seen=new bool[grid.Length];var queue=new int[grid.Length];
+                int head=0,tail=0;seen[start]=true;queue[tail++]=start;
+                while(head<tail)
+                {
+                    int c=queue[head++],x=c%Width,z=c/Width;
+                    if(x>0)Visit(c-1);if(x+1<Width)Visit(c+1);
+                    if(z>0)Visit(c-Width);if(z+1<Depth)Visit(c+Width);
+                }
+                return seen;
+                void Visit(int n){if(!grid[n]&&!seen[n]){seen[n]=true;queue[tail++]=n;}}
+            }
+            // The lattice with one more piece in it, or null when that would cut a way off.
+            public bool[]? With(SpatialBox box)
+            {
+                var next=(bool[])Blocked.Clone();Mark(next,box);
+                if(ways.Count>0)
+                {
+                    if(next[ways[0]])return null;
+                    var reached=Flood(next,ways[0]);
+                    foreach(int way in ways)if(!reached[way])return null;
+                }
+                return next;
+            }
+            public void Take(bool[] next)=>Blocked=next;
+        }
+
         // Where a body can stand in one room, kept up to date as furniture goes in, so that no
         // piece ever cuts a door, a stair or any other way in off from the rest.
         private sealed class RoomGrid
         {
             // Wider than a body, so ways stay comfortable and easy for townsfolk to find.
             private const float Step=.25f;
-            private readonly float x0,z0,height;
-            private readonly int width,depth;
-            private readonly bool[] blocked;
-            private readonly List<int> ways=new();
-            public RoomGrid(PiazzaRoom room,List<SpatialBox> boxes,SolidStairFlight[] flights,IEnumerable<SpatialPoint> targets)
+            private readonly float height;
+            // Ways too narrow to be comfortable, such as past the foot of a stair, are also kept
+            // on the very steps townsfolk walk by, or a single piece shuts them in.
+            private readonly Lattice comfortable,walked;
+            public RoomGrid(PiazzaRoom room,List<SpatialBox> boxes,SolidStairFlight[] flights,IEnumerable<SpatialPoint> targets,
+                float originX,float originZ)
             {
-                x0=room.MinX-.3f;z0=room.MinZ-.3f;height=room.Height;solids=boxes.ToList();
-                width=(int)((room.MaxX-room.MinX+.6f)/Step)+1;depth=(int)((room.MaxZ-room.MinZ+.6f)/Step)+1;
-                blocked=new bool[width*depth];
-                foreach(var box in boxes)Mark(blocked,box);
-                for(int i=0;i<blocked.Length;i++)
-                {
-                    var p=Point(i);
-                    foreach(var flight in flights)if(flight.Blocks(p,p)){blocked[i]=true;break;}
-                }
-                var found=targets.Select(Nearest).Where(i=>i>=0).ToArray();
-                if(found.Length==0)return;
-                var reached=Flood(blocked,found[0]);
-                ways.AddRange(found.Where(i=>reached[i]));
-            }
-            private SpatialPoint Point(int i)=>new(x0+i%width*Step,z0+i/width*Step,height);
-            private void Mark(bool[] grid,SpatialBox box)
-            {
-                var c=box.Center;var s=box.Size;
-                if(c.Height+s.Height/2<=height+.001f||c.Height-s.Height/2>=height+SpatialBlockoutWorld.Height)return;
-                float r=Berth;
-                int a=Math.Max(0,(int)Math.Floor((c.X-s.X/2-r-x0)/Step)+1),b=Math.Min(width-1,(int)Math.Ceiling((c.X+s.X/2+r-x0)/Step)-1);
-                int e=Math.Max(0,(int)Math.Floor((c.Z-s.Z/2-r-z0)/Step)+1),f=Math.Min(depth-1,(int)Math.Ceiling((c.Z+s.Z/2+r-z0)/Step)-1);
-                for(int z=e;z<=f;z++)for(int x=a;x<=b;x++)grid[z*width+x]=true;
-            }
-            private int Nearest(SpatialPoint p)
-            {
-                int cx=(int)Math.Round((p.X-x0)/Step),cz=(int)Math.Round((p.Z-z0)/Step);
-                for(int reach=0;reach<=2;reach++)
-                    for(int z=cz-reach;z<=cz+reach;z++)
-                        for(int x=cx-reach;x<=cx+reach;x++)
-                            if(x>=0&&x<width&&z>=0&&z<depth&&!blocked[z*width+x])return z*width+x;
-                return -1;
-            }
-            private bool[] Flood(bool[] grid,int start)
-            {
-                var seen=new bool[grid.Length];var queue=new int[grid.Length];
-                int head=0,tail=0;seen[start]=true;queue[tail++]=start;
-                while(head<tail)
-                {
-                    int c=queue[head++],x=c%width,z=c/width;
-                    if(x>0)Visit(c-1);if(x+1<width)Visit(c+1);
-                    if(z>0)Visit(c-width);if(z+1<depth)Visit(c+width);
-                }
-                return seen;
-                void Visit(int n){if(!grid[n]&&!seen[n]){seen[n]=true;queue[tail++]=n;}}
+                height=room.Height;solids=boxes.ToList();
+                var wanted=targets.ToArray();
+                float x0=room.MinX-.3f,z0=room.MinZ-.3f,sizeX=room.MaxX-room.MinX+.6f,sizeZ=room.MaxZ-room.MinZ+.6f;
+                comfortable=new Lattice(x0,z0,sizeX,sizeZ,Step,Berth,height,boxes,flights,wanted);
+                const float stride=.5f;
+                walked=new Lattice(originX+(float)Math.Floor((x0-originX)/stride)*stride,originZ+(float)Math.Floor((z0-originZ)/stride)*stride,
+                    sizeX+stride,sizeZ+stride,stride,SpatialBlockoutWorld.Radius+.001f,height,boxes,flights,wanted);
             }
             // Takes the piece into account if every way stays joined to the others.
             public bool TryAdd(SpatialBox box)
             {
-                var next=(bool[])blocked.Clone();Mark(next,box);
-                if(ways.Count>0)
-                {
-                    if(next[ways[0]])return false;
-                    var reached=Flood(next,ways[0]);
-                    foreach(int way in ways)if(!reached[way])return false;
-                }
-                Array.Copy(next,blocked,next.Length);solids.Add(box);return true;
+                var roomy=comfortable.With(box);var tight=walked.With(box);
+                if(roomy==null||tight==null)return false;
+                comfortable.Take(roomy);walked.Take(tight);solids.Add(box);return true;
             }
             private readonly List<SpatialBox> solids;
             private bool[]? walkable;
@@ -279,8 +311,8 @@ namespace Maskyr.Rules
             // The reachable place nearest each quarter of the room.
             public IEnumerable<SpatialPoint> Quarters(PiazzaRoom room)
             {
-                if(ways.Count==0)yield break;
-                walkable??=Flood(blocked,ways[0]);
+                if(!comfortable.Joined)yield break;
+                walkable??=comfortable.Flood(comfortable.Blocked,comfortable.First);
                 foreach(var (u,v) in new[]{(.3f,.3f),(.7f,.7f),(.3f,.7f),(.7f,.3f)})
                 {
                     float x=room.MinX+(room.MaxX-room.MinX)*u,z=room.MinZ+(room.MaxZ-room.MinZ)*v;
@@ -288,22 +320,23 @@ namespace Maskyr.Rules
                     for(int i=0;i<walkable.Length;i++)
                     {
                         if(!walkable[i])continue;
-                        var p=Point(i);
+                        var p=comfortable.Point(i);
                         float d=(p.X-x)*(p.X-x)+(p.Z-z)*(p.Z-z);
                         if(d<distance&&p.X>room.MinX&&p.X<room.MaxX&&p.Z>room.MinZ&&p.Z<room.MaxZ){distance=d;best=i;}
                     }
-                    if(best>=0)yield return Point(best);
+                    if(best>=0)yield return comfortable.Point(best);
                 }
             }
             // A step or two from the ways through the room.
             public bool Reaches(SpatialPoint p)
             {
-                if(ways.Count==0)return false;
-                walkable??=Flood(blocked,ways[0]);
-                int cx=(int)Math.Round((p.X-x0)/Step),cz=(int)Math.Round((p.Z-z0)/Step);
+                if(!comfortable.Joined)return false;
+                walkable??=comfortable.Flood(comfortable.Blocked,comfortable.First);
+                int width=comfortable.Width,depth=comfortable.Depth;
+                int cx=(int)Math.Round((p.X-comfortable.X0)/Step),cz=(int)Math.Round((p.Z-comfortable.Z0)/Step);
                 for(int z=Math.Max(0,cz-2);z<=Math.Min(depth-1,cz+2);z++)
                     for(int x=Math.Max(0,cx-2);x<=Math.Min(width-1,cx+2);x++)
-                        if(walkable[z*width+x]&&Clear(Point(z*width+x),p))return true;
+                        if(walkable[z*width+x]&&Clear(comfortable.Point(z*width+x),p))return true;
                 return false;
             }
         }
@@ -339,7 +372,9 @@ namespace Maskyr.Rules
                 }
                 var near=boxes.Where(b=>b.Center.X+b.Size.X/2>room.MinX-1&&b.Center.X-b.Size.X/2<room.MaxX+1&&
                     b.Center.Z+b.Size.Z/2>room.MinZ-1&&b.Center.Z-b.Size.Z/2<room.MaxZ+1).ToList();
-                grids.Add(i,new RoomGrid(room,near,flights,targets));
+                // The townsfolk's steps start at the corner of the ground or floor they walk on.
+                var house=PiazzaAtlas.Buildings[room.Building];float inset=room.Floor==0?0:Outer;
+                grids.Add(i,new RoomGrid(room,near,flights,targets,WX(house.X)+inset,WZ(house.Y+house.Depth)+inset));
             }
         }
 

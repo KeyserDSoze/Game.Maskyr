@@ -327,6 +327,50 @@ public sealed class VerticalPiazzaTests
         }
     }
 
+    [Fact]
+    public void TheStairsOfAFloorAreAllJoinedOnFoot()
+    {
+        var ends=new List<(int Surface,SpatialPoint Point)>();
+        foreach(var flight in District.Piazza!.Flights)
+        {
+            Assert.True(District.Map.TryLink(flight.Link,out var link));
+            ends.Add((link!.From,link.Entry));ends.Add((link.To,link.Exit));
+        }
+        var cut=new List<string>();
+        foreach(var floor in ends.Where(e=>e.Surface!=1).GroupBy(e=>e.Surface))
+        {
+            var grid=VerticalFloorGrid.For(District,floor.Key);
+            foreach(var from in floor)foreach(var to in floor)
+                if(from.Point.Distance(to.Point)>.1f&&grid.Path(from.Point,to.Point,null).Length==0)
+                    cut.Add($"{floor.Key}: {from.Point.X:0.0},{from.Point.Z:0.0} to {to.Point.X:0.0},{to.Point.Z:0.0}");
+        }
+        output.WriteLine(string.Join("; ",cut));
+        Assert.True(cut.Count==0,$"{cut.Count} ways cut: "+string.Join("; ",cut.Take(8)));
+    }
+    [Fact]
+    public void AnyoneWalkingRoundsFindsTheirWayBackFromTheStreet()
+    {
+        var streets=VerticalGroundGrid.For(District).Streets(3).ToList();
+        var random=new Random(1);
+        var lost=new List<string>();
+        foreach(var rounds in District.Roster.Rounds.Where(r=>!District.Roster.Keepers.Any(k=>k.Ordinal==r.Ordinal)))
+        {
+            var from=streets[random.Next(streets.Count)];
+            var world=new SpatialBlockoutWorld(District);
+            Assert.True(world.Register(1,from));
+            var body=new TraversalBody(1,District.Map,world,1,from);
+            var routine=new VerticalRoundsRoutine(District,rounds);
+            bool back=false;
+            for(int tick=0;tick<9000&&!back;tick++)
+            {
+                routine.Step(body);
+                back=rounds.Stops.Any(s=>s.Distance(body.Position)<.15f);
+            }
+            if(!back)lost.Add($"{rounds.Ordinal} stopped at {body.Position.X:0.0},{body.Position.Z:0.0},{body.Position.Height:0.0}");
+        }
+        Assert.True(lost.Count==0,string.Join("; ",lost));
+    }
+
     private static string Told(VerticalCityEvent[] program)=>string.Join("|",program.Select(e=>
         $"{e.Kind} {e.Start} {e.End} {e.At.X:0.0},{e.At.Z:0.0} {string.Join(",",e.Errands.Select(x=>x.Ordinal))} {string.Join(",",e.Lines)}"));
 
