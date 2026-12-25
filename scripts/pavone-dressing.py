@@ -5,6 +5,7 @@ with its own walls, windows and colours, rooms with floors, beams, wall hangings
 the streets paved and strung with flags, and the peacock fountain. The layout owns every
 collision; nothing planned here touches play.
 """
+import itertools
 import math
 import runpy
 from pathlib import Path
@@ -13,6 +14,7 @@ HERE=Path(__file__).parent
 shapes=runpy.run_path(str(HERE/"pavone-shapes.py"))
 furniture=runpy.run_path(str(HERE/"pavone-furniture.py"))
 props=runpy.run_path(str(HERE/"pavone-models.py"))
+homes=runpy.run_path(str(HERE/"pavone-homes.py"))
 Canvas,Frame,chance,pick=shapes["Canvas"],shapes["Frame"],shapes["chance"],shapes["pick"]
 MODELS=furniture["MODELS"]
 
@@ -24,6 +26,8 @@ TONES={
     "Walnut":("Wood",(.13,.068,.032)),"Oak":("Wood",(.30,.175,.08)),"PaleWood":("Wood",(.48,.33,.18)),"Board":("Wood",(.22,.125,.058)),
     "Iron":("Metal",(.045,.045,.05)),"Brass":("Metal",(.60,.41,.13)),"Gold":("Metal",(.78,.55,.14)),"Pewter":("Metal",(.34,.35,.37)),
     "Copper":("Metal",(.55,.23,.10)),"Linen":("Flat",(.72,.66,.53)),"Wool":("Flat",(.52,.47,.38)),"Sack":("Flat",(.40,.30,.16)),
+    "Flour":("Flat",(.82,.79,.72)),"Hide":("Flat",(.36,.19,.08)),"Flax":("Flat",(.62,.52,.30)),"Wicker":("Wood",(.34,.215,.085)),"Onion":("Flat",(.55,.22,.07)),
+    "Sausage":("Flat",(.24,.042,.024)),"Silver":("Metal",(.66,.66,.63)),
     "Velvet":("Flat",(.30,.012,.03)),"Crimson":("Flat",(.45,.035,.03)),"Indigo":("Flat",(.035,.065,.24)),"Saffron":("Flat",(.72,.40,.03)),
     "Verdigris":("Flat",(.055,.23,.18)),"Moss":("Flat",(.10,.18,.045)),"Leaf":("Flat",(.055,.21,.045)),"Olive":("Flat",(.17,.22,.11)),
     "Grass":("Flat",(.09,.16,.045)),"Gravel":("Flat",(.40,.34,.24)),"Blossom":("Flat",(.62,.09,.17)),"Terracotta":("Flat",(.46,.165,.07)),
@@ -102,6 +106,7 @@ def surfaces(data):
         if kind in ("furniture","rail","column","canopy","peacock"):tone=None
         elif kind=="ground":tone="Cobble"
         elif kind=="wall":tone="Wall"+rest
+        elif kind=="screen":tone="Board"
         elif kind=="floor":tone="Ceiling"
         elif kind=="roof":tone="Tile"+rest
         elif kind=="stairfill":tone="Stair"
@@ -248,12 +253,26 @@ def split(start,end,gaps,margin=0.):
     return [(a,b) for a,b in pieces if b-a>.05]
 
 
+def home_spans(data,index,side,floor):
+    """The stretches of a face that are the outer walls of the tenement's small rooms."""
+    axis=0 if side.along_x else 1
+    spans=[]
+    for room in data["piazza"]["rooms"]:
+        if room["building"]!=index or room["floor"]!=floor or room.get("trade","None")=="None":continue
+        edge=room["min" if side.name in ("S","W") else "max"][1-axis]
+        if abs(edge-side.line)<.5:spans.append((room["min"][axis],room["max"][axis]))
+    return sorted(spans)
+
+
 def window_positions(data,index,side,floor):
     usable=side.end-side.start-2.8
     count=max(1,int(usable/3.3)+1)
     gaps=side.openings(data,index,floor)
-    for k in range(count):
-        t=(side.start+side.end)/2 if count==1 else side.start+1.4+k*usable/(count-1)
+    places=[(side.start+side.end)/2 if count==1 else side.start+1.4+k*usable/(count-1) for k in range(count)]
+    # Every small room of the tenement has its own window, clear of the walls between them.
+    spans=home_spans(data,index,side,floor)
+    if spans:places=sorted([t for t in places if all(t+1.15<a or t-1.15>b for a,b in spans)]+[(a+b)/2 for a,b in spans])
+    for k,t in enumerate(places):
         if all(t+1.15<low or t-1.15>high for low,high,_ in gaps):yield k,t
 
 
@@ -424,7 +443,7 @@ def doorways(data,canvas):
         x,y=opening["x"],opening["z"]
         line=y if along_x else x
         outer=min(abs(line-(y0 if along_x else x0)),abs(line-(y1 if along_x else x1)))<.35
-        thick=.4 if outer else .3
+        thick=.4 if outer else .16 if opening["kind"]=="inner" else .3
         base,top,width=opening["height"],opening["top"],opening["width"]
         bottom=opening["bottom"]
         heights=building["heights"]
@@ -621,8 +640,11 @@ def hanging(canvas,wall,t,base,kind,house,seed,room_width):
             wall.box(canvas,at,base+1.55,.09,.05,.05,.9,"PaleWood")
             wall.box(canvas,at,base+1.08 if k%2 else base+1.14,.09,.2 if k%2 else .1,.05,.1 if k%2 else .24,"Iron")
     elif kind=="rope":
-        canvas.add("Cylinder",wall.point(t,base+1.8,.07),(.6,.6,.09),"Straw",(0,0,90) if wall.along_x else (90,0,0),True,"hanging")
-        canvas.add("Cylinder",wall.point(t,base+1.8,.08),(.34,.34,.1),"Soot",(0,0,90) if wall.along_x else (90,0,0),False,"hanging")
+        # Turns of rope over a peg, not quite on top of one another.
+        for k,across in enumerate((.56,.52,.47)):
+            turn=[wall.point(t+(k-1)*.015+math.cos(math.pi*i/6)*across/2,base+1.8-k*.015+math.sin(math.pi*i/6)*across/2,
+                             .05+k*.022) for i in range(12)]
+            for a,b in zip(turn,turn[1:]+turn[:1]):canvas.rod(a,b,.034,"Sack",False,"hanging")
         wall.box(canvas,t,base+2.12,.08,.08,.14,.08,"Iron",False)
         canvas.add("Sphere",wall.point(t+.7,base+1.5,.2),(.42,.42,.36),"Sack",feature="hanging")
     else:
@@ -632,6 +654,7 @@ def hanging(canvas,wall,t,base,kind,house,seed,room_width):
 
 
 def wall_kinds(use):
+    if use=="Landing":return ("rope","shelf","sconce","tools","rope")
     if use in NOBLE_ROOMS:return ("tapestry","sconce","painting","tapestry","painting")
     if use in ("Kitchen","Pantry","Tavern","TavernCounter","TavernTables","Bakery"):return ("pans","shelf","pans","sconce")
     if use in ("Stable","CarriageHouse","Warehouse","Storeroom","Cellar","DyeWorks","WineRoom","Washhouse","Attic"):
@@ -641,9 +664,16 @@ def wall_kinds(use):
 
 def walls(data,canvas,windows):
     plan=data["piazza"]
+    counters={}
     for number,room in enumerate(plan["rooms"]):
         use=room["use"]
         if use in UNFURNISHED_WALLS:continue
+        if room.get("trade","None")!="None":
+            counter=counters.setdefault((room["trade"],use),itertools.count())
+            for name in ("W","E","N","S"):
+                wall=Wall(room,name)
+                homes["walls"](canvas,wall,room,free_spans(data,number,wall,windows),counter)
+            continue
         house=HOUSES[plan["buildings"][room["building"]]["id"]]
         base=room["height"]
         noble=use in NOBLE_ROOMS or (house["noble"] and use in BOARD_ROOMS)
@@ -1121,6 +1151,7 @@ def plan(data,sizes=None):
     roofs_and_beams(data,canvas)
     walls(data,canvas,windows)
     furnishings_of_rooms(data,canvas)
+    homes["furnish"](data,canvas,Wall)
     paving(data,canvas)
     street_frames(data,canvas)
     festoons(data,canvas)

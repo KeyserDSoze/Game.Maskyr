@@ -294,7 +294,7 @@ switch($Action){
                    !$e.collisionFree -or $e.parts -lt 50000 -or $e.parts -gt 160000 -or $e.lights -lt 150){
                     throw 'Invalid Pavone dressing evidence'
                 }
-                foreach($source in 'pavone-dressing.py','pavone-furniture.py','pavone-shapes.py','pavone-models.py'){
+                foreach($source in 'pavone-dressing.py','pavone-furniture.py','pavone-homes.py','pavone-shapes.py','pavone-models.py'){
                     if($e.sourceSha256.$source -ine (Get-FileHash (Join-Path $root "scripts/$source")).Hash){
                         throw "Stale Pavone dressing evidence: $source"
                     }

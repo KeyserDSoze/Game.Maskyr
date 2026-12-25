@@ -93,7 +93,7 @@ internal static class VerticalStudyExport
         buildings=PiazzaAtlas.Buildings.Select(b=>new{id=b.Id.ToString(),name=b.Name,min=Place(b.X,b.Y+b.Depth),max=Place(b.X+b.Width,b.Y),
             heights=Enumerable.Range(0,b.Heights.Length).Select(level=>PiazzaBuilder.Height(b,level)),stairs=b.Stairs,roof=b.Roof.Select(r=>r.ToString()),
             cells=Enumerable.Range(0,9).Select(cell=>PiazzaBuilder.Cell(b,cell)).Select(c=>new[]{c.X0,c.X1,c.Z0,c.Z1})}),
-        rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),
+        rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),trade=r.Trade.ToString(),
             min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,ceiling=r.Ceiling}),
         openings=plan.Openings.Select(o=>new{building=o.Building,floor=o.Floor,kind=o.Kind,x=o.X,z=o.Z,height=o.Height,
             width=o.Width,bottom=o.Bottom,top=o.Top,alongX=o.AlongX}),

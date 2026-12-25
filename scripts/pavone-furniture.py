@@ -197,10 +197,14 @@ def candelabrum(f,w,d,h,style,seed):
 
 def sacks(f,w,d,h,style,seed):
     for i,(u,v,lift,size) in enumerate(((-.24,-.1,0,1.),(.23,.08,0,.9),(0,.02,.42,.75))):
-        tall=h*.62*size
-        f.ball(u*w,v*d,lift*h+tall/2,w*.5*size,d*.6*size,tall,"Sack")
-        f.cyl(u*w,v*d,lift*h+tall+.01,.08,.08,"Sack")
-        f.cyl(u*w,v*d,lift*h+tall-.01,.11,.03,"Leather",False)
+        tall,base=h*.62*size,lift*h
+        wide,deep=w*.46*size,d*.56*size
+        f.cyl(u*w,v*d,base+tall*.36,min(wide,deep),tall*.72,"Sack")
+        f.ball(u*w,v*d,base+tall*.14,wide,deep,tall*.28,"Sack")
+        f.ball(u*w,v*d,base+tall*.68,wide*.94,deep*.94,tall*.34,"Sack")
+        f.cyl(u*w,v*d,base+tall*.89,.07,tall*.12,"Sack")
+        f.cyl(u*w,v*d,base+tall*.9,.09,.025,"Leather",False)
+        f.ball(u*w,v*d,base+tall*.98,.13,.11,.06,"Sack")
     f.ball(w*.3,d*.28,.04,.22,.18,.06,"Straw",False)
 
 
@@ -743,9 +747,386 @@ def dovecote(f,w,d,h,style,seed):
     f.cone(0,0,h*.99,max(w,d)*1.15,h*.32,"RoofTrim")
 
 
+# The things of the tenement homes (#335). They draw what a trade needs in very little room.
+
+
+def disc(f,u,v,w,diameter,thick,tone,shadow=True):
+    """A round face standing upright, looking out of the front."""
+    f.canvas.add("Cylinder",f.at(u,v,w),(diameter,diameter,thick),tone,(90,f.yaw,0),shadow,f.feature)
+
+
+def coil_ring(f,u,v,w,diameter,tone="Sack"):
+    """Turns of rope hung flat against the front of a piece."""
+    for k in range(3):
+        r=diameter/2-k*.024
+        points=[(u+math.cos(math.pi*i/6)*r,v+k*.014,w+math.sin(math.pi*i/6)*r) for i in range(12)]
+        for a,b in zip(points,points[1:]+points[:1]):f.rod(a,b,.032,tone,k==0)
+
+
+def lying(f,u,v,w,diameter,length,tone,shadow=True):
+    """A roll or a log lying across the front of a piece."""
+    f.canvas.add("Cylinder",f.at(u,v,w),(diameter,diameter,length),tone,(90,f.yaw+90,0),shadow,f.feature)
+
+
+def cooking_hearth(f,w,d,h,style,seed):
+    hearth(f,w,d,h,style,seed)
+
+
+def acquaio(f,w,d,h,style,seed):
+    # The stone sink in its niche, water jars on the shelf above, a cupboard below.
+    f.box(0,-d/2+.03,h/2,w,.06,h,"PietraSerena")
+    for u in (-w/2+.05,w/2-.05):f.box(u,-d*.1,h/2,.1,d*.8,h,"PietraSerena")
+    f.box(0,0,.38,w-.2,d*.86,.72,"Walnut")
+    f.box(0,d*.44,.38,.02,.012,.6,"Soot",False)
+    f.box(0,0,.8,w,d,.1,"PietraSerena")
+    f.box(0,.02,.854,w-.24,d-.16,.012,"Water",False)
+    f.box(0,-d*.15,1.18,w-.2,d*.62,.05,"PietraSerena")
+    jug(f,-w*.22,-d*.12,1.21,"Glaze",1.)
+    jug(f,0,-d*.12,1.21,"Terracotta",1.15)
+    f.cyl(w*.24,-d*.12,1.27,.14,.12,"Pewter")
+    f.box(0,0,h-.04,w,d,.08,"PietraSerena")
+    f.rod((w*.18,-d*.38,1.04),(w*.18,.02,.98),.03,"Brass")
+
+
+def desco(f,w,d,h,style,seed):
+    table_top(f,w,d,h,"Oak")
+    for u,v in ((-w*.28,-d*.18),(w*.26,d*.16)):
+        f.cyl(u,v,h+.03,.2,.06,"Terracotta")
+        f.cyl(u,v,h+.062,.15,.01,"Saffron" if seed%2 else "Moss",False)
+    loaf(f,0,-d*.14,h)
+    jug(f,w*.34,-d*.22,h,"Glaze",.9)
+    f.box(-w*.04,d*.26,h+.006,.18,.03,.012,"PaleWood",False)
+    candle(f,-w*.36,d*.22,h,.12)
+
+
+def stool(f,w,d,h,style,seed):
+    legs(f,w,d,h-.05,.05,"Walnut",.07)
+    f.box(0,0,h-.025,w,d,.05,"Oak")
+
+
+def madia(f,w,d,h,style,seed):
+    # The kneading chest, its lid floured, the dough under a cloth.
+    legs(f,w,d,.3,.09,"Walnut",.08)
+    f.box(0,0,.3+(h-.36)/2,w*.92,d*.9,h-.36,"Oak")
+    f.box(0,0,h-.03,w,d,.06,"Oak")
+    f.box(-w*.2,0,h+.004,w*.46,d*.8,.008,"Flour",False)
+    f.ball(-w*.24,0,h+.055,.3,.24,.11,"Linen")
+    lying(f,w*.18,d*.14,h+.035,.06,.38,"PaleWood")
+    f.ball(w*.36,-d*.08,h+.07,.2,.2,.15,"Sack")
+    for i in range(3):f.ball(w*.08+i*.11,-d*.26,h+.045,.1,.09,.08,"Bread")
+    for u in (-w*.22,w*.22):f.box(u,d*.455,h*.6,w*.36,.012,h*.28,"Walnut",False)
+
+
+def bread_rack(f,w,d,h,style,seed):
+    # Boards of loaves, high from the mice.
+    for u in (-w/2+.03,w/2-.03):f.box(u,0,h/2,.06,d*.5,h,"Walnut")
+    for tier in range(4):
+        level=.32+tier*(h-.45)/3.1
+        f.box(0,0,level,w,d,.035,"PaleWood")
+        for i in range(int((w-.14)/.23)):
+            if chance(seed,tier,i)%7==0:continue
+            loaf(f,-w/2+.19+i*.23,((i%2)*2-1)*d*.08,level+.012)
+
+
+def peels(f,w,d,h,style,seed):
+    # Oven peels and the brush, leaning by the wall.
+    f.box(0,-d/2+.03,.06,w,.06,.12,"Walnut")
+    f.box(0,-d/2+.03,h*.55,w,.06,.06,"Walnut")
+    for i in range(3):
+        u=-w/2+.16+i*(w-.32)/2
+        f.rod((u,d*.2,.05),(u,-d*.28,h*.8),.035,"PaleWood")
+        if i<2:f.box(u,-d*.3,h*.89,.22,.03,.32,"PaleWood")
+        else:f.ball(u,-d*.28,h*.86,.2,.1,.26,"Straw")
+
+
+def firewood(f,w,d,h,style,seed):
+    g=min(d/4,h/3.6)
+    for row,count in enumerate((4,3,2)):
+        for k in range(count):
+            lying(f,0,-d/2+d*(k+.5+row*.5)/4,g*.5+row*g*.9,g*.95,w*(.94-.05*(chance(seed,row,k)%3)),
+                  "Walnut" if (row+k)%2 else "Oak")
+    for i in range(6):f.rod((-w*.34+i*w*.13,-d*.14,g*2.7),(-w*.28+i*w*.13,d*.14,h*.96),.012,"Straw",False)
+    f.box(w*.22,0,g*2.2,.03,d*.7,.02,"Straw",False)
+
+
+def spinning_wheel(f,w,d,h,style,seed):
+    f.box(0,0,.36,w*.9,d*.3,.07,"Walnut")
+    for u in (-w*.38,w*.38):
+        for v in (-d*.14,d*.14):f.box(u,v,.17,.05,.05,.34,"Walnut")
+    radius=min(w*.3,(h-.5)/2);cu=-w*.18;cw=.45+radius
+    def rim(a):return (cu+radius*math.cos(a),0,cw+radius*math.sin(a))
+    for k in range(14):
+        f.rod(rim(k*math.pi/7),rim((k+1)*math.pi/7),.04,"Oak")
+    for k in range(8):f.rod((cu,0,cw),rim(k*math.pi/4),.014,"PaleWood",False)
+    f.box(cu,0,.4+(cw-.4)/2,.06,.08,cw-.4,"Walnut")
+    f.box(w*.34,0,.62,.05,.05,.5,"Walnut")
+    f.rod((w*.2,0,.86),(w*.44,0,.86),.02,"Iron")
+    f.ball(w*.3,0,.86,.12,.09,.09,"Linen")
+    f.rod((w*.39,0,.4),(w*.39,-d*.2,h-.15),.025,"PaleWood")
+    f.ball(w*.39,-d*.2,h-.22,.16,.15,.32,"Flax")
+    f.rod(rim(math.pi/3),(w*.3,0,.89),.006,"Linen",False)
+
+
+def wool_basket(f,w,d,h,style,seed):
+    g=min(w,d)
+    f.cyl(0,0,h*.22,g*.9,h*.44,"Wicker")
+    for level in (.1,.27):f.cyl(0,0,h*level,g*.94,.025,"Walnut")
+    f.cyl(0,0,h*.45,g*.98,.05,"Walnut")
+    for i,(u,v,z) in enumerate(((-.2,-.15,0),(.18,-.1,.02),(0,.17,0),(-.02,-.02,.16),(.16,.15,.05),(-.2,.14,.04))):
+        tone=pick(("Wool","Linen","Wool","Crimson","Indigo","Saffron"),seed,i)
+        f.ball(u*g,v*g,h*.52+z*h,g*.32,g*.32,g*.28,tone)
+    f.rod((g*.08,0,h*.6),(g*.32,g*.1,h*.98),.012,"PaleWood",False)
+
+
+def skeins(f,w,d,h,style,seed):
+    # Hanks of yarn on three rails, dyed and not.
+    for u in (-w/2+.04,w/2-.04):
+        f.box(u,0,h/2,.06,.06,h,"Oak");f.box(u,0,.03,.08,d*.9,.06,"Oak")
+    for tier,level in enumerate((h-.05,h*.66,h*.36)):
+        f.box(0,0,level,w,.05,.05,"PaleWood")
+        for i in range(int((w-.2)/.17)):
+            u=-w/2+.18+i*.17
+            tone=pick(("Indigo","Crimson","Saffron","Verdigris","Wool","Linen","Velvet"),seed,tier,i)
+            for v in (-.045,.045):f.rod((u,v,level),(u,v*.4,level-.3),.05,tone)
+            f.ball(u,0,level-.31,.12,.13,.11,tone)
+
+
+def cauldron(f,w,d,h,style,seed):
+    # The pot on its tripod, the chain above it and embers under it.
+    g=min(w,d)
+    for k in range(3):
+        a=2.094*k+.5
+        f.rod((g*.44*math.cos(a),g*.44*math.sin(a),0),(0,0,h*1.3),.03,"Iron")
+    f.ball(0,0,h*.46,g*.8,g*.8,h*.62,"Copper")
+    f.cyl(0,0,h*.72,g*.76,.05,"Iron")
+    f.cyl(0,0,h*.748,g*.66,.01,pick(("DyeIndigo","DyeCrimson","DyeSaffron"),seed),False)
+    f.rod((0,0,h*1.26),(0,0,h*.75),.012,"Iron",False)
+    for i in range(3):f.ball((i-1)*g*.18,g*.08,.05,.14,.14,.08,"Soot",False)
+    f.cone(0,0,.11,g*.34,.18,"Flame",False)
+
+
+def dye_jars(f,w,d,h,style,seed):
+    # Woad, madder and weld in their jars, sacks of them below, the mortar at one end.
+    f.box(0,0,.42,w,d,.05,"Oak")
+    legs(f,w,d,.4,.07,"Walnut",.06)
+    for u in (-w/2+.03,w/2-.03):f.box(u,-d/2+.04,(h+.44)/2,.05,.07,h-.44,"Walnut")
+    f.box(0,-d*.22,h-.03,w,d*.55,.04,"Oak")
+    for i,tone in enumerate(("DyeIndigo","DyeCrimson","DyeSaffron")):
+        u=-w*.34+i*w*.28
+        f.ball(u,.02,.62,.26,.28,.34,"Terracotta")
+        f.cyl(u,.02,.8,.18,.06,"Terracotta")
+        f.cyl(u,.02,.835,.15,.01,tone,False)
+        f.ball(u,0,.14,.28,d*.8,.24,"Sack")
+    for i in range(6):
+        f.cyl(-w*.4+i*w*.16,-d*.22,h+.06,.11,.13,pick(("Glaze","Linen","Terracotta","Glass"),seed,i))
+    f.cyl(w*.4,d*.1,.5,.15,.11,"PietraSerena")
+    f.rod((w*.4,d*.1,.52),(w*.46,d*.2,.68),.025,"PaleWood")
+
+
+def cobbler_bench(f,w,d,h,style,seed):
+    # The low bench with its awls, a shoe on the last and the tub for the leather.
+    top=h*.72
+    f.box(0,0,top-.035,w,d,.07,"Oak")
+    legs(f,w,d,top-.07,.08,"Walnut",.07)
+    f.box(0,-d/2+.03,(h+top)/2,w,.05,h-top,"Walnut")
+    for i in range(6):
+        u=-w*.44+i*.06
+        f.rod((u,-d*.3,top+.012),(u,-d*.14,top+.016),.012,"Iron",False)
+        f.ball(u,-d*.32,top+.018,.03,.05,.03,"Walnut",False)
+    f.cyl(w*.08,0,top+.09,.05,.18,"Walnut")
+    f.ball(w*.08,0,top+.2,.26,.12,.1,"Leather")
+    f.ball(w*.16,0,top+.19,.1,.11,.08,"Soot",False)
+    f.cyl(w*.3,d*.14,top+.04,.1,.08,"Flax");f.cyl(w*.4,-d*.12,top+.02,.07,.04,"Saffron")
+    f.box(-w*.14,d*.24,top+.008,.2,.03,.012,"Pewter",False)
+    f.box(-w*.02,d*.16,top+.025,.04,.14,.035,"Iron",False)
+    f.box(-w*.26,d*.1,top+.006,.2,.16,.008,"Hide",False)
+    f.cyl(-w*.26,0,.15,.34,.3,"Oak");f.cyl(-w*.26,0,.301,.27,.012,"Water",False)
+    f.ball(w*.22,0,.08,.3,d*.8,.14,"Hide")
+
+
+def lasts(f,w,d,h,style,seed):
+    # Wooden feet above, finished shoes below.
+    f.box(0,-d/2+.02,h/2,w,.04,h,"Walnut")
+    for u in (-w/2+.02,w/2-.02):f.box(u,0,h/2,.04,d,h,"Walnut")
+    for tier in range(4):
+        level=.16+tier*(h-.3)/4
+        f.box(0,0,level,w-.06,d,.03,"Oak")
+        for i in range(int((w-.14)/.13)):
+            u=-w/2+.13+i*.13
+            if tier>=2:
+                f.ball(u,.01,level+.055,.08,d*.66,.075,"PaleWood");f.cyl(u,-d*.15,level+.11,.05,.06,"PaleWood",False)
+            else:
+                tone=pick(("Leather","Soot","Crimson","Hide","Walnut"),seed,tier,i)
+                f.ball(u,.02,level+.055,.1,d*.72,.08,tone);f.cyl(u,-d*.18,level+.1,.085,.06,tone,False)
+    f.box(0,0,h-.02,w,d,.04,"Walnut")
+
+
+def hides(f,w,d,h,style,seed):
+    for u in (-w/2+.04,w/2-.04):
+        f.box(u,0,h/2,.07,.07,h,"Oak");f.box(u,0,.035,.08,d,.07,"Oak")
+    f.box(0,0,h-.04,w,.07,.07,"Oak")
+    u=-w/2+.2;i=0
+    while u<w/2-.18:
+        drop=h*.5+(chance(seed,i)%3)*.14
+        tone=pick(("Leather","Hide","Walnut","Hide"),seed,i)
+        v=((i%3)-1)*d*.14
+        f.box(u,v,h-.07-drop/2,.25,.022,drop,tone)
+        f.box(u+.03,v,h-.07-drop-.04,.16,.022,.09,tone)
+        u+=.23;i+=1
+
+
+def linen_basket(f,w,d,h,style,seed):
+    g=min(w,d)
+    f.cyl(0,0,h*.3,g*.9,h*.6,"Wicker")
+    for level in (.12,.36):f.cyl(0,0,h*level,g*.94,.025,"Walnut")
+    f.cyl(0,0,h*.6,g*.98,.05,"Walnut")
+    for i in range(4):
+        f.box(((i%2)-.5)*.06,((i//2)-.5)*.06,h*.65+i*.06,w*.6,d*.55,.055,"Wool" if i==2 else "Linen")
+    f.box(w*.36,0,h*.46,.02,d*.5,h*.55,"Linen")
+
+
+def lye_jar(f,w,d,h,style,seed):
+    g=min(w,d)
+    f.ball(0,0,h*.42,g*.94,g*.94,h*.72,"Terracotta")
+    f.cyl(0,0,h*.8,g*.5,h*.18,"Terracotta")
+    f.cyl(0,0,h*.9,g*.62,.05,"Terracotta")
+    f.box(0,0,h*.95,g*.66,g*.66,.03,"PaleWood")
+    f.box(0,0,h*.99,.05,g*.5,.03,"Walnut")
+    for u in (-g*.42,g*.42):f.ball(u,0,h*.66,.08,.12,.18,"Terracotta")
+
+
+def cradle(f,w,d,h,style,seed):
+    for u in (-w*.36,w*.36):f.box(u,0,.035,.05,d,.07,"Walnut")
+    f.box(0,0,.14,w*.86,d*.7,.05,"Oak")
+    for v in (-d*.36,d*.36):f.box(0,v,.3,w*.86,.04,.3,"Walnut")
+    f.box(-w*.43,0,.34,.04,d*.76,.38,"Walnut");f.box(w*.43,0,.42,.04,d*.76,.54,"Walnut")
+    f.box(0,0,.24,w*.8,d*.66,.14,"Linen")
+    f.box(-w*.09,0,.33,w*.56,d*.68,.05,"Crimson")
+    f.ball(w*.27,0,.37,.17,.18,.15,"Linen")
+    f.ball(w*.27,0,.4,.1,.11,.1,"Parchment")
+
+
+def porter_gear(f,w,d,h,style,seed):
+    # The yoke and its pails, coils of rope, the baskets and a sack still tied.
+    f.box(0,-d/2+.02,h-.18,w,.04,.1,"Walnut");f.box(0,-d/2+.02,.9,w,.04,.08,"Walnut")
+    for u in (-w/2+.04,w/2-.04):f.box(u,-d/2+.04,h/2,.06,.08,h,"Walnut")
+    f.rod((-w*.4,-d*.2,h-.26),(w*.4,-d*.2,h-.26),.055,"Oak")
+    for u in (-w*.34,w*.34):
+        f.rod((u,-d*.2,h-.26),(u,-d*.12,1.05),.012,"Straw",False)
+        f.cyl(u,-d*.1,.93,.2,.24,"Oak");f.cyl(u,-d*.1,.93,.21,.03,"Iron",False)
+    coil_ring(f,0,-d*.24,1.34,.42)
+    for i in range(2):
+        f.cyl(-w*.2,0,.14+i*.28,.34-i*.04,.26,"Wicker");f.cyl(-w*.2,0,.27+i*.28,.36-i*.04,.025,"Walnut",False)
+    f.ball(w*.22,0,.2,.38,d*.9,.38,"Sack")
+    f.cyl(w*.22,0,.42,.07,.08,"Sack")
+
+
+def workbench(f,w,d,h,style,seed):
+    f.box(0,0,h-.05,w,d,.1,"Oak")
+    legs(f,w,d,h-.1,.1,"Walnut",.09)
+    f.box(0,0,.24,w-.2,d-.14,.05,"Oak")
+    for i in range(4):f.box(-w*.24+i*w*.16,0,.3+.02*(i%2),.1,d*.8,.07,"PaleWood")
+    f.box(-w*.12,d*.08,h+.02,w*.52,d*.26,.04,"PaleWood")
+    f.box(-w*.26,d*.08,h+.08,.24,.09,.08,"Walnut");f.box(-w*.26,d*.08,h+.14,.04,.05,.05,"Walnut",False)
+    f.cyl(w*.3,d*.12,h+.06,.12,.12,"Oak");f.box(w*.3,-d*.1,h+.06,.04,.22,.035,"Walnut")
+    f.box(w*.06,-d*.26,h+.006,.5,.09,.008,"Pewter",False);f.box(w*.06+.3,-d*.26,h+.02,.11,.1,.03,"Walnut")
+    for i in range(14):
+        f.ball(((chance(seed,i)%11)-5)*w*.08,((chance(i,seed)%7)-3)*d*.11,h+.012,.07,.05,.022,"PaleWood",False)
+    for i in range(16):
+        f.box(((chance(seed,i,"x")%13)-6)*w*.06,((chance(seed,i,"y")%9)-4)*d*.09,.016+.001*(i%3),.08,.035,.006,"PaleWood",False)
+
+
+def planks(f,w,d,h,style,seed):
+    f.box(0,-d/2+.03,h*.45,w,.06,.07,"Walnut")
+    u=-w/2+.09;i=0
+    while u<w/2-.05:
+        tall=h*(.74+(chance(seed,i)%4)*.075)
+        f.box(u,-d*.22+(i%3)*.05,tall/2,.13,.045,tall,pick(("PaleWood","Oak","PaleWood","Walnut"),seed,i))
+        u+=.14;i+=1
+    f.box(0,d*.24,.07,w*.8,d*.4,.14,"Oak")
+
+
+def loot_table(f,w,d,h,style,seed):
+    # What is being shared out: coins, purses, candlesticks that were somebody else's, dice and wine.
+    table_top(f,w,d,h,"Walnut")
+    for i in range(14):
+        tall=.02+(chance(seed,i)%4)*.014
+        f.cyl(-w*.3+(i%5)*.06,-d*.14+(i//5)*.07,h+tall/2,.048,tall,"Gold",False)
+    for i in range(10):
+        f.cyl(((chance(seed,i,"u")%11)-5)*w*.07,((chance(seed,i,"v")%9)-4)*d*.09,h+.004,.038,.006,"Silver" if i%3 else "Gold",False)
+    for u,v in ((w*.1,-d*.1),(w*.27,d*.12)):
+        f.ball(u,v,h+.065,.16,.14,.13,"Leather");f.cyl(u,v,h+.14,.05,.04,"Leather",False)
+    for i in range(3):f.box(w*.02+i*.07,d*.28,h+.018,.034,.034,.034,"Linen",False)
+    for i in range(5):f.box(-w*.1+i*.05,d*.18+(i%2)*.02,h+.004+i*.001,.07,.1,.004,"Parchment",False)
+    for u in (-w*.4,w*.39):
+        f.cyl(u,-d*.26,h+.015,.11,.03,"Silver");f.cyl(u,-d*.26,h+.13,.032,.22,"Silver");candle(f,u,-d*.26,h+.24,.12)
+    f.box(w*.2,d*.02,h+.008,.22,.026,.012,"Pewter",False);f.box(w*.2-.14,d*.02,h+.012,.08,.032,.022,"Walnut",False)
+    f.box(w*.2-.1,d*.02,h+.012,.016,.09,.016,"Brass",False)
+    jug(f,-w*.08,-d*.26,h,"Glaze",1.1);f.cyl(w*.04,-d*.24,h+.05,.06,.1,"Pewter")
+
+
+def loot_heap(f,w,d,h,style,seed):
+    # The takings of many nights: cloth, plate, a painting, a lute, coins spilt over a crate.
+    f.box(0,0,.14,w*.86,d*.8,.28,"Oak")
+    f.box(0,d*.4+.004,.14,w*.7,.008,.2,"Walnut",False)
+    for i,v in enumerate((-d*.2,d*.02,d*.22)):
+        lying(f,-w*.12,v,.36+.02*(i%2),.16,w*.6,pick(("Velvet","Indigo","Saffron","Crimson","Verdigris"),seed,i))
+    f.box(-w*.14,-d*.38,.72,w*.46,.04,.5,"Gold")
+    f.box(-w*.14,-d*.38+.022,.72,w*.36,.006,.4,"Indigo",False)
+    f.box(-w*.14,-d*.38+.028,.65,w*.2,.006,.22,"Crimson",False)
+    f.cyl(w*.31,d*.08,.3,.26,.03,"Silver");f.cyl(w*.31,d*.08,.322,.2,.012,"Gold",False)
+    f.cyl(w*.3,-d*.22,.45,.04,.32,"Silver");f.cyl(w*.3,-d*.22,.29,.12,.02,"Silver")
+    candle(f,w*.3,-d*.22,.61,.1)
+    f.cyl(w*.18,d*.28,.35,.09,.13,"Gold")
+    f.ball(w*.12,0,.52,.24,.2,.12,"PaleWood");f.ball(w*.12,0,.575,.08,.08,.02,"Soot",False)
+    f.rod((w*.2,0,.53),(w*.42,d*.08,.66),.035,"Walnut")
+    for i in range(16):
+        f.ball(((chance(seed,i)%9)-4)*w*.035,d*.34+((chance(i,seed)%5)-2)*d*.025,.29,.045,.045,.022,
+               "Crimson" if i%7==0 else "Gold",False)
+
+
+def rope_coils(f,w,d,h,style,seed):
+    # Ropes, a hook to throw, a short ladder and a lantern that shutters.
+    for u in (-w/2+.03,w/2-.03):f.box(u,-d/2+.04,h/2,.06,.08,h,"Walnut")
+    f.box(0,-d/2+.02,h-.1,w,.04,.1,"Walnut");f.box(0,-d/2+.02,1.1,w,.04,.08,"Walnut")
+    for i,(u,z,r) in enumerate(((-w*.24,h-.38,.2),(w*.22,h-.42,.22),(-w*.02,.8,.17))):
+        coil_ring(f,u,-d*.3+i*.02,z,r*2)
+    f.rod((w*.32,-d*.1,1.4),(w*.32,-d*.1,.98),.035,"Iron")
+    for side in (-1,0,1):f.rod((w*.32,-d*.1,.98),(w*.32+side*.09,.04 if side==0 else -d*.1,1.1),.022,"Iron")
+    def step(t,u):return (u,d*.34-d*.62*t,.02+(h*.7-.02)*t)
+    for u in (-w*.36,-w*.1):f.rod(step(0,u),step(1,u),.04,"PaleWood")
+    for k in range(5):
+        t=(k+.6)/5.6
+        f.rod(step(t,-w*.36),step(t,-w*.1),.03,"PaleWood")
+    f.box(w*.24,0,.12,.18,.18,.24,"Iron");f.box(w*.24,.093,.12,.1,.006,.14,"Lantern",False)
+    f.cyl(w*.24,0,.27,.1,.06,"Iron")
+
+
+def disguises(f,w,d,h,style,seed):
+    # Cloaks and hoods of other men, a mask, hats, the box of false beards.
+    f.box(0,-d/2+.02,h-.1,w,.04,.1,"Walnut")
+    for u in (-w/2+.03,w/2-.03):f.box(u,-d/2+.04,h/2,.06,.08,h,"Walnut")
+    for i in range(3):
+        u=-w*.3+i*w*.3
+        tone=pick(("Soot","Walnut","Indigo","Velvet","Moss","Wool"),seed,i)
+        f.ball(u,-d*.2,h-.26,.22,d*.5,.24,tone)
+        f.box(u,-d*.2,h*.56,.29,.07,h*.52,tone)
+        f.box(u,-d*.2+.042,h*.56,.035,.012,h*.48,"Soot",False)
+    f.ball(-w*.15,-d*.04,h*.62,.14,.05,.18,"Linen")
+    for side in (-1,1):f.ball(-w*.15+side*.032,-d*.04+.026,h*.64,.028,.012,.02,"Soot",False)
+    f.box(0,0,.16,w*.82,d*.82,.32,"Walnut")
+    f.box(0,d*.42,.2,.07,.02,.09,"Brass",False)
+    for i in range(3):
+        u=-w*.28+i*w*.28
+        tone=pick(("Crimson","Soot","Moss","Indigo"),seed,"hat",i)
+        f.cyl(u,0,.34,.23,.04,tone);f.ball(u,0,.39,.15,.15,.1,tone)
+
+
 MODELS={kind.__name__:kind for kind in (
     apothecary_cabinet,banquet_table,barrel,bed,bench,bookcase,candelabrum,carriage,cart,cassone,chair,chest,chimney,
     cloth_rack,communal_table,cot,counter,crate,cutting_table,desk,dormer,dovecote,drying_rack,dye_vat,harpsichord,hay,
     hearth,herb_rack,kiln,kitchen_table,lectern,loom,lute_stand,manger,mirror,planter,preparation_table,prie_dieu,sacks,
     safe,serving_shelf,settle,shelves,shrine,stack,stall,statue,table,table_long,tavern_barrel,throne,tree,wardrobe,washstand,
-    washtub,weapon_rack,well)}
+    washtub,weapon_rack,well,
+    cooking_hearth,acquaio,desco,stool,madia,bread_rack,peels,firewood,spinning_wheel,wool_basket,skeins,cauldron,dye_jars,
+    cobbler_bench,lasts,hides,linen_basket,lye_jar,cradle,porter_gear,workbench,planks,loot_table,loot_heap,rope_coils,disguises)}

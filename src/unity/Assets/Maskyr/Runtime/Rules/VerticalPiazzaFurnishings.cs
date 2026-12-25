@@ -9,7 +9,7 @@ namespace Maskyr.Rules
     // doors, stairs and every other way in or out are kept free.
     internal sealed partial class PiazzaBuilder
     {
-        private const float Walk=.75f,DoorClear=1.35f,Reach=.56f,Berth=SpatialBlockoutWorld.Radius+.15f;
+        private const float Walk=.75f,DoorClear=1.35f,FrontClear=1f,InnerClear=.75f,Reach=.56f,Berth=SpatialBlockoutWorld.Radius+.15f;
         private static readonly Dictionary<string,(float W,float D,float H)> Sizes=new()
         {
             {"hearth",(2.2f,.7f,2.2f)},{"preparation_table",(1.8f,.8f,.9f)},{"kitchen_table",(2f,1f,.85f)},
@@ -26,7 +26,15 @@ namespace Maskyr.Rules
             {"drying_rack",(1.8f,.6f,1.6f)},{"kiln",(1.6f,1.2f,1.8f)},{"dye_vat",(1.4f,1.4f,1f)},{"well",(1.6f,1.6f,1f)},
             {"cart",(2.2f,1.2f,1.1f)},{"apothecary_cabinet",(1.6f,.5f,2f)},{"herb_rack",(1.2f,.4f,1.8f)},
             {"planter",(1f,1f,.6f)},{"candelabrum",(.4f,.4f,1.5f)},{"tree",(.7f,.7f,3f)},{"chair",(.7f,.7f,1.2f)},
-            {"chimney",(.9f,.9f,1.6f)},{"dormer",(2f,1.4f,1.5f)},{"dovecote",(1.2f,1.2f,1.4f)},{"safe",(.9f,.6f,.75f)}
+            {"chimney",(.9f,.9f,1.6f)},{"dormer",(2f,1.4f,1.5f)},{"dovecote",(1.2f,1.2f,1.4f)},{"safe",(.9f,.6f,.75f)},
+            // The things of a tenement home, small enough for its small rooms.
+            {"cooking_hearth",(1.5f,.55f,2.1f)},{"acquaio",(.85f,.45f,1.5f)},{"desco",(1f,.65f,.75f)},{"stool",(.4f,.4f,.46f)},
+            {"madia",(1.2f,.55f,.9f)},{"bread_rack",(1.2f,.4f,1.8f)},{"peels",(.8f,.3f,2.3f)},{"firewood",(1f,.5f,.9f)},
+            {"spinning_wheel",(.9f,.5f,1.2f)},{"wool_basket",(.6f,.6f,.6f)},{"skeins",(1.2f,.4f,1.9f)},{"cauldron",(.75f,.75f,.85f)},
+            {"dye_jars",(1.1f,.45f,1.3f)},{"cobbler_bench",(1.1f,.55f,.85f)},{"lasts",(1f,.35f,1.7f)},{"hides",(1f,.4f,1.7f)},
+            {"linen_basket",(.7f,.6f,.7f)},{"lye_jar",(.55f,.55f,.95f)},{"cradle",(.95f,.55f,.7f)},{"porter_gear",(1f,.4f,1.8f)},
+            {"workbench",(1.6f,.6f,.85f)},{"planks",(.8f,.35f,2.4f)},{"loot_table",(1.1f,.7f,.85f)},{"loot_heap",(1f,.7f,.95f)},
+            {"rope_coils",(1f,.4f,1.9f)},{"disguises",(1.1f,.35f,1.9f)}
         };
         // Against the walls, then free-standing in the quarters. Listed in the order they claim space.
         private static (string Walls,string Middle) Kit(RoomUse use)=>use switch
@@ -94,21 +102,62 @@ namespace Maskyr.Rules
             RoomUse.Balcony=>("planter,bench,planter,planter",""),
             RoomUse.Corridor=>("cassone,bench,candelabrum,cassone,statue,candelabrum,bench",""),
             RoomUse.Passage=>("bench,barrel,crate,candelabrum,sacks,shelves,planter,chest","planter,statue"),
-            // A poor household lives, cooks and sleeps in one room, and locks away what little it has.
-            RoomUse.Dwelling=>("safe,hearth,cot,cassone,cot,shelves,barrel,sacks,washtub","table,chair"),
+            // What the whole landing keeps outside its doors.
+            RoomUse.Landing=>("firewood,barrel,crate,sacks,bench,lye_jar,shelves,barrel,candelabrum,crate",""),
             // Stair halls keep their other half for stores.
             _=>("barrel,chest,crate,sacks,barrel,shelves,bench,candelabrum","crate,sacks")
+        };
+        // A home holds exactly these, the most telling first: there is no room for two of anything more.
+        // A table ("desco" or "loot_table") takes the middle of its room if it can.
+        private static (string Work,string Sala,string Camera) HomeKit(HomeTrade trade)=>trade switch
+        {
+            HomeTrade.Baker=>("bread_rack,peels,madia,sacks,firewood,stool,sacks",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
+                "bed,cassone,prie_dieu,chest,shelves,sacks"),
+            HomeTrade.Weaver=>("loom,wool_basket,skeins,shelves,wool_basket,chest,stool",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
+                "bed,cassone,chest,skeins,wool_basket,stool"),
+            HomeTrade.Spinner=>("spinning_wheel,wool_basket,skeins,stool,wool_basket,chest,shelves",
+                "cooking_hearth,desco,stool,prie_dieu,acquaio,shelves,barrel",
+                "cot,cassone,prie_dieu,chest,wool_basket,stool"),
+            HomeTrade.Dyer=>("cauldron,dye_jars,skeins,washtub,barrel,skeins,sacks",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,sacks",
+                "bed,cassone,chest,barrel,shelves,stool"),
+            HomeTrade.Porter=>("porter_gear,sacks,barrel,crate,porter_gear,sacks,crate",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
+                "bed,cradle,cot,cassone,cot,stool"),
+            HomeTrade.Carpenter=>("workbench,planks,planks,crate,shelves,stool,crate",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
+                "bed,cassone,chest,crate,shelves,stool"),
+            HomeTrade.Washerwoman=>("drying_rack,lye_jar,washtub,linen_basket,stool,linen_basket,washtub",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
+                "cot,cot,cassone,chest,linen_basket,stool"),
+            HomeTrade.Cobbler=>("cobbler_bench,lasts,hides,barrel,stool,lasts,hides",
+                "cooking_hearth,desco,stool,stool,acquaio,shelves,sacks",
+                "bed,cassone,chest,shelves,prie_dieu,stool"),
+            HomeTrade.Cutpurse=>("disguises,loot_heap,crate,barrel,disguises,chest,stool",
+                "loot_table,stool,stool,cooking_hearth,barrel,shelves,chest",
+                "cot,safe,loot_heap,chest,cassone,disguises"),
+            HomeTrade.Burglar=>("rope_coils,loot_heap,crate,planks,rope_coils,chest,stool",
+                "loot_table,stool,stool,cooking_hearth,barrel,shelves,acquaio",
+                "cot,safe,loot_heap,chest,crate,rope_coils"),
+            _=>("","","")
         };
         internal static VerticalActivity? Use(string kind)=>kind switch
         {
             "loom" or "cutting_table" or "preparation_table" or "kitchen_table" or "desk" or "counter" or "dye_vat" or
-                "washtub" or "manger" or "washstand" or "harpsichord" or "lute_stand" or "cart" or "carriage" or "crate"=>VerticalActivity.Work,
+                "washtub" or "manger" or "washstand" or "harpsichord" or "lute_stand" or "cart" or "carriage" or "crate" or
+                "acquaio" or "madia" or "spinning_wheel" or "cobbler_bench" or "workbench"=>VerticalActivity.Work,
             "drying_rack" or "cloth_rack" or "herb_rack" or "apothecary_cabinet" or "serving_shelf" or "shelves" or "bookcase" or
-                "lectern" or "wardrobe" or "weapon_rack" or "stall" or "statue" or "planter" or "mirror"=>VerticalActivity.Browse,
+                "lectern" or "wardrobe" or "weapon_rack" or "stall" or "statue" or "planter" or "mirror" or
+                "bread_rack" or "peels" or "skeins" or "dye_jars" or "lasts" or "hides" or "porter_gear" or "planks" or
+                "disguises" or "rope_coils"=>VerticalActivity.Browse,
             "kiln" or "tavern_barrel" or "barrel" or "chest" or "cassone" or "hearth" or "sacks" or "hay" or
-                "prie_dieu" or "shrine" or "safe"=>VerticalActivity.Kneel,
-            "table" or "table_long" or "communal_table" or "banquet_table" or "fountain" or "well"=>VerticalActivity.Drink,
-            "bench" or "settle" or "throne"=>VerticalActivity.Sit,
+                "prie_dieu" or "shrine" or "safe" or "cooking_hearth" or "firewood" or "wool_basket" or "cauldron" or
+                "linen_basket" or "lye_jar" or "cradle" or "loot_heap"=>VerticalActivity.Kneel,
+            "table" or "table_long" or "communal_table" or "banquet_table" or "fountain" or "well" or
+                "desco" or "loot_table"=>VerticalActivity.Drink,
+            "bench" or "settle" or "throne" or "stool"=>VerticalActivity.Sit,
             "bed" or "cot"=>VerticalActivity.Sleep,
             _=>null
         };
@@ -154,10 +203,10 @@ namespace Maskyr.Rules
         {
             foreach(var o in plan.Openings)
             {
-                float half=o.Width/2+.15f;
+                float half=o.Width/2+.15f,clear=o.Kind=="inner"?InnerClear:o.Kind=="front"?FrontClear:DoorClear;
                 int surface=Surface(o.Building,o.Floor);
-                if(o.AlongX)Keep(surface,o.X-half,o.X+half,o.Z-DoorClear,o.Z+DoorClear);
-                else Keep(surface,o.X-DoorClear,o.X+DoorClear,o.Z-half,o.Z+half);
+                if(o.AlongX)Keep(surface,o.X-half,o.X+half,o.Z-clear,o.Z+clear);
+                else Keep(surface,o.X-clear,o.X+clear,o.Z-half,o.Z+half);
             }
             foreach(var flight in plan.Flights)
             {
@@ -467,14 +516,62 @@ namespace Maskyr.Rules
             return false;
         }
 
+        // The table of a home stands out from the walls where the room allows it.
+        private (float X,float Z)? InMiddle(int index,string kind)
+        {
+            var size=Sizes[kind];var room=plan.Rooms[index];
+            foreach(var (dx,dz) in new[]{(0f,0f),(-.6f,0f),(.6f,0f),(0f,-.5f),(0f,.5f),(-.9f,.4f),(.9f,-.4f),(-.9f,-.4f),(.9f,.4f)})
+            {
+                float x=room.CentreX+dx,z=room.CentreZ+dz;
+                if(!Kept(room.Surface,x-size.W/2,x+size.W/2,z-size.D/2,z+size.D/2)&&
+                   Empty(x-size.W/2,x+size.W/2,z-size.D/2,z+size.D/2,room.Height,size.H,.55f)&&
+                   Put(kind,room.Surface,x,z,room.Height,size.W,size.D,size.H,0,0,index))return (x,z);
+            }
+            return null;
+        }
+        // Drawn up at one end of the table, or the other.
+        private bool AtTable(int index,(float X,float Z) table,string top,int way)
+        {
+            var room=plan.Rooms[index];var size=Sizes["stool"];
+            float x=table.X+way*(Sizes[top].W/2+size.W/2+.05f);
+            return !Kept(room.Surface,x-size.W/2,x+size.W/2,table.Z-size.D/2,table.Z+size.D/2)&&
+                Empty(x-size.W/2,x+size.W/2,table.Z-size.D/2,table.Z+size.D/2,room.Height,size.H,.02f)&&
+                Put("stool",room.Surface,x,table.Z,room.Height,size.W,size.D,size.H,0-way,0,index);
+        }
+        // Small rooms keep no broad ways across: the doorways stay clear and every door stays joined.
+        private void FurnishHome(int index)
+        {
+            var room=plan.Rooms[index];
+            var (work,sala,camera)=HomeKit(room.Trade);
+            // In the camera the bed goes across one end, away from the doorway, so both long walls
+            // stay free; the screens' doorways alternate sides (see Partitions).
+            bool doorEast=plan.Openings.Any(o=>o.Kind=="inner"&&o.Building==room.Building&&o.Floor==room.Floor&&
+                o.X>room.CentreX&&o.X<room.MaxX&&o.Z>room.MinZ-.3f&&o.Z<room.MaxZ+.3f);
+            int turn=room.Use==RoomUse.Chamber?doorEast?2:3:(int)room.Trade%4;
+            (float X,float Z)? table=null;string top="";int way=-1;
+            var list=room.Use==RoomUse.Workroom?work:room.Use==RoomUse.Dwelling?sala:camera;
+            foreach(var kind in list.Split(','))
+            {
+                if(kind is "desco" or "loot_table"&&InMiddle(index,kind) is {} middle){table=middle;top=kind;continue;}
+                if(kind=="stool"&&table is {} at&&way<=1)
+                {
+                    bool drawn=AtTable(index,at,top,way);way+=2;
+                    if(drawn)continue;
+                }
+                if(AgainstWall(index,kind,turn))turn++;
+            }
+        }
+
         private void Furnish()
         {
-            foreach(var room in plan.Rooms)Aisles(room);
+            // Homes and their narrow corridor have no room for broad ways across: only doorways are kept.
+            foreach(var room in plan.Rooms)if(room.Trade==HomeTrade.None&&room.Use!=RoomUse.Landing)Aisles(room);
             Grids();
             Stacks();
             for(int i=0;i<plan.Rooms.Count;i++)
             {
                 var room=plan.Rooms[i];
+                if(room.Trade!=HomeTrade.None){FurnishHome(i);continue;}
                 var (walls,middle)=Kit(room.Use);
                 int turn=(room.Building+room.Floor+room.Cell)%4,quarter=(room.Building+room.Cell)%4;
                 var centre=middle.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);

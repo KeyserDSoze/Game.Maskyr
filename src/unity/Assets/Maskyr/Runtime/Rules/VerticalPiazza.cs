@@ -11,8 +11,10 @@ namespace Maskyr.Rules
         public readonly int Building,Floor,Cell,Surface;
         public readonly RoomUse Use;
         public readonly float MinX,MaxX,MinZ,MaxZ,Height,Ceiling;
-        public PiazzaRoom(int building,int floor,int cell,int surface,RoomUse use,float minX,float maxX,float minZ,float maxZ,float height,float ceiling)
-        {Building=building;Floor=floor;Cell=cell;Surface=surface;Use=use;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;Ceiling=ceiling;}
+        public readonly HomeTrade Trade;
+        public PiazzaRoom(int building,int floor,int cell,int surface,RoomUse use,float minX,float maxX,float minZ,float maxZ,float height,float ceiling,
+            HomeTrade trade=HomeTrade.None)
+        {Building=building;Floor=floor;Cell=cell;Surface=surface;Use=use;MinX=minX;MaxX=maxX;MinZ=minZ;MaxZ=maxZ;Height=height;Ceiling=ceiling;Trade=trade;}
         public float CentreX=>(MinX+MaxX)/2;
         public float CentreZ=>(MinZ+MaxZ)/2;
     }
@@ -219,6 +221,8 @@ namespace Maskyr.Rules
                 {
                     if(floor.Open.Any(o=>o.A==a&&o.B==c||o.A==c&&o.B==a))continue;
                     bool alongX=c-a==3;
+                    // A home runs on across this line, up to the corridor.
+                    if(alongX&&(Shared(floor,a)&&c/3==1||Shared(floor,c)&&a/3==1))continue;
                     var (ax0,ax1,az0,az1)=Cell(b,a);
                     float line=alongX?az0:ax1,from=(alongX?ax0:az0)-Inner/2,to=(alongX?ax1:az1)+Inner/2;
                     bool voidA=floor.Rooms[a]==RoomUse.Void,voidC=floor.Rooms[c]==RoomUse.Void;
@@ -242,6 +246,7 @@ namespace Maskyr.Rules
                         gaps.Add(new Gap("door",(from+to)/2,PiazzaAtlas.DoorWidth,0,door));
                     Wall(index,f,Role("wall"),alongX,line-Inner/2,line+Inner/2,from,to,y0,y1,gaps);
                 }
+                Partitions(index,f,y0,y1,door);
             }
             // Floors above the ground, and the roof.
             for(int level=1;level<=floors;level++)
@@ -265,8 +270,85 @@ namespace Maskyr.Rules
                     if(use==RoomUse.Void)continue;
                     var (ix0,ix1,iz0,iz1)=Inside(b,cell);
                     float ceiling=Courtyard(b)&&cell==4?Height(b,floors):Height(b,f+1)-Slab;
-                    plan.Rooms.Add(new PiazzaRoom(index,f,cell,Surface(index,f),use,ix0,ix1,iz0,iz1,Height(b,f),ceiling));
+                    var shared=b.Floors[f].Homes.FirstOrDefault(h=>h.Cell==cell);
+                    if(shared.Trades==null)
+                    {
+                        if(b.Floors[f].Corridor>0&&cell/3==1)(iz0,iz1)=Common(b,f,cell);
+                        plan.Rooms.Add(new PiazzaRoom(index,f,cell,Surface(index,f),use,ix0,ix1,iz0,iz1,Height(b,f),ceiling));
+                        continue;
+                    }
+                    var depths=Divided(b,f,cell);
+                    var spans=Spans(b,cell,shared.Trades.Length);
+                    for(int k=0;k<spans.Length;k++)
+                        foreach(var (room,z) in new[]{(RoomUse.Workroom,depths.Work),(RoomUse.Dwelling,depths.Sala),(RoomUse.Chamber,depths.Camera)})
+                            plan.Rooms.Add(new PiazzaRoom(index,f,cell,Surface(index,f),room,spans[k].X0,spans[k].X1,z.Z0,z.Z1,
+                                Height(b,f),ceiling,shared.Trades[k]));
                 }
+        }
+
+        private static bool Shared(AtlasFloor floor,int cell)=>floor.Homes.Any(h=>h.Cell==cell);
+        // The width of each home in a shared cell, between the party walls.
+        private static (float X0,float X1)[] Spans(AtlasBuilding b,int cell,int homes)
+        {
+            var (x0,x1,_,_)=Inside(b,cell);
+            float width=(x1-x0-(homes-1)*PiazzaAtlas.PartyWall)/homes;
+            return Enumerable.Range(0,homes).Select(k=>(x0+k*(width+PiazzaAtlas.PartyWall),x0+k*(width+PiazzaAtlas.PartyWall)+width)).ToArray();
+        }
+        // The two faces of the corridor along the middle of the house.
+        private static (float Z0,float Z1) Corridor(AtlasBuilding b,int floor)
+        {
+            var (_,_,z0,z1)=Cell(b,4);
+            float middle=(z0+z1)/2,half=b.Floors[floor].Corridor/2;
+            return (middle-half,middle+half);
+        }
+        // What is left to all of a cell of the middle row: the corridor, and the floor beyond it where no home is.
+        private static (float Z0,float Z1) Common(AtlasBuilding b,int floor,int cell)
+        {
+            var (_,_,z0,z1)=Inside(b,cell);
+            var corridor=Corridor(b,floor);
+            // Rows run north to south: the cell above lies beyond the greater z.
+            return (Shared(b.Floors[floor],cell+3)?corridor.Z0:z0,Shared(b.Floors[floor],cell-3)?corridor.Z1:z1);
+        }
+        // Front to back from the corridor: the room of the trade, the sala and the camera by the outer wall.
+        private static ((float Z0,float Z1) Work,(float Z0,float Z1) Sala,(float Z0,float Z1) Camera) Divided(AtlasBuilding b,int floor,int cell)
+        {
+            var (_,_,z0,z1)=Inside(b,cell);
+            var corridor=Corridor(b,floor);
+            float way=cell/3==0?1:-1,front=(way>0?corridor.Z1:corridor.Z0)+way*Inner,back=way>0?z1:z0;
+            float At(float depth)=>front+way*depth;
+            (float,float) Between(float near,float far)=>(Math.Min(At(near),At(far)),Math.Max(At(near),At(far)));
+            float total=Math.Abs(back-front),camera=total-PiazzaAtlas.CameraDepth;
+            return (Between(0,PiazzaAtlas.WorkroomDepth),
+                Between(PiazzaAtlas.WorkroomDepth+PiazzaAtlas.Screen,camera-PiazzaAtlas.Screen),
+                Between(camera,total));
+        }
+        // The corridor wall with its front doors, the walls between households and, in each home,
+        // two screens with a doorway from one room to the next.
+        private void Partitions(int building,int floor,float y0,float y1,float door)
+        {
+            var b=PiazzaAtlas.Buildings[building];
+            foreach(var (cell,trades) in b.Floors[floor].Homes)
+            {
+                var spans=Spans(b,cell,trades.Length);
+                var depths=Divided(b,floor,cell);
+                var (cx0,cx1,_,_)=Cell(b,cell);
+                bool north=cell/3==0;
+                float back=north?depths.Camera.Z1:depths.Camera.Z0,front=north?depths.Work.Z0:depths.Work.Z1;
+                Wall(building,floor,"wall:"+b.Id,true,north?front-Inner:front,north?front:front+Inner,cx0-Inner/2,cx1+Inner/2,y0,y1,
+                    spans.Select(s=>new Gap("front",(s.X0+s.X1)/2,PiazzaAtlas.DoorWidth,0,door)).ToList());
+                for(int k=0;k<spans.Length;k++)
+                {
+                    var (x0,x1)=spans[k];
+                    if(k>0)Wall(building,floor,"wall:"+b.Id,false,x0-PiazzaAtlas.PartyWall,x0,Math.Min(front,back),Math.Max(front,back),y0,y1,new List<Gap>());
+                    // The doorways stand beside one wall and then the other, so no two are in line and
+                    // the longer stretch of each screen takes furniture.
+                    float west=x0+PiazzaAtlas.InnerDoor/2+.25f,east=x1-PiazzaAtlas.InnerDoor/2-.25f;
+                    float toSala=k%2==0?west:east,toCamera=k%2==0?east:west;
+                    foreach(var (line,centre) in new[]{(north?depths.Work.Z1:depths.Sala.Z1,toSala),(north?depths.Sala.Z1:depths.Camera.Z1,toCamera)})
+                        Wall(building,floor,"screen:"+b.Id,true,line,line+PiazzaAtlas.Screen,x0,x1,y0,y1,
+                            new List<Gap>{new Gap("inner",centre,PiazzaAtlas.InnerDoor,0,door)});
+                }
+            }
         }
 
         private static IEnumerable<(float X0,float X1,float Z0,float Z1)> Without((float X0,float X1,float Z0,float Z1) r,(float X0,float X1,float Z0,float Z1)[] holes)

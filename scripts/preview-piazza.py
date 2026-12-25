@@ -3,8 +3,10 @@
 blender --background --factory-startup --python scripts/preview-piazza.py -- <layout.json> <output dir> [view...]
 
 Geometry, tones, photographs and model placements come from the same plan the editor uses;
-the light and the materials are only an approximation of Unreal's. Views: square, or a room use
-such as DiningRoom, Bedroom or Library (the first such room of the layout).
+the light and the materials are only an approximation of Unreal's. Views: square; a room use such
+as DiningRoom, Bedroom or Library (the first such room of the layout); a tenement home by trade,
+as Baker (its sala) or Baker:Chamber, with :1 to :3 for another corner; or Tenement, that floor
+seen from above with its ceiling off.
 """
 import json
 import math
@@ -110,16 +112,40 @@ def viewpoint(data,view):
     if view=="square":
         (x0,y0),(x1,y1)=(-22.,-14.),(2.,4.)
         return Vector((x0,y0,EYE)),Vector((x1,y1,2.2)),24
-    room=next(r for r in data["piazza"]["rooms"] if r["use"]==view)
+    name,_,rest=view.partition(":")
+    part,_,corner=rest.partition(":")
+    if part.isdigit():part,corner="",part
+    rooms=data["piazza"]["rooms"]
+    room=next((r for r in rooms if r.get("trade")==name and r["use"]==(part or "Dwelling")),None) or \
+        next(r for r in rooms if r["use"]==name)
     (x0,y0),(x1,y1)=room["min"],room["max"]
     floor=room["height"]
-    return Vector((x0+.45,y0+.45,floor+EYE+.2)),Vector(((x0+x1)/2+.6,(y0+y1)/2+.6,floor+.7)),18
+    corner=int(corner or 0)
+    east,north=corner%2,corner//2
+    eye=Vector((x1-.3 if east else x0+.3,y1-.3 if north else y0+.3,floor+EYE+.35))
+    look=Vector(((x0+x1)/2+(-.5 if east else .5),(y0+y1)/2+(-.4 if north else .4),floor+.85))
+    return eye,look,16
+
+
+def cutaway(data):
+    """The tenement floor's bounds, and the height at which the drawing cuts it."""
+    rooms=[r for r in data["piazza"]["rooms"] if r.get("trade","None")!="None"]
+    floor=rooms[0]["height"]
+    low=[min(r["min"][i] for r in rooms)-1 for i in (0,1)]
+    high=[max(r["max"][i] for r in rooms)+1 for i in (0,1)]
+    return low,high,floor,floor+2.25
 
 
 def render(data,plan,models,maps,lock,view,out):
-    eye,look,lens=viewpoint(data,view)
+    above=view=="Tenement"
+    if above:
+        low,high,floor,cut=cutaway(data)
+        eye=Vector(((low[0]+high[0])/2,(low[1]+high[1])/2,floor+40));look=eye-Vector((0,0,1));lens=18
+    else:eye,look,lens=viewpoint(data,view)
     reach=55 if view=="square" else 14
     def near(center,size):
+        if above:
+            return all(low[i]-size[i]/2<center[i]<high[i]+size[i]/2 for i in (0,1)) and floor-.3<center[2]<cut
         return (Vector(center[:2])-eye.xy).length-max(size[:2])/2<reach
     materials={}
     def material(tone):
@@ -132,7 +158,12 @@ def render(data,plan,models,maps,lock,view,out):
             meshes[(shape,tone)]=data_
         return meshes[(shape,tone)]
     for box,tone in zip(data["boxes"],plan["boxes"]):
-        if tone and near(box["center"],box["size"]):place(mesh("Cube",tone),box["center"],box["size"])
+        center,size=list(box["center"]),list(box["size"])
+        if above:
+            bottom,top=center[2]-size[2]/2,min(center[2]+size[2]/2,cut)
+            if top<=bottom:continue
+            center[2],size[2]=(bottom+top)/2,top-bottom
+        if tone and near(center,size):place(mesh("Cube",tone),center,size)
     for part in plan["parts"]:
         if near(part["center"],part["size"]):
             place(mesh(part["shape"],part["tone"]),part["center"],part["size"],part["rotation"])
@@ -142,7 +173,8 @@ def render(data,plan,models,maps,lock,view,out):
             place(data_,q["center"],[q["size"][i]/size[i] for i in range(3)],q["rotation"])
     scene=bpy.context.scene
     for light in plan["lights"]:
-        if (Vector(light["position"])-eye).length<18 and view!="square":
+        if (above and near(light["position"][:2]+[floor],(0,0,0))) or \
+           (not above and view!="square" and (Vector(light["position"])-eye).length<18):
             lamp=bpy.data.lights.new("lamp","POINT")
             lamp.energy=light["lumens"]/12;lamp.color=[c/255 for c in light["color"]];lamp.shadow_soft_size=.1
             obj=bpy.data.objects.new("lamp",lamp);obj.location=light["position"];scene.collection.objects.link(obj)
@@ -155,12 +187,15 @@ def render(data,plan,models,maps,lock,view,out):
     camera=bpy.data.cameras.new("camera");camera.lens=lens;camera.sensor_width=36
     obj=bpy.data.objects.new("camera",camera);obj.location=eye
     obj.rotation_euler=(look-eye).to_track_quat("-Z","Y").to_euler()
+    if above:
+        camera.type="ORTHO";camera.ortho_scale=high[0]-low[0];obj.rotation_euler=(0,0,0)
     scene.collection.objects.link(obj);scene.camera=obj
     scene.render.engine="CYCLES";scene.cycles.samples=48;scene.cycles.use_denoising=True
     scene.render.resolution_x,scene.render.resolution_y=1280,720
+    if above:scene.render.resolution_x,scene.render.resolution_y=2000,int(2000*(high[1]-low[1])/(high[0]-low[0]))
     scene.view_settings.view_transform="AgX"
-    scene.view_settings.exposure=0 if view=="square" else .8
-    scene.render.filepath=str(out/(view+".png"))
+    scene.view_settings.exposure=0 if view=="square" or above else .8
+    scene.render.filepath=str(out/(view.replace(":","-")+".png"))
     bpy.ops.render.render(write_still=True)
 
 

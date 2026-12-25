@@ -9,7 +9,7 @@ import tempfile
 import unreal
 
 root=Path(__file__).resolve().parents[3]
-sources=[root/"scripts"/name for name in ("pavone-dressing.py","pavone-furniture.py","pavone-shapes.py","pavone-models.py")]
+sources=[root/"scripts"/name for name in ("pavone-dressing.py","pavone-furniture.py","pavone-homes.py","pavone-shapes.py","pavone-models.py")]
 planner=runpy.run_path(str(sources[0]))
 models=runpy.run_path(str(root/"scripts/pavone-models.py"))
 model_source=Path(__file__).with_name("pavone_model_import.py")

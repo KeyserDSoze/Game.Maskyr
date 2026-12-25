@@ -57,12 +57,32 @@ Guards keep to their beat.
 
 ## Homes and thieves
 
-The first floor of the Corte dei Tintori is a tenement: four one-room homes, each
-with its own door off the landing, a hearth, cots and a strongbox. Two of the
-townsfolk steal across a stall counter once a match each. The cry goes up, the
-thief runs for it by the hoist, or up the wall of the inn and back over the
-scaffolding, takes the stairs down, puts the takings in the strongbox and stays
-home. To the other players the thief is one more body running.
+The first floor of the Corte dei Tintori is a tenement: ten small homes off a
+narrow common corridor, five on each side. Each has its own front door and three
+rooms one behind the other, parted by boards: the room of the trade, the sala with
+the hearth and the table, and the camera with the bed by the window. The sala and
+camera follow the houses of the time; the separate room for the trade is a choice
+of the game.
+
+| Home | What gives it away |
+| --- | --- |
+| Baker | kneading chest, racks of loaves, peels, sieves, flour on the floor |
+| Weaver | loom, hanks and bolts of cloth, baskets of yarn |
+| Spinner | spinning wheel, flax and tow under the beams, spindles |
+| Dyer | cauldron, dye jars, coloured cloths on poles, dye on the floor |
+| Porter | yoke and pails, ropes, sacks, a cradle and many beds |
+| Carpenter | workbench, planks, saws and frames, shavings |
+| Washerwoman | washtubs, linen on lines, washboards, lye jar |
+| Cobbler | bench, lasts, hides, shoes by the shelf-load |
+| Cutpurse | cloaks and masks of other men, loot, purses, a strongbox |
+| Burglar | coils of rope, a hook, a short ladder, keys, plate, a strongbox |
+
+Two of the townsfolk, the cutpurse and the burglar, steal across a stall counter
+once a match each. The cry goes up, the thief runs for it by the hoist, or up the
+wall of the inn and back over the scaffolding, takes the stairs down, puts the
+takings in the strongbox at home and stays there. To the other players the thief
+is one more body running. Nobody else makes themselves at home in another
+household's rooms.
 
 ## Carrying things
 

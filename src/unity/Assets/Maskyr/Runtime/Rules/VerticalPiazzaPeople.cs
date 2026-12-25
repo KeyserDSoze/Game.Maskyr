@@ -12,8 +12,12 @@ namespace Maskyr.Rules
         private static readonly (char Building,int[] Floors)[] Indoors=
         {
             ('A',new[]{5,6,3,1}),('B',new[]{6,5,2,1}),('C',new[]{5,4,3}),('D',new[]{4,4,2}),
-            ('E',new[]{8,5,2}),('F',new[]{7,4,1}),('G',new[]{8,4,1}),('H',new[]{5,4,3})
+            ('E',new[]{8,5,2}),('F',new[]{5,6,1}),('G',new[]{8,4,1}),('H',new[]{5,4,3})
         };
+        // Which households of the tenement have somebody at home by day, the likeliest first. The baker
+        // is at his oven downstairs; the two thieves come home only with their takings.
+        private static readonly HomeTrade[] AtHome={HomeTrade.Weaver,HomeTrade.Washerwoman,HomeTrade.Cobbler,HomeTrade.Spinner,
+            HomeTrade.Carpenter,HomeTrade.Dyer,HomeTrade.Porter,HomeTrade.Baker};
         private static bool Tended(RoomUse use)=>use is RoomUse.MoneyChanger or RoomUse.FabricShop or RoomUse.TavernCounter or
             RoomUse.Bakery or RoomUse.Apothecary or RoomUse.Goldsmith or RoomUse.Barber or RoomUse.Bookshop or RoomUse.Cobbler or
             RoomUse.Shop or RoomUse.Tailor;
@@ -83,18 +87,19 @@ namespace Maskyr.Rules
             looks.Add(new VerticalRoleLook(ordinal,keepers.Count%2==1?VerticalAvatarCatalog.KeeperLook:VerticalAvatarCatalog.ShopwomanLook));
         }
         // They steal across the counter of a stall of the south row, facing its keeper.
-        private void Thief(int ordinal,int stall,PiazzaRoom home,bool hoist,char roof)
+        private void Thief(int ordinal,int stall,HomeTrade trade,bool hoist,char roof)
         {
             var (ax,ay)=PiazzaAtlas.Stalls[stall];
             float x=ax-PiazzaAtlas.Width/2,z=PiazzaAtlas.Depth/2-ay;
             var mark=Free(1,x,z-2);
             var victim=new SpatialPoint(x,z,0);
-            var within=SpotsIn(home);
-            var safe=plan.Furniture.First(f=>f.Kind=="safe"&&f.Surface==home.Surface&&
-                f.X>home.MinX&&f.X<home.MaxX&&f.Z>home.MinZ&&f.Z<home.MaxZ);
+            var rooms=plan.Rooms.Where(r=>r.Trade==trade).ToArray();
+            var home=rooms[0];
+            var within=rooms.SelectMany(SpotsIn).ToList();
+            var safe=plan.Furniture.First(f=>f.Kind=="safe"&&rooms.Contains(plan.Rooms[f.Room]));
             var at=within.Where(s=>s.Kind==VerticalActivity.Kneel)
                 .OrderBy(s=>(s.Stand.X-safe.X)*(s.Stand.X-safe.X)+(s.Stand.Z-safe.Z)*(s.Stand.Z-safe.Z)).First().Stand;
-            // Afterwards: a cup at the table and the rest of the day on a cot.
+            // Afterwards: a cup over the takings and the rest of the day on a cot.
             var stays=new[]{VerticalActivity.Drink,VerticalActivity.Sleep}
                 .SelectMany(kind=>within.Where(s=>s.Kind==kind).Take(1)).Select(s=>s.Stand).ToArray();
             int Top(char id)=>PiazzaBuilder.Surface(Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id),
@@ -133,7 +138,7 @@ namespace Maskyr.Rules
             {
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);
                 var floors=PiazzaAtlas.Buildings[building].Floors;
-                var rooms=plan.Rooms.Where(r=>r.Building==building&&r.Use!=RoomUse.Stair).ToArray();
+                var rooms=plan.Rooms.Where(r=>r.Building==building&&r.Use!=RoomUse.Stair&&!AwayThieving(r.Trade)).ToArray();
                 int ill=0;
                 for(int level=0;level<counts.Length;level++)
                 {
@@ -141,9 +146,9 @@ namespace Maskyr.Rules
                     // Shops first, then the rooms where the household gathers, then the rest.
                     var here=rooms.Where(r=>r.Floor==level)
                         .OrderBy(r=>Tended(r.Use)?0:r.Use is RoomUse.Kitchen or RoomUse.Tavern or RoomUse.TavernTables or
-                            RoomUse.BanquetHall or RoomUse.GreatHall or RoomUse.DyeWorks or RoomUse.Loom or RoomUse.Dwelling?1:2)
-                        .ThenBy(r=>r.Cell).ToArray();
-                    var resting=new HashSet<int>();
+                            RoomUse.BanquetHall or RoomUse.GreatHall or RoomUse.DyeWorks or RoomUse.Loom or RoomUse.Workroom?1:2)
+                        .ThenBy(r=>Array.IndexOf(AtHome,r.Trade)).ThenBy(r=>r.Cell).ToArray();
+                    var resting=new HashSet<(int,HomeTrade)>();
                     for(int i=0;i<counts[level];i++,resident++)
                     {
                         var room=here[i%here.Length];
@@ -159,7 +164,7 @@ namespace Maskyr.Rules
                             continue;
                         }
                         // Somebody in each room that has a seat free sits down on the widest one.
-                        var piece=resting.Contains(room.Cell)?null:Roomiest(room);
+                        var piece=resting.Contains((room.Cell,room.Trade))?null:Roomiest(room);
                         // Usually with company, so there is talk to join: a settle keeps a third place
                         // free, and every other bench is left with room for one more.
                         bool pair=piece!=null&&piece.Count>1&&i+1<counts[level]&&
@@ -167,7 +172,7 @@ namespace Maskyr.Rules
                         // Someone resting alone waits for company; only every other time.
                         if(piece!=null&&(pair||alone++%2==0))
                         {
-                            resting.Add(room.Cell);
+                            resting.Add((room.Cell,room.Trade));
                             for(int place=0;place<(pair?2:1);place++)
                             {
                                 if(place==1){i++;resident++;}
@@ -194,7 +199,8 @@ namespace Maskyr.Rules
                         var stops=new List<SpatialPoint>();
                         for(int k=0;k<Math.Min(3,spots.Count);k++)stops.Add(spots[(resident*2+k*3)%spots.Count].Stand);
                         // Through the door into the next room.
-                        var next=Neighbour(rooms,room,resident);
+                        var next=room.Trade==HomeTrade.None?Neighbour(rooms,room,resident):
+                            rooms.First(r=>r.Trade==room.Trade&&r.Use==(room.Use==RoomUse.Dwelling?RoomUse.Workroom:RoomUse.Dwelling));
                         if(next is PiazzaRoom other)
                         {
                             var there=SpotsIn(other).Where(s=>!Rests(s)).ToList();
@@ -203,14 +209,16 @@ namespace Maskyr.Rules
                         // Servants also run errands up and down the stairs.
                         if(walking++%3==0)
                         {
-                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&SpotsIn(r).Any(s=>!Rests(s))).ToArray();
+                            var away=rooms.Where(r=>r.Floor==(level+1)%floors.Length&&r.Trade==HomeTrade.None&&
+                                SpotsIn(r).Any(s=>!Rests(s))).ToArray();
                             if(away.Length>0)stops.Add(SpotsIn(away[resident%away.Length]).First(s=>!Rests(s)).Stand);
                         }
                         var ground=Walkable(room);
                         for(int k=0;stops.Count<2&&k<ground.Count;k++)stops.Add(ground[(resident+k)%ground.Count]);
                         int? look=(id=='A'||id=='B')&&level==1&&lords<3&&i%2==0?VerticalAvatarCatalog.LordLook:(int?)null;
                         if(look!=null)lords++;
-                        restless.Add((rounds.Count,resident,room,next,rooms));
+                        // Nobody lies down in a neighbour's home, and whoever has one sleeps there.
+                        restless.Add((rounds.Count,resident,room,next,rooms.Where(r=>r.Trade==room.Trade).ToArray()));
                         Walker(room.Surface,stops,150+resident*37%240,look);
                     }
                 }
@@ -242,6 +250,7 @@ namespace Maskyr.Rules
             }
         }
         private const int Bedridden=12,EarlySleepers=28;
+        private static bool AwayThieving(HomeTrade trade)=>trade is HomeTrade.Cutpurse or HomeTrade.Burglar;
         private static bool Rests(VerticalActivitySpot s)=>s.Kind is VerticalActivity.Sit or VerticalActivity.Sleep;
         // Side by side on one piece is closer than two people otherwise stand.
         private bool Unclaimed(SpatialPoint p)=>taken.All(q=>Math.Abs(q.Height-p.Height)>1||q.Distance(p)>=.82f);
@@ -272,7 +281,7 @@ namespace Maskyr.Rules
             var floor=PiazzaAtlas.Buildings[room.Building].Floors[room.Floor];
             var next=floor.Doors.Concat(floor.Open).Where(d=>d.A==room.Cell||d.B==room.Cell)
                 .Select(d=>d.A==room.Cell?d.B:d.A)
-                .SelectMany(cell=>rooms.Where(r=>r.Floor==room.Floor&&r.Cell==cell)).ToArray();
+                .SelectMany(cell=>rooms.Where(r=>r.Floor==room.Floor&&r.Cell==cell&&r.Trade==HomeTrade.None)).ToArray();
             return next.Length==0?(PiazzaRoom?)null:next[turn%next.Length];
         }
         // The washing and the plants up on the roof.
@@ -489,11 +498,10 @@ namespace Maskyr.Rules
             };
             var neighbours=alleys.Select(alley=>Walker(1,alley.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),240)).ToArray();
             sociable.AddRange(neighbours);
-            // Two of them have light fingers and a home over the dyers'. One kicks the hoist up to its
-            // roof; the other climbs the inn and comes back over the scaffolding.
-            var homes=plan.Rooms.Where(r=>r.Use==RoomUse.Dwelling).OrderBy(r=>r.Cell).ToArray();
-            Thief(neighbours[3],3,homes[1],hoist:true,roof:'F');
-            Thief(neighbours[2],5,homes[homes.Length-1],hoist:false,roof:'E');
+            // Two of them have light fingers and a home over the dyers'. The cutpurse kicks the hoist up
+            // to its roof; the burglar climbs the inn and comes back over the scaffolding.
+            Thief(neighbours[3],3,HomeTrade.Cutpurse,hoist:true,roof:'F');
+            Thief(neighbours[2],5,HomeTrade.Burglar,hoist:false,roof:'E');
             // Four porters and runners who cross the whole quarter.
             var errands=new[]
             {

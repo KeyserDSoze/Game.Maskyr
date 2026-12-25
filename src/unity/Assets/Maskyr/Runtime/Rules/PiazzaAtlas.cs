@@ -15,9 +15,12 @@ namespace Maskyr.Rules
         Tavern,TavernCounter,TavernTables,
         Bakery,DyeWorks,WorkYard,Shop,Tailor,Loom,DryingRoom,
         Apothecary,Goldsmith,Barber,GuildHall,Laboratory,Bookshop,Cobbler,
-        // One household's whole home, off a common landing.
-        Dwelling
+        // A tenement home off a common corridor, one room behind the other: the sala where the household
+        // lives and cooks, the camera where it sleeps, and before them the room of its trade.
+        Dwelling,Chamber,Workroom,Landing
     }
+    // Whose home it is: it decides what its rooms hold.
+    public enum HomeTrade {None,Baker,Weaver,Spinner,Dyer,Porter,Cutpurse,Carpenter,Washerwoman,Burglar,Cobbler}
     public enum RoofUse {Hatch,Tiles,Pitch,Ridge,Terrace,OpenCourt,Altana,Gallery,Dormer,Pergola,Canopy,DryingRack,Platform}
 
     public sealed class AtlasFloor
@@ -25,8 +28,14 @@ namespace Maskyr.Rules
         public readonly RoomUse[] Rooms;
         public readonly (int A,int B)[] Doors,Open;
         public readonly (char Side,int Cell)[] Entrances;
-        public AtlasFloor(RoomUse[] rooms,(int,int)[] doors,(int,int)[]? open=null,(char,int)[]? entrances=null)
-        {Rooms=rooms;Doors=doors;Open=open??new (int,int)[0];Entrances=entrances??new (char,int)[0];}
+        // A cell of the north or south row shared out among households side by side, west to east. Their
+        // homes reach across the middle row to a corridor of this width, each with its own front door.
+        public readonly (int Cell,HomeTrade[] Trades)[] Homes;
+        public readonly float Corridor;
+        public AtlasFloor(RoomUse[] rooms,(int,int)[] doors,(int,int)[]? open=null,(char,int)[]? entrances=null,
+            (int,HomeTrade[])[]? homes=null,float corridor=0)
+        {Rooms=rooms;Doors=doors;Open=open??new (int,int)[0];Entrances=entrances??new (char,int)[0];Homes=homes??new (int,HomeTrade[])[0];
+            Corridor=corridor;}
     }
     public sealed class AtlasBuilding
     {
@@ -56,6 +65,9 @@ namespace Maskyr.Rules
     public static class PiazzaAtlas
     {
         public const float Width=160,Depth=128,DoorWidth=1.6f,DoorHeight=2.6f;
+        // Between two homes, and between one room of a home and the next, with how deep the rooms
+        // at its two ends are. The sala between them takes what is left.
+        public const float PartyWall=.2f,Screen=.16f,InnerDoor=1.4f,WorkroomDepth=2.8f,CameraDepth=3f;
 
         private static readonly (int,int)[] Ring={(0,1),(1,2),(2,5),(5,8),(8,7),(7,6),(6,3),(3,0)};
         private static (int,int)[] With(params (int,int)[] more)
@@ -66,7 +78,7 @@ namespace Maskyr.Rules
         private static (int,int)[] Cross=>With((1,4),(4,7),(3,4));
         private static (int,int)[] FullCross=>With((1,4),(4,7),(3,4),(4,5));
         private static (int,int)[] WestCross=>With((3,4),(4,5),(4,7));
-        // A tenement floor: the stairs give onto two landings and a corridor, and each home has one door.
+        // A tenement floor: the stairs give onto the common corridor, and each home has one door off it.
         private static (int,int)[] Tenement=>new[]{(0,3),(3,4),(4,5),(5,8),(1,4),(4,7),(2,5),(3,6)};
 
         public static readonly AtlasBuilding[] Buildings=
@@ -121,8 +133,12 @@ namespace Maskyr.Rules
                 new[]{RoofUse.Hatch,RoofUse.Terrace,RoofUse.Tiles,RoofUse.Platform,RoofUse.DryingRack,RoofUse.Platform,RoofUse.Pitch,RoofUse.Pitch,RoofUse.Hatch},
                 new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Entrance,RoomUse.Bakery,RoomUse.DyeWorks,RoomUse.WorkYard,RoomUse.Shop,RoomUse.Storeroom,RoomUse.Passage,RoomUse.Stair},
                     WestCross,open:new[]{(3,4)},entrances:new[]{('N',1),('S',7),('E',5)}),
-                new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Passage,RoomUse.Corridor,RoomUse.Passage,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Stair},
-                    Tenement)),
+                new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Landing,RoomUse.Landing,RoomUse.Landing,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Stair},
+                    Tenement,homes:new[]
+                    {
+                        (1,new[]{HomeTrade.Baker,HomeTrade.Weaver,HomeTrade.Spinner}),(2,new[]{HomeTrade.Dyer,HomeTrade.Porter}),
+                        (6,new[]{HomeTrade.Cutpurse,HomeTrade.Carpenter}),(7,new[]{HomeTrade.Washerwoman,HomeTrade.Burglar,HomeTrade.Cobbler})
+                    },corridor:2.4f)),
             new AtlasBuilding('G',"Loggia degli Speziali",13,92,41,24,new[]{0,.3f,.68f,1},new[]{0,.34f,.65f,1},
                 new[]{0,4f,8.4f},new[]{0,8},
                 new[]{RoofUse.Hatch,RoofUse.Canopy,RoofUse.Terrace,RoofUse.Pergola,RoofUse.Terrace,RoofUse.Platform,RoofUse.Terrace,RoofUse.Canopy,RoofUse.Hatch},
