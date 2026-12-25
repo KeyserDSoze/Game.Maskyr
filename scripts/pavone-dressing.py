@@ -12,6 +12,7 @@ from pathlib import Path
 HERE=Path(__file__).parent
 shapes=runpy.run_path(str(HERE/"pavone-shapes.py"))
 furniture=runpy.run_path(str(HERE/"pavone-furniture.py"))
+props=runpy.run_path(str(HERE/"pavone-models.py"))
 Canvas,Frame,chance,pick=shapes["Canvas"],shapes["Frame"],shapes["chance"],shapes["pick"]
 MODELS=furniture["MODELS"]
 
@@ -118,7 +119,7 @@ def surfaces(data):
     return result
 
 
-def furniture_pieces(data,canvas):
+def furniture_pieces(data,canvas,sizes=None):
     plan=data["piazza"]
     rooms=plan["rooms"]
     counts={}
@@ -138,7 +139,9 @@ def furniture_pieces(data,canvas):
         letter=plan["buildings"][room["building"]]["id"] if room else house_of(data,x,y)
         frame=Frame(canvas,x,y,item["height"],(fx,fy),kind)
         seed=counts[kind]-1 if kind=="stall" else chance(kind,round(x,2),round(y,2),round(item["height"],2))
+        start=len(canvas.parts)
         MODELS[kind](frame,width,depth,height,HOUSES[letter],seed)
+        if sizes:props["substitute"](canvas,start,frame,kind,width,depth,height,seed,sizes)
 
 
 def awnings(data,canvas):
@@ -1104,10 +1107,11 @@ def cityscape(data,canvas):
     canvas.add("Sphere",(cx,cy,69.6),(2,2,2),"Gold",feature="dome")
 
 
-def plan(data):
+def plan(data,sizes=None):
+    """`sizes` names the 3D models at hand and their metres; without them everything is primitive shapes."""
     if data.get("version")!=4 or data.get("map")!=MAP:raise ValueError("Piazza del Pavone layout required")
     canvas=Canvas()
-    furniture_pieces(data,canvas)
+    furniture_pieces(data,canvas,sizes)
     fountain(data,canvas)
     awnings(data,canvas)
     balustrades(data,canvas)
@@ -1128,4 +1132,5 @@ def plan(data):
     ivy(data,canvas)
     cityscape(data,canvas)
     tones={name:[family,list(colour),ROUGHNESS.get(family,.86),METALLIC.get(family,0.)] for name,(family,colour) in TONES.items()}
-    return {"version":VERSION,"tones":tones,"boxes":surfaces(data),"parts":canvas.parts,"lights":canvas.lights}
+    return {"version":VERSION,"tones":tones,"boxes":surfaces(data),"parts":canvas.parts,"lights":canvas.lights,
+            "models":canvas.models}

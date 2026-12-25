@@ -20,6 +20,22 @@ return saturate(Tint * Share * lerp(float3(l, l, l), d, Chroma));"""
 # DirectX normal maps: red runs along U, green along V. Added to the shape's normal so curves stay round.
 NORMAL="""return normalize(N + T.x * U + T.y * V);"""
 
+def import_texture(folder,name,file,setting,srgb):
+    assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
+    path=folder+"/"+name
+    if not assets.does_asset_exist(path):
+        task=unreal.AssetImportTask()
+        for prop,value in (("filename",str(file)),("destination_path",folder),("destination_name",name),
+            ("automated",True),("replace_existing",False),("save",True)):
+            task.set_editor_property(prop,value)
+        unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    tex=unreal.load_asset(path)
+    if not isinstance(tex,unreal.Texture2D):raise RuntimeError("Missing "+name)
+    tex.set_editor_property("compression_settings",setting)
+    tex.set_editor_property("srgb",srgb)
+    if not assets.save_loaded_asset(tex,only_if_is_dirty=False):raise RuntimeError("Texture save failed")
+    return tex
+
 def ensure(files,means,settings,chroma,prefix,folder):
     """{family: material} from {family:{channel:path}}; settings is {family:(period_cm,share)}."""
     assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
@@ -27,26 +43,11 @@ def ensure(files,means,settings,chroma,prefix,folder):
     edit=unreal.MaterialEditingLibrary
     compression=unreal.TextureCompressionSettings
 
-    def texture(name,file,setting,srgb):
-        path=folder+"/"+name
-        if not assets.does_asset_exist(path):
-            task=unreal.AssetImportTask()
-            for prop,value in (("filename",str(file)),("destination_path",folder),("destination_name",name),
-                ("automated",True),("replace_existing",False),("save",True)):
-                task.set_editor_property(prop,value)
-            tools.import_asset_tasks([task])
-        tex=unreal.load_asset(path)
-        if not isinstance(tex,unreal.Texture2D):raise RuntimeError("Missing "+name)
-        tex.set_editor_property("compression_settings",setting)
-        tex.set_editor_property("srgb",srgb)
-        if not assets.save_loaded_asset(tex,only_if_is_dirty=False):raise RuntimeError("Texture save failed")
-        return tex
-
     materials={}
     for family,maps in files.items():
-        color_map=texture("T_"+prefix+family+"Color",maps["Color"],compression.TC_DEFAULT,True)
-        rough_map=texture("T_"+prefix+family+"Roughness",maps["Roughness"],compression.TC_MASKS,False)
-        normal_map=texture("T_"+prefix+family+"Normal",maps["Normal"],compression.TC_NORMALMAP,False)
+        color_map=import_texture(folder,"T_"+prefix+family+"Color",maps["Color"],compression.TC_DEFAULT,True)
+        rough_map=import_texture(folder,"T_"+prefix+family+"Roughness",maps["Roughness"],compression.TC_MASKS,False)
+        normal_map=import_texture(folder,"T_"+prefix+family+"Normal",maps["Normal"],compression.TC_NORMALMAP,False)
         name="M_"+prefix+family;path=folder+"/"+name
         if assets.does_asset_exist(path):
             materials[family]=unreal.load_asset(path)

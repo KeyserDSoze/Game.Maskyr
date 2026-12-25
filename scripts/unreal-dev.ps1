@@ -266,10 +266,25 @@ switch($Action){
                     & python (Join-Path $root 'scripts/pavone-surfaces.py')
                     if($LASTEXITCODE -ne 0){Write-Warning 'Photographic surfaces not downloaded; the piazza keeps the plain ones. Rebuild graphics once the connection works.'}
                 }
+                Remove-Item Env:MASKYR_PIAZZA_MODEL_DIR -ErrorAction SilentlyContinue
+                if($env:MASKYR_PIAZZA_MODELS -ne 'baseline'){
+                    if(!$Blender -or !(Test-Path -LiteralPath $Blender -PathType Leaf)){
+                        Write-Warning 'Set MASKYR_BLENDER to add the 3D models; the piazza keeps the plain shapes.'
+                    } else {
+                        & python (Join-Path $root 'scripts/pavone-models.py')
+                        if($LASTEXITCODE -ne 0){
+                            Write-Warning '3D models not downloaded; the piazza keeps the plain shapes. Rebuild graphics once the connection works.'
+                        } else {
+                            $prepared=Join-Path $root 'TestResults/Unreal/vertical/models'
+                            Invoke-Checked $Blender @('--background','--factory-startup','--python-exit-code','1','--python',(Join-Path $root 'scripts/prepare-pavone-models.py'),'--',(Join-Path $root 'art/local/models'),$prepared)
+                            $env:MASKYR_PIAZZA_MODEL_DIR=$prepared
+                        }
+                    }
+                }
                 Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_piazza.py')))
                 $log=Join-Path $root 'src/unreal/Saved/Logs/Maskyr.log'
-                if((Test-Path $log) -and (Select-String -Path $log -Pattern 'M_Photo.*Failed to compile|Failed to compile.*M_Photo' -Quiet)){
-                    throw "A photographic surface did not compile, see $log. To play meanwhile set `$env:MASKYR_PIAZZA_SURFACES='baseline' and rebuild graphics."
+                if((Test-Path $log) -and (Select-String -Path $log -Pattern 'M_(Photo|Prop).*Failed to compile|Failed to compile.*M_(Photo|Prop)' -Quiet)){
+                    throw "A new piazza material did not compile, see $log. To play meanwhile set `$env:MASKYR_PIAZZA_SURFACES='baseline' and `$env:MASKYR_PIAZZA_MODELS='baseline', then rebuild graphics."
                 }
                 if(!(Test-Path $result)){throw 'Dressing evidence missing'}
                 $e=Get-Content $result -Raw | ConvertFrom-Json
@@ -279,12 +294,12 @@ switch($Action){
                    !$e.collisionFree -or $e.parts -lt 50000 -or $e.parts -gt 160000 -or $e.lights -lt 150){
                     throw 'Invalid Pavone dressing evidence'
                 }
-                foreach($source in 'pavone-dressing.py','pavone-furniture.py','pavone-shapes.py'){
+                foreach($source in 'pavone-dressing.py','pavone-furniture.py','pavone-shapes.py','pavone-models.py'){
                     if($e.sourceSha256.$source -ine (Get-FileHash (Join-Path $root "scripts/$source")).Hash){
                         throw "Stale Pavone dressing evidence: $source"
                     }
                 }
-            } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
+            } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT,Env:MASKYR_PIAZZA_MODEL_DIR -ErrorAction SilentlyContinue}
             break
         }
         if(!$Blender -or !(Test-Path -LiteralPath $Blender -PathType Leaf)){throw 'Set MASKYR_BLENDER to the Blender executable to generate district meshes'}

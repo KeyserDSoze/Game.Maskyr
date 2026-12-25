@@ -49,19 +49,24 @@ def download(url):
         return response.read()
 
 
+def store(path,item,get=download):
+    """Download one pinned file unless it is already there; a wrong download never stays."""
+    if intact(path,item):return
+    data=get(item["url"])
+    if hashlib.sha256(data).hexdigest()!=item["sha256"]:raise ValueError("Unexpected download: "+item["url"])
+    path.parent.mkdir(parents=True,exist_ok=True)
+    part=path.with_name(path.name+".part")
+    part.write_bytes(data)
+    part.replace(path)
+    print("Downloaded "+path.name)
+
+
 def fetch(lock=None,directory=DIRECTORY,get=download):
     directory=Path(directory)
     directory.mkdir(parents=True,exist_ok=True)
     for family,entry in (lock or load()).items():
         for channel,item in entry["maps"].items():
-            path=target(directory,family,channel,item)
-            if intact(path,item):continue
-            data=get(item["url"])
-            if hashlib.sha256(data).hexdigest()!=item["sha256"]:raise ValueError("Unexpected download: "+item["url"])
-            part=path.with_suffix(".part")
-            part.write_bytes(data)
-            part.replace(path)
-            print("Downloaded "+path.name)
+            store(target(directory,family,channel,item),item,get)
 
 
 if __name__=="__main__":

@@ -82,6 +82,9 @@ def layout():
     return path
 
 
+MODEL_LOCK=json.loads((ROOT/"scripts/pavone-models.lock.json").read_text(encoding="utf-8"))
+
+
 class Instances(Fake):
     """A dressing batch that knows how many instances it was given."""
     def get_instance_count(self):return self.props["count"]
@@ -92,6 +95,7 @@ def editor(data):
     module=STAND_IN["editor"](data)
     record=type("Record",(),{})()
     record.expressions,record.links,record.outputs,record.parents,record.materials=[],[],[],{},[]
+    record.batches=[]
     class Expression(Fake):pass
     class Library:
         @staticmethod
@@ -111,6 +115,8 @@ def editor(data):
         def set_material_instance_scalar_parameter_value(*args):return True
         @staticmethod
         def set_material_instance_vector_parameter_value(*args):return True
+        @staticmethod
+        def set_material_instance_texture_parameter_value(*args):return True
     class Tools:
         @staticmethod
         def create_asset(name,folder,cls,factory):
@@ -122,10 +128,23 @@ def editor(data):
     spawn=module.get_editor_subsystem(None).spawn_actor_from_class
     def spawn_with_batches(cls,location,rotation=None):
         actor=spawn(cls,location,rotation)
-        def configure(mesh,material,transforms,shadow):actor.component=Instances(props={"count":len(transforms)})
+        def configure(mesh,material,transforms,shadow):
+            actor.component=Instances(props={"count":len(transforms)})
+            record.batches.append((mesh,material,transforms))
         actor.configure=configure
         return actor
     module.get_editor_subsystem(None).spawn_actor_from_class=spawn_with_batches
+    load=module.load_asset
+    def load_asset(path):
+        asset=load(path)
+        name=path.rsplit("/",1)[1]
+        if name.startswith("SM_Prop"):
+            # An imported prop: centred, at the real size in centimetres.
+            half=[metres*50 for metres in MODEL_LOCK[name.split("_",2)[2]]["size_m"]]
+            box=Fake(props={"min":STAND_IN["Vector"](*(-v for v in half)),"max":STAND_IN["Vector"](*half)})
+            asset.get_bounding_box=lambda:box
+        return asset
+    module.load_asset=load_asset
     module.MaterialProperty=types.SimpleNamespace(**{name:name for name in
         ("MP_BASE_COLOR","MP_ROUGHNESS","MP_NORMAL","MP_METALLIC","MP_EMISSIVE_COLOR","MP_SPECULAR",
          "MP_OPACITY","MP_REFRACTION","MP_WORLD_POSITION_OFFSET","MP_AMBIENT_OCCLUSION")})
@@ -135,25 +154,28 @@ def editor(data):
     return module
 
 
-def dress(path,surfaces):
-    """Run dress_piazza.py with these photographic maps ({} for none)."""
+def dress(path,surfaces,ready={}):
+    """Run dress_piazza.py with these photographic maps and prepared 3D models ({} for none)."""
     raw=path.read_bytes();data=json.loads(raw)
     unreal=editor(data)
     real=runpy.run_path
     def run_path(script,*args,**values):
         loaded=real(script,*args,**values)
         if str(script).endswith("pavone-surfaces.py"):loaded["available"]=lambda *ignored:surfaces
+        if str(script).endswith("pavone-models.py"):loaded["prepared"]=lambda *ignored:ready
         return loaded
     with tempfile.TemporaryDirectory() as work:
         evidence=Path(work)/"geometry.json";result=Path(work)/"dressing.json"
         evidence.write_text(json.dumps({"layoutSha256":hashlib.sha256(raw).hexdigest(),
             "boxes":len(data["boxes"]),"links":len(data["links"])}))
         values={"MASKYR_VERTICAL_LAYOUT":str(path),"MASKYR_VERTICAL_REPORT":str(evidence),"MASKYR_DRESS_REPORT":str(result)}
-        saved={k:os.environ.get(k) for k in (*values,"MASKYR_DISTRICT_CC0_MANIFEST","MASKYR_PIAZZA_SURFACES")}
+        if ready:values["MASKYR_PIAZZA_MODEL_DIR"]=work
+        optional=("MASKYR_DISTRICT_CC0_MANIFEST","MASKYR_PIAZZA_SURFACES","MASKYR_PIAZZA_MODELS","MASKYR_PIAZZA_MODEL_DIR")
+        saved={k:os.environ.get(k) for k in {*values,*optional}}
         previous=sys.modules.get("unreal")
         try:
+            for key in optional:os.environ.pop(key,None)
             os.environ.update(values)
-            for key in ("MASKYR_DISTRICT_CC0_MANIFEST","MASKYR_PIAZZA_SURFACES"):os.environ.pop(key,None)
             sys.modules["unreal"]=unreal;runpy.run_path=run_path
             real(str(ROOT/"src/unreal/Editor/dress_piazza.py"))
             return unreal.record,json.loads(result.read_text())
@@ -214,7 +236,7 @@ class EditorRunTests(unittest.TestCase):
     def test_the_launcher_downloads_before_dressing(self):
         launcher=(ROOT/"scripts/unreal-dev.ps1").read_text(encoding="utf-8-sig")
         self.assertLess(launcher.index("scripts/pavone-surfaces.py"),launcher.index("src/unreal/Editor/dress_piazza.py"))
-        self.assertIn("M_Photo.*Failed to compile",launcher)
+        self.assertIn("M_(Photo|Prop).*Failed to compile",launcher)
 
 
 if __name__=="__main__":unittest.main()

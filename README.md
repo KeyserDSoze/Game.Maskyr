@@ -68,6 +68,8 @@ Rebuild graphics (materials, audio, map, dressing, cooked output) after any pres
 
 The first graphics rebuild downloads the piazza's photographic surfaces (Poly Haven, CC0, about 50 MB) into `art/local/surfaces/`; without a connection it packages the plain ones. `$env:MASKYR_PIAZZA_SURFACES='baseline'` skips them.
 
+It also downloads the piazza's 3D props (Poly Haven, CC0, about 30 MB) into `art/local/models/` and prepares them with Blender (`MASKYR_BLENDER`); `$env:MASKYR_PIAZZA_MODELS='baseline'` keeps the plain shapes. To look at the dressed piazza without the engine (approximate light and materials): `blender --background --factory-startup --python scripts/preview-piazza.py -- <layout.json> <output dir>`.
+
 Add `-RebuildCharacters` only when the glTF character or animation sources changed. Start with an existing package instead of rebuilding:
 
 ```powershell

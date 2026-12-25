@@ -23,6 +23,7 @@ class Canvas:
     def __init__(self):
         self.parts=[]
         self.lights=[]
+        self.models=[]
 
     def add(self,shape,center,size,tone,rotation=(0,0,0),shadow=True,feature=""):
         # Small things cast no shadow and are dropped at a distance: there are tens of thousands of them.

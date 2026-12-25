@@ -1,6 +1,7 @@
 """Dress the generated Piazza del Pavone map from the pure plan in scripts/pavone-dressing.py. No gameplay collision."""
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import runpy
@@ -8,8 +9,11 @@ import tempfile
 import unreal
 
 root=Path(__file__).resolve().parents[3]
-sources=[root/"scripts"/name for name in ("pavone-dressing.py","pavone-furniture.py","pavone-shapes.py")]
+sources=[root/"scripts"/name for name in ("pavone-dressing.py","pavone-furniture.py","pavone-shapes.py","pavone-models.py")]
 planner=runpy.run_path(str(sources[0]))
+models=runpy.run_path(str(root/"scripts/pavone-models.py"))
+model_source=Path(__file__).with_name("pavone_model_import.py")
+model_import=runpy.run_path(str(model_source))
 surface=runpy.run_path(str(root/"scripts/district-surfaces.py"))
 plaster=runpy.run_path(str(root/"scripts/facade-surfaces.py"))
 interior_surfaces=runpy.run_path(str(root/"scripts/interior-surfaces.py"))
@@ -23,7 +27,10 @@ photo_graph=runpy.run_path(str(photo_source))
 
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
-plan=planner["plan"](data)
+prepared=os.environ.get("MASKYR_PIAZZA_MODEL_DIR")
+ready={} if not prepared or os.environ.get("MASKYR_PIAZZA_MODELS")=="baseline" else models["prepared"](prepared)
+model_lock=models["load"]() if ready else {}
+plan=planner["plan"](data,{name:model_lock[name]["size_m"] for name in ready})
 digest=hashlib.sha256(raw).hexdigest()
 report=Path(os.environ["MASKYR_DRESS_REPORT"])
 geometry=json.loads(Path(os.environ["MASKYR_VERTICAL_REPORT"]).read_text(encoding="utf-8-sig"))
@@ -139,6 +146,34 @@ for number,((shape,tone,shadow,cull),members) in enumerate(sorted(groups.items()
     if cull:component.set_cull_distances(cull-500,cull)
     placed+=len(members)
 
+props={}
+if plan["models"]:
+    identity=hashlib.sha256(models["LOCK"].read_bytes()+model_source.read_bytes()).hexdigest()[:8]
+    props=model_import["ensure"](ready,model_lock,"Prop"+identity+"_",material_folder+"/Models")
+unreal.log("MASKYR_PIAZZA_MODELS %d"%len(plan["models"]))
+model_groups={}
+for p in plan["models"]:model_groups.setdefault((p["model"],p["cull"]),[]).append(p)
+for number,((name,cull),members) in enumerate(sorted(model_groups.items())):
+    mesh,surface_material,size,middle=props[name]
+    batch=actors.spawn_actor_from_class(unreal.MaskyrFacadeBatch,unreal.Vector(0,0,0))
+    if not batch:raise RuntimeError("Model batch spawn failed: "+name)
+    batch.set_actor_label("Maskyr_Pavone_Model_%03d_%s"%(number,name))
+    batch.set_actor_enable_collision(False)
+    transforms=[]
+    for p in members:
+        scale=[p["size"][i]*100/size[i] for i in range(3)]
+        yaw=math.radians(p["rotation"][1])
+        x,y,z=(middle[i]*scale[i] for i in range(3))
+        transforms.append(unreal.Transform(
+            location=unreal.Vector(p["center"][0]*100-x*math.cos(yaw)+y*math.sin(yaw),
+                p["center"][1]*100-x*math.sin(yaw)-y*math.cos(yaw),p["center"][2]*100-z),
+            rotation=unreal.Rotator(roll=0,pitch=0,yaw=p["rotation"][1]),scale=unreal.Vector(*scale)))
+    batch.configure(mesh,surface_material,transforms,True)
+    component=batch.get_component_by_class(unreal.HierarchicalInstancedStaticMeshComponent)
+    if not component or component.get_instance_count()!=len(members) or batch.get_actor_enable_collision():
+        raise RuntimeError("Model batch incomplete or colliding: "+name)
+    if cull:component.set_cull_distances(cull-500,cull)
+
 for number,p in enumerate(plan["lights"]):
     light=actors.spawn_actor_from_class(unreal.PointLight,unreal.Vector(*(v*100 for v in p["position"])),unreal.Rotator())
     if not light:raise RuntimeError("Light spawn failed: "+p["feature"])
@@ -164,5 +199,5 @@ if not level.save_current_level():raise RuntimeError("Dressing save failed")
 report.write_text(json.dumps({"version":plan["version"],"map":data["map"],"layoutSha256":digest,
     "sourceSha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"hiddenBoxes":hidden,"parts":placed,"batches":len(groups),
-    "lights":len(plan["lights"]),"surfaces":surfaces,"collisionFree":True,"nativeReview":"pending"}),encoding="utf-8")
-unreal.log("MASKYR_PIAZZA_DRESSED parts=%d batches=%d lights=%d"%(placed,len(groups),len(plan["lights"])))
+    "lights":len(plan["lights"]),"models":len(plan["models"]),"surfaces":surfaces,"collisionFree":True,"nativeReview":"pending"}),encoding="utf-8")
+unreal.log("MASKYR_PIAZZA_DRESSED parts=%d models=%d lights=%d"%(placed,len(plan["models"]),len(plan["lights"])))

@@ -80,6 +80,7 @@ jobs:
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-dress-vertical-run.py
           MASKYR_PIAZZA_LAYOUT=TestResults/Unreal/vertical/piazza.json python3 scripts/test-pavone-dressing.py
           MASKYR_PIAZZA_LAYOUT=TestResults/Unreal/vertical/piazza.json python3 scripts/test-pavone-surfaces.py
+          MASKYR_PIAZZA_LAYOUT=TestResults/Unreal/vertical/piazza.json python3 scripts/test-pavone-models.py
           python3 scripts/test-contextual-hud.py
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-pulley-clearance.py
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-native-spatial-bounds.cpp -o "${RUNNER_TEMP}/maskyr-spatial-bounds"

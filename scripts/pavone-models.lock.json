@@ -1,0 +1,536 @@
+{
+ "wine_barrel_01": {
+  "page": "https://polyhaven.com/a/wine_barrel_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "size_m": [
+   0.7422,
+   0.756,
+   0.8713
+  ],
+  "triangles": 4000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wine_barrel_01/wine_barrel_01_1k.gltf",
+    "sha256": "503d3339677217c3241a3cdbc1c803ed1eb82d1a48f51436d1545ec5745ae8d8",
+    "bytes": 6673
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wine_barrel_01/wine_barrel_01.bin",
+    "sha256": "d827c31afed824b923ea9168462c93ab3ad3a88c4a68b155bd35efb1a02cbf00",
+    "bytes": 385912
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_diff_1k.jpg",
+    "sha256": "6bea25b4fadda0636b6b7e46e0cc15153eda21ef62c823d5ee2e06a5a7589214",
+    "bytes": 195980
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_nor_dx_1k.jpg",
+    "sha256": "68325f2e6dfcd6e471d7a98ce4907df125d7ff1cc08139ec3dc9b29e3aa9bb08",
+    "bytes": 163509
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_barrel_01/wine_barrel_01_arm_1k.jpg",
+    "sha256": "be658e1389dbe8669e847b8fc7df8affdce46d6582f01ac701555b6446a40b9d",
+    "bytes": 172531
+   }
+  }
+ },
+ "wooden_crate_01": {
+  "page": "https://polyhaven.com/a/wooden_crate_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "size_m": [
+   0.8253,
+   0.409,
+   0.3496
+  ],
+  "triangles": 2000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_crate_01/wooden_crate_01_1k.gltf",
+    "sha256": "fd9c6073acfc671e12b64666053f2805ae33aff5d3dbbcfe5c97c08c06644927",
+    "bytes": 5612
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_crate_01/wooden_crate_01.bin",
+    "sha256": "85f381f8035f7a6f2f3b848640894c6d3333b261946dd8a338c0fe19e0bea21e",
+    "bytes": 189408
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_diff_1k.jpg",
+    "sha256": "16653f4abaf4c1d9bca94bde3bd8c54d0ea9a5298d1648abcf57de1f7ecc34cc",
+    "bytes": 711292
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_nor_dx_1k.jpg",
+    "sha256": "7c5b36d04f4fb36a1ff6a62354a2e78c2fe0be477fe4dd896454ac3832086300",
+    "bytes": 594994
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_01/wooden_crate_01_arm_1k.jpg",
+    "sha256": "cd0b031c3924905e16ffd78ead062c2cc274148c4104d09635310097738b4679",
+    "bytes": 776699
+   }
+  }
+ },
+ "wooden_crate_02": {
+  "page": "https://polyhaven.com/a/wooden_crate_02",
+  "license": "CC0-1.0",
+  "authors": [
+   "James Ray Cock",
+   "Jurita Burger"
+  ],
+  "size_m": [
+   0.5291,
+   1.1663,
+   0.464
+  ],
+  "triangles": 2000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_crate_02/wooden_crate_02_1k.gltf",
+    "sha256": "e90985d317664668988cb95ce707784c94ab0ccc6d13c980ca789fa69a5cf7b6",
+    "bytes": 4150
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_crate_02/wooden_crate_02.bin",
+    "sha256": "e68e272641f704e5241e4108894f0b97363d511944db8b991a48787d0160ea5e",
+    "bytes": 150064
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_02/wooden_crate_02_diff_1k.jpg",
+    "sha256": "a6e57123110d2899af9493c22b1918174f1c96c707e7126ac67738d98ee10c07",
+    "bytes": 716110
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_02/wooden_crate_02_nor_dx_1k.jpg",
+    "sha256": "14eb66764f362091460662852d86bb18fd5d1b7a6197f26597cd3f7c79b09afe",
+    "bytes": 549679
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_crate_02/wooden_crate_02_arm_1k.jpg",
+    "sha256": "a76af97005a66fe8c7cdcabf20174f06813e6a6d5cd9502157c93a57f3c89d5a",
+    "bytes": 819577
+   }
+  }
+ },
+ "treasure_chest": {
+  "page": "https://polyhaven.com/a/treasure_chest",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "size_m": [
+   0.9482,
+   0.5226,
+   0.6197
+  ],
+  "triangles": 4000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/treasure_chest/treasure_chest_1k.gltf",
+    "sha256": "5edb8df3a45d2709b9407102ba4dd63025adff401ed8eba939d0117a74dd8dd5",
+    "bytes": 8584
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/treasure_chest/treasure_chest.bin",
+    "sha256": "6e8fd5b5c641c3535bf26767fc7b0e7295c314d43613726da9679ee8cffecb03",
+    "bytes": 2811372
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/treasure_chest/treasure_chest_diff_1k.jpg",
+    "sha256": "4a2ee3b53835e7d4a3e411863c7829f37df1221aeb1cd78d89e24239cf8bbd0b",
+    "bytes": 812089
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/treasure_chest/treasure_chest_nor_dx_1k.jpg",
+    "sha256": "2cfe63172462882bd37adbb747b141e08ac177165f83a1888642c5ebc56aaf32",
+    "bytes": 892043
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/treasure_chest/treasure_chest_arm_1k.jpg",
+    "sha256": "1f09896cfad5b2f80483ab440b732fb03e94a67c3b09eee4c864af7ad2c6cc12",
+    "bytes": 958484
+   }
+  }
+ },
+ "WoodenTable_01": {
+  "page": "https://polyhaven.com/a/WoodenTable_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "Ethan Place"
+  ],
+  "size_m": [
+   1.7996,
+   0.6572,
+   0.5488
+  ],
+  "triangles": 1000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/WoodenTable_01/WoodenTable_01_1k.gltf",
+    "sha256": "413804e054055c397b4cfbd0916027097d2a20853b165b533007a46d131e1d17",
+    "bytes": 2688
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/WoodenTable_01/WoodenTable_01.bin",
+    "sha256": "1083a3442969d27e18e6a7a454bc164407439e3908bf8f17f5fb24d58cd0172e",
+    "bytes": 42064
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_diff_1k.jpg",
+    "sha256": "9535de577ad6b64deb68457af14240dd9b6d82143da0b6d2bf337660ebd855f3",
+    "bytes": 160147
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_nor_dx_1k.jpg",
+    "sha256": "0f018621690c5fd1d9664f517b0619efeee87f5f9b86f7df664121010d4ec61a",
+    "bytes": 151979
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/WoodenTable_01/WoodenTable_01_arm_1k.jpg",
+    "sha256": "ad876f814215006d35f74670d4fc14a9f6eab386a9307764521449464a1cd6ef",
+    "bytes": 198099
+   }
+  }
+ },
+ "gallinera_chair": {
+  "page": "https://polyhaven.com/a/gallinera_chair",
+  "license": "CC0-1.0",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "size_m": [
+   0.5808,
+   0.604,
+   1.0336
+  ],
+  "triangles": 4000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gallinera_chair/gallinera_chair_1k.gltf",
+    "sha256": "0fd80d1f770fb6ce0be9ff1e07f925e18e582c8a55358d3c77d6e0fdb3f13536",
+    "bytes": 2805
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/gallinera_chair/gallinera_chair.bin",
+    "sha256": "9e1b03d6aa8207f042e5ea47fc24ac6bb3c9d43df5bbe205731d9ea176040742",
+    "bytes": 353776
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_chair/gallinera_chair_diff_1k.jpg",
+    "sha256": "5ef6f2564539bfe252583f4e8a979d6a6dd3f4b33f3fdff63af3c6885c2dcbe0",
+    "bytes": 535971
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_chair/gallinera_chair_nor_dx_1k.jpg",
+    "sha256": "43e96964a8bf1ed82139fd35dbdf34bfb3bb35f38ccb7fee04019e73fc8a20d7",
+    "bytes": 806900
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_chair/gallinera_chair_arm_1k.jpg",
+    "sha256": "2c19d3a3adc7260ddd9eec76bd0beef45148459740e2dd2fb7ac7d7035a96768",
+    "bytes": 667863
+   }
+  }
+ },
+ "gallinera_table": {
+  "page": "https://polyhaven.com/a/gallinera_table",
+  "license": "CC0-1.0",
+  "authors": [
+   "Ulan Cabanilla"
+  ],
+  "size_m": [
+   0.8301,
+   0.5183,
+   0.4878
+  ],
+  "triangles": 3000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gallinera_table/gallinera_table_1k.gltf",
+    "sha256": "6254d8b51b9fbccc86a4978796ee5d3cb7d46a78cbf2b3090ec12d8c68176a67",
+    "bytes": 5632
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/gallinera_table/gallinera_table.bin",
+    "sha256": "ba3f5e6f1b7ffcf82450f2b012f39055a8987485ce6c0227238adeec065c1a36",
+    "bytes": 190608
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_table/gallinera_table_diff_1k.jpg",
+    "sha256": "c052ce237c9f5cc77b523ebd9a35b69b16017305c7b3bb919a31069519b873e5",
+    "bytes": 463239
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_table/gallinera_table_nor_dx_1k.jpg",
+    "sha256": "be3650718f9f73c7c5ece0e78077fbf3d6123e03151329731bf2767e2ba13a69",
+    "bytes": 630259
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gallinera_table/gallinera_table_arm_1k.jpg",
+    "sha256": "7a23e58c0aa26fa69f4e17dc9626b8fd90a1845a4b63186407417d2ad3f720c3",
+    "bytes": 566556
+   }
+  }
+ },
+ "GothicBed_01": {
+  "page": "https://polyhaven.com/a/GothicBed_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "size_m": [
+   1.4936,
+   2.0421,
+   1.5345
+  ],
+  "triangles": 6000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/GothicBed_01/GothicBed_01_1k.gltf",
+    "sha256": "67df189dd3a645936827f3cc123fb9e97ca9d2201d1e4090762bf477cab82fc0",
+    "bytes": 2683
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/GothicBed_01/GothicBed_01.bin",
+    "sha256": "2276e86480c49dfb63a4671a9637621f88727708cf83342156c157a1d89f747b",
+    "bytes": 658648
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicBed_01/GothicBed_01_diff_1k.jpg",
+    "sha256": "f7e8611a731a87a42a35d92e59f78b848ac20475827b79cb8aa34df0dd5bcbd5",
+    "bytes": 116672
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicBed_01/GothicBed_01_nor_dx_1k.jpg",
+    "sha256": "815162fcc381d42da89246b0b3457a7aa9720b58ca78f92eb7b247da19e78b52",
+    "bytes": 196728
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicBed_01/GothicBed_01_arm_1k.jpg",
+    "sha256": "049014a0bb54fd3da3b555d90966b63cad7e35feb5470b578524a7b1cec8506a",
+    "bytes": 180642
+   }
+  }
+ },
+ "GothicCabinet_01": {
+  "page": "https://polyhaven.com/a/GothicCabinet_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "Kirill Sannikov"
+  ],
+  "size_m": [
+   1.7209,
+   1.1169,
+   2.3609
+  ],
+  "triangles": 4000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/GothicCabinet_01/GothicCabinet_01_1k.gltf",
+    "sha256": "1b3506f78e263c66e90d4a84b9efa883fe0bb02a13ff8ead2b3a265024e045ce",
+    "bytes": 8968
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/GothicCabinet_01/GothicCabinet_01.bin",
+    "sha256": "f1019b130872cad82d5bf5e27528a980fabbd69a9128340e5eb7530ea2d7c17b",
+    "bytes": 486532
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicCabinet_01/GothicCabinet_01_diff_1k.jpg",
+    "sha256": "9b9586d9a840045d3f27ea4237ec56d713212fb877aceb2d0fc1cb75c7d59b98",
+    "bytes": 136344
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicCabinet_01/GothicCabinet_01_nor_dx_1k.jpg",
+    "sha256": "76c9817df58352ae7de8b4f09f8d0b8f84ef54c550a85493f79327838c6095fe",
+    "bytes": 170722
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/GothicCabinet_01/GothicCabinet_01_arm_1k.jpg",
+    "sha256": "46b4a66b23836d37d5771ec024abfdc935c7b2bb17d73e2d802abca37edb6994",
+    "bytes": 213632
+   }
+  }
+ },
+ "wooden_bucket_02": {
+  "page": "https://polyhaven.com/a/wooden_bucket_02",
+  "license": "CC0-1.0",
+  "authors": [
+   "James Ray Cock"
+  ],
+  "size_m": [
+   0.6153,
+   0.6163,
+   0.3504
+  ],
+  "triangles": 3000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wooden_bucket_02/wooden_bucket_02_1k.gltf",
+    "sha256": "9ced8ec4849e59e7135d1ab342dbb106adc8c927d2178b1643f1089f19d548b5",
+    "bytes": 5625
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wooden_bucket_02/wooden_bucket_02.bin",
+    "sha256": "d733864312ab54d3d7908b930e858acde4eabe332ea742e0d1d15097c09aab93",
+    "bytes": 227128
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_diff_1k.jpg",
+    "sha256": "473693e53010cf87e0800037c39d8a5843351888b907c213e775bf1c10aac559",
+    "bytes": 648386
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_nor_dx_1k.jpg",
+    "sha256": "3c99d7bd392b91595594fe52cd3437f67402c37a45db3e70cf5e6a298e24316b",
+    "bytes": 760253
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wooden_bucket_02/wooden_bucket_02_arm_1k.jpg",
+    "sha256": "4873fc1f3cda8a0e49f254861b1a6761bc9d8f192509e7f9b2163fdc84d7e86d",
+    "bytes": 875674
+   }
+  }
+ },
+ "planter_pot_clay": {
+  "page": "https://polyhaven.com/a/planter_pot_clay",
+  "license": "CC0-1.0",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "size_m": [
+   0.266,
+   0.2635,
+   0.2219
+  ],
+  "triangles": 1500,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/planter_pot_clay/planter_pot_clay_1k.gltf",
+    "sha256": "f2989068dcff9737c9f3d49d435b70e36d553822ac87134daac055ae9706af1e",
+    "bytes": 2813
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/planter_pot_clay/planter_pot_clay.bin",
+    "sha256": "effd0a038a75a054e55e2f5f71a84c57c1c6efc4e453ae3e62d4ce5167a2913c",
+    "bytes": 78096
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_diff_1k.jpg",
+    "sha256": "4f2962fd238401e49fd400596fdccd1ee9e2cca9ed21e44bb924dca3076f524c",
+    "bytes": 596319
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_nor_dx_1k.jpg",
+    "sha256": "31a38f56d3ca43c7cb0b95246a124d8ea7b3e055b370d096af3aeb8037c06ffe",
+    "bytes": 507000
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/planter_pot_clay/planter_pot_clay_arm_1k.jpg",
+    "sha256": "68e9e509db4e330b48924c606d4a9a99b54e105c1fe1690ff2811a05d95a0def",
+    "bytes": 613484
+   }
+  }
+ },
+ "gothic_statue": {
+  "page": "https://polyhaven.com/a/gothic_statue",
+  "license": "CC0-1.0",
+  "authors": [
+   "Benny Weimer"
+  ],
+  "size_m": [
+   1.4755,
+   1.5638,
+   1.744
+  ],
+  "triangles": 8000,
+  "packed": true,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/gothic_statue/gothic_statue_1k.gltf",
+    "sha256": "eecbc67793a1e1efa1359d57fa497cb267fc7a4039823d3feecb6d0fcd2ad2db",
+    "bytes": 2900
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/gothic_statue/gothic_statue.bin",
+    "sha256": "8608701ecff6b56e9fd9cddd130541f831ff8131a7758d54e7964af3d0152b9c",
+    "bytes": 912484
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_diff_1k.jpg",
+    "sha256": "7c74e5a4e5af689d5c7556bb8b0bd60c8cc6c0cac9d8445fbd9f153abd1eddf1",
+    "bytes": 1037433
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_nor_dx_1k.jpg",
+    "sha256": "336601c7a51b095e4239a34d7d08d5e10386e9ad67c9f1cd4786ca20859a1ae8",
+    "bytes": 1064181
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/gothic_statue/gothic_statue_arm_1k.jpg",
+    "sha256": "fbe7cec4c4745fb796c98a03209b6d664fca81b8b20d155e39509f85daa61fbb",
+    "bytes": 960949
+   }
+  }
+ },
+ "marble_bust_01": {
+  "page": "https://polyhaven.com/a/marble_bust_01",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rico Cilliers"
+  ],
+  "size_m": [
+   0.2716,
+   0.2998,
+   0.515
+  ],
+  "triangles": 4000,
+  "packed": false,
+  "files": {
+   "scene": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/marble_bust_01/marble_bust_01_1k.gltf",
+    "sha256": "b6f192fc01be4349470b66f6f6948bd37620267bdbc86f4568e4d078f97ff09b",
+    "bytes": 2793
+   },
+   "geometry": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/marble_bust_01/marble_bust_01.bin",
+    "sha256": "0bb757c1bd00bfe42005c84e7f76df98ce04a532e595a2ddda8a0335cd959e33",
+    "bytes": 416608
+   },
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_diff_1k.jpg",
+    "sha256": "cbb7dccdc62d7eaa240eef7b4956969bf6e73c7338b64f1378629838ea22383c",
+    "bytes": 160337
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_nor_dx_1k.jpg",
+    "sha256": "af83c39666935514053bdfd6e076ac93e8832308c73e7cd8c78dbf117a542f1e",
+    "bytes": 126935
+   },
+   "Surface": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_rough_1k.jpg",
+    "sha256": "1c4502352dc936dd1f1c1a81b418706df1ce0445949874215015325f9b8921fb",
+    "bytes": 193918
+   }
+  }
+ }
+}
