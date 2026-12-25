@@ -218,7 +218,7 @@ namespace Maskyr.Rules
             edgeMove=Array.Empty<SpatialPoint>();
             if(!arrivesOnTop){edgeAt=arrivalAt;return;}
             if(!map.Contains(topSurface,Position)||!world.HasSupport(entity,Position)){DropFromEdge();return;}
-            SurfaceId=lastSurface=topSurface;State=TraversalState.Grounded;ForgetEdge();
+            SurfaceId=lastSurface=topSurface;State=TraversalState.Grounded;Arrive(-edge.OutwardX,-edge.OutwardZ);ForgetEdge();
         }
     }
 }

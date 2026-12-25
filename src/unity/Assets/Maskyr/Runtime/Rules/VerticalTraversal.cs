@@ -265,6 +265,41 @@ namespace Maskyr.Rules
         // A carried load slows the body; bounded so it can never freeze or exceed normal speed.
         public float SpeedScale {get{return speedScale;}set{speedScale=float.IsFinite(value)?Math.Max(.3f,Math.Min(1f,value)):1f;}}
         private float speedScale=1f;
+        // Which way the move that just ended was heading; read once, by the command that follows it.
+        private (float X,float Z) arrival;
+        private bool arrived;
+        // Ticks before a climb, drop or pull-up puts the body back on its feet; zero in anything else.
+        public int MoveTicksLeft=>
+            State==TraversalState.Traversing&&!walkingStair&&!(activeWindowExit&&!windowContinued)?duration-progress:
+            State==TraversalState.Hanging&&edgeMove.Length>0&&arrivesOnTop?edgeTicks-edgeTick:0;
+        // Whoever keeps going out of a move is already moving, rather than starting again from rest.
+        public bool KeepMomentum(float x,float z,bool running)
+        {
+            if(!arrived)return false;
+            arrived=false;
+            float length=(float)Math.Sqrt(x*x+z*z);
+            if(State!=TraversalState.Grounded||!(length>=.7f&&length<=1.5f))return false;
+            x/=length;z/=length;
+            if(x*arrival.X+z*arrival.Z<-.5f)return false;
+            float speed=(running?RunSpeed:WalkSpeed)*speedScale;
+            velocityX=x*speed;velocityZ=z*speed;return true;
+        }
+        private void Arrive(float x,float z)
+        {
+            float length=(float)Math.Sqrt(x*x+z*z);
+            arrived=length>.01f;
+            if(arrived)arrival=(x/length,z/length);
+        }
+        // Forward is into the wall that was climbed, or else along the last stretch of the way.
+        private void ArriveAlongPath()
+        {
+            if(activeOutward.X!=0||activeOutward.Z!=0){Arrive(-activeOutward.X,-activeOutward.Z);return;}
+            for(int i=path.Length-1;i>0;i--)
+            {
+                float x=path[i].X-path[i-1].X,z=path[i].Z-path[i-1].Z;
+                if(x*x+z*z>.0004f){Arrive(x,z);return;}
+            }
+        }
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}
         public TraversalState State {get;private set;}
@@ -724,7 +759,7 @@ namespace Maskyr.Rules
                 if(index>0&&lengths[lengths.Length-1]>0)
                     windowHoldTick=(int)Math.Ceiling(ticks*lengths[index]/lengths[lengths.Length-1]);
             }
-            ForgetEdge();Halt();State=TraversalState.Traversing;return true;
+            ForgetEdge();Halt();arrived=false;State=TraversalState.Traversing;return true;
         }
         private const float AirAcceleration=8f;
         // Steer the horizontal velocity by a bounded amount per simulation tick.
@@ -912,7 +947,7 @@ namespace Maskyr.Rules
                 if(t>=to)break;
             }
             progress++;
-            if(progress==duration){SurfaceId=lastSurface=destination;State=TraversalState.Grounded;}
+            if(progress==duration){SurfaceId=lastSurface=destination;State=TraversalState.Grounded;ArriveAlongPath();}
             return State;
         }
         // Recover an interrupted jump or link without moving horizontally or teleporting.

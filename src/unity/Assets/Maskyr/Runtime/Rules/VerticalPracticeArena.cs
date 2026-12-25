@@ -248,7 +248,7 @@ namespace Maskyr.Rules
             public bool Run,Yield;
             public VerticalAction Action;
             public int Target,Link;
-            // A press in the last three airborne ticks can be used once on the next grounded tick.
+            // A press late in the air or late in a move is used once, on the next grounded tick.
             public int BufferedJumpUntil=-1;
             // Ticks the movement heading has stayed put; a turning runner never commits to a wall.
             public int Steady;
@@ -687,10 +687,16 @@ namespace Maskyr.Rules
                intent.Action!=VerticalAction.None&&intent.Action!=VerticalAction.Yield)
             {
                 input.Action=intent.Action;input.Target=intent.Target;input.Link=intent.Link;input.ActionReceived=Tick;
-                input.BufferedJumpUntil=intent.Action==VerticalAction.Jump&&players[slot].Motion.State==TraversalState.Airborne
-                    ?Tick+4:-1;
+                input.BufferedJumpUntil=intent.Action==VerticalAction.Jump?JumpRemembered(players[slot].Motion):-1;
             }
             return true;
+        }
+        private const int ChainTicks=12;
+        private int JumpRemembered(TraversalBody motion)
+        {
+            if(motion.State==TraversalState.Airborne)return Tick+4;
+            int left=motion.MoveTicksLeft;
+            return left>0&&left<=ChainTicks?Tick+left+1:-1;
         }
         public void Detach(int slot)
         {
@@ -843,7 +849,7 @@ namespace Maskyr.Rules
                         if(Tick-input.Received>8)input.Clear();
                         b.Motion.StepAirborne(input.X,input.Z,input.Run,movables?.Carrying(b.Id)!=true);
                     }
-                    else b.Motion.Step();
+                    else {b.Motion.Step();if(b.Slot>0)CarryOn(b,inputs[b.Slot]);}
                 }
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Grounded)
                 {
@@ -1028,6 +1034,11 @@ namespace Maskyr.Rules
             // Jump leaps away when pushing off the wall, and pulls up otherwise.
             if(fresh&&input.Action==VerticalAction.Jump&&!b.Motion.TryLeapFromEdge(input.X,input.Z))b.Motion.TryClimbUp();
             b.Motion.StepHanging(input.X,input.Z,input.Run);
+            CarryOn(b,input);
+        }
+        private void CarryOn(Body b,Input input)
+        {
+            if(Tick-input.Received<=8)b.Motion.KeepMomentum(input.X,input.Z,input.Run);
         }
         private const float DropReach=4.5f,DropLimit=9f,DropAlignment=.4f,DropLandingGap=.9f;
         // Somebody marked can be picked out from any roof of the district.

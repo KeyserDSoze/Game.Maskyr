@@ -191,6 +191,97 @@ public sealed class VerticalFluidMovementTests
         }
     }
 
+    // Runs at a wall of the v3 district until the climb is over, then keeps giving the same input.
+    private sealed class Climb
+    {
+        public VerticalPracticeArena Arena=null!;
+        public float X,Z;
+        public int Started,Arrived,Tick;
+        public TraversalState State=>Arena.PublicSnapshot().Single(b=>b.EntityId==Arena.PrivateFor(1).EntityId).Motion;
+        public SpatialPoint Position=>Arena.PrivateFor(1).Position;
+        public void Step(float x,float z,bool run=true,VerticalAction action=VerticalAction.None,int link=0)
+        {
+            Tick++;Assert.True(Arena.Submit(1,new VerticalIntent(Tick,x,z,run,action,0,link)));Arena.Step();
+            if(Started==0&&State==TraversalState.Traversing)Started=Tick;
+            if(Started!=0&&Arrived==0&&State==TraversalState.Grounded)Arrived=Tick;
+        }
+    }
+    // Runs onto the six metre climb up a tower: up the face, then in over the top, with room to carry on.
+    private static Climb RunUp()
+    {
+        var d=VerticalDistrict.CreateV3();
+        var link=d.Links.Single(l=>l.Id==203);
+        Assert.False(link.IsStair);
+        var climb=new Climb{X=-1,Z=0};
+        climb.Arena=Arena(d,link.Entry,new SpatialPoint(0,20,0));
+        climb.Step(climb.X,climb.Z,true,VerticalAction.Traverse,link.Id);
+        Assert.Equal(TraversalState.Traversing,climb.State);
+        return climb;
+    }
+    private static int ClimbTicks()
+    {
+        var climb=RunUp();
+        for(int i=0;i<150&&climb.Arrived==0;i++)climb.Step(climb.X,climb.Z);
+        Assert.True(climb.Arrived>climb.Started&&climb.Started>0,"climbed");
+        return climb.Arrived-climb.Started;
+    }
+
+    [Theory]
+    [InlineData(true,5f)]
+    [InlineData(false,2.2f)]
+    public void ARunnerWhoKeepsGoingLeavesAClimbAlreadyMoving(bool run,float pace)
+    {
+        var climb=RunUp();
+        for(int i=0;i<150&&climb.Arrived==0;i++)climb.Step(climb.X,climb.Z,run);
+        Assert.True(climb.Arrived>0,"climbed");
+        var top=climb.Position;
+        climb.Step(climb.X,climb.Z,run);
+        Assert.InRange(top.Distance(climb.Position),pace/30*.85f,pace/30*1.1f);
+    }
+
+    [Fact]
+    public void WithoutInputAClimbStillEndsStandingStill()
+    {
+        var climb=RunUp();
+        for(int i=0;i<150&&climb.Arrived==0;i++)climb.Step(0,0,false);
+        Assert.True(climb.Arrived>0,"climbed");
+        var top=climb.Position;
+        climb.Step(0,0,false);
+        Assert.Equal(0f,top.Distance(climb.Position));
+    }
+
+    [Fact]
+    public void AJumpPressedLateInAClimbHappensAsItEnds()
+    {
+        int ticks=ClimbTicks();
+        var climb=RunUp();
+        bool jumped=false;
+        for(int i=0;i<200&&!jumped;i++)
+        {
+            bool press=climb.Started>0&&climb.Tick+1==climb.Started+ticks-8;
+            climb.Step(climb.X,climb.Z,action:press?VerticalAction.Jump:VerticalAction.None);
+            jumped=climb.State==TraversalState.Airborne;
+            if(climb.Arrived>0&&climb.Tick>climb.Arrived+3)break;
+        }
+        Assert.True(jumped,"the press was remembered");
+        Assert.InRange(climb.Tick,climb.Arrived+1,climb.Arrived+2);
+    }
+
+    [Fact]
+    public void AJumpPressedEarlyInAClimbIsForgotten()
+    {
+        int ticks=ClimbTicks();
+        Assert.True(ticks>24,$"{ticks} ticks is too short to tell early from late");
+        var climb=RunUp();
+        for(int i=0;i<200&&!(climb.Arrived>0&&climb.Tick>climb.Arrived+4);i++)
+        {
+            bool press=climb.Started>0&&climb.Tick+1==climb.Started+2;
+            climb.Step(climb.X,climb.Z,action:press?VerticalAction.Jump:VerticalAction.None);
+            Assert.NotEqual(TraversalState.Airborne,climb.State);
+        }
+        Assert.True(climb.Arrived>0,"climbed");
+    }
+
     [Fact]
     public void ASteadyRunAtAWallStillClimbsIt()
     {
