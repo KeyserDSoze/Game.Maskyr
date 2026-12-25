@@ -327,6 +327,110 @@ public sealed class VerticalPiazzaTests
         }
     }
 
+    // Seat 1 stands at its own start and strikes its target, who is just in front.
+    private static (VerticalPracticeArena Arena,int Victim,SpatialPoint Fell) Kill(int seed)
+    {
+        var at=District.Roster.Spawns[0].Position;
+        VerticalPracticeArena Make(int victim)
+        {
+            var others=new Queue<SpatialPoint>(new[]{District.Roster.Spawns[2].Position,District.Roster.Spawns[4].Position,District.Roster.Spawns[6].Position});
+            var spawns=Enumerable.Range(1,4).Select(slot=>new SpatialSpawn(slot,
+                slot==1?at:slot==victim?new SpatialPoint(at.X,at.Z+1,0):others.Dequeue())).ToArray();
+            return new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,seed,spawns,
+                Array.Empty<SpatialPoint>(),soloTraining:true,trainingHumans:4);
+        }
+        // The appearances are 0 to 3 in seat order, so the target's look names its seat.
+        int target=Make(2).PrivateFor(1).TargetAppearance+1;
+        var arena=Make(target);
+        for(int tick=1;tick<=60&&arena.PrivateFor(target).Alive;tick++)
+        {
+            arena.Submit(1,new VerticalIntent(tick,0,0,false,tick==2?VerticalAction.Strike:VerticalAction.None));
+            arena.Step();
+        }
+        Assert.False(arena.PrivateFor(target).Alive,$"seed {seed}: the target survived");
+        return (arena,target,arena.PrivateFor(target).Position);
+    }
+    private static SpatialPoint ComesBack(VerticalPracticeArena arena,int slot)
+    {
+        for(int tick=0;tick<200&&!arena.PrivateFor(slot).Alive;tick++)arena.Step();
+        Assert.True(arena.PrivateFor(slot).Alive,"never came back");
+        return arena.PrivateFor(slot).Position;
+    }
+    private static bool Indoors(SpatialPoint p)=>District.Buildings.Any(b=>p.X>b.MinX&&p.X<b.MaxX&&p.Z>b.MinZ&&p.Z<b.MaxZ);
+
+    [Fact]
+    public void WhoeverDiesComesBackAnywhereInTheQuarterAwayFromTheOthers()
+    {
+        var places=new List<SpatialPoint>();
+        for(int seed=1;seed<=30;seed++)
+        {
+            var (arena,victim,fell)=Kill(seed);
+            var back=ComesBack(arena,victim);
+            Assert.True(back.Distance(fell)>8,$"seed {seed}: came back where they fell");
+            foreach(var other in Enumerable.Range(1,4).Where(s=>s!=victim))
+                Assert.True(back.Distance(arena.PrivateFor(other).Position)>=15,$"seed {seed}: came back beside seat {other}");
+            Assert.True(District.ClearForBody(back,back)&&SpatialBlockoutWorld.SupportsFootprint(District.Boxes,back),$"seed {seed}: no floor at {back.X},{back.Z},{back.Height} clear {District.ClearForBody(back,back)} indoors {Indoors(back)}");
+            places.Add(back);
+        }
+        Assert.True(places.Select(p=>((int)p.X/4,(int)p.Z/4,(int)p.Height)).Distinct().Count()>=20,"always the same places");
+        Assert.Contains(places,p=>p.Height>2);
+        Assert.Contains(places,Indoors);
+        Assert.Contains(places,p=>p.Height<.05f&&!Indoors(p));
+        var (again,slot,_)=Kill(7);
+        Assert.Equal(places[6],ComesBack(again,slot));
+    }
+
+    [Fact]
+    public void AComputerOpponentComesBackInTheStreets()
+    {
+        for(int seed=1;seed<=20;seed++)
+        {
+            var (arena,victim,fell)=Kill(seed);
+            arena.HandToComputer(victim);
+            var back=ComesBack(arena,victim);
+            Assert.True(back.Distance(fell)>8,$"seed {seed}");
+            Assert.True(back.Height<.05f,$"seed {seed}: a computer player cannot find its way down from {back.Height:0.0} m");
+        }
+    }
+
+    [Fact]
+    public void AWalkerComesBackElsewhereInTheStreetsAndAKeeperAtTheirPost()
+    {
+        var roster=District.Roster;
+        var walker=roster.Rounds.First(r=>r.Ordinal%13*17>=60&&roster.CivilianSurfaces[r.Ordinal]==1&&!Indoors(roster.Civilians[r.Ordinal])&&
+            !roster.Keepers.Any(k=>k.Ordinal==r.Ordinal)&&Stands(1,new SpatialPoint(roster.Civilians[r.Ordinal].X,roster.Civilians[r.Ordinal].Z-1,0)));
+        var keeper=roster.Keepers.First(k=>Stands(1,new SpatialPoint(roster.Civilians[k.Ordinal].X,roster.Civilians[k.Ordinal].Z-1,0))&&
+            !roster.Rounds.Any(r=>r.Ordinal==k.Ordinal));
+        foreach(var (ordinal,moves) in new[]{(walker.Ordinal,true),(keeper.Ordinal,false)})
+        {
+            var post=roster.Civilians[ordinal];
+            var spawns=new[]{new SpatialSpawn(1,new SpatialPoint(post.X,post.Z-1,0)),new SpatialSpawn(2,roster.Spawns[2].Position),
+                new SpatialSpawn(3,roster.Spawns[4].Position),new SpatialSpawn(4,roster.Spawns[6].Position)};
+            var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,5,spawns,
+                roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
+            VerticalPublicBody Townsperson(int id)=>arena.PublicSnapshot().Single(b=>b.EntityId==id);
+            int id=arena.PublicSnapshot().Single(b=>b.Position.Distance(post)<.01f).EntityId;
+            for(int tick=1;tick<=50&&Townsperson(id).Visible;tick++)
+            {
+                arena.Submit(1,new VerticalIntent(tick,0,0,false,tick==2?VerticalAction.Strike:VerticalAction.None,id));
+                arena.Step();
+            }
+            Assert.False(Townsperson(id).Visible,$"townsperson {ordinal} survived");
+            for(int tick=0;tick<200&&!Townsperson(id).Visible;tick++)arena.Step();
+            var back=Townsperson(id).Position;
+            if(!moves){Assert.True(back.Distance(post)<.05f,"a keeper left the post");continue;}
+            Assert.True(back.Distance(post)>8&&back.Height<.05f,$"walker returned at {back.X:0},{back.Z:0},{back.Height:0}");
+            float travelled=0;var last=back;
+            for(int tick=0;tick<900;tick++)
+            {
+                arena.Step();
+                if(tick%30!=0)continue;
+                var p=Townsperson(id).Position;travelled+=p.Distance(last);last=p;
+            }
+            Assert.True(travelled>8,$"the walker only covered {travelled:0.0} m after coming back");
+        }
+    }
+
     [Fact]
     public void TheStairsOfAFloorAreAllJoinedOnFoot()
     {

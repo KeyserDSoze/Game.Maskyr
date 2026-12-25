@@ -299,7 +299,7 @@ namespace Maskyr.Rules
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
             cityProgram=VerticalCityProgram.Draw(district.Roster,seed);
-            this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));radarRandom=new Random(unchecked(seed^0x71C3A9));social=new SocialGroups(seed,district);nextSocialTick=120;
+            this.movingCrowd=movingCrowd;returnRandom=new Random(unchecked(seed^0x4D3A11));socialRandom=new Random(unchecked(seed^0x5A217D));radarRandom=new Random(unchecked(seed^0x71C3A9));social=new SocialGroups(seed,district);nextSocialTick=120;
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
             if(!VerticalAvatarCatalog.ValidSize(catalogSize)||selected.Length!=4||selected.Any(i=>!VerticalAvatarCatalog.ValidIndex(i,catalogSize)))throw new ArgumentException("Four selected appearances required.");
@@ -620,12 +620,30 @@ namespace Maskyr.Rules
             if(b.Slot>0)inputs[b.Slot].Clear();
             else b.CivilianRespawn=Tick+90;
         }
+        // How far from anyone else in the match a body comes back.
+        private const float ReturnDistance=15;
+        private readonly Random returnRandom;
+        private (int Surface,SpatialPoint Point)[]? streetPlaces,quarterPlaces;
+        // In the piazza nobody knows where the dead will turn up: anywhere that can be walked to,
+        // streets only for those who cannot take stairs down. Those who keep a post return to it.
+        private SpatialSpawn? ReturnPlace(Body b)
+        {
+            if(district.Piazza==null||b.Slot==0&&(b.Rounds==null||b.Keeper))return b.Spawn;
+            streetPlaces??=VerticalGroundGrid.For(district).Streets(3).Select(p=>(1,p)).ToArray();
+            // Some roof places of the plan hang over the edge; those are no place to appear.
+            quarterPlaces??=streetPlaces.Concat(district.Piazza.Walkable.Where(w=>SpatialBlockoutWorld.SupportsFootprint(district.Boxes,w.Point))).ToArray();
+            var places=b.Slot==0||trainingBots.ContainsKey(b.Slot)?streetPlaces:quarterPlaces;
+            var place=places[returnRandom.Next(places.Length)];
+            // Too close to somebody: stay away this tick and draw again on the next.
+            if(players.Values.Any(other=>other!=b&&Live(other)&&other.Motion.Position.Distance(place.Point)<ReturnDistance))return null;
+            return new SpatialSpawn(b.Slot,place.Point,place.Surface);
+        }
         private void Respawn(Body b)
         {
-            if(!world.TryPlace(b.Id,b.Spawn.Position))return;
+            if(ReturnPlace(b) is not {} at||!world.TryPlace(b.Id,at.Position))return;
             if(b.Slot>0&&!match.ConfirmRespawn(b.Slot))throw new InvalidOperationException("Invalid spatial respawn.");
             world.SetVisible(b.Id,true);
-            b.Motion=NewBody(b.Id,b.Spawn.Surface,b.Spawn.Position,b.Slot>0);
+            b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
             b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();combat.RemoveBody(b.Id);
         }
