@@ -21,6 +21,11 @@ struct FMaskyrMovableModel
     {
         switch(Kind){case EMaskyrMovableKind::Crate:return 70.f;case EMaskyrMovableKind::Barrel:return 90.f;case EMaskyrMovableKind::Jug:return 34.f;default:return 36.f;}
     }
+    // Half the width in metres, where the hands of whoever carries it go.
+    static double HalfWide(EMaskyrMovableKind Kind)
+    {
+        switch(Kind){case EMaskyrMovableKind::Crate:return .35;case EMaskyrMovableKind::Barrel:return .29;case EMaskyrMovableKind::Jug:return .17;default:return .25;}
+    }
     static void Piece(TArray<FMaskyrStudyPart>& Out,EMaskyrStudyShape Shape,EMaskyrStudyTone Tone,const FVector& Local,const FVector& SizeCm,const FQuat& Rotation,const FTransform& World)
     {
         FMaskyrStudyPart P;P.Shape=Shape;P.Tone=Tone;

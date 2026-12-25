@@ -387,4 +387,90 @@ namespace MaskyrPresentationMath::BodyMotion
             return Now-Start;
         }
     };
+    // A footfall for each foot: where the clip is seen, as the foot lands in it; where it is
+    // not, every half stride covered.
+    struct StepCadence
+    {
+        double Walked=0.,Last=-1.;
+        void Reset(){Walked=0.;Last=-1.;}
+        bool Advance(double Centimetres,double StepCm=80.)
+        {
+            if(!std::isfinite(Centimetres)||Centimetres<0.||Centimetres>150.||!(StepCm>0.)){Reset();return false;}
+            Last=-1.;Walked+=Centimetres/StepCm;
+            if(Walked<1.)return false;
+            Walked=std::fmod(Walked,1.);return true;
+        }
+        // Normalised time of the gait clip, whose feet land just after its start and its middle.
+        bool Contact(double Phase)
+        {
+            if(!std::isfinite(Phase)||Phase<0.){Last=-1.;return false;}
+            const double Before=Last;Last=Phase;Walked=0.;
+            if(Before<0.)return false;
+            const double Passed=Phase-Before-std::floor(Phase-Before);
+            if(Passed>=.5)return false;
+            const double From=Before-.045-std::floor(Before-.045);
+            return std::floor((From+Passed)*2.)>std::floor(From*2.);
+        }
+    };
+    // The body throws itself into a start and braces back into a stop: it pitches by how far the
+    // pace has run ahead of what it has been of late.
+    struct Momentum
+    {
+        double Usual=-1.;
+        void Reset(){Usual=-1.;}
+        // Degrees, forward positive.
+        double Pitch(double Speed,double Seconds)
+        {
+            if(!std::isfinite(Speed)||!std::isfinite(Seconds)||Speed<0.||Seconds<0.){Reset();return 0.;}
+            if(Usual<0.)Usual=Speed;
+            Usual+=(Speed-Usual)*(1.-std::exp(-Seconds*5.));
+            const double Degrees=(Speed-Usual)*2.2;
+            return Degrees<-8.?-8.:Degrees>8.?8.:Degrees;
+        }
+    };
+    // Getting onto a seat and off it are movements of their own, each played once.
+    enum class Seating{None,Down,Seated,Up};
+    struct SeatPose{Seating Stage=Seating::None;double Phase=0.;};
+    struct SeatClock
+    {
+        static constexpr double DownSeconds=1.3,UpSeconds=1.03,LeaveSeconds=.35;
+        Seating Stage=Seating::None;
+        double Since=0.;
+        bool bSeen=false;
+        void Reset(){*this=SeatClock();}
+        // Taken off the seat by something else; whoever sits again is seen to do it.
+        void Leave(){Stage=Seating::None;bSeen=true;}
+        // Sit: a still body on a seat. Still: not on its way anywhere.
+        SeatPose Step(bool bSit,bool bStill,double Now)
+        {
+            const bool bOn=Stage==Seating::Down||Stage==Seating::Seated;
+            if(bSit&&!bOn){Stage=bSeen?Seating::Down:Seating::Seated;Since=Now;}
+            // Called away while still mostly on its feet, a body is simply standing.
+            else if(!bSit&&bOn){Stage=Stage==Seating::Down&&Now-Since<.5?Seating::None:Seating::Up;Since=Now;}
+            bSeen=true;
+            const double Age=Now-Since;
+            if(Stage==Seating::Down&&Age>=DownSeconds)Stage=Seating::Seated;
+            if(Stage==Seating::Up&&(Age>=UpSeconds||(!bStill&&Age>=LeaveSeconds)))Stage=Seating::None;
+            const double Done=Stage==Seating::Down?Age/DownSeconds:Stage==Seating::Up?Age/UpSeconds:0.;
+            return {Stage,Done<0.?0.:Done>.999?.999:Done};
+        }
+    };
+    // A load is held just clear of the chest, a hand on each side of it.
+    constexpr double CarryHeight=1.05;
+    inline Vec CarriedAt(Vec Feet,Vec Forward,double HalfWide)
+    {return Add(Feet,Add(Scale(Flat(Forward),.22+HalfWide),{0,0,CarryHeight}));}
+    inline Limbs CarryPose(Vec Feet,Vec Forward,double HalfWide)
+    {
+        Limbs Result;
+        const Vec Ahead=Flat(Forward);
+        if(!Finite(Feet)||Length(Ahead)<.5||!std::isfinite(HalfWide)||HalfWide<=0.)return Result;
+        const Vec Left=LeftOf(Ahead),Load=CarriedAt(Feet,Ahead,HalfWide);
+        for(int Side=0;Side<2;++Side)
+        {
+            const double Out=(Side==0?1.:-1.)*(HalfWide+.02);
+            Result.Hand[Side]=Add(Load,Add(Scale(Ahead,-.2),Add(Scale(Left,Out),Vec{0,0,-.05})));
+            Result.HandWeight[Side]=1.;
+        }
+        return Result;
+    }
 }

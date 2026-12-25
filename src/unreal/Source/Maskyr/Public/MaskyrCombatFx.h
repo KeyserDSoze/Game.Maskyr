@@ -40,10 +40,11 @@ struct FMaskyrLean
         if(!FMath::IsFinite(Speed)||!FMath::IsFinite(YawRateDegreesPerSecond))return 0.f;
         return FMath::Clamp(YawRateDegreesPerSecond*.05f,-MaxSide,MaxSide)*FMath::SmoothStep(1.f,3.5f,Speed);
     }
-    static FQuat Local(float Speed,float YawRateDegreesPerSecond)
+    // Push is what a start or a stop adds, forward positive.
+    static FQuat Local(float Speed,float YawRateDegreesPerSecond,float Push=0.f)
     {
         // UE rotates +Y toward +Z for a positive turn about +X, so a forward lean is negative about X.
-        const FQuat Forward(FVector::XAxisVector,FMath::DegreesToRadians(-ForwardDegrees(Speed)));
+        const FQuat Forward(FVector::XAxisVector,FMath::DegreesToRadians(-ForwardDegrees(Speed)-(FMath::IsFinite(Push)?Push:0.f)));
         const FQuat Side(FVector::YAxisVector,FMath::DegreesToRadians(SideDegrees(Speed,YawRateDegreesPerSecond)));
         return (Side*Forward).GetNormalized();
     }

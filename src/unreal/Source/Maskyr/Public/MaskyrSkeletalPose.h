@@ -3,7 +3,7 @@
 #include "MaskyrBodyMotion.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Stagger,Lie,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Stagger,SitDown,StandUp,Lie,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -184,6 +184,8 @@ public:
         if(To==C::Roll)return .1f;
         if(From==C::Roll)return .18f;
         if(From==C::Lie||To==C::Lie)return .6f;
+        // These carry the body onto the seat and off it themselves.
+        if(From==C::SitDown||To==C::SitDown||From==C::StandUp||To==C::StandUp)return .22f;
         // Sitting down and getting up take their time; starting to talk on the seat less.
         const auto Seated=[](C Each){return Each==C::Sit||Each==C::SitTalk;};
         if(Seated(From)!=Seated(To))return .45f;

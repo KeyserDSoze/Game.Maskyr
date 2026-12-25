@@ -346,10 +346,112 @@ static void Stuns()
     assert(Clock.Since(false,70.)<0);
 }
 
+// One footfall for each foot, whether it is read from the clip or from the ground covered.
+static void Footfalls()
+{
+    StepCadence Steps;
+    // The clip's feet land just after its start and its middle: two a cycle, at any frame rate.
+    for(const double Frame:{.004,.031,.2})
+    {
+        Steps.Reset();
+        int Heard=0;
+        for(double Cycle=.3;Cycle<10.3;Cycle+=Frame)
+            if(Steps.Contact(Cycle-std::floor(Cycle)))
+            {
+                ++Heard;
+                const double Since=std::fmod(Cycle-.045+.5,.5);
+                assert(Since<=Frame+1e-9);
+            }
+        assert(Heard>=19&&Heard<=21);
+    }
+    // A clip stepping back a little, as when it is restarted, makes no sound.
+    Steps.Reset();
+    assert(!Steps.Contact(.5)&&Steps.Contact(.6)&&!Steps.Contact(.5));
+    // Unseen, by distance: a step each half stride, and none for a teleport.
+    Steps.Reset();
+    assert(!Steps.Advance(60,100)&&Steps.Advance(60,100)&&!Steps.Advance(60,100)&&Steps.Advance(60,100));
+    assert(!Steps.Advance(200,100)&&!Steps.Advance(60,100));
+}
+
+// Into a start and back out of a stop, and upright again soon after either.
+static void Starting()
+{
+    Momentum Push;
+    assert(Push.Pitch(0,0)==0);
+    double Most=0,Least=0,Speed=0,Degrees=0;
+    for(int I=0;I<240;++I)
+    {
+        const double Goal=I<120?5.:0.;
+        Speed+=(Goal-Speed)*(1.-std::exp(-12./60.));
+        Degrees=Push.Pitch(Speed,1./60.);
+        Most=std::max(Most,Degrees);Least=std::min(Least,Degrees);
+        if(I==100||I==239)assert(std::abs(Degrees)<.5);
+    }
+    assert(Most>3.5&&Most<=8&&Least<-3.5&&Least>=-8);
+    // Somebody first seen already running is not thrown forward.
+    Momentum Seen;
+    assert(Seen.Pitch(5,1./60.)==0&&std::abs(Seen.Pitch(5,1./60.))<1e-9);
+}
+
+static void Seats()
+{
+    const auto Run=[](SeatClock& Chair,bool Sit,bool Still,double From,double Until)
+    {
+        SeatPose Last;
+        for(double Now=From;Now<Until;Now+=1./60.)Last=Chair.Step(Sit,Still,Now);
+        return Last;
+    };
+    // Already seated when first seen: there is nothing to play.
+    SeatClock Chair;
+    assert(Chair.Step(true,true,1.).Stage==Seating::Seated);
+    Chair.Reset();
+    Run(Chair,false,false,0,1);
+    SeatPose Pose=Chair.Step(true,true,1.);
+    assert(Pose.Stage==Seating::Down&&Pose.Phase==0);
+    Pose=Run(Chair,true,true,1.,1.7);
+    assert(Pose.Stage==Seating::Down&&Pose.Phase>.4&&Pose.Phase<.6);
+    assert(Run(Chair,true,true,1.7,3.).Stage==Seating::Seated);
+    // Getting up where one is, the whole of it; walking off, only the start.
+    assert(Chair.Step(false,true,3.).Stage==Seating::Up);
+    assert(Run(Chair,false,true,3.,3.8).Stage==Seating::Up);
+    assert(Run(Chair,false,true,3.8,4.2).Stage==Seating::None);
+    Run(Chair,true,true,5,7);
+    assert(Run(Chair,false,false,7,7.3).Stage==Seating::Up);
+    assert(Run(Chair,false,false,7.3,7.5).Stage==Seating::None);
+    // Called away while still on the way down, one is simply standing.
+    Run(Chair,true,true,8,8.3);
+    assert(Chair.Step(false,false,8.3).Stage==Seating::None);
+    // Knocked off a seat, the next sitting is played again.
+    Run(Chair,true,true,9,11);Chair.Leave();
+    assert(Chair.Step(true,true,11.).Stage==Seating::Down);
+}
+
+// A load is held clear of the chest, a hand on each side and within reach.
+static void Carrying()
+{
+    for(const double Half:{.17,.25,.29,.35})
+    {
+        const Vec Feet{2,3,1},Forward{0,1,0};
+        const Vec Load=CarriedAt(Feet,Forward,Half),Left=LeftOf(Forward);
+        assert(Load.Y-Feet.Y-Half>=.2&&Near(Load.Z-Feet.Z,CarryHeight));
+        const Limbs Pose=CarryPose(Feet,Forward,Half);
+        for(int Side=0;Side<2;++Side)
+        {
+            const double Sign=Side==0?1.:-1.;
+            const Vec Shoulder=Add(Feet,Add(Scale(Left,Sign*.18),{0,0,1.45}));
+            assert(Pose.HandWeight[Side]==1&&Pose.FootWeight[Side]==0);
+            assert(Dot(Sub(Pose.Hand[Side],Load),Left)*Sign>=Half);
+            assert(Distance(Shoulder,Pose.Hand[Side])<.66);
+        }
+    }
+    assert(CarryPose({0,0,0},{0,0,0},.2).HandWeight[0]==0);
+}
+
 int main(int argc,char** argv)
 {
     if(argc==2&&std::string(argv[1])=="--layout")return CheckLayout();
     if(argc==2&&std::string(argv[1])=="--ledges")return CheckLedges();
     Sides();Limb();Route();Climbing();Holds();Edge();Takedowns();Air();Ledges();Drops();Stuns();
+    Footfalls();Starting();Seats();Carrying();
     return 0;
 }

@@ -52,6 +52,8 @@ public:
     void AddSmoke(int32 Id,const FVector& Center,double LogicalSeconds);
     // Cosmetic strike effects; they reuse the translucent dust batch and are bounded by the caller.
     void AddEffect(const TArray<FTransform>& Pieces,bool bCubes);
+    // Where the gait clip of a body in view stands, from 0 to 1; negative when it cannot be seen.
+    double GaitPhase(int32 Id) const;
     // One batched primitive piece (loose objects, shards); bounded like every other batch.
     void AddPart(const FMaskyrStudyPart& Part);
 private:
@@ -73,6 +75,7 @@ private:
     // Cosmetic jump state is discarded when a body leaves the visible set.
     TMap<int32,FMaskyrAirMotion> AirMotion;
     TMap<int32,MaskyrPresentationMath::BodyMotion::StunClock> Stuns;
+    TMap<int32,MaskyrPresentationMath::BodyMotion::SeatClock> Chairs;
     TMap<int32,FMaskyrFootGroundSample> FootSamples;
     void UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
         UMaskyrBlendAnimInstance* Blend);

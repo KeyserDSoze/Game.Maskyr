@@ -5,13 +5,6 @@
 #include "Sound/SoundAttenuation.h"
 #include "Kismet/GameplayStatics.h"
 
-bool FMaskyrStepCadence::Advance(double Cm)
-{
-    if(!FMath::IsFinite(Cm)||Cm<0||Cm>150){Reset();return false;}
-    Distance+=Cm;
-    if(Distance<80)return false;
-    Distance=FMath::Fmod(Distance,80.0);return true;
-}
 void FMaskyrAudioStudy::Select(const FVector& Listener,TArray<FMaskyrStepRequest>& Requests,int32 Limit)
 {
     Requests.RemoveAll([&](const FMaskyrStepRequest& R)

@@ -582,7 +582,7 @@ void AMaskyrPracticeView::ShowVerticalFrame(FMaskyrVerticalObservation&& Frame)
             if(V.Seat>=0)Use=MaskyrActivity::Kind::Sit;
             else if(V.Bed>=0)Use=MaskyrActivity::Kind::Sleep;
             if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=Shown;}
-            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.LieBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
+            if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.LieBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.Push.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             else if(Previous&&Previous->Motion==TEXT("airborne")&&Previous->bWindup&&B.bWindup&&B.Motion==TEXT("grounded"))
                 V.Strike.Land(Frame.Tick);
@@ -684,11 +684,23 @@ void AMaskyrPracticeView::RenderLoose(double Now)
         {
             // Carried and thrown objects are centred on their reported position and tumble in flight.
             double HolderYaw=Yaw;
-            if(const auto* V=M.Holder?Visuals.Find(M.Holder):nullptr)HolderYaw=V->Rotation.Rotator().Yaw;
+            FVector Centre=Cm;
+            if(const auto* V=M.Holder?Visuals.Find(M.Holder):nullptr)
+            {
+                HolderYaw=V->Rotation.Rotator().Yaw;
+                // A carried one is drawn where the holder's hands are, a little nearer than the rules keep it.
+                if(M.State==TEXT("carried")&&V->bVisible)
+                {
+                    using namespace MaskyrPresentationMath::BodyMotion;
+                    const FVector Feet=(V->Position-FVector(0,0,100))*.01,Toward=V->Rotation.RotateVector(FVector(0,1,0));
+                    const Vec Load=CarriedAt({Feet.X,Feet.Y,Feet.Z},{Toward.X,Toward.Y,0},FMaskyrMovableModel::HalfWide(Kind));
+                    Centre=FVector(Load.X,Load.Y,Load.Z)*100.;
+                }
+            }
             const FQuat Spin=M.State==TEXT("flying")?FMaskyrMovableModel::Tumble(Now-L.FlightStart,M.Id):FQuat::Identity;
             FMaskyrMovableModel::Build(Kind,FTransform::Identity,Parts);
-            for(auto& P:Parts)P.Transform=P.Transform*FTransform(FVector(0,0,-Half))*FTransform(Spin*FQuat(FRotator(0,HolderYaw,0)),Cm);
-            L.LastCm=FVector(Cm.X,Cm.Y,FMath::Max(0.,Cm.Z-Half));
+            for(auto& P:Parts)P.Transform=P.Transform*FTransform(FVector(0,0,-Half))*FTransform(Spin*FQuat(FRotator(0,HolderYaw,0)),Centre);
+            L.LastCm=FVector(Centre.X,Centre.Y,FMath::Max(0.,Centre.Z-Half));
         }
         for(const auto& P:Parts)Stage->AddPart(P);
         if(Own&&Own->Id==M.Holder)bCarryingLoose=true;
@@ -1015,14 +1027,21 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const bool RunUp=Climb.Where==Move::Stage::Approach&&!bAtWindow;
             const bool Walking=Running&&(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)&&V->RenderedSpeed>.08f;
             V->Gait.Advance(Walking?V->RenderedSpeed:0,Dt);
-            if(Walking&&V->Cadence.Advance(V->RenderedSpeed*100.*FMath::Clamp(Dt,0.f,.1f))&&
-                FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
+            bool bFootfall=false;
+            if(Walking)
+            {
+                // Heard as the foot lands in the clip; somebody out of view by the ground covered.
+                const double Phase=Stage->GaitPhase(B.Id);
+                bFootfall=Phase>=0.?V->Cadence.Contact(Phase):V->Cadence.Advance(V->RenderedSpeed*100.*FMath::Clamp(Dt,0.f,.1f),
+                    FMaskyrLocomotion::Stride(FMaskyrLocomotion::FastWeight(V->RenderedSpeed))*50.);
+            }
+            else V->Cadence.Reset();
+            if(bFootfall&&FVector::DistSquared(Origin,V->Position)<=1600.*1600.)
             {
                 StepRequests.Add({B.Id,V->Position-FVector(0,0,95)});
                 if(bNativeGame&&Options.Quality>0&&B.Position.Z<.1&&FVector::DistSquared(Origin,V->Position)<=1200.*1200.)
                     Dust.Add(V->Position-FVector(0,0,100),Now,V->RenderedSpeed,B.Id);
             }
-            else if(!Walking)V->Cadence.Reset();
             auto Pose=V->Gait.Sample(B.Id,V->Gait.Speed,Running?Now-ConnectedAt:0);
             const bool Speaker=AudienceSpeakers.Contains(B.Id);
             bool Listening=false;
@@ -1159,7 +1178,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Pose.HeadYaw+=V->HeadYaw;
             }
             const bool bGrounded=Running&&!B.bStaggered&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
-            const FQuat TargetLean=(bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity)*
+            const float Push=static_cast<float>(V->Push.Pitch(V->Gait.Speed,FMath::Clamp(Dt,0.f,.1f)));
+            const FQuat TargetLean=(bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate,Push):FQuat::Identity)*
                 FQuat(FVector::ForwardVector,FMath::DegreesToRadians(LeanSide*14.f));
             V->TorsoLean=FQuat::Slerp(V->TorsoLean,TargetLean,
                 static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt))).GetNormalized();
@@ -1278,11 +1298,20 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     Wanted.HandWeight[I]*=1.-Move::Smooth(.6,.9,Gap);
                 }
             }
+            // A load is held in both hands, unless the wall or the blade needs them.
+            if(!bFacingWall&&!bOnSill&&Strike<0&&!B.bStaggered)
+                for(const auto& M:VerticalLatest->Movables)
+                {
+                    EMaskyrMovableKind Kind;
+                    if(M.Holder!=B.Id||M.State!=TEXT("carried")||!FMaskyrMovableModel::KindFromName(M.Kind,Kind))continue;
+                    const FVector Toward=BodyRotation.RotateVector(FVector(0,1,0));
+                    Wanted=Move::CarryPose(At,{Toward.X,Toward.Y,0},FMaskyrMovableModel::HalfWide(Kind));
+                }
             const float LimbAlpha=static_cast<float>(MaskyrPresentationMath::DampingAlpha(16.,Dt));
             V->WallShift=FMath::Lerp(V->WallShift,Shift,static_cast<float>(MaskyrPresentationMath::DampingAlpha(12.,Dt)));
             Lunged+=V->WallShift;
             // The hips go back onto the seat: the server keeps a seated body just in front of it.
-            V->SeatBlend=FMath::Lerp(V->SeatBlend,Seated?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(8.,Dt)));
+            V->SeatBlend=FMath::Lerp(V->SeatBlend,Seated?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(Seated?4.:8.,Dt)));
             Lunged-=BodyRotation.RotateVector(FVector(0,35,0))*V->SeatBlend;
             // Onto the mattress and turned along it, and off it again.
             V->LieBlend=FMath::Lerp(V->LieBlend,Lying?1.f:0.f,static_cast<float>(MaskyrPresentationMath::DampingAlpha(6.,Dt)));

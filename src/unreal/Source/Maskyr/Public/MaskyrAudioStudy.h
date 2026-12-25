@@ -1,18 +1,14 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "MaskyrBodyMotion.h"
 #include "MaskyrAudioStudy.generated.h"
 
 class UAudioComponent;
 class USoundBase;
 class USoundAttenuation;
 
-struct FMaskyrStepCadence
-{
-    double Distance=0;
-    void Reset(){Distance=0;}
-    bool Advance(double Centimetres);
-};
+using FMaskyrStepCadence=MaskyrPresentationMath::BodyMotion::StepCadence;
 struct FMaskyrStepRequest {int32 Id=0;FVector Position=FVector::ZeroVector;};
 class FMaskyrAudioStudy
 {

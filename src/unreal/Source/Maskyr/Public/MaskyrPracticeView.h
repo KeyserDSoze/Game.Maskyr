@@ -132,6 +132,7 @@ private:
         MaskyrPresentationMath::HeadingMotion BodyHeading;
         FMaskyrStrikePhase Strike;
         FMaskyrStepCadence Cadence;
+        MaskyrPresentationMath::BodyMotion::Momentum Push;
         float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,GestureBlend=0;
         // The exported edge this body hangs from, held while it still fits.
         int32 Ledge=-1;

@@ -26,6 +26,8 @@ bool FMaskyrCombatFxTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Left turn leans left"),FMaskyrLean::SideDegrees(5,-300)<0);
     TestTrue(TEXT("Side lean is bounded"),FMath::Abs(FMaskyrLean::SideDegrees(5,99999))<=FMaskyrLean::MaxSide+.001f);
     TestEqual(TEXT("No side lean at rest"),FMaskyrLean::SideDegrees(0,500),0.f);
+    TestTrue(TEXT("A start pitches the body, a stop pulls it back"),
+        !FMaskyrLean::Local(0,0,6.f).Equals(FMaskyrLean::Local(0,0,-6.f))&&FMaskyrLean::Local(0,0,0).Equals(FQuat::Identity));
     TestTrue(TEXT("Lean quaternion is a rotation"),FMath::IsNearlyEqual(static_cast<float>(FMaskyrLean::Local(5,200).Size()),1.f,.001f));
     // Strike: lunge is zero outside the windup and never exceeds the bound.
     TestEqual(TEXT("No lunge before windup"),FMaskyrStrikeFx::Lunge(-1),0.f);

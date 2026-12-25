@@ -90,7 +90,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
     if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
     const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
-    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink"),TEXT("roll"),TEXT("sit"),TEXT("sit_talk"),TEXT("stagger")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink"),TEXT("roll"),TEXT("sit"),TEXT("sit_talk"),TEXT("stagger"),TEXT("sit_down"),TEXT("stand_up")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
@@ -124,7 +124,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         }
         Roles.Add(Mesh);
     }
-    for(int32 I=0;I<(bRenaissance?23:bExpanded?13:11);++I)
+    for(int32 I=0;I<(bRenaissance?25:bExpanded?13:11);++I)
     {
         const TCHAR* Name=Clips[I];
         const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
@@ -222,10 +222,12 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled,AtFeet.GetLocation().Z*.01);
     Clip=Air.Clip;
     if(Clip==EMaskyrSkeletalClip::Roll)bLocomotion=false;
+    // Only the full pack has the stumble, the seat moves and the bed, the last one added.
+    const bool bFullPack=SkinnedClips.Num()>static_cast<int32>(EMaskyrSkeletalClip::Lie);
     // A parry is a stumble; a stun is a fall, a spell on the ground and a rise, each played once.
     float StunPhase=-1.f;
     const double StunSince=Stuns.FindOrAdd(Id).Since(bStaggered&&!bDown,FPlatformTime::Seconds());
-    if(StunSince>=0.&&SkinnedClips.Num()>=24)
+    if(StunSince>=0.&&bFullPack)
     {
         using namespace MaskyrPresentationMath::BodyMotion;
         const StunPose Pose=StunAt(StunSince);
@@ -236,8 +238,8 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     // A still body at a piece of furniture uses it.
     const bool bBusy=Activity!=MaskyrActivity::Kind::None&&SkinnedClips.Num()>=19&&AirEnabled&&Air.LandingWeight<=0.f&&Speed<=.15f&&
         (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::TalkIdle);
-    const bool bSitting=bBusy&&Activity==MaskyrActivity::Kind::Sit&&SkinnedClips.Num()>=24;
-    const bool bLying=bBusy&&Activity==MaskyrActivity::Kind::Sleep&&SkinnedClips.Num()>=24;
+    const bool bSitting=bBusy&&Activity==MaskyrActivity::Kind::Sit&&bFullPack;
+    const bool bLying=bBusy&&Activity==MaskyrActivity::Kind::Sleep&&bFullPack;
     const bool bResting=Activity==MaskyrActivity::Kind::Sit||Activity==MaskyrActivity::Kind::Sleep;
     if(bSitting)
     {
@@ -254,6 +256,22 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     {
         Clip=static_cast<EMaskyrSkeletalClip>(static_cast<int32>(EMaskyrSkeletalClip::Work)+static_cast<int32>(Activity)-1);
         bLocomotion=false;
+    }
+    // Getting onto a seat and off it are played once; anything else takes a body off it at once.
+    float SeatPhase=-1.f;
+    auto& Chair=Chairs.FindOrAdd(Id);
+    const bool bAfoot=Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run||
+        Clip==EMaskyrSkeletalClip::TalkIdle||Clip==EMaskyrSkeletalClip::TalkWalk||Clip==EMaskyrSkeletalClip::Sit||Clip==EMaskyrSkeletalClip::SitTalk;
+    if(!bFullPack||!AirEnabled||!bAfoot)Chair.Leave();
+    else
+    {
+        using namespace MaskyrPresentationMath::BodyMotion;
+        const SeatPose Pose=Chair.Step(bSitting,Speed<=.15f,FPlatformTime::Seconds());
+        if(Pose.Stage==Seating::Down||Pose.Stage==Seating::Up)
+        {
+            Clip=Pose.Stage==Seating::Down?EMaskyrSkeletalClip::SitDown:EMaskyrSkeletalClip::StandUp;
+            SeatPhase=static_cast<float>(Pose.Phase);bLocomotion=false;
+        }
     }
     // The authored takeoff starts with a crouch, but the body leaves the ground at once: begin at the push-off.
     if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.08f;
@@ -307,6 +325,7 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     }
     Blend->SetLimbs(Local);
     if(StunPhase>=0.f)Blend->Scrub(StunPhase);
+    else if(SeatPhase>=0.f)Blend->Scrub(SeatPhase);
     else if(bScrubAir)Blend->Scrub(Air.JumpPhase);
     // Stepping over an edge plays the authored clamber once, at the pace of the route.
     else if(Clip==EMaskyrSkeletalClip::Climb&&FMath::IsFinite(MantlePhase)&&MantlePhase>=0.f)Blend->Scrub(FMath::Min(MantlePhase,.999f));
@@ -322,10 +341,18 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     }
     return true;
 }
+double AMaskyrStudyStage::GaitPhase(int32 Id) const
+{
+    const auto* Clip=Playing.Find(Id);
+    const auto* Body=SkinnedBodies.Find(Id);
+    if(!bRenaissancePack||!Clip||*Clip!=EMaskyrSkeletalClip::Walk||!Body||!IsValid(Body->Get())||!Body->Get()->WasRecentlyRendered(.2f))return -1.;
+    const auto* Blend=Cast<UMaskyrBlendAnimInstance>(Body->Get()->GetAnimInstance());
+    return Blend?Blend->GetNormalized():-1.;
+}
 void AMaskyrStudyStage::ResetMatchBodies()
 {
     for(auto& Pair:SkinnedBodies)if(IsValid(Pair.Value.Get()))Pair.Value->DestroyComponent();
-    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirMotion.Reset();Stuns.Reset();FootSamples.Reset();
+    SkinnedBodies.Reset();SkinAppearance.Reset();Playing.Reset();AirMotion.Reset();Stuns.Reset();Chairs.Reset();FootSamples.Reset();
     BeginBodies();EndBodies();
 }
 void AMaskyrStudyStage::BeginBodies()
@@ -378,7 +405,7 @@ bool AMaskyrStudyStage::EndBodies()
 {
     for(auto& Pair:SkinnedBodies)if(!SeenBodies.Contains(Pair.Key))
     {
-        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);AirMotion.Remove(Pair.Key);FootSamples.Remove(Pair.Key);
+        Pair.Value->SetVisibility(false);Pair.Value->SetComponentTickEnabled(false);Playing.Remove(Pair.Key);AirMotion.Remove(Pair.Key);Stuns.Remove(Pair.Key);Chairs.Remove(Pair.Key);FootSamples.Remove(Pair.Key);
     }
     for(int32 I=0;I<BatchCount;++I)if(!Fill(BodyBatches,I,Pending[I]))return false;
     return true;
