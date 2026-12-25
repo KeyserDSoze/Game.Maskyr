@@ -89,6 +89,7 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Windup"),FMaskyrSkeletalPose::Select(TEXT("grounded"),0,true,false)==C::Strike);
     TestTrue(TEXT("Stun priority"),FMaskyrSkeletalPose::Select(TEXT("grounded"),3,true,true)==C::Stun);
     TestTrue(TEXT("Strike is one-shot"),!FMaskyrSkeletalPose::Loops(C::Strike));
+    TestTrue(TEXT("Nobody falls over and over"),!FMaskyrSkeletalPose::Loops(C::Stun)&&!FMaskyrSkeletalPose::Loops(C::Stagger));
     TestTrue(TEXT("Walk loops"),FMaskyrSkeletalPose::Loops(C::Walk));
     TestEqual(TEXT("Walk speed"),FMaskyrSkeletalPose::Rate(C::Walk,2.2f),1.f);
     TestEqual(TEXT("Run speed"),FMaskyrSkeletalPose::Rate(C::Run,5.f),1.f);

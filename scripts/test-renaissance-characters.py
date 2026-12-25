@@ -12,7 +12,7 @@ class RenaissanceCharacterTests(unittest.TestCase):
         self.assertTrue(S["validate"]())
         self.assertEqual(S["NAMES"][:8],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
         self.assertEqual(S["NAMES"][8:],("keeper","shopwoman","lord","guard","preacher"))
-        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink","roll","sit","sit_talk"])
+        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink","roll","sit","sit_talk","stagger"])
 
     def test_the_jump_is_a_persons_jump(self):
         self.assertEqual([S["CLIPS"][c] for c in ("jump_start","jump","land")],

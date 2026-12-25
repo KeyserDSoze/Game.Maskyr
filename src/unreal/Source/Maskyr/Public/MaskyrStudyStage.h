@@ -72,6 +72,7 @@ private:
     TMap<int32,EMaskyrSkeletalClip> Playing;
     // Cosmetic jump state is discarded when a body leaves the visible set.
     TMap<int32,FMaskyrAirMotion> AirMotion;
+    TMap<int32,MaskyrPresentationMath::BodyMotion::StunClock> Stuns;
     TMap<int32,FMaskyrFootGroundSample> FootSamples;
     void UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
         UMaskyrBlendAnimInstance* Blend);

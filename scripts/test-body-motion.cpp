@@ -311,10 +311,45 @@ static int CheckLedges()
     return 0;
 }
 
+// A parry is shaken off on the feet; a stun knocks the figure down once and it gets up as it ends.
+static void Stuns()
+{
+    constexpr double Tick=1./30.;
+    // What is seen, tick by tick, while the public flag stays raised for so many ticks.
+    const auto Play=[](int Ticks,StunClock& Clock,double From)
+    {
+        std::vector<StunPose> Seen;
+        for(int I=0;I<Ticks;++I)Seen.push_back(StunAt(Clock.Since(true,From+I*Tick)));
+        Clock.Since(false,From+Ticks*Tick);
+        return Seen;
+    };
+    StunClock Clock;
+    // Twelve ticks, even seen a tick or two late, never knock anybody down.
+    for(const auto& Each:Play(14,Clock,10.))assert(Each.Stage==Stunned::Stagger);
+    // A hundred and fifty: a stumble, one fall, on the ground, one rise.
+    const auto Long=Play(150,Clock,20.);
+    int Changes=0;
+    for(size_t I=1;I<Long.size();++I)
+    {
+        assert(Long[I].Phase>=0&&Long[I].Phase<1);
+        if(Long[I].Stage!=Long[I-1].Stage){++Changes;assert(static_cast<int>(Long[I].Stage)==static_cast<int>(Long[I-1].Stage)+1);}
+        else assert(Long[I].Phase>=Long[I-1].Phase);
+    }
+    assert(Changes==2&&Long.front().Stage==Stunned::Stagger);
+    assert(Long[75].Stage==Stunned::Fall&&Long[75].Phase>.99);
+    assert(Long.back().Stage==Stunned::GetUp&&Long.back().Phase>.95);
+    // The next blow starts over, and one that lands while already down does not leave the figure standing.
+    assert(Play(5,Clock,40.).front().Stage==Stunned::Stagger);
+    const auto Twice=Play(230,Clock,50.);
+    assert(Twice[175].Stage==Stunned::Fall);
+    for(size_t I=160;I<Twice.size();++I)assert(Twice[I].Stage==Stunned::Fall);
+    assert(Clock.Since(false,70.)<0);
+}
+
 int main(int argc,char** argv)
 {
     if(argc==2&&std::string(argv[1])=="--layout")return CheckLayout();
     if(argc==2&&std::string(argv[1])=="--ledges")return CheckLedges();
-    Sides();Limb();Route();Climbing();Holds();Edge();Takedowns();Air();Ledges();Drops();
+    Sides();Limb();Route();Climbing();Holds();Edge();Takedowns();Air();Ledges();Drops();Stuns();
     return 0;
 }

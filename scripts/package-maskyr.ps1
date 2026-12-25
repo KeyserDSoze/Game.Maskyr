@@ -116,7 +116,7 @@ if(Test-Path $characterTextures){
     foreach($name in @('noble','alchemist','mercenary','phantom','merchant','scholar','artisan','pilgrim','keeper','shopwoman','lord','guard','preacher')){
         if(!(Test-Path (Join-Path $rcMeshes "$name/SK_$name.uasset"))){throw "Missing Renaissance mesh: $name"}
     }
-    foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','jump_start','land','stun','talk_idle','talk_walk','work','browse','kneel','drink','roll','sit','sit_talk')){
+    foreach($name in @('idle','walk','run','strike','hit','down','respawn','parry','climb','jump','jump_start','land','stun','talk_idle','talk_walk','work','browse','kneel','drink','roll','sit','sit_talk','stagger')){
         if(!(Test-Path (Join-Path $rcAnimations "A_$name.uasset"))){throw "Missing Renaissance animation: $name"}
     }
 }

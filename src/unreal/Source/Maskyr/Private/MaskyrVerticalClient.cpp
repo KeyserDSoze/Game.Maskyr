@@ -1123,7 +1123,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // The own head follows the camera, within the neck and spine range; the body keeps running the other way.
             if(B.Id==VerticalLatest->OwnId)
             {
-                const float Wanted=Running&&Strike<0&&B.Motion!=TEXT("traversing")?
+                const float Wanted=Running&&Strike<0&&B.Motion!=TEXT("traversing")&&!B.bStaggered?
                     static_cast<float>(FMaskyrViewControls::LookOffset(V->Rotation.Rotator().Yaw+90.,Controls.Yaw)):0.f;
                 V->HeadYaw=FMath::FInterpTo(V->HeadYaw,Wanted,FMath::Clamp(Dt,0.f,.25f),14.f);
             }
@@ -1158,7 +1158,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 V->HeadYaw=FMath::Lerp(V->HeadYaw,Wanted,static_cast<float>(MaskyrPresentationMath::DampingAlpha(8.,Dt)));
                 Pose.HeadYaw+=V->HeadYaw;
             }
-            const bool bGrounded=Running&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
+            const bool bGrounded=Running&&!B.bStaggered&&(B.Motion==TEXT("grounded")||V->bStairWalk||V->bDoorWalk);
             const FQuat TargetLean=(bGrounded?FMaskyrLean::Local(V->Gait.Speed,V->YawRate):FQuat::Identity)*
                 FQuat(FVector::ForwardVector,FMath::DegreesToRadians(LeanSide*14.f));
             V->TorsoLean=FQuat::Slerp(V->TorsoLean,TargetLean,

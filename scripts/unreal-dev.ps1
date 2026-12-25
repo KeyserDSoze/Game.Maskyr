@@ -229,7 +229,7 @@ switch($Action){
             Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/import_renaissance_characters.py')))
             if(!(Test-Path $result)){throw 'Renaissance character evidence missing'}
             $e=Get-Content $result -Raw | ConvertFrom-Json
-            if($e.version -ne 1 -or $e.license -ne 'CC0-1.0' -or @($e.characters.PSObject.Properties).Count -ne 13 -or @($e.animations.PSObject.Properties).Count -ne 22){throw 'Invalid Renaissance character evidence'}
+            if($e.version -ne 1 -or $e.license -ne 'CC0-1.0' -or @($e.characters.PSObject.Properties).Count -ne 13 -or @($e.animations.PSObject.Properties).Count -ne 23){throw 'Invalid Renaissance character evidence'}
             Copy-Item $result (Join-Path $root 'TestResults/Unreal/renaissance-characters/latest.json') -Force
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_CHARACTER_FBX,Env:MASKYR_RENAISSANCE_CHARACTER_TEXTURES,Env:MASKYR_RENAISSANCE_CHARACTER_REPORT -ErrorAction SilentlyContinue}
     }

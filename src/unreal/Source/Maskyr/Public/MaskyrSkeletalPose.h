@@ -3,7 +3,7 @@
 #include "MaskyrBodyMotion.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Lie,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Stagger,Lie,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -149,7 +149,7 @@ public:
     static bool Loops(EMaskyrSkeletalClip Clip)
     {
         using C=EMaskyrSkeletalClip;
-        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::Stun||Clip==C::TalkIdle||Clip==C::TalkWalk||
+        return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::TalkIdle||Clip==C::TalkWalk||
             Clip==C::Sit||Clip==C::SitTalk;
     }
     static bool PreservePhase(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
@@ -176,7 +176,9 @@ public:
     static float BlendSeconds(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
     {
         using C=EMaskyrSkeletalClip;
-        if(To==C::Hit||To==C::Stun)return .05f;
+        // The stumble gives way to the fall, and a figure flat on its back starts to rise.
+        if(From==C::Stagger&&To==C::Stun)return .18f;
+        if(To==C::Hit||To==C::Stun||To==C::Stagger)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
         if(To==C::Down)return .15f;
         if(To==C::Roll)return .1f;

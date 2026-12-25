@@ -359,4 +359,32 @@ namespace MaskyrPresentationMath::BodyMotion
         if(!std::isfinite(Drop)||!std::isfinite(Speed)||Drop<1.8)return Landing::Soft;
         return Speed>=1.2?Landing::Roll:Landing::Heavy;
     }
+    // A short blow is shaken off on the feet. One that lasts knocks the figure down, where it
+    // stays until it gets up as the stun ends.
+    enum class Stunned{Stagger,Fall,GetUp};
+    struct StunPose{Stunned Stage=Stunned::Stagger;double Phase=0.;};
+    // The stumble outlasts the 12 ticks of a parry; a stun lasts 150 ticks, at 30 a second.
+    constexpr double StaggerSeconds=.55,StunSeconds=5.,FallSeconds=.83,GetUpSeconds=1.4;
+    inline StunPose StunAt(double Seconds)
+    {
+        const auto Part=[](double Done){return Done<0.?0.:Done>.999?.999:Done;};
+        if(!(Seconds>=StaggerSeconds))return {Stunned::Stagger,Part(Seconds/StaggerSeconds*.65)};
+        const double Rise=StunSeconds-GetUpSeconds;
+        if(Seconds<Rise)return {Stunned::Fall,Part((Seconds-StaggerSeconds)/FallSeconds)};
+        return {Stunned::GetUp,Part((Seconds-Rise)/GetUpSeconds)};
+    }
+    // Times the public staggered flag, the only thing known of anybody's stun.
+    struct StunClock
+    {
+        double Start=-1.;
+        // Seconds since the flag was raised, negative while it is down.
+        double Since(bool bStaggered,double Now)
+        {
+            if(!bStaggered||!std::isfinite(Now)){Start=-1.;return -1.;}
+            if(Start<0.||Now<Start)Start=Now;
+            // Still stunned when it should be over: another blow caught it, and it goes straight down.
+            else if(Now-Start>StunSeconds+.2)Start=Now-StaggerSeconds;
+            return Now-Start;
+        }
+    };
 }
