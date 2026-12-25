@@ -1,6 +1,7 @@
 #include "MaskyrPracticeView.h"
 #include "MaskyrLanguage.h"
 #include "MaskyrTalk.h"
+#include "MaskyrSkeletalPose.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 
@@ -42,12 +43,33 @@ int32 AMaskyrPracticeView::BedOf(const FMaskyrVerticalBody& Body) const
     return -1;
 }
 
+// Those in company with one another, standing or strolling, found from the nearest one in earshot.
+TArray<const FMaskyrVerticalBody*> AMaskyrPracticeView::KnotNear(const FMaskyrVerticalBody& Own) const
+{
+    const auto InTalk=[this,&Own](const FMaskyrVerticalBody& B)
+    {const auto* V=Visuals.Find(B.Id);return B.Id!=Own.Id&&V&&V->bConversing&&V->Seat<0&&V->Bed<0;};
+    TArray<const FMaskyrVerticalBody*> Knot;
+    const FMaskyrVerticalBody* First=nullptr;double Nearest=MaskyrTalk::Earshot;
+    for(const auto& B:VerticalLatest->Bodies)
+    {
+        const double Distance=FVector::Dist(Own.Position,B.Position);
+        if(Distance<Nearest&&InTalk(B)){Nearest=Distance;First=&B;}
+    }
+    if(!First)return Knot;
+    Knot.Add(First);
+    // Grown one neighbour at a time; a company holds no more than five.
+    for(int32 I=0;I<Knot.Num();++I)
+        for(const auto& B:VerticalLatest->Bodies)
+            if(Knot.Num()<5&&InTalk(B)&&!Knot.Contains(&B)&&FMaskyrSocialPresentation::Pair(*Knot[I],B))Knot.Add(&B);
+    return Knot;
+}
+
 // Everything here is read from public poses and the map, the same for every body.
 void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening)
 {
     Chat.Line.Reset();Chat.bMine=Chat.bChoices=false;SeatState=0;
     for(auto& Pair:Visuals)Pair.Value.bTalking=false;
-    if(!VerticalLatest.IsSet()||VerticalLatest->State!=TEXT("running")||(!Seats.Num()&&!Beds.Num()))return;
+    if(!VerticalLatest.IsSet()||VerticalLatest->State!=TEXT("running"))return;
     const int32 Moment=VerticalLatest->Tick;
     // Who sits on each piece, in seat order.
     TMap<int32,TArray<TPair<int32,int32>>> Sitting;
@@ -118,10 +140,44 @@ void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,A
                 if(Distance<Nearest&&FMath::Abs(Own->Position.Z-Seat.Stand.Z)<1.)
                 {Nearest=Distance;Piece=Each.Key;bJoined=bBefore;}
             }
+    // Which talk it is, how many others are in it and where their words come from.
+    int32 Talk=-1,Company=0;uint32 Words=0;
+    TArray<FVector> Mouths;
     const auto* Taken=Piece>=0?Sitting.Find(Piece):nullptr;
-    if(!Taken||!Taken->Num()){Chat.Piece=-1;Chat.Choice=Chat.Changes=0;return;}
-    if(Chat.Piece!=Piece){Chat.Piece=Piece;Chat.Choice=Chat.Changes=0;}
-    const uint32 Words=Seats[(*Taken)[0].Key].Words;
+    if(Taken&&Taken->Num())
+    {
+        Talk=Piece;Company=Others(Piece);Words=Seats[(*Taken)[0].Key].Words;
+        for(const auto& T:*Taken)Mouths.Add(Seats[T.Key].Stand*100.+FVector(0,0,120));
+    }
+    else if(OwnSeat<0&&SeatState!=4)
+    {
+        const TArray<const FMaskyrVerticalBody*> Knot=KnotNear(*Own);
+        if(Knot.Num())
+        {
+            int32 Name=Knot[0]->Id;
+            for(const auto* B:Knot)
+            {
+                Name=FMath::Min(Name,B->Id);
+                Mouths.Add(B->Position*100.+FVector(0,0,160));
+                bJoined=bJoined||FMaskyrSocialPresentation::Pair(*Own,*B);
+            }
+            Talk=-2-Name;Company=Knot.Num();Words=MaskyrTalk::Seed(Name,0,0);
+            Chat.KnotSize=Company;Chat.HeardAt=Now;
+        }
+        else if(Chat.Piece<=-2&&Now-Chat.HeardAt<2.)
+        {
+            const int32 Name=-2-Chat.Piece;
+            for(const auto& B:VerticalLatest->Bodies)
+                if(B.Id==Name&&B.bVisible&&FVector::Dist(Own->Position,B.Position)<MaskyrTalk::Earshot+1.)
+                {
+                    Talk=Chat.Piece;Company=Chat.KnotSize;Words=MaskyrTalk::Seed(Name,0,0);
+                    Mouths.Add(B.Position*100.+FVector(0,0,160));
+                    bJoined=FMaskyrSocialPresentation::Pair(*Own,B);
+                }
+        }
+    }
+    if(Talk==-1){Chat.Piece=-1;Chat.Choice=Chat.Changes=0;return;}
+    if(Chat.Piece!=Talk){Chat.Piece=Talk;Chat.Choice=Chat.Changes=0;}
     const bool bItalian=MaskyrLanguage::Italian();
     const auto Say=[bItalian](const MaskyrTalk::Text& T){return FString(UTF8_TO_TCHAR(bItalian?T.Italian:T.English));};
     const auto Quote=[](const FString& Said){return FString::Printf(TEXT("\u00AB%s\u00BB"),*Said);};
@@ -153,18 +209,15 @@ void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,A
     {
         const int32 Subject=MaskyrTalk::TopicAt(Words,Moment,Chat.Changes),Line=MaskyrTalk::LineAt(Words,Moment);
         // Alone with the player, someone only opens the subject and waits to be answered.
-        if(Line>=0&&(Others(Piece)>=2||(bJoined&&Line==0)))
+        if(Line>=0&&(Company>=2||(bJoined&&Line==0)))
         {
             const auto& Topic=MaskyrTalk::Topics[Subject];
             Chat.Line=Quote(Say(Topic.Lines[Line]));Voice=UTF8_TO_TCHAR(Topic.Key);Spoken=Line;
         }
     }
-    if(IsValid(Audio)&&Spoken>=0&&!Voice.IsEmpty())
-    {
-        const FSeat& From=Seats[(*Taken)[Spoken%Taken->Num()].Key];
+    if(IsValid(Audio)&&Spoken>=0&&!Voice.IsEmpty()&&Mouths.Num())
         Audio->PlayChat(FString::Printf(TEXT("voice_%s_chat_%s_%d"),bItalian?TEXT("it"):TEXT("en"),*Voice,Spoken),
-            From.Stand*100.+FVector(0,0,120));
-    }
+            Mouths[Spoken%Mouths.Num()]);
     else if(IsValid(Audio))Audio->PlayChat(FString(),FVector::ZeroVector);
     // One's own figure speaks only one's own words.
     if(auto* Self=Visuals.Find(Own->Id))Self->bTalking=Chat.bMine;

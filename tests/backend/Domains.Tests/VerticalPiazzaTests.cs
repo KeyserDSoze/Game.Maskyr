@@ -516,6 +516,54 @@ public sealed class VerticalPiazzaTests
         Assert.InRange(sat.Length,28,64);
     }
 
+    // Those out in the street going the same way side by side, as anybody can see.
+    private static int[] Abreast(VerticalPublicBody[] bodies)
+    {
+        var afoot=bodies.Where(b=>b.Visible&&b.Position.Height<.05f&&b.Speed>.4f).ToArray();
+        return afoot.Where(a=>afoot.Any(b=>b.EntityId!=a.EntityId&&a.Position.Distance(b.Position)<2.4f&&
+            a.FacingX*b.FacingX+a.FacingZ*b.FacingZ>.8f)).Select(a=>a.EntityId).ToArray();
+    }
+
+    [Fact]
+    public void CompaniesFormInTheStreetsWalkTogetherAndPartAgain()
+    {
+        var arena=Town(District.Roster.Spawns[0].Position);
+        var counts=new List<int>();var walked=new HashSet<int>();
+        for(int tick=1;tick<=5400;tick++)
+        {
+            arena.Step();
+            if(tick%30!=0)continue;
+            var together=Abreast(arena.PublicSnapshot());counts.Add(together.Length);walked.UnionWith(together);
+        }
+        output.WriteLine($"abreast {counts.Average():0.0}, distinct {walked.Count}");
+        Assert.True(counts.Average()>=5,$"only {counts.Average():0.0} walk in company");
+        Assert.True(walked.Count>=24,$"only {walked.Count} ever walked in company");
+    }
+
+    [Fact]
+    public void APlayerFallsInWithATownsmanOnHisRoundAndWalksAlong()
+    {
+        var roster=District.Roster;
+        SpatialPoint Beside(SpatialPoint p)=>new[]{(1.2f,0f),(-1.2f,0f),(0f,1.2f),(0f,-1.2f)}
+            .Select(d=>new SpatialPoint(p.X+d.Item1,p.Z+d.Item2,0))
+            .FirstOrDefault(q=>Stands(1,q)&&roster.Civilians.All(c=>c.Distance(q)>.9f||Math.Abs(c.Height)>1));
+        var shopper=roster.Sociable.First(o=>Beside(roster.Civilians[o]).Distance(roster.Civilians[o])<2);
+        var post=roster.Civilians[shopper];var first=Beside(post);
+        var arena=Town(first);
+        int id=arena.PublicSnapshot().Single(b=>b.Position.Distance(post)<.01f).EntityId;
+        int sequence=0;bool joined=false;float farthest=0;
+        arena.Submit(1,new VerticalIntent(++sequence,0,0,false,VerticalAction.Social,id));
+        for(int tick=0;tick<1500;tick++)
+        {
+            arena.Step();
+            var own=arena.PrivateFor(1);
+            if(own.Social){joined=true;farthest=Math.Max(farthest,own.Position.Distance(first));}
+            arena.Submit(1,new VerticalIntent(++sequence,0,0,false));
+        }
+        Assert.True(joined,"the townsman would not have company");
+        Assert.True(farthest>2,$"only walked {farthest:0.0} m together");
+    }
+
     private static VerticalPracticeArena Town(SpatialPoint first,int seed=3,int surface=1)
     {
         var roster=District.Roster;

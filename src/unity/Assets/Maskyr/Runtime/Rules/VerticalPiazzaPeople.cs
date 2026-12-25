@@ -28,6 +28,7 @@ namespace Maskyr.Rules
         private readonly List<VerticalRounds> rounds=new();
         private readonly List<VerticalRoleLook> looks=new();
         private readonly List<int[]> groups=new();
+        private readonly List<int> sociable=new();
         private PiazzaPeople(PiazzaPlan plan,List<SpatialBox> boxes,List<WalkSurface> surfaces)
         {this.plan=plan;this.boxes=boxes;this.surfaces=surfaces;}
 
@@ -41,7 +42,7 @@ namespace Maskyr.Rules
                 .Select(p=>town.Free(1,p.Item1,p.Item2)).ToArray();
             return new VerticalRoster(spawns,town.people.ToArray(),town.groups.ToArray(),patrol,town.keepers.ToArray(),
                 town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray(),
-                scenes:town.Scenes());
+                scenes:town.Scenes(),sociable:town.sociable.ToArray());
         }
 
         private float Height(int surface)=>surfaces.First(s=>s.Id==surface).Height;
@@ -87,11 +88,11 @@ namespace Maskyr.Rules
             return ordinal;
         }
         // Walks between the stops, starting at the first one nobody else starts from.
-        private int Walker(int surface,List<SpatialPoint> stops,int rest,int? look=null)
+        private int Walker(int surface,List<SpatialPoint> stops,int rest,int? look=null,SpatialPoint? from=null)
         {
             var clear=stops.Where(Apart).Take(1).ToList();
-            var start=clear.Count>0?clear[0]:Free(surface,stops[0].X,stops[0].Z,true);
-            if(clear.Count>0)taken.Add(start);
+            var start=from??(clear.Count>0?clear[0]:Free(surface,stops[0].X,stops[0].Z,true));
+            if(from==null&&clear.Count>0)taken.Add(start);
             int ordinal=Add(start,surface);
             var route=stops.ToList();
             rounds.Add(new VerticalRounds(ordinal,rest,new SpatialPoint(start.X,start.Z+1,start.Height),route.ToArray()));
@@ -414,13 +415,17 @@ namespace Maskyr.Rules
                 Keeper(Free(1,x,z+face*.2f,true),1,0,face);
                 counters.AddRange(new[]{-2.2f,0f,2.2f}.Select(dx=>Free(1,x+dx,z+face*2f)));
             }
-            // Twelve people doing their shopping.
+            // Twelve people doing their shopping, who set out in threes.
+            var company=new List<int>();
             for(int i=0;i<12;i++)
             {
                 var stops=new List<SpatialPoint>{counters[i*5%counters.Count],counters[(i*7+4)%counters.Count],
                     counters[(i*11+9)%counters.Count]};
                 if(i%3==0&&drinking.Length>0)stops.Add(drinking[i%drinking.Length]);
-                Walker(1,stops,120+i*23%180);
+                var meet=counters[i/3*5%counters.Count];
+                company.Add(Walker(1,stops,120+i*23%180,from:Free(1,meet.X+(i%3-1)*.95f,meet.Z,true)));
+                if(company.Count<3)continue;
+                groups.Add(company.ToArray());sociable.AddRange(company);company.Clear();
             }
             // Two knots of people talking by the fountain.
             foreach(var (cx,cz) in new[]{(fx-7.5f,fz+6.5f),(fx+7.5f,fz+6.5f)})
@@ -456,7 +461,7 @@ namespace Maskyr.Rules
                 new[]{(72f,6f),(72f,-18f),(60f,11f)},
                 new[]{(-18f,-56f),(14f,-58f),(-21f,-44f)}
             };
-            foreach(var alley in alleys)Walker(1,alley.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),240);
+            foreach(var alley in alleys)sociable.Add(Walker(1,alley.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),240));
             // Four porters and runners who cross the whole quarter.
             var errands=new[]
             {
@@ -465,7 +470,7 @@ namespace Maskyr.Rules
                 new[]{(-4f,56f),(6f,6f),(2f,-55f)},
                 new[]{(30f,-55f),(-20f,8f),(36f,44f)}
             };
-            foreach(var errand in errands)Walker(1,errand.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),60);
+            foreach(var errand in errands)sociable.Add(Walker(1,errand.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),60));
         }
     }
 }

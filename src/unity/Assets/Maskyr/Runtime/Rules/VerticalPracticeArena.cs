@@ -65,7 +65,7 @@ namespace Maskyr.Rules
             public float FacingX,FacingZ=1,Speed,VelocityX,VelocityZ;
             public int SocialAvoidSide,SocialAvoidUntil,YieldUntil,PushUntil,SqueezeUntil,Stalled;
             public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
-            public bool YieldFast,Immovable;
+            public bool YieldFast,Immovable,Sociable;
             public bool Visible=true;
             public int CivilianRespawn,PlungeVictim;
             public VerticalCivilianRoute? Route;
@@ -355,7 +355,11 @@ namespace Maskyr.Rules
                     if(district.Piazza!=null&&canonicalRoster)
                     {
                         if(rounds.Ordinal==ordinal&&rounds.Stops!=null)
-                        {body.Rounds=new VerticalRoundsRoutine(district,rounds,delay:ordinal%13*17);body.Scene=true;body.Night=rounds.Night;}
+                        {
+                            body.Rounds=new VerticalRoundsRoutine(district,rounds,delay:ordinal%13*17);body.Night=rounds.Night;
+                            body.Sociable=district.Roster.Sociable.Contains(ordinal);
+                            body.Scene=!body.Sociable;
+                        }
                         else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,true);
                     }
                     else if(home.Id>0)
@@ -400,7 +404,7 @@ namespace Maskyr.Rules
             int group=0;
             foreach(var ordinals in district.Roster.Groups)
             {
-                var members=ordinals.Select(i=>civilianBodies[i]).Where(b=>b.Rounds==null).ToArray();
+                var members=ordinals.Select(i=>civilianBodies[i]).Where(b=>b.Rounds==null||b.Sociable).ToArray();
                 if(members.Length>=2&&members.All(b=>Available(b)&&b.Motion.SurfaceId==1))
                 {
                     var center=new SpatialPoint(members.Average(b=>b.Motion.Position.X),members.Average(b=>b.Motion.Position.Z),0);
@@ -412,7 +416,7 @@ namespace Maskyr.Rules
         }
         private static TraversalState Posture(Body b)=>b.Motion.CrossingWalkway?TraversalState.Grounded:b.Motion.State;
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Rounds==null&&b.Errand==null));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&(b.Rounds==null||b.Sociable)&&b.Errand==null));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -481,16 +485,18 @@ namespace Maskyr.Rules
             // Someone with an errand does not stay long, whoever else is in the conversation.
             foreach(var b in civilianBodies)
             {
-                if(b.Trade==VerticalTrade.None||b.Trade==VerticalTrade.Idler||!social.Contains(b.Id))b.GroupedSince=-1;
+                bool errand=b.Sociable||b.Trade!=VerticalTrade.None&&b.Trade!=VerticalTrade.Idler;
+                if(!errand||!social.Contains(b.Id))b.GroupedSince=-1;
                 else if(b.GroupedSince<0)b.GroupedSince=Tick;
-                else if(Tick-b.GroupedSince>=600+b.Id%5*90)
-                {social.Disengage(b.Id,Tick,presence);nextInitiative[b.Id]=Tick+900;b.GroupedSince=-1;}
+                else if(Tick-b.GroupedSince>=(b.Sociable?1200+b.Id%5*150:600+b.Id%5*90))
+                {social.Disengage(b.Id,Tick,presence);nextInitiative[b.Id]=Tick+(b.Sociable?450:900);b.GroupedSince=-1;}
             }
             if(Tick<nextSocialTick)return;
             // Local initiatives have independent cooldowns. Bound attempts per
             // pulse so a busy square cannot create a burst of simultaneous groups.
             nextSocialTick=Tick+socialRandom.Next(45,91);
-            var leaving=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&b.Errand==null&&
+            // Those on rounds keep the company for their own time, set above.
+            var leaving=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Sociable&&!b.Keeper&&b.Errand==null&&
                 social.TryDescribe(b.Id,out _,out _,out var phase)&&
                 (phase==SocialPhase.Talking||phase==SocialPhase.Browsing)).OrderBy(b=>b.Id).ToArray();
             if(leaving.Length>0&&socialRandom.Next(6)==0)
@@ -512,10 +518,10 @@ namespace Maskyr.Rules
                     // never opt an unjoined player into automatic movement.
                     (b.Slot==0||social.Contains(b.Id))&&(b.Slot>0||!OnLanding(b))&&
                     // Someone who has just left for an errand is not called back.
-                    (b.Trade==VerticalTrade.None||b.Trade==VerticalTrade.Idler||
+                    (!b.Sociable&&(b.Trade==VerticalTrade.None||b.Trade==VerticalTrade.Idler)||
                      !nextInitiative.TryGetValue(b.Id,out int free)||Tick>=free)&&
                     b.Motion.SurfaceId==actor.Motion.SurfaceId&&
-                    b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange)
+                    (b.Motion.Position.Distance(actor.Motion.Position)<=SocialGroups.InteractionRange||Hails(actor,b)))
                     .OrderBy(b=>b.Id).Select(b=>
                     {
                         bool grouped=social.TryDescribe(b.Id,out _,out int size,out var phase);
@@ -523,13 +529,23 @@ namespace Maskyr.Rules
                         return (Body:b,Score:actor.Motion.Position.Distance(b.Motion.Position)+penalty+socialRandom.NextDouble()*1.8);
                     }).OrderBy(c=>c.Score).ThenBy(c=>c.Body.Id);
                 foreach(var candidate in candidates)
-                    if(social.Toggle(actor.Id,candidate.Body.Id,presence,SocialLine,Tick))
+                    if(Hails(actor,candidate.Body)?SocialLine(actor.Id,candidate.Body.Id)&&social.Create(new[]{actor.Id,candidate.Body.Id},
+                        actor.Motion.Position.Toward(candidate.Body.Motion.Position,.5f),actor.Motion.SurfaceId,true,Tick,presence):
+                        social.Toggle(actor.Id,candidate.Body.Id,presence,SocialLine,Tick))
                     {
                         nextInitiative[actor.Id]=Tick+socialRandom.Next(360,721);
                         success++;break;
                     }
             }
         }
+        // Those on their rounds call out to each other from a few steps away.
+        private bool Hails(Body a,Body b)
+        {
+            if(!a.Sociable||!b.Sociable||social.Contains(b.Id))return false;
+            float distance=a.Motion.Position.Distance(b.Motion.Position);
+            return distance>SocialGroups.InteractionRange&&distance<=HailRange;
+        }
+        private const float HailRange=10f;
         private static void TurnSocial(Body b,float x,float z)
         {
             var facing=SocialLocomotion.Turn(b.FacingX,b.FacingZ,x,z,1f/AuthoritativeArena.TickRate);
@@ -540,7 +556,10 @@ namespace Maskyr.Rules
             if(!social.TryGoal(b.Id,Tick,out var goal))
             {
                 if(b.SocialMotion)
-                {b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();b.Route?.Interrupt(b.Motion);}
+                {
+                    b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();
+                    b.Route?.Interrupt(b.Motion);b.Rounds?.Interrupt();
+                }
                 return false;
             }
             if(Math.Abs(goal.Height-b.Motion.Position.Height)>.01f){social.Remove(b.Id,Tick);return false;}
@@ -841,7 +860,7 @@ namespace Maskyr.Rules
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
-                if(length<=.00001f&&(b.Errand??b.Rounds) is {} routine)
+                if(length<=.00001f&&!social.Contains(b.Id)&&(b.Errand??b.Rounds) is {} routine)
                 {
                     var look=routine.Attention(b.Motion);
                     float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);

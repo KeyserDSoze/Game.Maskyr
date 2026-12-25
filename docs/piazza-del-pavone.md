@@ -47,6 +47,14 @@ press 1 to ask something, 2 to have your say and 3 to change the subject. The
 words are written in `MaskyrTalk.h`; after editing them run
 `python3 scripts/city-voices.py`.
 
+## Company in the streets
+
+The twelve shoppers set out in threes. Townsfolk on their rounds call to one
+another from a few steps away, walk on together, stop, talk and part, then go back
+to their errands. Speak to one of them to walk in their company. A company within
+earshot is heard like those sitting, and facing one of them you can join in.
+Guards keep to their beat.
+
 ## Beds and the evening
 
 X by a free bed lies down in it, X again or moving gets up; a double bed takes

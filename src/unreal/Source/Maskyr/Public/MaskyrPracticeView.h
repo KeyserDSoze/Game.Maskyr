@@ -306,9 +306,12 @@ private:
     int32 SeatState=0;
     struct FChat
     {
-        // The piece whose talk the player has joined, the subjects they moved on, and what they said.
+        // The talk the player has joined, the subjects they moved on, and what they said. A piece of
+        // furniture is named by its number; a knot in the street by -2 less one of its bodies.
         int32 Piece=-1,Changes=0,Choice=0,Subject=0;
-        double ChosenAt=0;
+        // How many others were in a knot and when, to ride over a glance away.
+        int32 KnotSize=0;
+        double ChosenAt=0,HeardAt=0;
         FString Line;
         bool bMine=false,bChoices=false;
     };
@@ -316,6 +319,7 @@ private:
     void BuildSeats();
     int32 SeatOf(const FMaskyrVerticalBody& Body) const;
     int32 BedOf(const FMaskyrVerticalBody& Body) const;
+    TArray<const FMaskyrVerticalBody*> KnotNear(const FMaskyrVerticalBody& Own) const;
     void UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening);
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
     int32 EdgeHintState=0;

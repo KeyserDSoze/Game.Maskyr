@@ -28,6 +28,9 @@ whom a player can join, without spending the server or the network on them
 - Townsfolk on their rounds use seats and beds for a while too. If those resting
   never rose, whoever got up would be a player.
 
+- A company in the street is heard the same way: each client finds those in
+  company from their public poses and names the talk after one of them.
+
 ## Consequences
 
 - Talk can never affect score or identify anyone, and costs no bandwidth.

@@ -264,7 +264,8 @@ namespace Maskyr.Rules
                 if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);
                 if(journey!=null)g.NeedsExit=false;
             }
-            // Every third outing prefers a shop. Other outings choose a short local walk.
+            // Every third outing prefers a shop. Other outings choose a short local walk,
+            // a longer stroll where there is a whole quarter to cross.
             if(journey==null&&district!=null&&district.Rooms.Count>0&&g.Cycle%3==1)
             {
                 var rooms=district.Rooms.Where(r=>
@@ -288,7 +289,7 @@ namespace Maskyr.Rules
             for(int i=0;journey==null&&i<12;i++)
             {
                 double a=(hash%360+i*30)*Math.PI/180;
-                float length=3+(int)((hash>>9)%5);
+                float length=district?.Piazza!=null?6+(int)((hash>>9)%9):3+(int)((hash>>9)%5);
                 destination=new SpatialPoint(g.Anchor.X+length*(float)Math.Cos(a),g.Anchor.Z+length*(float)Math.Sin(a),g.Anchor.Height);
                 slots=Slots(destination,g.Members.Count,g.Surface,g.Id);
                 if(slots.Length>0)journey=SocialJourney.TryCreate(district,g.Anchor,destination);

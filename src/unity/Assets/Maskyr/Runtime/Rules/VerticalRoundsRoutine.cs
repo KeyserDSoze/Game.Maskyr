@@ -62,6 +62,8 @@ namespace Maskyr.Rules
             return null;
         }
         public void Reset(){stop=waypoint=retry=failed=surface=0;wait=delay;look=rounds.Look;path=Array.Empty<SpatialPoint>();}
+        // Led elsewhere: the way to the next stop is found again from wherever they are.
+        public void Interrupt(){surface=waypoint=retry=failed=0;path=Array.Empty<SpatialPoint>();}
         private bool Move(TraversalBody body,SpatialPoint target,IReadOnlyList<SocialNeighbor>? around)
         {
             // A stop on another floor of a piazza house is reached by its stairs.

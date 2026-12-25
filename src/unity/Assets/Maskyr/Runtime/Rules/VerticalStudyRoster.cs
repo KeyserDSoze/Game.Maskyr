@@ -59,8 +59,11 @@ namespace Maskyr.Rules
         public int[] CivilianSurfaces{get;}
         // What the city can do; each match draws its programme from these.
         public VerticalCityScene[] Scenes{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null)
+        // Those on rounds in the streets who stop for company when they meet.
+        public int[] Sociable{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null)
         {
+            Sociable=sociable??Array.Empty<int>();
             Scenes=scenes??Array.Empty<VerticalCityScene>();
             CivilianSurfaces=civilianSurfaces??Array.Empty<int>();
             Trades=trades??Array.Empty<VerticalTradeHolder>();
