@@ -485,6 +485,54 @@ def floors(data,canvas):
         for piece in pieces:floor_pattern(canvas,use,piece,(x0,x1,y0,y1),top,number)
 
 
+def stairs(data,canvas):
+    """The steps of every flight, from its foot to exactly the floor it reaches. Bodies follow the
+    straight slope of the layout, which passes through the middle of each tread."""
+    floors_and_roofs=[box for index,box in enumerate(data["boxes"]) if role_of(data,index)[0] in ("floor","roof")]
+    for flight in data["piazza"]["flights"]:
+        (bx,by,low),(rx,ry,high),_=flight["bottom"],flight["rim"],flight["landing"]
+        half=flight["halfWidth"]
+        run=math.hypot(rx-bx,ry-by)
+        ux,uy=(rx-bx)/run,(ry-by)/run
+        rise=high-low
+        count=max(2,math.ceil(rise/.2))
+        tread=run/count
+
+        def at(s,side=0.):
+            return bx+ux*s-uy*side,by+uy*s+ux*side
+
+        def step(start,end,top,feature):
+            x,y=at((start+end)/2)
+            size=(end-start,half*2+.04) if abs(ux)>abs(uy) else (half*2+.04,end-start)
+            canvas.box((x,y,top-.11),(*size,.22),"PietraSerena",feature=feature)
+
+        for i in range(1,count+1):
+            step((i-.5)*tread,min(run,(i+.5)*tread),low+rise*i/count,"stair-tread")
+        # The floor above starts a little past the top step: a last stone bridges to it.
+        reach=run
+        while reach<run+1.5:
+            x,y=at(reach+.01)
+            if any(abs(b["center"][2]+b["size"][2]/2-high)<.05 and abs(x-b["center"][0])<=b["size"][0]/2
+                   and abs(y-b["center"][1])<=b["size"][1]/2 for b in floors_and_roofs):break
+            reach+=.05
+        if reach>run:step(run,reach,high,"stair-landing")
+        # The vault under the steps, closing them from below all the way up. It starts where it
+        # clears the underside of the floor the flight stands on.
+        foot=.12*run/rise
+        canvas.box((*at((foot+run)/2),low+rise*(foot+run)/2/run-.22),
+                   (math.hypot(run-foot,rise*(run-foot)/run),half*2,.16),"PietraSerena",
+                   (math.degrees(math.atan2(rise,run)),math.degrees(math.atan2(uy,ux)),0),feature="stair-frame")
+        # A handrail on the side away from the wall.
+        ox,oy=flight["outward"]
+        side=(half-.05)*(1 if uy*ox-ux*oy>0 else -1)
+        posts=max(2,int(run/1.2)+1)
+        for k in range(posts):
+            s=.2+k*(run-.4)/(posts-1)
+            foot=low+rise*s/run
+            canvas.rod((*at(s,side),foot-.2),(*at(s,side),foot+.95),.07,"Walnut",feature="stair-frame")
+        canvas.rod((*at(.2,side),low+rise*.2/run+.95),(*at(run-.2,side),high-rise*.2/run+.95),.09,"Walnut",feature="stair-frame")
+
+
 def tiles(canvas,piece,room,top,wide,deep,tones,offset=False):
     a,b,c,d=piece
     x0,x1,y0,y1=room
@@ -1148,6 +1196,7 @@ def plan(data,sizes=None):
     windows=facades(data,canvas)
     doorways(data,canvas)
     floors(data,canvas)
+    stairs(data,canvas)
     roofs_and_beams(data,canvas)
     walls(data,canvas,windows)
     furnishings_of_rooms(data,canvas)

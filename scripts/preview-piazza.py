@@ -5,8 +5,8 @@ blender --background --factory-startup --python scripts/preview-piazza.py -- <la
 Geometry, tones, photographs and model placements come from the same plan the editor uses;
 the light and the materials are only an approximation of Unreal's. Views: square; a room use such
 as DiningRoom, Bedroom or Library (the first such room of the layout); a tenement home by trade,
-as Baker (its sala) or Baker:Chamber, with :1 to :3 for another corner; or Tenement, that floor
-seen from above with its ceiling off.
+as Baker (its sala) or Baker:Chamber, with :1 to :3 for another corner; Stairs or Stairs:n for a
+flight of steps; or Tenement, that floor seen from above with its ceiling off.
 """
 import json
 import math
@@ -113,6 +113,13 @@ def viewpoint(data,view):
         (x0,y0),(x1,y1)=(-22.,-14.),(2.,4.)
         return Vector((x0,y0,EYE)),Vector((x1,y1,2.2)),24
     name,_,rest=view.partition(":")
+    if name=="Stairs":
+        # A flight seen whole from the room side, Stairs:3 for the fourth of the layout.
+        flight=data["piazza"]["flights"][int(rest or 0)]
+        (bx,by,low),(rx,ry,high)=flight["bottom"],flight["rim"]
+        ox,oy=flight["outward"]
+        middle=Vector(((bx+rx)/2,(by+ry)/2,(low+high)/2))
+        return middle+Vector((-ox*7.5,-oy*7.5,.4)),middle,20
     part,_,corner=rest.partition(":")
     if part.isdigit():part,corner="",part
     rooms=data["piazza"]["rooms"]

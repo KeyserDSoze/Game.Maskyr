@@ -118,6 +118,38 @@ class PavoneDressingTests(unittest.TestCase):
             found={p["feature"] for box,p in buckets[int(x//8),int(y//8)] if overlaps(box,space)}
             self.assertFalse(found,(opening,found))
 
+    def test_every_flight_has_something_underfoot_up_to_the_floor_it_reaches(self):
+        walkable=[bounds(p) for p in self.parts if p["feature"] in ("stair-tread","stair-landing")]
+        walkable+=[[(c[i]-s[i]/2,c[i]+s[i]/2) for i in range(3)]
+                   for c,s,role in ((b["center"],b["size"],r) for b,r in zip(self.data["boxes"],self.data["piazza"]["roles"]))
+                   if role.startswith(("floor:","roof:"))]
+        flights=self.data["piazza"]["flights"]
+        self.assertGreater(len(flights),40)
+        for flight in flights:
+            (bx,by,low),(rx,ry,high),(lx,ly,_)=flight["bottom"],flight["rim"],flight["landing"]
+            run=math.hypot(rx-bx,ry-by);whole=run+math.hypot(lx-rx,ly-ry)
+            ux,uy=(rx-bx)/run,(ry-by)/run
+            across=flight["halfWidth"]*.7
+            for side in (-across,0.,across):
+                s=.3
+                while s<=whole:
+                    x,y=bx+ux*s-uy*side,by+uy*s+ux*side
+                    height=low+(high-low)*min(1.,s/run)
+                    self.assertTrue(any(a[0]-.001<=x<=a[1]+.001 and b[0]-.001<=y<=b[1]+.001 and abs(c[1]-height)<=.125
+                                        for a,b,c in walkable),
+                                    f"flight {flight['link']}: nothing under ({x:.2f},{y:.2f}) at {height:.2f}")
+                    s+=.1
+
+    def test_no_stair_vault_shows_through_the_floor_it_stands_on(self):
+        flights=self.data["piazza"]["flights"]
+        vaults=[p for p in self.parts if p["feature"]=="stair-frame" and p["shape"]=="Cube"]
+        self.assertEqual(len(vaults),len(flights))
+        for flight,vault in zip(flights,vaults):
+            length,_,thick=vault["size"];pitch=math.radians(vault["rotation"][0])
+            lowest=vault["center"][2]-(abs(math.sin(pitch))*length+abs(math.cos(pitch))*thick)/2
+            # The slab a flight stands on is 0.2 m thick.
+            if flight["bottom"][2]>1:self.assertGreaterEqual(lowest,flight["bottom"][2]-.21,f"flight {flight['link']}")
+
     def test_peacocks_keep_their_ground_around_the_fountain(self):
         header=(ROOT/"src/unreal/Source/Maskyr/Public/MaskyrPiazzaBirds.h").read_text()
         block=header.split("PeacockOffsets{{",1)[1].split("}}",1)[0]

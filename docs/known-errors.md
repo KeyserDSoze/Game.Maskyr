@@ -352,3 +352,11 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   behaviour reshuffles the whole simulation. Find out what a frozen walker is
   doing before blaming the change, and keep a map's workaround on that map. See
   #315.
+
+## A path with nothing drawn under it
+
+- The piazza's stairs stopped halfway and nobody could see it in a test. Its flights
+  are links that bodies walk along a slope; only the masonry under each low end is a
+  box, so only that was drawn. Art made from collision boxes alone misses every
+  walked path: draw it from the exported flights, and check that something is
+  underfoot all the way (`test-pavone-dressing.py`). See #340.
