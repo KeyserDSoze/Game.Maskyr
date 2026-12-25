@@ -99,6 +99,8 @@ jobs:
           "${RUNNER_TEMP}/maskyr-presentation-math"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-pose-blend.cpp -o "${RUNNER_TEMP}/maskyr-pose-blend"
           "${RUNNER_TEMP}/maskyr-pose-blend"
+          g++ -std=c++17 -Wall -Wextra -Werror scripts/test-frame-pacer.cpp -o "${RUNNER_TEMP}/maskyr-frame-pacer"
+          "${RUNNER_TEMP}/maskyr-frame-pacer"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-placement.cpp -o "${RUNNER_TEMP}/maskyr-foot-placement"
           "${RUNNER_TEMP}/maskyr-foot-placement"
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-foot-lock.cpp -o "${RUNNER_TEMP}/maskyr-foot-lock"

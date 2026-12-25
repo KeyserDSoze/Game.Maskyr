@@ -415,7 +415,7 @@ void AMaskyrPracticeView::TransportLost()
 // Everything one test leaves behind, so the next one starts from an empty world.
 void AMaskyrPracticeView::ResetMatchState()
 {
-    VerticalLatest.Reset();Latest.Reset();Visuals.Empty();LooseVisuals.Reset();LastStairSpeech.Empty();Feedback.Reset();
+    VerticalLatest.Reset();VerticalArriving.Reset();VerticalPacer.Clear();Latest.Reset();Visuals.Empty();LooseVisuals.Reset();LastStairSpeech.Empty();Feedback.Reset();
     HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=NearbyWindow=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;
     bPendingStrike=bStrikeHint=bLooseNearby=bCarryingLoose=bNearbyWindowOpen=bWindowHang=false;
@@ -514,10 +514,13 @@ void AMaskyrPracticeView::OnError(const FString& Error)
 {
     check(IsInGameThread());
     UE_LOG(LogTemp,Warning,TEXT("Maskyr WebSocket connection failed"));
+    // The last frames may still be waiting their turn: one of them can be the end of the match.
+    ShowDueFrames(TNumericLimits<double>::Max());
     if(!bTerminal){TransportLost();if(bFailed)Status=Local(TEXT("Local connection failed. Check the training service."),TEXT("Connessione locale fallita. Controlla il servizio di allenamento."));}
 }
 void AMaskyrPracticeView::OnClosed(int32 Code,const FString& Reason,bool bClean)
-{check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);if(!bTerminal)
+{check(IsInGameThread());bConnected=false;UE_LOG(LogTemp,Display,TEXT("Maskyr WebSocket closed (%d)"),Code);
+    ShowDueFrames(TNumericLimits<double>::Max());if(!bTerminal)
     {
         TransportLost();
         if(bFailed)Status=Code==1008&&bRoomMatch?

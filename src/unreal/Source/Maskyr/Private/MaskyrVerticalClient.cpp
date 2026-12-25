@@ -462,14 +462,35 @@ void AMaskyrPracticeView::UpdatePalaceDoors(float DeltaSeconds)
 }
 void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
 {
+    // A change is read against the frame received before it, whether or not that one has been shown.
+    const FMaskyrVerticalObservation* Previously=VerticalArriving.Num()?&VerticalArriving.Last().Value:
+        VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;
     FMaskyrVerticalObservation Frame;
-    if(!FMaskyrVerticalWire::Decode(Message,Mode,VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr,HighestSent,Frame,bSocialCatalog?8:4))
+    if(!FMaskyrVerticalWire::Decode(Message,Mode,Previously,HighestSent,Frame,bSocialCatalog?8:4))
     {UE_LOG(LogTemp,Warning,TEXT("Maskyr vertical frame rejected (highest sent %d, previous tick %d)"),
-        HighestSent,VerticalLatest.IsSet()?VerticalLatest->Tick:-1);
+        HighestSent,Previously?Previously->Tick:-1);
         Fail();Status=LocalV(TEXT("Training data rejected. Check client and service versions."),TEXT("Dati del test rifiutati. Controlla le versioni del client e del servizio."));return;}
     LastReceive=FPlatformTime::Seconds();
-    if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,LastReceive);
-    if(Frame.State==TEXT("running"))TargetNotice.Observe(Frame.TargetAppearance,LastReceive);
+    const double Due=VerticalPacer.Arrived(Frame.Tick,LastReceive);
+    VerticalArriving.Emplace(Due,MoveTemp(Frame));
+    ShowDueFrames(LastReceive);
+}
+void AMaskyrPracticeView::ShowDueFrames(double Now)
+{
+    // A backlog is worked off at once; what is shown never falls far behind.
+    while(!bFailed&&VerticalArriving.Num()&&(VerticalArriving[0].Key<=Now||VerticalArriving.Num()>6))
+    {
+        FMaskyrVerticalObservation Frame=MoveTemp(VerticalArriving[0].Value);
+        VerticalArriving.RemoveAt(0);
+        ShowVerticalFrame(MoveTemp(Frame));
+    }
+    if(bFailed)VerticalArriving.Reset();
+}
+void AMaskyrPracticeView::ShowVerticalFrame(FMaskyrVerticalObservation&& Frame)
+{
+    const double Shown=FPlatformTime::Seconds();
+    if(Frame.State==TEXT("running")||Frame.State==TEXT("finished"))ScorePulse.Observe(Frame.Score,Shown);
+    if(Frame.State==TEXT("running"))TargetNotice.Observe(Frame.TargetAppearance,Shown);
     if(IsValid(Audio)&&Frame.State==TEXT("running")&&VerticalLatest.IsSet()&&VerticalLatest->State==TEXT("running"))
     {
         if(Frame.bAlive&&Frame.IncomingUntil>Frame.Tick&&Frame.IncomingUntil!=VerticalLatest->IncomingUntil)Audio->PlayOwnCue(0);
@@ -560,7 +581,7 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
             if(V.Bed>=0)V.LastBed=V.Bed;
             if(V.Seat>=0)Use=MaskyrActivity::Kind::Sit;
             else if(V.Bed>=0)Use=MaskyrActivity::Kind::Sleep;
-            if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=LastReceive;}
+            if(V.Activity!=Use){V.Activity=Use;V.ActivitySince=Shown;}
             if(Snap){V.WallFacing.Reset();V.WallShift=FVector::ZeroVector;for(float& Weight:V.LimbWeights)Weight=0;V.RenderedSpeed=0;V.Gait.Reset(B.Id);V.SeatBlend=0;V.LieBlend=0;V.SocialBlend=0;V.GestureBlend=0;V.HeadYaw=0;V.Cadence.Reset();V.NextTalk=0;}
             if(New||Gap>6)V.Strike.Reset();
             else if(Previous&&Previous->Motion==TEXT("airborne")&&Previous->bWindup&&B.bWindup&&B.Motion==TEXT("grounded"))
@@ -677,6 +698,7 @@ void AMaskyrPracticeView::RenderLoose(double Now)
 }
 void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
 {
+    ShowDueFrames(Now);
     if(!IsValid(Stage))return;
     UpdatePalaceDoors(Dt);
     UpdateWindowVisuals(Dt);

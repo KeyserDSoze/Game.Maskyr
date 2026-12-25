@@ -10,6 +10,7 @@
 #include "MaskyrPresentation.h"
 #include "MaskyrSkeletalPose.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrFramePacer.h"
 #include "MaskyrBodyMotion.h"
 #include "MaskyrHandContact.h"
 #include "MaskyrPiazzaLife.h"
@@ -261,6 +262,8 @@ private:
     void ResetTrainingResult();
     FMaskyrPiazzaLife PiazzaLife;
     TOptional<FMaskyrVerticalObservation> VerticalLatest;
+    TArray<TPair<double,FMaskyrVerticalObservation>> VerticalArriving;
+    MaskyrPresentationMath::FramePacer VerticalPacer;
     TMap<int32,int32> LastStairSpeech;
     struct FVerticalLink {int32 Id=0;FVector Entry=FVector::ZeroVector;float Radius=.4f;bool bClimb=false,bDrop=false;FVector Exit=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;bool bStairs=false,bDoor=false,bWalkway=false;TArray<FVector> JumpPath,StairPath,ClimbPath;};
     TArray<FVerticalLink> VerticalLinks;
@@ -338,6 +341,9 @@ private:
     FMaskyrTargetNotice TargetNotice;
     bool LoadVerticalLayout();
     void OnVerticalMessage(const FString& Message);
+    // Frames are decoded as they arrive and shown at the pace of their ticks.
+    void ShowDueFrames(double Now);
+    void ShowVerticalFrame(FMaskyrVerticalObservation&& Frame);
     void VerticalTick(float DeltaSeconds,double Now);
     FMaskyrViewControls Controls;
     FMaskyrCameraMotion CameraMotion;
