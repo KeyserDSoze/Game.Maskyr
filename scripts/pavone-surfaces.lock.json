@@ -1,0 +1,183 @@
+{
+ "Plaster": {
+  "asset": "white_plaster_02",
+  "page": "https://polyhaven.com/a/white_plaster_02",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "mean_linear": [
+   0.2756,
+   0.2499,
+   0.202
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_diff_2k.jpg",
+    "sha256": "0ca5245ba70777d3e41ff4566c9f8d363855461891802c55cb7dc0f6f85f084e",
+    "bytes": 2568315
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_nor_dx_2k.jpg",
+    "sha256": "9395eda83bd3e9697cf56c5782d100832b1a8403b346684eda5f8d1062173b60",
+    "bytes": 3438555
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/white_plaster_02/white_plaster_02_rough_2k.jpg",
+    "sha256": "a3dc1911f6e25d88fdb0031fe0cfb602eec5496084c508774c60691bed087417",
+    "bytes": 1604444
+   }
+  }
+ },
+ "Masonry": {
+  "asset": "medieval_blocks_03",
+  "page": "https://polyhaven.com/a/medieval_blocks_03",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "mean_linear": [
+   0.1904,
+   0.1501,
+   0.1018
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_diff_2k.jpg",
+    "sha256": "63cc2220ed9e72c8dda620474c10fc26657552c5309c77c114b5ac725edfb902",
+    "bytes": 3839924
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_nor_dx_2k.jpg",
+    "sha256": "42583ebdaaec84eb94fe231a38dab37086f34b3848fc2d594dfa55d9ec4fe9c3",
+    "bytes": 5068618
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/medieval_blocks_03/medieval_blocks_03_rough_2k.jpg",
+    "sha256": "6d84d13c65a63e968aaa3f77f7e06d8866f1323698a56ef3ca6d88a7b99d5c08",
+    "bytes": 1865375
+   }
+  }
+ },
+ "Paving": {
+  "asset": "cobblestone_floor_08",
+  "page": "https://polyhaven.com/a/cobblestone_floor_08",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "mean_linear": [
+   0.3032,
+   0.2764,
+   0.2322
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_diff_2k.jpg",
+    "sha256": "9aaf7db7f660f03d0c5c129c11e83caa828fb8bca63f8cd5154d450ffc4c340f",
+    "bytes": 2289909
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_nor_dx_2k.jpg",
+    "sha256": "5940965fd9e468b40916fde03634f6ef39a77e7a23c9f4d4c7bcd2bb94e0e111",
+    "bytes": 4022387
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_floor_08/cobblestone_floor_08_rough_2k.jpg",
+    "sha256": "3bc645ec45543c704fe1042f7b81f9bad4f88a8567760c4898c82bc2a134e093",
+    "bytes": 1657928
+   }
+  }
+ },
+ "Roofing": {
+  "asset": "clay_roof_tiles_02",
+  "page": "https://polyhaven.com/a/clay_roof_tiles_02",
+  "license": "CC0-1.0",
+  "authors": [
+   "Amal Kumar"
+  ],
+  "mean_linear": [
+   0.3123,
+   0.0867,
+   0.0269
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_diff_2k.jpg",
+    "sha256": "570e1878985993bf81433d785b4fa2d4ab9f6d32447706193089b11ff0851731",
+    "bytes": 3459427
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_nor_dx_2k.jpg",
+    "sha256": "292320e0518ead151aa73bd543e9f94eca1b922698787d0b8be81deec215bf20",
+    "bytes": 3509214
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clay_roof_tiles_02/clay_roof_tiles_02_rough_2k.jpg",
+    "sha256": "a70d571203b80f763a6bcd4463330d8e2a5480ee6e29b559d1a05f1a61d5a81e",
+    "bytes": 1392056
+   }
+  }
+ },
+ "Cotto": {
+  "asset": "brick_floor",
+  "page": "https://polyhaven.com/a/brick_floor",
+  "license": "CC0-1.0",
+  "authors": [
+   "Rob Tuytel"
+  ],
+  "mean_linear": [
+   0.1332,
+   0.0994,
+   0.0643
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_floor/brick_floor_diff_2k.jpg",
+    "sha256": "abf2654ac1945ba0cdbd01e7981e4df1094971fbff6c9f3fac8fc103cfa15057",
+    "bytes": 1817551
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_floor/brick_floor_nor_dx_2k.jpg",
+    "sha256": "e21ccce575783f59254559ad099c243949d3a0eb05b0def7699ae54ed2ddb562",
+    "bytes": 1987365
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_floor/brick_floor_rough_2k.jpg",
+    "sha256": "fd669f6df152310fe25ba42bff9d9680a39a79d8e0d0b3d6faa0558a3d233550",
+    "bytes": 1181971
+   }
+  }
+ },
+ "Wood": {
+  "asset": "wood_table_worn",
+  "page": "https://polyhaven.com/a/wood_table_worn",
+  "license": "CC0-1.0",
+  "authors": [
+   "Dimitrios Savva",
+   "Rico Cilliers"
+  ],
+  "mean_linear": [
+   0.0887,
+   0.0297,
+   0.008
+  ],
+  "maps": {
+   "Color": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_table_worn/wood_table_worn_diff_2k.jpg",
+    "sha256": "165cdba449d56ea8e9675116622b95d7af372b7d7c47b8a98a03fcc630f1d51c",
+    "bytes": 3108339
+   },
+   "Normal": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_table_worn/wood_table_worn_nor_dx_2k.jpg",
+    "sha256": "31afdf5338eb630b9602eb0cd0a3175b083a6be2478e5a42972367928538a21e",
+    "bytes": 3132034
+   },
+   "Roughness": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_table_worn/wood_table_worn_rough_2k.jpg",
+    "sha256": "4263780c4b7737b8714eefcbda1b43c28f8e1e0ee2b797c125521cbe6e3889dd",
+    "bytes": 2890891
+   }
+  }
+ }
+}

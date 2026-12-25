@@ -106,6 +106,9 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## Rendering
 
+- Textures on the scaled engine cubes stretched: a 20 m by 6 m wall showed the
+  pattern three times wider than tall (#323). Each mesh's UVs run 0 to 1 per face
+  whatever its size. Project along world axes for static city surfaces.
 - Faces went black against the sun and the square looked washed out (#322). The
   config selected Lumen, but the game was built for DirectX 11 / SM5 without
   Generate Mesh Distance Fields, so there was no bounced light at all, and

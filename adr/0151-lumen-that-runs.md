@@ -29,3 +29,16 @@ faces and everything out of the sun went black, and no reflections. The default
   non-Nanite geometry.
 - Surfaces are still mostly flat colours and simple shapes. Better light does not
   replace models and photographic textures.
+
+## Photographic surfaces (#323)
+
+- Six families (plaster, ashlar, cobbles, roof tiles, brick floor, wood) use
+  pinned Poly Haven CC0 maps, downloaded at the graphics rebuild and not
+  committed.
+- The maps are projected along world axes, chosen by each face's normal, so
+  every shape has the same texel scale. Slopes near 45 degrees stretch, and the
+  projection would slide on a moving mesh: it is used only on the static city.
+- The plan's tone stays the surface's average colour; the photograph adds the
+  variation. The shares that turn a tone into an albedo are first values.
+- Models stay simple shapes: moulded stone, furniture and statues need real
+  meshes.

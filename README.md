@@ -66,6 +66,8 @@ Rebuild graphics (materials, audio, map, dressing, cooked output) after any pres
 .\scripts\start-maskyr.ps1 -RebuildGraphics
 ```
 
+The first graphics rebuild downloads the piazza's photographic surfaces (Poly Haven, CC0, about 50 MB) into `art/local/surfaces/`; without a connection it packages the plain ones. `$env:MASKYR_PIAZZA_SURFACES='baseline'` skips them.
+
 Add `-RebuildCharacters` only when the glTF character or animation sources changed. Start with an existing package instead of rebuilding:
 
 ```powershell

@@ -262,7 +262,15 @@ switch($Action){
             $env:MASKYR_VERTICAL_REPORT=$geometry
             $env:MASKYR_DRESS_REPORT=$result
             try {
+                if($env:MASKYR_PIAZZA_SURFACES -ne 'baseline'){
+                    & python (Join-Path $root 'scripts/pavone-surfaces.py')
+                    if($LASTEXITCODE -ne 0){Write-Warning 'Photographic surfaces not downloaded; the piazza keeps the plain ones. Rebuild graphics once the connection works.'}
+                }
                 Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_piazza.py')))
+                $log=Join-Path $root 'src/unreal/Saved/Logs/Maskyr.log'
+                if((Test-Path $log) -and (Select-String -Path $log -Pattern 'M_Photo.*Failed to compile|Failed to compile.*M_Photo' -Quiet)){
+                    throw "A photographic surface did not compile, see $log. To play meanwhile set `$env:MASKYR_PIAZZA_SURFACES='baseline' and rebuild graphics."
+                }
                 if(!(Test-Path $result)){throw 'Dressing evidence missing'}
                 $e=Get-Content $result -Raw | ConvertFrom-Json
                 $district=Get-Content $exported -Raw | ConvertFrom-Json

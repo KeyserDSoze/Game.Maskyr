@@ -20,7 +20,7 @@ MAP="piazza-del-pavone-v1"
 
 # Tone: (surface family, linear colour). Families are the materials the editor builds.
 TONES={
-    "Walnut":("Flat",(.13,.068,.032)),"Oak":("Flat",(.30,.175,.08)),"PaleWood":("Flat",(.48,.33,.18)),"Board":("Flat",(.22,.125,.058)),
+    "Walnut":("Wood",(.13,.068,.032)),"Oak":("Wood",(.30,.175,.08)),"PaleWood":("Wood",(.48,.33,.18)),"Board":("Wood",(.22,.125,.058)),
     "Iron":("Metal",(.045,.045,.05)),"Brass":("Metal",(.60,.41,.13)),"Gold":("Metal",(.78,.55,.14)),"Pewter":("Metal",(.34,.35,.37)),
     "Copper":("Metal",(.55,.23,.10)),"Linen":("Flat",(.72,.66,.53)),"Wool":("Flat",(.52,.47,.38)),"Sack":("Flat",(.40,.30,.16)),
     "Velvet":("Flat",(.30,.012,.03)),"Crimson":("Flat",(.45,.035,.03)),"Indigo":("Flat",(.035,.065,.24)),"Saffron":("Flat",(.72,.40,.03)),

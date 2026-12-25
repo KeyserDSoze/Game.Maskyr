@@ -17,6 +17,9 @@ water=runpy.run_path(str(root/"scripts/fountain-water.py"))
 graph=runpy.run_path(str(Path(__file__).with_name("surface_material_graph.py")))
 water_graph=runpy.run_path(str(Path(__file__).with_name("fountain_water_material.py")))
 lantern_graph=runpy.run_path(str(Path(__file__).with_name("lantern_material.py")))
+photos=runpy.run_path(str(root/"scripts/pavone-surfaces.py"))
+photo_source=Path(__file__).with_name("world_surface_material.py")
+photo_graph=runpy.run_path(str(photo_source))
 
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
@@ -59,10 +62,20 @@ with tempfile.TemporaryDirectory() as work:
         {"T_Interior1_"+key:file for key,file in interior_surfaces["prepare"](Path(work)).items()},("Cotto",),"Interior1_",
         folder,period=interior_surfaces["PERIOD_CM"])["Cotto"]
     water_material=water_graph["ensure"](water["prepare"](Path(work)))
-parents={"Flat":base,"Metal":base,"Mirror":base,"Masonry":pbr["Masonry"],"Plaster":pbr["Plaster"],"Paving":pbr["Paving"],
+    maps={} if os.environ.get("MASKYR_PIAZZA_SURFACES")=="baseline" else photos["available"]()
+    photographic={}
+    if maps:
+        lock=photos["load"]()
+        identity=hashlib.sha256(photos["LOCK"].read_bytes()+photo_source.read_bytes()).hexdigest()[:8]
+        photographic=photo_graph["ensure"](maps,{family:lock[family]["mean_linear"] for family in maps},
+            photos["FAMILIES"],photos["CHROMA"],"Photo"+identity+"_",folder)
+surfaces="photographic" if photographic else "baseline"
+unreal.log("MASKYR_PIAZZA_SURFACES "+surfaces)
+parents={"Wood":base,"Flat":base,"Metal":base,"Mirror":base,"Masonry":pbr["Masonry"],"Plaster":pbr["Plaster"],"Paving":pbr["Paving"],
          "Roofing":pbr["Roofing"],"Cotto":cotto,"Water":water_material,"Lantern":lantern_graph["ensure"](),
          "Daylight":lantern_graph["ensure"]("M_WindowDaylight1",(.95,.82,.60),1.4),
          "Flame":lantern_graph["ensure"]("M_Flame1",(1.,.46,.11),7.)}
+parents.update(photographic)
 for parent in set(parents.values()):
     parent.set_editor_property("used_with_instanced_static_meshes",True)
     unreal.MaterialEditingLibrary.recompile_material(parent)
@@ -86,7 +99,7 @@ def material(tone,size=1.):
     edit.set_material_instance_scalar_parameter_value(m,"Tile",float(tile))
     edit.set_material_instance_vector_parameter_value(m,"Color",unreal.LinearColor(color[0],color[1],color[2],1))
     edit.set_material_instance_scalar_parameter_value(m,"Roughness",roughness)
-    if family in ("Flat","Metal","Mirror"):
+    if family in ("Flat","Wood","Metal","Mirror"):
         edit.set_material_instance_scalar_parameter_value(m,"Metallic",metallic)
     if not assets.save_loaded_asset(m,only_if_is_dirty=False):raise RuntimeError("Material save failed")
     instances[key]=m
@@ -151,5 +164,5 @@ if not level.save_current_level():raise RuntimeError("Dressing save failed")
 report.write_text(json.dumps({"version":plan["version"],"map":data["map"],"layoutSha256":digest,
     "sourceSha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in sources},
     "canonicalBoxes":box_count,"canonicalLinks":link_count,"hiddenBoxes":hidden,"parts":placed,"batches":len(groups),
-    "lights":len(plan["lights"]),"collisionFree":True,"nativeReview":"pending"}),encoding="utf-8")
+    "lights":len(plan["lights"]),"surfaces":surfaces,"collisionFree":True,"nativeReview":"pending"}),encoding="utf-8")
 unreal.log("MASKYR_PIAZZA_DRESSED parts=%d batches=%d lights=%d"%(placed,len(groups),len(plan["lights"])))
