@@ -37,6 +37,18 @@ namespace Maskyr.Rules
         public VerticalRounds(int ordinal,int rest,SpatialPoint look,SpatialPoint[] stops,SpatialPoint? night)
         {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;Night=night;}
     }
+    // A townsman who steals at a counter, gets away as a player would, by a hoist or up a wall
+    // and over the roofs, puts the takings away at home and stays there.
+    public readonly struct VerticalThief
+    {
+        public readonly int Ordinal,FirstRoof,HomeRoof,Home;
+        public readonly bool Hoist;
+        public readonly SpatialPoint Mark,Victim,Safe;
+        public readonly SpatialPoint[] Stays;
+        public VerticalThief(int ordinal,SpatialPoint mark,SpatialPoint victim,bool hoist,int firstRoof,int homeRoof,int home,
+            SpatialPoint safe,SpatialPoint[] stays)
+        {Ordinal=ordinal;Mark=mark;Victim=victim;Hoist=hoist;FirstRoof=firstRoof;HomeRoof=homeRoof;Home=home;Safe=safe;Stays=stays;}
+    }
     // A civilian whose role shows: a shopkeeper, a lord, a guard or the preacher.
     public readonly struct VerticalRoleLook
     {
@@ -61,8 +73,10 @@ namespace Maskyr.Rules
         public VerticalCityScene[] Scenes{get;}
         // Those on rounds in the streets who stop for company when they meet.
         public int[] Sociable{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null)
+        public VerticalThief[] Thieves{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null,VerticalThief[]? thieves=null)
         {
+            Thieves=thieves??Array.Empty<VerticalThief>();
             Sociable=sociable??Array.Empty<int>();
             Scenes=scenes??Array.Empty<VerticalCityScene>();
             CivilianSurfaces=civilianSurfaces??Array.Empty<int>();

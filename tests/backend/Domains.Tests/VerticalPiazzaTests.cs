@@ -564,6 +564,82 @@ public sealed class VerticalPiazzaTests
         Assert.True(farthest>2,$"only walked {farthest:0.0} m together");
     }
 
+    [Fact]
+    public void TheTintoriHouseHoldsSeveralHomesEachWithItsOwnDoorAndStrongbox()
+    {
+        var homes=Plan.Rooms.Where(r=>r.Use==RoomUse.Dwelling).ToArray();
+        Assert.True(homes.Length>=4,$"only {homes.Length} homes");
+        var tintori=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id=='F');
+        foreach(var home in homes)
+        {
+            Assert.Equal(tintori,home.Building);
+            // One door, onto the common landing or corridor, never into a neighbour's home.
+            var doors=PiazzaAtlas.Buildings[home.Building].Floors[home.Floor].Doors.Where(d=>d.A==home.Cell||d.B==home.Cell).ToArray();
+            var other=Assert.Single(doors.Select(d=>d.A==home.Cell?d.B:d.A));
+            Assert.Contains(PiazzaAtlas.Buildings[home.Building].Floors[home.Floor].Rooms[other],new[]{RoomUse.Corridor,RoomUse.Passage});
+            Assert.Contains(Plan.Furniture,f=>f.Kind=="safe"&&f.Surface==home.Surface&&
+                f.X>home.MinX&&f.X<home.MaxX&&f.Z>home.MinZ&&f.Z<home.MaxZ);
+        }
+    }
+
+    [Fact]
+    public void EveryMatchHasItsThefts()
+    {
+        var thieves=District.Roster.Thieves;
+        Assert.Equal(2,thieves.Length);
+        for(int seed=1;seed<=12;seed++)
+        {
+            var thefts=VerticalCityProgram.Draw(District.Roster,seed).Where(e=>e.Kind=="theft").ToArray();
+            Assert.Equal(2,thefts.Length);
+            Assert.All(thieves,t=>Assert.Contains(thefts,e=>e.At.Distance(t.Mark)<.01f));
+            // The cry comes first.
+            Assert.All(thefts,e=>Assert.Equal(0,e.Lines[0]));
+        }
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(11)]
+    public void AThiefRunsOverTheRoofsAndPutsTheTakingsAway(int seed)
+    {
+        var roster=District.Roster;
+        var arena=Town(roster.Spawns[0].Position,seed);
+        var start=arena.PublicSnapshot();
+        var thefts=VerticalCityProgram.Draw(roster,seed).Where(e=>e.Kind=="theft").ToArray();
+        var jobs=roster.Thieves.Select(t=>(Thief:t,Id:start.Single(b=>b.Position.Distance(roster.Civilians[t.Ordinal])<.01f).EntityId,
+            Begins:thefts.Single(e=>e.At.Distance(t.Mark)<.01f).Start)).ToArray();
+        var fastest=new float[jobs.Length];var highest=new float[jobs.Length];var stowed=new int[jobs.Length];
+        var hoisted=new bool[jobs.Length];
+        VerticalPublicBody[] last=start;
+        for(int tick=1;tick<VerticalCityProgram.EndTick-1;tick++)
+        {
+            arena.Step();
+            last=arena.PublicSnapshot();
+            for(int i=0;i<jobs.Length;i++)
+            {
+                var b=last.Single(o=>o.EntityId==jobs[i].Id);
+                if(tick<jobs[i].Begins)continue;
+                if(b.Position.Height<.05f)fastest[i]=Math.Max(fastest[i],b.Speed);
+                // Part way up, straight under the beam of a hoist.
+                hoisted[i]|=b.Position.Height is >1 and <7&&District.Pulleys.Any(p=>
+                    Math.Abs(p.Ride.Entry.X-b.Position.X)<.3f&&Math.Abs(p.Ride.Entry.Z-b.Position.Z)<.3f);
+                highest[i]=Math.Max(highest[i],b.Position.Height);
+                if(stowed[i]==0&&b.Position.Distance(jobs[i].Thief.Safe)<.15f&&Math.Abs(b.Position.Height-jobs[i].Thief.Safe.Height)<.1f)stowed[i]=tick;
+            }
+        }
+        var house=District.Buildings[Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id=='F')];
+        for(int i=0;i<jobs.Length;i++)
+        {
+            var end=last.Single(o=>o.EntityId==jobs[i].Id).Position;
+            output.WriteLine($"thief {i}: from {jobs[i].Begins} fastest {fastest[i]:0.0} highest {highest[i]:0.0} stowed {stowed[i]} end {end.X:0.0},{end.Z:0.0},{end.Height:0.0}");
+            Assert.True(fastest[i]>4.5f,$"thief {i} only walked, {fastest[i]:0.0} m/s");
+            Assert.True(highest[i]>8,$"thief {i} never reached a roof");
+            Assert.Equal(jobs[i].Thief.Hoist,hoisted[i]);
+            Assert.True(stowed[i]>0&&stowed[i]-jobs[i].Begins<90*30,$"thief {i} did not put the takings away in time: {stowed[i]}");
+            Assert.True(end.X>house.MinX&&end.X<house.MaxX&&end.Z>house.MinZ&&end.Z<house.MaxZ&&end.Height>3,$"thief {i} did not stay home");
+        }
+    }
+
     private static VerticalPracticeArena Town(SpatialPoint first,int seed=3,int surface=1)
     {
         var roster=District.Roster;
@@ -773,7 +849,9 @@ public sealed class VerticalPiazzaTests
         {
             Assert.True(program.Length>=8,$"Only {program.Length} events.");
             Assert.Equal("dusk",program[^1].Kind);
-            Assert.Equal(program.Length,program.Select(e=>e.Kind).Distinct().Count());
+            // Nothing happens twice, but the thieves.
+            var told=program.Where(e=>e.Kind!="theft").Select(e=>e.Kind).ToArray();
+            Assert.Equal(told.Length,told.Distinct().Count());
             for(int i=1;i<program.Length;i++)Assert.True(program[i].Start>=program[i-1].End,program[i].Kind);
         }
         var all=programs.SelectMany(p=>p).ToArray();
@@ -783,7 +861,8 @@ public sealed class VerticalPiazzaTests
         foreach(var kind in all.GroupBy(e=>e.Kind).Where(g=>g.Key is not ("dusk" or "patrol")))
         {
             Assert.True(kind.Select(e=>e.Errands.Length).Distinct().Count()>=3,$"{kind.Key} always draws the same number.");
-            Assert.True(kind.Select(e=>string.Join(",",e.Lines)).Distinct().Count()>=3,$"{kind.Key} always says the same.");
+            // A theft is told in the order it happens.
+            if(kind.Key!="theft")Assert.True(kind.Select(e=>string.Join(",",e.Lines)).Distinct().Count()>=3,$"{kind.Key} always says the same.");
             Assert.All(kind,e=>Assert.Equal(VerticalCityProgram.LineCount(e.Kind),e.Lines.Distinct().Count()));
         }
         Assert.All(all,e=>Assert.Equal(e.Errands.Length,e.Errands.Select(x=>x.Ordinal).Distinct().Count()));

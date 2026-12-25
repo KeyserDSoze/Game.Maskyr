@@ -74,7 +74,8 @@ namespace Maskyr.Rules
         public static readonly string[] Kinds=
         {
             "crier","preacher","charlatan","auction","edict","musicians","jugglers","unveiling","storyteller","astrologer",
-            "quarrel","dice","tavern","alms","patrol","procession","wedding","funeral","dance","merchant","water","laundry","dusk"
+            "quarrel","dice","tavern","alms","patrol","procession","wedding","funeral","dance","merchant","water","laundry",
+            "theft","dusk"
         };
         public static bool Known(string? kind)=>kind!=null&&Array.IndexOf(Kinds,kind)>=0;
         public static int LineCount(string kind)=>kind=="dusk"?0:Spoken;
@@ -85,7 +86,11 @@ namespace Maskyr.Rules
             var random=new Random(unchecked(seed*486187739+977));
             var program=new List<VerticalCityEvent>();
             int tick=random.Next(450,900);
-            foreach(var scene in Shuffled(roster.Scenes,random))
+            // Whatever else happens, the thieves are at work early in the match and again later.
+            var order=Shuffled(roster.Scenes.Where(s=>s.Kind!="theft").ToArray(),random).ToList();
+            var thefts=Shuffled(roster.Scenes.Where(s=>s.Kind=="theft").ToArray(),random);
+            for(int i=0;i<thefts.Length;i++)order.Insert(Math.Min(order.Count,1+i*3),thefts[i]);
+            foreach(var scene in order)
             {
                 int length=Math.Min(random.Next(1050,1500),DuskTick-tick);
                 if(length<900)break;
@@ -105,7 +110,9 @@ namespace Maskyr.Rules
                 // Not always the same neighbours: any of twice as many as are wanted.
                 Shuffled(place.Nearby.Take(count*2).ToArray(),random).Take(count).Select((o,i)=>(Ordinal:o,Slot:i)).ToArray();
             var errands=who.Select(w=>new VerticalErrand(w.Ordinal,place.Slots[w.Slot].Rest,place.Slots[w.Slot].Look,place.Slots[w.Slot].Stops)).ToArray();
-            var lines=Shuffled(Enumerable.Range(0,LineCount(scene.Kind)).ToArray(),random);
+            var lines=Enumerable.Range(0,LineCount(scene.Kind)).ToArray();
+            // A theft is told as it happens; the rest is said in no particular order.
+            if(scene.Kind!="theft")lines=Shuffled(lines,random);
             return new VerticalCityEvent(scene.Kind,start,end,place.At,errands,lines);
         }
         private static T[] Shuffled<T>(T[] source,Random random)

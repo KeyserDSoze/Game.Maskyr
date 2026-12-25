@@ -131,6 +131,12 @@ voices/it/laundry_2.wav,Fantesca,Da quassù si vede tutta la piazza.
 voices/it/laundry_3.wav,Fantesca,Chi ha pestato i miei panni puliti?
 voices/it/laundry_4.wav,Fantesca,Ancora gente sui tetti. Che maniere.
 voices/it/laundry_5.wav,Fantesca,"Svelta, che minaccia pioggia."
+voices/it/theft_0.wav,Bottegaio,Al ladro! Al ladro! Fermatelo!
+voices/it/theft_1.wav,Bottegaio,"L'incasso! Tutta la mattinata, sparita!"
+voices/it/theft_2.wav,Bottegaio,È salito su per il muro come un gatto!
+voices/it/theft_3.wav,Bottegaio,Chiamate i famigli degli Otto!
+voices/it/theft_4.wav,Bottegaio,"L'ho visto sui tetti, correva di là."
+voices/it/theft_5.wav,Bottegaio,"Stanotte chiudete bene le casseforti, tutti."
 voices/it/chat_sistine_0.wav,Seduto,Hai sentito? Il Papa ha chiamato Michelangelo a Roma.
 voices/it/chat_sistine_1.wav,"Seduto, seconda voce",Per scolpirgli il sepolcro?
 voices/it/chat_sistine_2.wav,Seduto,Macché: per dipingere una volta. Una cappella intera!
@@ -359,6 +365,12 @@ voices/en/laundry_2.wav,Maid,From up here you see the whole square.
 voices/en/laundry_3.wav,Maid,Who has been treading on my clean linen?
 voices/en/laundry_4.wav,Maid,People on the roofs again. What manners.
 voices/en/laundry_5.wav,Maid,"Hurry, it looks like rain."
+voices/en/theft_0.wav,Stallholder,Thief! Stop him! Stop that man!
+voices/en/theft_1.wav,Stallholder,"My takings! The whole morning's, gone!"
+voices/en/theft_2.wav,Stallholder,He went up the wall like a cat!
+voices/en/theft_3.wav,Stallholder,Call the officers of the Eight!
+voices/en/theft_4.wav,Stallholder,"I saw him on the roofs, running that way."
+voices/en/theft_5.wav,Stallholder,"Lock your strongboxes tonight, all of you."
 voices/en/chat_sistine_0.wav,Seated,Have you heard? The Pope has called Michelangelo to Rome.
 voices/en/chat_sistine_1.wav,"Seated, second voice",To carve him a tomb?
 voices/en/chat_sistine_2.wav,Seated,"No, to paint a ceiling. A whole chapel!"

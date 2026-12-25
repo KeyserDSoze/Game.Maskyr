@@ -66,6 +66,7 @@ namespace Maskyr.Rules
             public int SocialAvoidSide,SocialAvoidUntil,YieldUntil,PushUntil,SqueezeUntil,Stalled;
             public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
             public bool YieldFast,Immovable,Sociable;
+            public VerticalGetaway? Heist;
             public bool Visible=true;
             public int CivilianRespawn,PlungeVictim;
             public VerticalCivilianRoute? Route;
@@ -416,7 +417,7 @@ namespace Maskyr.Rules
         }
         private static TraversalState Posture(Body b)=>b.Motion.CrossingWalkway?TraversalState.Grounded:b.Motion.State;
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&(b.Rounds==null||b.Sociable)&&b.Errand==null));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&(b.Rounds==null||b.Sociable)&&b.Errand==null&&b.Heist==null));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -434,6 +435,38 @@ namespace Maskyr.Rules
             var e=cityProgram[cityEvent];
             int line=e.Lines.Length==0?-1:e.Lines[(Tick-e.Start)/VerticalCityProgram.LineTicks%e.Lines.Length];
             return new VerticalCityNews(e.Kind,e.Start,line,e.At);
+        }
+        // A thief sets out for the counter well before the cry, and runs for it just after.
+        private const int HeistLead=1800,BoltAfter=30;
+        private void HeistStep()
+        {
+            if(!movingCrowd||!canonicalRoster)return;
+            foreach(var theft in cityProgram)
+            {
+                if(theft.Kind!="theft"||Tick!=Math.Max(1,theft.Start-HeistLead)&&Tick!=theft.Start+BoltAfter)continue;
+                foreach(var thief in district.Roster.Thieves)
+                {
+                    if(thief.Mark.Distance(theft.At)>.01f)continue;
+                    var b=civilianBodies[thief.Ordinal];
+                    if(Tick==theft.Start+BoltAfter)b.Heist?.Bolt();
+                    else if(Live(b)){social.Remove(b.Id,Tick);b.Errand=null;b.Heist=new VerticalGetaway(district,thief);}
+                }
+            }
+        }
+        private void StepHeist(Body b)
+        {
+            var heist=b.Heist!;
+            var before=b.Motion.Position;
+            heist.Step(b.Motion,walkingNeighbors,link=>district.Pulleys.Any(p=>p.Ride==link)?TryPulley(b):b.Motion.TryStart(link.Id));
+            // A running thief slips between people, as a player does.
+            if(heist.Bolted&&b.Motion.State==TraversalState.Grounded&&before.Distance(b.Motion.Position)<.02f)b.SqueezeUntil=Tick+SqueezeTicks;
+            if(!heist.Arrived)return;
+            b.Heist=null;
+            var thief=district.Roster.Thieves.First(t=>civilianBodies[t.Ordinal]==b);
+            // The takings go into the strongbox, and they keep indoors from then on.
+            b.Rounds=new VerticalRoundsRoutine(district,
+                new VerticalRounds(thief.Ordinal,600,thief.Safe,thief.Stays.Prepend(thief.Safe).ToArray()));
+            b.Sociable=false;b.Scene=true;
         }
         // As the light goes, those who keep early hours give up their rounds for their bed.
         private void NightStep()
@@ -460,11 +493,12 @@ namespace Maskyr.Rules
             foreach(var errand in cityProgram[now].Errands)
             {
                 var b=civilianBodies[errand.Ordinal];
-                if(!Live(b))continue;
+                if(!Live(b)||b.Heist!=null)continue;
                 social.Remove(b.Id,Tick);
                 // They set off one after another, not as one body.
                 b.Errand=new VerticalRoundsRoutine(district,
-                    new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*5,settle:3.5f);
+                    new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*5,settle:3.5f)
+                    {Hurries=cityProgram[now].Kind=="patrol"};
             }
         }
         private void SocialStep()
@@ -541,7 +575,7 @@ namespace Maskyr.Rules
         // Those on their rounds call out to each other from a few steps away.
         private bool Hails(Body a,Body b)
         {
-            if(!a.Sociable||!b.Sociable||social.Contains(b.Id))return false;
+            if(!a.Sociable||!b.Sociable||a.Heist!=null||b.Heist!=null||social.Contains(b.Id))return false;
             float distance=a.Motion.Position.Distance(b.Motion.Position);
             return distance>SocialGroups.InteractionRange&&distance<=HailRange;
         }
@@ -686,7 +720,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -719,6 +753,7 @@ namespace Maskyr.Rules
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
             NightStep();
             CityStep();
+            HeistStep();
             SocialStep();
             // Freeze observations for this tick so avoidance is independent of update order.
             walkingNeighbors=bodies.Values.Where(b=>Live(b)&&b.Motion.State==TraversalState.Grounded)
@@ -762,6 +797,7 @@ namespace Maskyr.Rules
                 }
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
+                else if(b.Heist!=null)StepHeist(b);
                 else if(b.Errand!=null)b.Errand.Step(b.Motion,walkingNeighbors);
                 else if(b.Rounds!=null)b.Rounds.Step(b.Motion,walkingNeighbors);
                 else if(b.Route!=null)b.Route.Step(b.Motion,walkingNeighbors);
@@ -860,7 +896,8 @@ namespace Maskyr.Rules
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
-                if(length<=.00001f&&!social.Contains(b.Id)&&(b.Errand??b.Rounds) is {} routine)
+                if(length<=.00001f&&b.Heist?.Watching is SpatialPoint mark)Face(b,mark);
+                else if(length<=.00001f&&!social.Contains(b.Id)&&(b.Errand??b.Rounds) is {} routine)
                 {
                     var look=routine.Attention(b.Motion);
                     float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);

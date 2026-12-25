@@ -14,7 +14,9 @@ namespace Maskyr.Rules
         MoneyChanger,Cashbox,FabricShop,Warehouse,BackShop,Entrance,
         Tavern,TavernCounter,TavernTables,
         Bakery,DyeWorks,WorkYard,Shop,Tailor,Loom,DryingRoom,
-        Apothecary,Goldsmith,Barber,GuildHall,Laboratory,Bookshop,Cobbler
+        Apothecary,Goldsmith,Barber,GuildHall,Laboratory,Bookshop,Cobbler,
+        // One household's whole home, off a common landing.
+        Dwelling
     }
     public enum RoofUse {Hatch,Tiles,Pitch,Ridge,Terrace,OpenCourt,Altana,Gallery,Dormer,Pergola,Canopy,DryingRack,Platform}
 
@@ -64,6 +66,8 @@ namespace Maskyr.Rules
         private static (int,int)[] Cross=>With((1,4),(4,7),(3,4));
         private static (int,int)[] FullCross=>With((1,4),(4,7),(3,4),(4,5));
         private static (int,int)[] WestCross=>With((3,4),(4,5),(4,7));
+        // A tenement floor: the stairs give onto two landings and a corridor, and each home has one door.
+        private static (int,int)[] Tenement=>new[]{(0,3),(3,4),(4,5),(5,8),(1,4),(4,7),(2,5),(3,6)};
 
         public static readonly AtlasBuilding[] Buildings=
         {
@@ -117,8 +121,8 @@ namespace Maskyr.Rules
                 new[]{RoofUse.Hatch,RoofUse.Terrace,RoofUse.Tiles,RoofUse.Platform,RoofUse.DryingRack,RoofUse.Platform,RoofUse.Pitch,RoofUse.Pitch,RoofUse.Hatch},
                 new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Entrance,RoomUse.Bakery,RoomUse.DyeWorks,RoomUse.WorkYard,RoomUse.Shop,RoomUse.Storeroom,RoomUse.Passage,RoomUse.Stair},
                     WestCross,open:new[]{(3,4)},entrances:new[]{('N',1),('S',7),('E',5)}),
-                new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Tailor,RoomUse.Bedroom,RoomUse.Loom,RoomUse.Corridor,RoomUse.DryingRoom,RoomUse.Bedroom,RoomUse.Kitchen,RoomUse.Stair},
-                    WestCross)),
+                new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Passage,RoomUse.Corridor,RoomUse.Passage,RoomUse.Dwelling,RoomUse.Dwelling,RoomUse.Stair},
+                    Tenement)),
             new AtlasBuilding('G',"Loggia degli Speziali",13,92,41,24,new[]{0,.3f,.68f,1},new[]{0,.34f,.65f,1},
                 new[]{0,4f,8.4f},new[]{0,8},
                 new[]{RoofUse.Hatch,RoofUse.Canopy,RoofUse.Terrace,RoofUse.Pergola,RoofUse.Terrace,RoofUse.Platform,RoofUse.Terrace,RoofUse.Canopy,RoofUse.Hatch},

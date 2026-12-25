@@ -55,6 +55,15 @@ to their errands. Speak to one of them to walk in their company. A company withi
 earshot is heard like those sitting, and facing one of them you can join in.
 Guards keep to their beat.
 
+## Homes and thieves
+
+The first floor of the Corte dei Tintori is a tenement: four one-room homes, each
+with its own door off the landing, a hearth, cots and a strongbox. Two of the
+townsfolk steal across a stall counter once a match each. The cry goes up, the
+thief runs for it by the hoist, or up the wall of the inn and back over the
+scaffolding, takes the stairs down, puts the takings in the strongbox and stays
+home. To the other players the thief is one more body running.
+
 ## Beds and the evening
 
 X by a free bed lies down in it, X again or moving gets up; a double bed takes

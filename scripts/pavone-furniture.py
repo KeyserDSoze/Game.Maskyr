@@ -162,6 +162,17 @@ def chest(f,w,d,h,style,seed):
     f.box(0,d/2+.012,h*.6,.09,.02,.11,"Brass",False)
 
 
+def safe(f,w,d,h,style,seed):
+    # A strongbox: iron all over, strapped, with its great lock on the front.
+    for u in (-w/2+.09,w/2-.09):
+        for v in (-d/2+.08,d/2-.08):f.box(u,v,.04,.12,.1,.08,"Iron")
+    f.box(0,0,.08+(h-.14)/2,w*.96,d*.94,h-.14,"Iron")
+    f.box(0,0,h-.03,w,d,.06,"Iron")
+    for u in (-w*.3,0,w*.3):f.box(u,0,h*.5,.05,d*.97,h-.1,"Pewter",False)
+    f.box(0,d/2-.012,h*.55,.2,.02,.22,"Brass",False)
+    f.box(0,d/2,h*.55,.04,.012,.08,"Soot",False)
+
+
 def planter(f,w,d,h,style,seed):
     f.box(0,0,h*.36,w*.86,d*.86,h*.72,"Terracotta")
     f.box(0,0,h*.74,w*.96,d*.96,h*.12,"Terracotta")
@@ -736,5 +747,5 @@ MODELS={kind.__name__:kind for kind in (
     apothecary_cabinet,banquet_table,barrel,bed,bench,bookcase,candelabrum,carriage,cart,cassone,chair,chest,chimney,
     cloth_rack,communal_table,cot,counter,crate,cutting_table,desk,dormer,dovecote,drying_rack,dye_vat,harpsichord,hay,
     hearth,herb_rack,kiln,kitchen_table,lectern,loom,lute_stand,manger,mirror,planter,preparation_table,prie_dieu,sacks,
-    serving_shelf,settle,shelves,shrine,stack,stall,statue,table,table_long,tavern_barrel,throne,tree,wardrobe,washstand,
+    safe,serving_shelf,settle,shelves,shrine,stack,stall,statue,table,table_long,tavern_barrel,throne,tree,wardrobe,washstand,
     washtub,weapon_rack,well)}

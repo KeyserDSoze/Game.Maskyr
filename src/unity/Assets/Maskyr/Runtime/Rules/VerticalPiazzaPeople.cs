@@ -29,6 +29,7 @@ namespace Maskyr.Rules
         private readonly List<VerticalRoleLook> looks=new();
         private readonly List<int[]> groups=new();
         private readonly List<int> sociable=new();
+        private readonly List<VerticalThief> thieves=new();
         private PiazzaPeople(PiazzaPlan plan,List<SpatialBox> boxes,List<WalkSurface> surfaces)
         {this.plan=plan;this.boxes=boxes;this.surfaces=surfaces;}
 
@@ -42,7 +43,7 @@ namespace Maskyr.Rules
                 .Select(p=>town.Free(1,p.Item1,p.Item2)).ToArray();
             return new VerticalRoster(spawns,town.people.ToArray(),town.groups.ToArray(),patrol,town.keepers.ToArray(),
                 town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray(),
-                scenes:town.Scenes(),sociable:town.sociable.ToArray());
+                scenes:town.Scenes(),sociable:town.sociable.ToArray(),thieves:town.thieves.ToArray());
         }
 
         private float Height(int surface)=>surfaces.First(s=>s.Id==surface).Height;
@@ -80,6 +81,26 @@ namespace Maskyr.Rules
             int ordinal=Add(at,surface);
             keepers.Add(new VerticalKeeper(ordinal,0,faceX,faceZ));
             looks.Add(new VerticalRoleLook(ordinal,keepers.Count%2==1?VerticalAvatarCatalog.KeeperLook:VerticalAvatarCatalog.ShopwomanLook));
+        }
+        // They steal across the counter of a stall of the south row, facing its keeper.
+        private void Thief(int ordinal,int stall,PiazzaRoom home,bool hoist,char roof)
+        {
+            var (ax,ay)=PiazzaAtlas.Stalls[stall];
+            float x=ax-PiazzaAtlas.Width/2,z=PiazzaAtlas.Depth/2-ay;
+            var mark=Free(1,x,z-2);
+            var victim=new SpatialPoint(x,z,0);
+            var within=SpotsIn(home);
+            var safe=plan.Furniture.First(f=>f.Kind=="safe"&&f.Surface==home.Surface&&
+                f.X>home.MinX&&f.X<home.MaxX&&f.Z>home.MinZ&&f.Z<home.MaxZ);
+            var at=within.Where(s=>s.Kind==VerticalActivity.Kneel)
+                .OrderBy(s=>(s.Stand.X-safe.X)*(s.Stand.X-safe.X)+(s.Stand.Z-safe.Z)*(s.Stand.Z-safe.Z)).First().Stand;
+            // Afterwards: a cup at the table and the rest of the day on a cot.
+            var stays=new[]{VerticalActivity.Drink,VerticalActivity.Sleep}
+                .SelectMany(kind=>within.Where(s=>s.Kind==kind).Take(1)).Select(s=>s.Stand).ToArray();
+            int Top(char id)=>PiazzaBuilder.Surface(Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id),
+                PiazzaAtlas.Buildings.First(b=>b.Id==id).Floors.Length);
+            thieves.Add(new VerticalThief(ordinal,mark,victim,hoist,Top(roof),Top(PiazzaAtlas.Buildings[home.Building].Id),
+                home.Surface,at,stays));
         }
         private int Stander(SpatialPoint at,float faceX,float faceZ)
         {
@@ -120,7 +141,8 @@ namespace Maskyr.Rules
                     // Shops first, then the rooms where the household gathers, then the rest.
                     var here=rooms.Where(r=>r.Floor==level)
                         .OrderBy(r=>Tended(r.Use)?0:r.Use is RoomUse.Kitchen or RoomUse.Tavern or RoomUse.TavernTables or
-                            RoomUse.BanquetHall or RoomUse.GreatHall or RoomUse.DyeWorks or RoomUse.Loom?1:2).ThenBy(r=>r.Cell).ToArray();
+                            RoomUse.BanquetHall or RoomUse.GreatHall or RoomUse.DyeWorks or RoomUse.Loom or RoomUse.Dwelling?1:2)
+                        .ThenBy(r=>r.Cell).ToArray();
                     var resting=new HashSet<int>();
                     for(int i=0;i<counts[level];i++,resident++)
                     {
@@ -272,7 +294,7 @@ namespace Maskyr.Rules
         private VerticalCityScene[] Scenes()
         {
             var guards=looks.Where(l=>l.Look==VerticalAvatarCatalog.GuardLook).Select(l=>l.Ordinal).ToArray();
-            var walkers=rounds.Select(r=>r.Ordinal).Where(o=>!guards.Contains(o)).ToArray();
+            var walkers=rounds.Select(r=>r.Ordinal).Where(o=>!guards.Contains(o)&&thieves.All(t=>t.Ordinal!=o)).ToArray();
             // Those in the streets and on the ground floors, nearest to a place first.
             int[] Near(SpatialPoint at)=>walkers.Where(o=>levels[o]==1)
                 .OrderBy(o=>people[o].Distance(new SpatialPoint(at.X,at.Z,people[o].Height))).ThenBy(o=>o).ToArray();
@@ -399,6 +421,10 @@ namespace Maskyr.Rules
                 }
             }
             scenes.Add(new("laundry",4,10,new[]{new VerticalScenePlace(fountain,lines.ToArray(),servants.ToArray())},bound:true));
+            // The cry goes up at the counter and the neighbours come to hear what was taken.
+            foreach(var thief in thieves)
+                scenes.Add(new("theft",3,6,new[]{Place(thief.Mark,Enumerable.Range(0,6)
+                    .Select(i=>Around(thief.Mark,2.6f+i%2,115+i*26)),_=>thief.Mark)}));
             return scenes.ToArray();
         }
 
@@ -461,7 +487,13 @@ namespace Maskyr.Rules
                 new[]{(72f,6f),(72f,-18f),(60f,11f)},
                 new[]{(-18f,-56f),(14f,-58f),(-21f,-44f)}
             };
-            foreach(var alley in alleys)sociable.Add(Walker(1,alley.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),240));
+            var neighbours=alleys.Select(alley=>Walker(1,alley.Select(p=>Free(1,p.Item1,p.Item2)).ToList(),240)).ToArray();
+            sociable.AddRange(neighbours);
+            // Two of them have light fingers and a home over the dyers'. One kicks the hoist up to its
+            // roof; the other climbs the inn and comes back over the scaffolding.
+            var homes=plan.Rooms.Where(r=>r.Use==RoomUse.Dwelling).OrderBy(r=>r.Cell).ToArray();
+            Thief(neighbours[3],3,homes[1],hoist:true,roof:'F');
+            Thief(neighbours[2],5,homes[homes.Length-1],hoist:false,roof:'E');
             // Four porters and runners who cross the whole quarter.
             var errands=new[]
             {

@@ -164,6 +164,13 @@ namespace MaskyrCity
             {"Who has been treading on my clean linen?","Chi ha pestato i miei panni puliti?"},
             {"People on the roofs again. What manners.","Ancora gente sui tetti. Che maniere."},
             {"Hurry, it looks like rain.","Svelta, che minaccia pioggia."}}},
+        {"theft",{"Stop, thief! Somebody has robbed a stall","Al ladro! Hanno derubato un banco"},{"Stallholder","Bottegaio"},{
+            {"Thief! Stop him! Stop that man!","Al ladro! Al ladro! Fermatelo!"},
+            {"My takings! The whole morning's, gone!","L'incasso! Tutta la mattinata, sparita!"},
+            {"He went up the wall like a cat!","È salito su per il muro come un gatto!"},
+            {"Call the officers of the Eight!","Chiamate i famigli degli Otto!"},
+            {"I saw him on the roofs, running that way.","L'ho visto sui tetti, correva di là."},
+            {"Lock your strongboxes tonight, all of you.","Stanotte chiudete bene le casseforti, tutti."}}},
         {"dusk",{"Dusk falls on the square","Cala la sera sulla piazza"},{"",""},{}}};
     // Ticks at thirty to the second, and metres.
     constexpr int NoticeTicks=240,LineTicks=210,SaidTicks=180;

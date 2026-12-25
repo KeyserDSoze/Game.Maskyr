@@ -23,6 +23,9 @@ namespace Maskyr.Rules
         private int surface;
         // Held by people twice running, as two meeting in a doorway are.
         public bool Jammed;
+        private bool running;
+        // Called from far off, as the guards are to their patrol, they run most of the way.
+        public bool Hurries;
         public VerticalRoundsRoutine(VerticalDistrict district,VerticalPalace home,bool noble)
             :this(district,noble?district.Roster.Rounds.Single(r=>r.Ordinal==home.NobleOrdinal):
                 new VerticalRounds(home.StewardOrdinal,0,new SpatialPoint(home.Post.X,16,0))){}
@@ -74,6 +77,13 @@ namespace Maskyr.Rules
             }
             if(body.Position.Distance(target)<=.10f)return true;
             if(failed>0&&body.Position.Distance(target)<=settle&&Math.Abs(body.Position.Height-target.Height)<.2f)return true;
+            Walk(body,target,around);return false;
+        }
+        // One step, or one running stride, toward a place on the surface underfoot; true once there.
+        public bool Reach(TraversalBody body,SpatialPoint target,IReadOnlyList<SocialNeighbor>? around,bool run)
+        {
+            running=run;
+            if(body.Position.Distance(target)<=.10f)return true;
             Walk(body,target,around);return false;
         }
         private void Stairs(TraversalBody body,int wanted,IReadOnlyList<SocialNeighbor>? around)
@@ -139,8 +149,10 @@ namespace Maskyr.Rules
             float dx=next.X-body.Position.X,dz=next.Z-body.Position.Z;
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
             if(length<.00001f){surface=0;return;}
-            float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
-            if(body.TryWalk(dx*scale,dz*scale,false))retry=0;
+            bool run=running||Hurries&&body.Position.Distance(target)>12f;
+            float pace=run?TraversalBody.RunSpeed:TraversalBody.WalkSpeed;
+            float scale=Math.Min(1,length/(pace/AuthoritativeArena.TickRate))/length;
+            if(body.TryWalk(dx*scale,dz*scale,run))retry=0;
             else if(++retry>=30){surface=retry=0;wait=30;Jammed=failed>0;GiveUp();}
         }
         // Somebody is standing there: do something else and come back later.

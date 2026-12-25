@@ -26,7 +26,7 @@ namespace Maskyr.Rules
             {"drying_rack",(1.8f,.6f,1.6f)},{"kiln",(1.6f,1.2f,1.8f)},{"dye_vat",(1.4f,1.4f,1f)},{"well",(1.6f,1.6f,1f)},
             {"cart",(2.2f,1.2f,1.1f)},{"apothecary_cabinet",(1.6f,.5f,2f)},{"herb_rack",(1.2f,.4f,1.8f)},
             {"planter",(1f,1f,.6f)},{"candelabrum",(.4f,.4f,1.5f)},{"tree",(.7f,.7f,3f)},{"chair",(.7f,.7f,1.2f)},
-            {"chimney",(.9f,.9f,1.6f)},{"dormer",(2f,1.4f,1.5f)},{"dovecote",(1.2f,1.2f,1.4f)}
+            {"chimney",(.9f,.9f,1.6f)},{"dormer",(2f,1.4f,1.5f)},{"dovecote",(1.2f,1.2f,1.4f)},{"safe",(.9f,.6f,.75f)}
         };
         // Against the walls, then free-standing in the quarters. Listed in the order they claim space.
         private static (string Walls,string Middle) Kit(RoomUse use)=>use switch
@@ -94,6 +94,8 @@ namespace Maskyr.Rules
             RoomUse.Balcony=>("planter,bench,planter,planter",""),
             RoomUse.Corridor=>("cassone,bench,candelabrum,cassone,statue,candelabrum,bench",""),
             RoomUse.Passage=>("bench,barrel,crate,candelabrum,sacks,shelves,planter,chest","planter,statue"),
+            // A poor household lives, cooks and sleeps in one room, and locks away what little it has.
+            RoomUse.Dwelling=>("safe,hearth,cot,cassone,cot,shelves,barrel,sacks,washtub","table,chair"),
             // Stair halls keep their other half for stores.
             _=>("barrel,chest,crate,sacks,barrel,shelves,bench,candelabrum","crate,sacks")
         };
@@ -104,7 +106,7 @@ namespace Maskyr.Rules
             "drying_rack" or "cloth_rack" or "herb_rack" or "apothecary_cabinet" or "serving_shelf" or "shelves" or "bookcase" or
                 "lectern" or "wardrobe" or "weapon_rack" or "stall" or "statue" or "planter" or "mirror"=>VerticalActivity.Browse,
             "kiln" or "tavern_barrel" or "barrel" or "chest" or "cassone" or "hearth" or "sacks" or "hay" or
-                "prie_dieu" or "shrine"=>VerticalActivity.Kneel,
+                "prie_dieu" or "shrine" or "safe"=>VerticalActivity.Kneel,
             "table" or "table_long" or "communal_table" or "banquet_table" or "fountain" or "well"=>VerticalActivity.Drink,
             "bench" or "settle" or "throne"=>VerticalActivity.Sit,
             "bed" or "cot"=>VerticalActivity.Sleep,
