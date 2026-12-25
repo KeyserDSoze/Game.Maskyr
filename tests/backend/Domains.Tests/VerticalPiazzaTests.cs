@@ -287,4 +287,71 @@ public sealed class VerticalPiazzaTests
                 if(!indoor)Assert.True(streets.Near(link.Entry.X,link.Entry.Z),$"foot of climb {link.Entry.X},{link.Entry.Z}");
             }
     }
+
+    // Walls and stalls stand between most places: the computer must walk round them to be any opponent at all.
+    [Fact]
+    public void ComputerPlayersFindAPlayerWaitingAtTheEdgeOfTheQuarter()
+    {
+        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,19,District.Seats(19),
+            District.Roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true);
+        for(int slot=2;slot<=4;slot++)arena.HandToComputer(slot);
+        float nearest=float.MaxValue;
+        for(int tick=0;tick<7200&&nearest>16;tick++)
+        {
+            arena.Step();
+            var waiting=arena.PrivateFor(1).Position;
+            for(int slot=2;slot<=4;slot++)nearest=Math.Min(nearest,waiting.Distance(arena.PrivateFor(slot).Position));
+        }
+        Assert.True(nearest<=16,$"No computer player came closer than {nearest:0} m.");
+    }
+
+    // The flights are narrower than the older ones: two townsfolk meeting on one must still get past.
+    [Fact]
+    public void NobodyStaysFrozenOnAStair()
+    {
+        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,19,District.Seats(19),
+            District.Roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
+        var last=new Dictionary<int,SpatialPoint>();var still=new Dictionary<int,int>();
+        for(int tick=1;tick<14400;tick++)
+        {
+            arena.Step();
+            if(tick%30!=0)continue;
+            foreach(var body in arena.PublicSnapshot())
+            {
+                var at=body.Position;
+                bool frozen=body.Motion==TraversalState.Traversing&&last.TryGetValue(body.EntityId,out var before)&&
+                    before.Distance(at)<.001f&&Math.Abs(before.Height-at.Height)<.001f;
+                still[body.EntityId]=frozen?still[body.EntityId]+1:0;last[body.EntityId]=at;
+                Assert.True(still[body.EntityId]<10,$"Frozen for ten seconds at {at.X:0.0}, {at.Z:0.0}, {at.Height:0.0} by tick {tick}.");
+            }
+        }
+    }
+
+    [Fact]
+    public void TheCityChangesDuringTheMatch()
+    {
+        var events=District.Roster.Events;
+        Assert.Equal(new[]{"crier","merchant","patrol","tavern","musicians","laundry","dusk"},events.Select(e=>e.Kind));
+        for(int i=1;i<events.Length;i++)Assert.True(events[i].Start>=events[i-1].End,events[i].Kind);
+        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,19,District.Seats(19),
+            District.Roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
+        // Where each gathering happens, and how many more stand there than on an ordinary minute.
+        var places=new[]{("crier",events[0].Errands[0].Look),("tavern",events[3].Errands[0].Look),("musicians",events[4].Errands[^1].Look)};
+        int Near(SpatialPoint at)=>arena.PublicSnapshot().Count(b=>b.Position.Height<1&&b.Position.Distance(new SpatialPoint(at.X,at.Z,b.Position.Height))<9);
+        var before=places.ToDictionary(p=>p.Item1,_=>0);
+        Assert.Null(arena.PublicCityEvent());
+        for(int tick=1;tick<13000;tick++)
+        {
+            arena.Step();
+            foreach(var (kind,at) in places)
+            {
+                var happening=events.Single(e=>e.Kind==kind);
+                if(tick==happening.Start-1)before[kind]=Near(at);
+                if(tick!=happening.End-1)continue;
+                Assert.Equal(kind,arena.PublicCityEvent()?.Kind);
+                Assert.True(Near(at)>=before[kind]+6,$"{kind}: {before[kind]} then {Near(at)} people.");
+            }
+        }
+        Assert.Equal("dusk",arena.PublicCityEvent()?.Kind);
+    }
 }

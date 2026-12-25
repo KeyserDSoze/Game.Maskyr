@@ -12,6 +12,10 @@ namespace MaskyrPiazzaBirds
     inline constexpr std::array<Point,10> Anchors{{
         {-5,-5},{-5,5},{5,-5},{5,5},{0,-9},{0,9},{-8,0},{8,0},{-3,-10},{3,10}
     }};
+    // Offsets from the Piazza del Pavone's fountain, clear of its planters, benches and stalls.
+    inline constexpr std::array<Point,10> PeacockOffsets{{
+        {0,-9},{0,9},{-9,2},{9,2},{3,10},{-10,-3},{10,-3},{-9,-6},{9,-6},{-12,0}
+    }};
     inline double Distance(Point A,Point B)
     {return std::hypot(A.X-B.X,A.Y-B.Y);}
     inline Point Mix(Point A,Point B,double T)
@@ -23,9 +27,10 @@ namespace MaskyrPiazzaBirds
         Point Anchor{},Current{},Start{},Goal{};
         double Clock=0,Heading=0,FlightTime=0,Duration=1,Cooldown=0;
         bool Flying=false;
-        void Reset(std::size_t Index)
+        void Reset(std::size_t Index){Reset(Index,Anchors[Index%Anchors.size()]);}
+        void Reset(std::size_t Index,Point At)
         {
-            Anchor=Anchors[Index%Anchors.size()];
+            Anchor=At;
             Current=Start=Goal=Anchor;
             Clock=static_cast<double>(Index)*1.73;
             Heading=static_cast<double>(Index)*2.39996323;

@@ -34,7 +34,7 @@ assert.equal((await allocate("noble",6)).status,409);
 const old=await connect(first,"merchant");
 try{
  const initial=old.frames[0];
- assert.equal(initial.entities.length,57);assert.equal(new Set(initial.entities.map(b=>b.appearance).filter(a=>a<8)).size,8);
+ assert.equal(initial.entities.length,151);assert.equal(new Set(initial.entities.map(b=>b.appearance).filter(a=>a<8)).size,8);
  assert.equal(initial.entities.find(b=>b.entityId===initial.self.entityId).appearance,4);
  old.socket.send(JSON.stringify({version:2,sequence:1,x:0,z:-1,run:false,action:"none",target:0,link:0}));
  for(let i=0;i<100&&!old.frames.some(f=>f.self.ack===1);i++)await delay(30);
@@ -54,7 +54,7 @@ try{
    assert.equal((await leave(second)).status,404);
    const fresh=await connect(thirdSession,"artisan");
    try{assert.equal((await leave(thirdSession)).status,204);}finally{fresh.socket.close();}
-   assert.equal((await allocate("noble",8,{},undefined,"manhunt")).status,409);
+   assert.equal((await allocate("noble",8,{},undefined,"unknown")).status,409);
    const contract=await allocate("scholar",8,{},undefined,"contract");assert.equal(contract.status,200);
    const contractSession=await contract.json();assert.equal(contractSession.mode,"contract");
    const hunt=await connect(contractSession,"scholar");

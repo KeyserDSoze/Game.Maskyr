@@ -10,12 +10,13 @@ internal static class VerticalStudyExport
     internal static byte[] Layout()=>Layout(VerticalDistrict.Create());
     internal static byte[] LayoutV3()=>Layout(VerticalDistrict.CreateV3());
     internal static byte[] LayoutV3Baseline()=>Layout(VerticalDistrict.CreateV3(false));
+    internal static byte[] LayoutPiazza()=>Layout(LiveDistrict.Current);
     private static byte[] Layout(VerticalDistrict d)
     {
         var b=d.Map.Bounds;
         var original=JsonSerializer.SerializeToUtf8Bytes(new
         {
-            version=d.MapId==VerticalDistrict.Id?2:3,map=d.MapId,
+            version=d.MapId==VerticalDistrict.Id?2:d.Piazza!=null?4:3,map=d.MapId,
             bounds=new[]{b.MinX,b.MaxX,b.MinZ,b.MaxZ,b.MinHeight,b.MaxHeight},
             boxes=d.Boxes.Select(box=>new{center=Point(box.Center),size=Point(box.Size)}),
             surfaces=d.Surfaces.Select(s=>new{id=s.Id,minX=s.MinX,maxX=s.MaxX,minZ=s.MinZ,maxZ=s.MaxZ,height=s.Height}),
@@ -45,7 +46,7 @@ internal static class VerticalStudyExport
             props=d.Props.Select(p=>new{id=p.Id,kind=p.Kind,surface=p.SurfaceId,x=p.X,z=p.Z,height=p.Height,size=new[]{p.SizeX,p.SizeZ},face=new[]{p.FaceX,p.FaceZ}}),
             keepers=d.Roster.Keepers.Select(k=>new{ordinal=k.Ordinal,stall=k.StallId,x=d.Roster.Civilians[k.Ordinal].X,z=d.Roster.Civilians[k.Ordinal].Z,facing=new[]{k.FacingX,k.FacingZ}})
         });
-        if(d.Windows.Count==0&&d.Palazzo==null)return original;
+        if(d.Windows.Count==0&&d.Palazzo==null&&d.Piazza==null)return original;
         using var doc=JsonDocument.Parse(original);
         using var stream=new MemoryStream();
         using(var writer=new Utf8JsonWriter(stream))
@@ -73,10 +74,35 @@ internal static class VerticalStudyExport
                     hiddenBoxes=house.HiddenBoxes
                 });
             }
+            if(d.Piazza is { } plan)
+            {
+                writer.WritePropertyName("piazza");
+                JsonSerializer.Serialize(writer,Piazza(plan));
+            }
             writer.WriteEndObject();
         }
         return stream.ToArray();
     }
+    // Atlas metres run from the north-west corner; the game's origin is the middle of the quarter.
+    private static float[] Place(float x,float y)=>new[]{x-PiazzaAtlas.Width/2,PiazzaAtlas.Depth/2-y};
+    private static object Piazza(PiazzaPlan plan)=>new
+    {
+        buildings=PiazzaAtlas.Buildings.Select(b=>new{id=b.Id.ToString(),name=b.Name,min=Place(b.X,b.Y+b.Depth),max=Place(b.X+b.Width,b.Y),
+            heights=Enumerable.Range(0,b.Heights.Length).Select(level=>PiazzaBuilder.Height(b,level)),stairs=b.Stairs,roof=b.Roof.Select(r=>r.ToString()),
+            cells=Enumerable.Range(0,9).Select(cell=>PiazzaBuilder.Cell(b,cell)).Select(c=>new[]{c.X0,c.X1,c.Z0,c.Z1})}),
+        rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),
+            min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,ceiling=r.Ceiling}),
+        openings=plan.Openings.Select(o=>new{building=o.Building,floor=o.Floor,kind=o.Kind,x=o.X,z=o.Z,height=o.Height,
+            width=o.Width,bottom=o.Bottom,top=o.Top,alongX=o.AlongX}),
+        furniture=plan.Furniture.Select(f=>new{kind=f.Kind,surface=f.Surface,x=f.X,z=f.Z,height=f.Height,
+            size=new[]{f.SizeX,f.SizeZ,f.SizeY},face=new[]{f.FaceX,f.FaceZ},room=f.Room,box=f.Box}),
+        flights=plan.Flights.Select(f=>new{building=f.Building,cell=f.Cell,floor=f.Floor,link=f.Link,bottom=Point(f.Bottom),
+            rim=Point(f.Rim),landing=Point(f.Landing),halfWidth=f.HalfWidth,outward=new[]{f.OutwardX,f.OutwardZ}}),
+        fountain=Place(PiazzaAtlas.FountainX,PiazzaAtlas.FountainY),loggetta=Place(PiazzaAtlas.LoggiaX,PiazzaAtlas.LoggiaY),
+        well=Place(PiazzaAtlas.WellX,PiazzaAtlas.WellY),shrine=Place(PiazzaAtlas.ShrineX,PiazzaAtlas.ShrineY),
+        stalls=PiazzaAtlas.Stalls.Select(s=>Place(s.X,s.Y)),carts=PiazzaAtlas.Carts.Select(c=>Place(c.X,c.Y)),
+        roles=plan.Roles
+    };
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)
     {
         var own=arena.PrivateFor(slot);
@@ -109,6 +135,7 @@ internal static class VerticalStudyExport
                 x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
         var openWindows=arena.OpenWindows();
         if(openWindows.Length>0)frame["openWindows"]=openWindows;
+        if(arena.PublicCityEvent() is { } city)frame["city"]=new{kind=city.Kind,since=city.Start};
         return JsonSerializer.SerializeToUtf8Bytes(frame);
     }
     internal static byte[] Fixtures()
@@ -154,6 +181,7 @@ internal static class VerticalStudyExport
     internal static void WriteLayout(string path)=>File.WriteAllBytes(Path.GetFullPath(path),Layout());
     internal static void WriteLayoutV3(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3());
     internal static void WriteLayoutV3Baseline(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutV3Baseline());
+    internal static void WriteLayoutPiazza(string path)=>File.WriteAllBytes(Path.GetFullPath(path),LayoutPiazza());
     internal static void Probe()
     {
         var d=VerticalDistrict.Create();var evidence=VerticalStudyScenario.Run(d,new SpatialBlockoutWorld(d),()=>{});

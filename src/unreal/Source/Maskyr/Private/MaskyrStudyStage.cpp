@@ -186,13 +186,16 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(!C)
     {
         // Explicit vertical alpha roster only. Fail rather than silently switch styles.
-        if(SkinnedBodies.Num()>=64)return false;
+        if(SkinnedBodies.Num()>=308)return false;
         C=NewObject<USkeletalMeshComponent>(this);
         if(!C)return false;
         AddInstanceComponent(C);C->SetupAttachment(GetRootComponent());
         C->SetMobility(EComponentMobility::Movable);C->SetSkeletalMeshAsset(Wardrobe[Member]);
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);C->SetGenerateOverlapEvents(false);
         C->SetCanEverAffectNavigation(false);
+        // The piazza holds 151 people: bodies out of sight keep no pose, distant ones update less often.
+        C->VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+        C->bEnableUpdateRateOptimizations=true;
         // The custom instance cross-fades clips; a single-node instance would pop on every state change.
         C->SetAnimationMode(EAnimationMode::AnimationBlueprint);C->SetAnimInstanceClass(UMaskyrBlendAnimInstance::StaticClass());
         C->RegisterComponent();

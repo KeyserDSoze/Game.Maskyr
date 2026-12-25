@@ -58,8 +58,8 @@ internal sealed class SoloTrainingSession
         MatchId=matchId;Mode=mode;AppearanceLimit=appearanceLimit;Difficulty=difficulty;
         var random=new Random(unchecked(seed^0x39B7));
         choices=Enumerable.Range(0,4).Select(i=>i<looks.Length?looks[i]:random.Next(8)).ToArray();
-        var d=VerticalDistrict.CreateV3();
-        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Roster.Spawns,
+        var d=LiveDistrict.Current;
+        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),Mode,seed,d.Seats(seed),
             d.Roster.Civilians,movingCrowd:true,selectedAppearances:choices,
             appearanceLimit:appearanceLimit,catalogSize:8,soloTraining:true,trainingDifficulty:difficulty,trainingHumans:seats.Length);
     }
@@ -151,8 +151,8 @@ internal sealed class SoloTrainingSession
     internal static SoloProbe Measure(int seed,TrainingDifficulty difficulty,int seconds=480)
     {
         if(seconds is <30 or >480)throw new ArgumentOutOfRangeException(nameof(seconds));
-        var d=VerticalDistrict.CreateV3();
-        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),DefaultMode,seed,d.Roster.Spawns,
+        var d=LiveDistrict.Current;
+        var a=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),DefaultMode,seed,d.Seats(seed),
             d.Roster.Civilians,seconds:seconds,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,
             trainingDifficulty:difficulty);
         var distance=new double[3];var attacks=new int[3];var social=new int[3];var positive=new int[3];var penalties=new int[3];

@@ -75,8 +75,15 @@ namespace Maskyr.Rules
             new SpatialPoint(12,12,0),new SpatialPoint(0,12,0),new SpatialPoint(-12,12,0),new SpatialPoint(-22,12,0)
         };
         private readonly SpatialPoint[] Street;
-        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard,IReadOnlyList<TraversalLink>? publicLinks=null,IReadOnlyList<SpatialPoint>? patrolRoute=null)
+        // The way round walls and stalls, from the public street map; without it a bot walks straight.
+        private readonly Func<SpatialPoint,SpatialPoint,SpatialPoint[]>? route;
+        private SpatialPoint[] path=Array.Empty<SpatialPoint>();
+        private SpatialPoint pathGoal;
+        private int pathWaypoint,pathTick;
+        public TrainingBot(int seed,int slot,TrainingDifficulty difficulty=TrainingDifficulty.Standard,IReadOnlyList<TraversalLink>? publicLinks=null,IReadOnlyList<SpatialPoint>? patrolRoute=null,
+            Func<SpatialPoint,SpatialPoint,SpatialPoint[]>? streetRoute=null)
         {
+            route=streetRoute;
             if(slot<2||slot>4)throw new ArgumentOutOfRangeException(nameof(slot));
             Street=patrolRoute!=null&&patrolRoute.Count>=2?patrolRoute.ToArray():StudyStreet;
             policy=TrainingBotPolicy.For(difficulty);
@@ -199,8 +206,10 @@ namespace Maskyr.Rules
                 (!suspicion.TryGetValue(target.body.EntityId,out var pursuitEvidence)||pursuitEvidence.Until<=tick),out var traversal))
             {lastProgress=-1;patrol=-1;return traversal;}
             bool chasing=target.body.EntityId>0&&(target.distance<=7||Suspect(target.body.EntityId));
+            // On a wide map, follow the same radar reading a player is shown until the quarry is near.
+            bool guided=!chasing&&route!=null&&own.Radar is VerticalRadar reading&&reading.Sector>=0&&reading.Band<2;
             // Stop at each post for a while, as the townsfolk do.
-            if(!chasing&&tick<pauseUntil){lastProgress=-1;return Command();}
+            if(!chasing&&!guided&&tick<pauseUntil){lastProgress=-1;return Command();}
             if(lastProgress<0){lastProgress=tick;lastPosition=me.Position;}
             else if(tick-lastProgress>=24)
             {
@@ -216,6 +225,13 @@ namespace Maskyr.Rules
             SpatialPoint goal;
             if(chasing)
             {goal=target.body.Position;patrol=-1;}
+            else if(guided)
+            {
+                double angle=own.Radar!.Value.Sector*Math.PI/6;
+                float reach=own.Radar!.Value.Band==0?34:18;
+                goal=new SpatialPoint(me.Position.X+reach*(float)Math.Cos(angle),me.Position.Z+reach*(float)Math.Sin(angle),0);
+                patrol=-1;
+            }
             else
             {
                 if(patrol<0)patrol=Enumerable.Range(0,Street.Length).OrderBy(i=>me.Position.Distance(Street[i])).First();
@@ -227,6 +243,7 @@ namespace Maskyr.Rules
                 }
                 goal=Street[patrol];
             }
+            goal=Steer(tick,me.Position,goal);
             float x=goal.X-me.Position.X,z=goal.Z-me.Position.Z;
             float length=(float)Math.Sqrt(x*x+z*z);
             if(length<.001f)return Command();
@@ -239,6 +256,20 @@ namespace Maskyr.Rules
             // Default walking pace matches the crowd; occasional long pursuit runs vary by slot.
             bool run=policy.RunPeriod>0&&target.body.EntityId>0&&target.distance>9&&((tick/90+slot)%policy.RunPeriod==0);
             return Command(Math.Max(-1,Math.Min(1,x)),Math.Max(-1,Math.Min(1,z)),run);
+        }
+
+        private SpatialPoint Steer(int tick,SpatialPoint from,SpatialPoint goal)
+        {
+            if(route==null||from.Height>.25f)return goal;
+            if(path.Length==0||pathGoal.Distance(goal)>1.5f||tick-pathTick>=90)
+            {
+                path=route(from,goal);
+                // A heading can point into a house; stop short of it.
+                if(path.Length==0)path=route(from,from.Toward(goal,.5f));
+                pathGoal=goal;pathTick=tick;pathWaypoint=0;
+            }
+            while(pathWaypoint<path.Length-1&&from.Distance(path[pathWaypoint])<=.35f)pathWaypoint++;
+            return path.Length>0?path[pathWaypoint]:goal;
         }
 
         // The authored layout is public to every client. Only the expert policy elects

@@ -607,6 +607,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 Directional->SetLightSourceAngle(2.5f);
             }
             Lights.Add(Sun);
+            if(bScene){SunLight=Sun;DuskShown=0.f;}
         }
         auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
         if(Sky)
@@ -616,6 +617,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
             // Keep the sky capture from washing shadows and interiors in blue.
             if(bScene)Light->SetLightColor(FLinearColor(MaskyrDaylight::SkyRed,MaskyrDaylight::SkyGreen,MaskyrDaylight::SkyBlue));
             Lights.Add(Sky);
+            if(bScene)SkyFill=Sky;
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
         if(bScene)
@@ -829,10 +831,29 @@ void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
     S.ColorGain=FVector4(1.0,FMath::Lerp(1.0,static_cast<double>(CVarIndoorGreen.GetValueOnGameThread()),IndoorCover),
         FMath::Lerp(1.0,static_cast<double>(CVarIndoorBlue.GetValueOnGameThread()),IndoorCover),1.0);
 }
+// The server says when evening falls; a new match starts again in the afternoon.
+void AMaskyrPracticeView::UpdateDusk()
+{
+    if(!SunLight.IsValid()||!SkyFill.IsValid())return;
+    const float Target=bVertical&&!bInMenu&&VerticalLatest.IsSet()&&VerticalLatest->City==TEXT("dusk")?
+        MaskyrDaylight::Dusk(VerticalLatest->Tick,VerticalLatest->CitySince):0.f;
+    // Moving the sun redraws every shadow, so it moves in small steps rather than every frame.
+    const bool bArrived=(Target==0.f||Target==1.f)&&Target!=DuskShown;
+    if(!bArrived&&FMath::Abs(Target-DuskShown)<.01f)return;
+    DuskShown=Target;
+    using namespace MaskyrDaylight;
+    auto* Sun=SunLight->GetLightComponent();
+    Sun->SetIntensity(Between(SunIntensity,DuskSunIntensity,Target));
+    Sun->SetLightColor(FLinearColor(Between(SunRed,DuskSunRed,Target),Between(SunGreen,DuskSunGreen,Target),
+        Between(SunBlue,DuskSunBlue,Target)));
+    SunLight->SetActorRotation(FRotator(Between(SunPitch,DuskSunPitch,Target),-48,0));
+    SkyFill->GetLightComponent()->SetIntensity(Between(SkyIntensity,DuskSkyIntensity,Target));
+}
 void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     UpdateIndoorGrade(DeltaSeconds);
+    UpdateDusk();
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
     if(bMenuMode){UpdateStartScreen();if(UpdateFriends(Now))return;}

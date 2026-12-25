@@ -90,8 +90,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
                (body.GetProperty("Windup").GetBoolean()&&body.GetProperty("Staggered").GetBoolean())||
                (!body.GetProperty("Visible").GetBoolean()&&(body.GetProperty("Speed").GetSingle()!=0||body.GetProperty("Windup").GetBoolean()||body.GetProperty("Staggered").GetBoolean())))
                 throw new InvalidDataException("Invalid body motion.");
-            if(!(pos.GetProperty("X").GetSingle() is >=-60 and <=60)||!(pos.GetProperty("Z").GetSingle() is >=-50 and <=50)||
-               !(pos.GetProperty("Height").GetSingle() is >=-2 and <=20)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
+            var bounds=LiveDistrict.Current.Map.Bounds;
+            float x=pos.GetProperty("X").GetSingle(),z=pos.GetProperty("Z").GetSingle(),height=pos.GetProperty("Height").GetSingle();
+            if(!(x>=bounds.MinX&&x<=bounds.MaxX)||!(z>=bounds.MinZ&&z<=bounds.MaxZ)||!(height>=-2&&height<=bounds.MaxHeight)||!(body.GetProperty("Speed").GetSingle() is >=0 and <=32)||
                !VerticalAvatarCatalog.ValidIndex(body.GetProperty("Appearance").GetInt32(),catalogSize)&&
                !VerticalAvatarCatalog.IsRoleLook(body.GetProperty("Appearance").GetInt32()))throw new InvalidDataException("Invalid spatial body.");
         }
@@ -123,6 +124,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(expected==0&&(!alive||p.GetProperty("Ack").GetInt32()!=0||p.GetProperty("Score").GetInt32()!=0||incoming!=0||stun!=0))
                 throw new InvalidDataException("Invalid initial private state.");
         }
+        var city=root.GetProperty("city");
+        if(city.ValueKind!=JsonValueKind.Null&&(!VerticalCityEvent.Known(city.GetString())||root.GetProperty("citySince").GetInt32() is var since&&(since<0||since>expected)))
+            throw new InvalidDataException("Invalid city event.");
         mailbox.Observe(own.Select(p=>p.GetProperty("Ack").GetInt32()).ToArray());
         ownIds=slots;entityIds=ids;appearances=currentAppearances;tick=expected;frame=root.Clone();
     }
@@ -196,12 +200,14 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 self["radar"]=new{sector=radar.GetProperty("Sector").GetInt32(),band=radar.GetProperty("Band").GetInt32()};
             var result=new Dictionary<string,object>
             {
-                ["version"]=2,["map"]=VerticalDistrict.IdV3,["mode"]=mode,["tick"]=tick,
+                ["version"]=2,["map"]=VerticalDistrict.IdPiazza,["mode"]=mode,["tick"]=tick,
                 ["remainingMs"]=frame.GetProperty("remainingMs").GetInt64(),["state"]=tick==14400?"finished":"running",
                 ["entities"]=entities,["self"]=self
             };
             if(cues.Length>0)result["stairCues"]=cues;
             if(movables.Length>0)result["movables"]=movables;
+            if(frame.GetProperty("city") is {ValueKind:JsonValueKind.String} city)
+                result["city"]=new{kind=city.GetString(),since=frame.GetProperty("citySince").GetInt32()};
             return JsonSerializer.SerializeToUtf8Bytes(result);
         }).ToArray();
         return new VerticalRoomFrame(tick,frames);

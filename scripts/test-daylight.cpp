@@ -20,6 +20,12 @@ int main()
     static_assert(Bloom >= 0.f && Bloom <= .15f && BloomThreshold >= 1.4f, "Restrained bloom");
     assert(ExposureMin >= 1.f && ExposureMax >= ExposureMin);
     assert(SunIntensity >= 15.f && SkyIntensity >= .6f);
+    static_assert(Dusk(100,400)==0.f && Dusk(400,400)==0.f, "Daylight until dusk is announced");
+    static_assert(Dusk(700,400)==.5f && Dusk(9000,400)==1.f, "Evening falls over twenty seconds and stays");
+    static_assert(DuskSunIntensity<SunIntensity && DuskSunIntensity>DuskSkyIntensity, "A weaker sun still leads");
+    static_assert(DuskSunPitch>SunPitch && DuskSunPitch<=-8.f, "A lower sun that still reaches the square");
+    static_assert(DuskSunGreen<SunGreen && DuskSunBlue<SunBlue && DuskSunRed>=DuskSunGreen, "Redder at evening");
+    static_assert(Between(20.f,8.f,.5f)==14.f, "Light changes gradually");
     using namespace MaskyrDoorMotion;
     assert(WantsOpen(3.f,0.f) && !WantsOpen(4.f,0.f));
     assert(WantsOpen(4.f,.5f) && !WantsOpen(4.2f,.5f));

@@ -33,6 +33,9 @@ struct FMaskyrVerticalObservation
     TArray<FMaskyrVerticalMovable> Movables;
     TArray<FMaskyrStairCue> StairCues;
     TArray<int32> OpenWindows;
+    // What the city is doing and since which tick; empty on an ordinary minute.
+    FString City;
+    int32 CitySince=0;
 };
 struct FMaskyrTrainingScore
 {

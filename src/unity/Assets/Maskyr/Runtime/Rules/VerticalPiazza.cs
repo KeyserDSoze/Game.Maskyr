@@ -91,10 +91,11 @@ namespace Maskyr.Rules
             var bounds=new SpatialBounds(-PiazzaAtlas.Width/2,PiazzaAtlas.Width/2,-PiazzaAtlas.Depth/2,PiazzaAtlas.Depth/2,-2,22);
             Box("ground",bounds.MinX,bounds.MaxX,bounds.MinZ,bounds.MaxZ,-.4f,0);
             surfaces.Add(new WalkSurface(1,bounds.MinX+.5f,bounds.MaxX-.5f,bounds.MinZ+.5f,bounds.MaxZ-.5f,0));
-            Box("boundary",bounds.MinX-.4f,bounds.MinX,bounds.MinZ-.4f,bounds.MaxZ+.4f,0,22);
-            Box("boundary",bounds.MaxX,bounds.MaxX+.4f,bounds.MinZ-.4f,bounds.MaxZ+.4f,0,22);
-            Box("boundary",bounds.MinX,bounds.MaxX,bounds.MinZ-.4f,bounds.MinZ,0,22);
-            Box("boundary",bounds.MinX,bounds.MaxX,bounds.MaxZ,bounds.MaxZ+.4f,0,22);
+            // Centred on the bounds: the native world refuses a box whose centre lies outside them.
+            Box("boundary",bounds.MinX-.2f,bounds.MinX+.2f,bounds.MinZ-.2f,bounds.MaxZ+.2f,0,22);
+            Box("boundary",bounds.MaxX-.2f,bounds.MaxX+.2f,bounds.MinZ-.2f,bounds.MaxZ+.2f,0,22);
+            Box("boundary",bounds.MinX-.2f,bounds.MaxX+.2f,bounds.MinZ-.2f,bounds.MinZ+.2f,0,22);
+            Box("boundary",bounds.MinX-.2f,bounds.MaxX+.2f,bounds.MaxZ-.2f,bounds.MaxZ+.2f,0,22);
             var buildings=new List<VerticalBuilding>();
             var backdrop=PiazzaAtlas.Backdrop;
             for(int i=0;i<backdrop.Length;i++)
@@ -314,6 +315,7 @@ namespace Maskyr.Rules
             // In a long hall the stair keeps to its corner.
             return alongZ?new StairFrame(cx,cz,0,vz,ux,0,Math.Min(Longest,z1-z0)):new StairFrame(cx,cz,ux,0,0,vz,Math.Min(Longest,x1-x0));
         }
+        private const float Headroom=.95f;
         private const float Longest=9.5f,BottomInset=.7f,RimNearCorner=1.9f,LandingPast=1.1f,CornerStart=1.2f,RimBeforeEnd=1.9f;
         // Even floors climb toward the corner against the wall, odd ones away from it beside them.
         private static (float Bottom,float Rim,float Landing,float Across) Flight(StairFrame frame,int floor)=>
@@ -323,10 +325,11 @@ namespace Maskyr.Rules
         {
             var (bottom,rim,_,_)=Flight(frame,floor);
             float rise=Height(b,floor+1)-Height(b,floor);
-            // Open wherever a climbing head would meet the slab above.
+            // Open wherever a climbing head would meet the slab above, with room for
+            // whoever set off from a step behind the foot and so climbs a little early.
             float low=Math.Max(0,1-(SpatialBlockoutWorld.Height+Slab)/rise);
             float from=bottom+(rim-bottom)*low;
-            return floor%2==0?(rim-.65f,Math.Min(frame.Length,from+.45f)):(Math.Max(0,from-.45f),rim+.65f);
+            return floor%2==0?(rim-.65f,Math.Min(frame.Length,from+Headroom)):(Math.Max(0,from-Headroom),rim+.65f);
         }
         private static (float X0,float X1,float Z0,float Z1) Hole(AtlasBuilding b,int cell,int floor)
         {

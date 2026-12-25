@@ -3,8 +3,8 @@
 
 namespace MaskyrSpatialBounds
 {
-    // District v3 bounds include the outer wall centres.
-    constexpr float MaxX=60.f,MaxZ=50.f,MaxHeight=20.f;
+    // The widest map's bounds, Piazza del Pavone; they include the outer wall centres.
+    constexpr float MaxX=80.f,MaxZ=64.f,MaxHeight=22.f;
     constexpr int MaxBoxes=8192;
     inline bool Point(float X,float Z,float H)
     {
@@ -18,6 +18,6 @@ namespace MaskyrSpatialBounds
     inline bool BoxSize(float W,float D,float H)
     {
         return std::isfinite(W)&&std::isfinite(D)&&std::isfinite(H)&&
-            W>0.f&&W<=121.f&&D>0.f&&D<=101.f&&H>0.f&&H<=20.f;
+            W>0.f&&W<=161.f&&D>0.f&&D<=129.f&&H>0.f&&H<=22.f;
     }
 }

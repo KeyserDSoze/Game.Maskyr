@@ -123,8 +123,8 @@ struct FMaskyrIncomingCue
 class FMaskyrPresentation
 {
 public:
-    // Four players and the district's civilians, shopkeepers and household included.
-    static constexpr int32 DistrictBodies=57;
+    // Four players and the piazza's 147 townsfolk.
+    static constexpr int32 DistrictBodies=151;
     static EMaskyrContextHint Hint(const FMaskyrVerticalObservation& F,bool Social,bool Traverse,bool Strike)
     {
         using H=EMaskyrContextHint;

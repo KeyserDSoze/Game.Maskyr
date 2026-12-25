@@ -388,6 +388,20 @@ void AMaskyrPracticeHUD::DrawHUD()
             Center(Local(EnBand[F->RadarBand],ItBand[F->RadarBand]),CY+Radius+8*U,.8f,
                 F->RadarBand==0?Muted:Glow);
         }
+        // Something new in the city is told for eight seconds, under the radar.
+        if(const int32 Age=F->Tick-F->CitySince;!F->City.IsEmpty()&&F->State==TEXT("running")&&Age<240)
+        {
+            const TCHAR* Kinds[]={TEXT("crier"),TEXT("merchant"),TEXT("patrol"),TEXT("tavern"),TEXT("musicians"),TEXT("laundry"),TEXT("dusk")};
+            const TCHAR* En[]={TEXT("The town crier calls the people to the square"),TEXT("A merchant arrives with his porters"),
+                TEXT("The guard changes its round"),TEXT("The tavern spills into the street"),TEXT("Music at the fountain"),
+                TEXT("The washing goes out on the terraces"),TEXT("Dusk falls on the square")};
+            const TCHAR* It[]={TEXT("Il banditore raduna la gente in piazza"),TEXT("Arriva un mercante con i facchini"),
+                TEXT("La guardia cambia il giro di ronda"),TEXT("L'osteria si riversa in strada"),TEXT("Musica alla fontana"),
+                TEXT("Si stendono i panni sulle terrazze"),TEXT("Cala la sera sulla piazza")};
+            for(int32 I=0;I<UE_ARRAY_COUNT(Kinds);++I)
+                if(F->City==Kinds[I])
+                    Center(Local(En[I],It[I]),H*.2f,1.f,FLinearColor(.93f,.89f,.81f,FMath::Min(1.f,(240-Age)/60.f)));
+        }
         if(const float Fresh=View->TargetNoticeCue().Opacity(FPlatformTime::Seconds());
            Fresh>0&&F->TargetAppearance>=0&&F->State==TEXT("running"))
             Center(FString::Printf(TEXT("%s: %s"),*Local(TEXT("New target"),TEXT("Nuovo bersaglio")),*LookName(F->TargetAppearance)),

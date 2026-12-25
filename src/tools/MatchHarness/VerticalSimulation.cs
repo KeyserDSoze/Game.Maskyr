@@ -19,8 +19,8 @@ internal sealed class ReferenceVerticalSimulation:IVerticalSimulation
     public ReferenceVerticalSimulation(string mode,int seed,int[]? selected=null,int appearanceLimit=6,int catalogSize=4)
     {
         this.mode=mode;
-        var d=VerticalDistrict.CreateV3();
-        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,seed,d.Roster.Spawns,d.Roster.Civilians,movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
+        var d=LiveDistrict.Current;
+        arena=new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),mode,seed,d.Seats(seed),d.Roster.Civilians,movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
     }
     private VerticalRoomFrame Capture()=>new(arena.Tick,Enumerable.Range(1,4).Select(s=>VerticalStudyExport.Snapshot(arena,s,mode)).ToArray());
     public VerticalRoomFrame Initial=>Capture();

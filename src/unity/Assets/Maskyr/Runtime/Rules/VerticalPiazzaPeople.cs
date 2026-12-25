@@ -40,7 +40,8 @@ namespace Maskyr.Rules
             var patrol=new[]{(-22f,8f),(-4f,3f),(14f,7f),(30f,3f),(30f,-10f),(20f,-26f),(-2f,-22f),(-22f,-14f)}
                 .Select(p=>town.Free(1,p.Item1,p.Item2)).ToArray();
             return new VerticalRoster(spawns,town.people.ToArray(),town.groups.ToArray(),patrol,town.keepers.ToArray(),
-                town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray());
+                town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray(),
+                events:town.Events());
         }
 
         private float Height(int surface)=>surfaces.First(s=>s.Id==surface).Height;
@@ -178,6 +179,79 @@ namespace Maskyr.Rules
                 for(int k=0;stops.Count<2&&k<ground.Count;k++)stops.Add(ground[(i*3+k)%ground.Count]);
                 Walker(surface,stops,200+resident*31%200);
             }
+        }
+
+        // The eight minutes of the quarter. Times are ticks at thirty to the second.
+        private VerticalCityEvent[] Events()
+        {
+            var guards=looks.Where(l=>l.Look==VerticalAvatarCatalog.GuardLook).Select(l=>l.Ordinal).ToArray();
+            var walkers=rounds.Select(r=>r.Ordinal).Where(o=>!guards.Contains(o)).ToArray();
+            // Those on a floor with a day of their own who are nearest to a place.
+            int[] Near(float x,float z,int count,Func<int,bool>? who=null)=>walkers
+                .Where(o=>who?.Invoke(o)??levels[o]==1)
+                .OrderBy(o=>people[o].Distance(new SpatialPoint(x,z,people[o].Height))).ThenBy(o=>o).Take(count).ToArray();
+            // Places for a company, kept apart from each other and from those who never move.
+            VerticalErrand[] Send(int[] who,int rest,SpatialPoint look,Func<int,(float X,float Z)[]> stops)
+            {
+                int mark=taken.Count;
+                var errands=who.Select((o,i)=>new VerticalErrand(o,rest,look,stops(i).Select(p=>Free(1,p.X,p.Z,true)).ToArray())).ToArray();
+                taken.RemoveRange(mark,taken.Count-mark);
+                return errands;
+            }
+            float fx=PiazzaAtlas.FountainX-PiazzaAtlas.Width/2,fz=PiazzaAtlas.Depth/2-PiazzaAtlas.FountainY;
+            float lx=PiazzaAtlas.LoggiaX-PiazzaAtlas.Width/2,lz=PiazzaAtlas.Depth/2-PiazzaAtlas.LoggiaY;
+            (float X,float Z) Around(float x,float z,float radius,float degrees)=>
+                (x+radius*(float)Math.Sin(degrees*Math.PI/180),z+radius*(float)Math.Cos(degrees*Math.PI/180));
+
+            // The crier calls and the square gathers before the loggetta.
+            var crier=new SpatialPoint(lx,lz-3.6f,0);
+            var listeners=Send(Near(crier.X,crier.Z-4,16),3000,crier,
+                i=>new[]{Around(crier.X,crier.Z,3.4f+i%3*1.25f,180-62+i*124f/15)});
+            // A merchant and his porters carry goods between the carts, the market and the well.
+            var (cx,cy)=PiazzaAtlas.Carts[0];
+            float gx=cx-PiazzaAtlas.Width/2+2,gz=PiazzaAtlas.Depth/2-cy;
+            var porters=Send(Near(gx,gz,7),45,new SpatialPoint(fx,fz,0),
+                i=>new[]{(gx+i%3*1.1f,gz-i/3*1.2f),(1f+i*1.6f,-13.4f),(24f+i%3*1.1f,-19f-i/3*1.2f),(1f+i*1.6f,-13.4f)});
+            // The watch leaves its beats and marches round the square together.
+            var march=Send(guards,20,new SpatialPoint(fx,fz,0),
+                i=>new[]{(-17f+i*1.2f,9f),(27f,9f-i*1.2f),(27f-i*1.2f,-12f),(-17f,-12f+i*1.2f)});
+            // The Locanda del Gallo empties into the street.
+            var inn=PiazzaAtlas.Buildings.First(b=>b.Id=='E');
+            float ix=inn.X-PiazzaAtlas.Width/2-3.5f,iz=PiazzaAtlas.Depth/2-inn.Y-inn.Depth/2;
+            var drinkers=Send(Near(ix+6,iz,12),3000,new SpatialPoint(ix,iz,0),
+                i=>new[]{Around(ix,iz,i<5?1.7f:3.1f,i<5?i*72f:(i-5)*51f)});
+            // Three players by the fountain and those who stop to listen.
+            var stage=new SpatialPoint(fx,fz-4.2f,0);
+            var company=Near(fx,fz,14);
+            var band=Send(company.Take(3).ToArray(),3000,new SpatialPoint(fx,fz-9,0),
+                i=>new[]{(fx-1.4f+i*1.4f,fz-4.2f)});
+            var audience=Send(company.Skip(3).ToArray(),3000,stage,
+                i=>new[]{Around(stage.X,stage.Z,3.6f+i%2*1.3f,180-70+i*14f)});
+            // Washing goes up onto the terraces.
+            var washing=new List<VerticalErrand>();
+            foreach(var id in new[]{'A','C','F','G','H'})
+            {
+                int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id),floors=PiazzaAtlas.Buildings[building].Floors.Length;
+                int top=PiazzaBuilder.Surface(building,floors-1),roof=PiazzaBuilder.Surface(building,floors);
+                var lines=plan.Spots.Where(s=>s.Surface==roof).Select(s=>s.Stand).ToArray();
+                if(lines.Length<2)continue;
+                foreach(int servant in walkers.Where(o=>levels[o]==top).Take(2))
+                {
+                    var near=lines.OrderBy(l=>l.Distance(new SpatialPoint(people[servant].X,people[servant].Z,l.Height))).Take(2).ToArray();
+                    washing.Add(new VerticalErrand(servant,60,new SpatialPoint(near[0].X,near[0].Z+1,near[0].Height),near));
+                }
+            }
+            return new[]
+            {
+                new VerticalCityEvent("crier",600,2400,listeners),
+                new VerticalCityEvent("merchant",2850,4650,porters),
+                new VerticalCityEvent("patrol",5100,6600,march),
+                new VerticalCityEvent("tavern",7350,9000,drinkers),
+                new VerticalCityEvent("musicians",9300,10800,band.Concat(audience).ToArray()),
+                new VerticalCityEvent("laundry",10950,12600,washing.ToArray()),
+                // The lanterns take over from the sun until the match ends.
+                new VerticalCityEvent("dusk",12600,14401,Array.Empty<VerticalErrand>())
+            };
         }
 
         private void Streets()

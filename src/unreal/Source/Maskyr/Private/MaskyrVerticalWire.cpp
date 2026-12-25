@@ -1,6 +1,7 @@
 #include "MaskyrVerticalWire.h"
 #include "MaskyrPracticeWire.h"
 #include "MaskyrLooks.h"
+#include "MaskyrSpatialBounds.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonWriter.h"
@@ -20,7 +21,8 @@ namespace
     bool Pos(const FObject& O,FVector& V)
     {
         double X=0,Y=0,Z=0;
-        if(!Num(O,TEXT("x"),-60,60,X)||!Num(O,TEXT("z"),-50,50,Y)||!Num(O,TEXT("height"),-2,20,Z))return false;
+        using namespace MaskyrSpatialBounds;
+        if(!Num(O,TEXT("x"),-MaxX,MaxX,X)||!Num(O,TEXT("z"),-MaxZ,MaxZ,Y)||!Num(O,TEXT("height"),-2,MaxHeight,Z))return false;
         V=FVector(X,Y,Z);return true;
     }
     bool Body(const FObject& O,FMaskyrVerticalBody& B,int32 CatalogSize)
@@ -44,10 +46,10 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))+int32(O->HasField(TEXT("city")))||
        (O->HasField(TEXT("movables"))&&!Type(O,TEXT("movables"),EJson::Array))||
        (O->HasField(TEXT("stairCues"))&&!Type(O,TEXT("stairCues"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
-       (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3"))||
+       (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3")&&Map!=TEXT("piazza-del-pavone-v1"))||
        !Str(O,TEXT("mode"),F.Mode)||F.Mode!=ExpectedMode||!Str(O,TEXT("state"),F.State)||
        !Int(O,TEXT("tick"),0,14400,F.Tick)||!Int(O,TEXT("remainingMs"),0,480000,F.RemainingMs)||
        F.RemainingMs!=480000-F.Tick*1000/30)return false;
@@ -106,6 +108,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
+    if(O->HasField(TEXT("city")))
+    {
+        const FObject* City=nullptr;
+        if(!O->TryGetObjectField(TEXT("city"),City)||!City||!City->IsValid()||(*City)->Values.Num()!=2||!Str(*City,TEXT("kind"),F.City)||
+           !(F.City==TEXT("crier")||F.City==TEXT("merchant")||F.City==TEXT("patrol")||F.City==TEXT("tavern")||
+             F.City==TEXT("musicians")||F.City==TEXT("laundry")||F.City==TEXT("dusk"))||!Int(*City,TEXT("since"),0,F.Tick,F.CitySince))return false;
+    }
     if(O->HasField(TEXT("openWindows")))
     {
         const TArray<TSharedPtr<FJsonValue>>* WindowItems=nullptr;

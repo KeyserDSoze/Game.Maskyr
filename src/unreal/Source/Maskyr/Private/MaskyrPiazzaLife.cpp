@@ -49,9 +49,9 @@ namespace
             }
         }
     }
-    void DrawFountain(AMaskyrStudyStage& Stage,const FVector& View,double Now)
+    void DrawFountain(AMaskyrStudyStage& Stage,const FVector& View,double Now,MaskyrPiazzaBirds::Point Middle)
     {
-        if(FVector::DistSquared(View,FVector(0,0,150))>2400.*2400.)return;
+        if(FVector::DistSquared(View,FVector(Middle.X*100.,Middle.Y*100.,150))>2400.*2400.)return;
         for(std::size_t I=0;I<MaskyrFountainFlow::Count;++I)
         {
             const auto P=MaskyrFountainFlow::Sample(I,Now);
@@ -59,7 +59,7 @@ namespace
             const FVector Velocity(P.VX,P.VY,P.VZ);
             const FRotator Rotation=FRotationMatrix::MakeFromZ(Velocity.GetSafeNormal()).Rotator();
             Stage.AddPart({S::Sphere,T::FountainSpray,FTransform(Rotation,
-                FVector(P.X*100.,P.Y*100.,P.Z*100.),FVector(P.Width,P.Width,P.Length))});
+                FVector((Middle.X+P.X)*100.,(Middle.Y+P.Y)*100.,P.Z*100.),FVector(P.Width,P.Width,P.Length))});
         }
     }
 }
@@ -67,10 +67,13 @@ namespace
 void FMaskyrPiazzaLife::Draw(AMaskyrStudyStage& Stage,const FMaskyrVerticalObservation& Frame,
     const FVector& View,double Dt,double Now)
 {
-    DrawFountain(Stage,View,Now);
+    DrawFountain(Stage,View,Now,Middle);
     if(!bReady)
     {
-        for(std::size_t I=0;I<Birds.size();++I)Birds[I].Reset(I);
+        using namespace MaskyrPiazzaBirds;
+        for(std::size_t I=0;I<Birds.size();++I)
+            if(bAroundPeacock)Birds[I].Reset(I,{Middle.X+PeacockOffsets[I].X,Middle.Y+PeacockOffsets[I].Y});
+            else Birds[I].Reset(I);
         bReady=true;
     }
     // Only public visibility and position affect the flock. Every figure is treated alike.

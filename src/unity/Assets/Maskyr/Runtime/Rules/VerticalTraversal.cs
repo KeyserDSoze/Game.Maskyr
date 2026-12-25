@@ -243,15 +243,17 @@ namespace Maskyr.Rules
             if(len<.01f)return false;
             float t=((Position.X-l.Entry.X)*dx+(Position.Z-l.Entry.Z)*dz)/len;
             int sign=l.Exit.Height>l.Entry.Height?1:-1;
-            traveler=new StairTraveler(entity,l.StairId,sign>0?t:len-t,stairSpeed<-.01f?-sign:sign,stairOffset,player,running,yielding);
+            traveler=new StairTraveler(entity,l.StairId,sign>0?t:len-t,stairSpeed<-.01f?-sign:sign,stairOffset,player,running,yielding,
+                SideLimit<2*SpatialBlockoutWorld.Radius);
             return true;
         }
+        private float SideLimit=>stairLink!=null&&stairLink.SolidHalfWidth>0?
+            Math.Min(StairTraffic.SideOffset,stairLink.SolidHalfWidth-SpatialBlockoutWorld.Radius):StairTraffic.SideOffset;
         // Every actor uses the same bounded, collision-swept sideways movement.
         public bool TryShiftStair(float target)
         {
             if(!walkingStair||State!=TraversalState.Traversing||!float.IsFinite(target))return false;
-            float limit=stairLink!=null&&stairLink.SolidHalfWidth>0?
-                Math.Min(StairTraffic.SideOffset,stairLink.SolidHalfWidth-SpatialBlockoutWorld.Radius):StairTraffic.SideOffset;
+            float limit=SideLimit;
             target=Math.Max(-limit,Math.Min(limit,target));
             float delta=Math.Max(-StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,
                 Math.Min(StairTraffic.YieldSpeed/AuthoritativeArena.TickRate,target-stairOffset));

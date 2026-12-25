@@ -8,9 +8,10 @@ namespace Maskyr.Rules
     {
         public readonly int Id,Flight,Direction;
         public readonly float Progress,Offset;
-        public readonly bool Player,Running,Yielding;
-        public StairTraveler(int id,int flight,float progress,int direction,float offset,bool player,bool running,bool yielding)
-        {Id=id;Flight=flight;Progress=progress;Direction=direction;Offset=offset;Player=player;Running=running;Yielding=yielding;}
+        // Narrow: a body keeping the middle leaves no room to pass it.
+        public readonly bool Player,Running,Yielding,Narrow;
+        public StairTraveler(int id,int flight,float progress,int direction,float offset,bool player,bool running,bool yielding,bool narrow=false)
+        {Id=id;Flight=flight;Progress=progress;Direction=direction;Offset=offset;Player=player;Running=running;Yielding=yielding;Narrow=narrow;}
     }
     public readonly struct StairDecision
     {
@@ -44,12 +45,21 @@ namespace Maskyr.Rules
                 if(ahead<distance||(ahead==distance&&(!nearest.HasValue||other.Id<nearest.Value.Id)))
                 {nearest=other;distance=ahead;}
             }
+            if(self.Narrow&&nearest.HasValue)
+                return new StairDecision(Pass(self,nearest.Value),false,self.Player&&self.Running&&self.Direction>0&&distance<=BrushDistance);
             if(self.Direction<0)return new StairDecision(self.Yielding?Side(self,nearest):0);
             if(self.Yielding)return new StairDecision(Side(self,nearest));
             if(!nearest.HasValue)return new StairDecision(0);
             bool brush=self.Running&&distance<=BrushDistance;
             if(!self.Player||self.Running)return new StairDecision(Side(self,nearest),false,brush);
             return new StairDecision(0,true);
+        }
+        // Both step aside, to opposite walls. The climber keeps the side already taken.
+        private static float Pass(StairTraveler self,StairTraveler other)
+        {
+            int mine=Math.Abs(self.Offset)>.2f?Math.Sign(self.Offset):0,theirs=Math.Abs(other.Offset)>.2f?Math.Sign(other.Offset):0;
+            if(self.Direction>0)return SideOffset*(mine!=0?mine:theirs!=0?-theirs:1);
+            return SideOffset*(theirs!=0?-theirs:mine!=0?mine:-1);
         }
         private static float Side(StairTraveler self,StairTraveler? other)
         {

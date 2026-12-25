@@ -7,6 +7,7 @@
 #include "MaskyrPresentationMath.h"
 #include "MaskyrSocialGesture.h"
 #include "MaskyrStudyStage.h"
+#include "MaskyrSpatialBounds.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -77,8 +78,23 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     const TArray<TSharedPtr<FJsonValue>>* Links=nullptr;
     if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),Root)||!Root.IsValid()||
        !Root->TryGetNumberField(TEXT("version"),Version)||!Root->TryGetStringField(TEXT("map"),Map)||
-       !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3")))||
+       !((Version==2&&Map==TEXT("hollow-district-v2-study"))||(Version==3&&Map==TEXT("hollow-district-v3"))||
+         (Version==4&&Map==TEXT("piazza-del-pavone-v1")))||
        !Root->TryGetArrayField(TEXT("links"),Links)||!Links||Links->Num()<1||Links->Num()>16384)return false;
+    using MaskyrSpatialBounds::MaxX;using MaskyrSpatialBounds::MaxZ;using MaskyrSpatialBounds::MaxHeight;
+    // The fountain's water and its birds stand where the map puts the basin.
+    const TSharedPtr<FJsonObject>* Piazza=nullptr;
+    PiazzaLife.Square({0,0},false);
+    if(Root->TryGetObjectField(TEXT("piazza"),Piazza)&&Piazza&&Piazza->IsValid())
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Basin=nullptr;
+        if(!(*Piazza)->TryGetArrayField(TEXT("fountain"),Basin)||!Basin||Basin->Num()!=2||
+           !(*Basin)[0].IsValid()||!(*Basin)[1].IsValid()||
+           (*Basin)[0]->Type!=EJson::Number||(*Basin)[1]->Type!=EJson::Number)return false;
+        const double X=(*Basin)[0]->AsNumber(),Y=(*Basin)[1]->AsNumber();
+        if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ)return false;
+        PiazzaLife.Square({X,Y},true);
+    }
     KeeperPosts.Reset();
     ActivitySpots.Reset();
     Pulleys.Reset();
@@ -98,8 +114,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                !(*Out)[0].IsValid()||!(*Out)[1].IsValid()||
                (*Out)[0]->Type!=EJson::Number||(*Out)[1]->Type!=EJson::Number)return false;
             const FVector2D Toward((*Out)[0]->AsNumber(),(*Out)[1]->AsNumber());
-            if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Height)||FMath::Abs(X)>60||FMath::Abs(Z)>50||
-               Height<=0||Height>20||Toward.ContainsNaN()||FMath::Abs(Toward.SizeSquared()-1)>.01)return false;
+            if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Height)||FMath::Abs(X)>MaxX||FMath::Abs(Z)>MaxZ||
+               Height<=0||Height>MaxHeight||Toward.ContainsNaN()||FMath::Abs(Toward.SizeSquared()-1)>.01)return false;
             Pulleys.Add({static_cast<int32>(Id),FVector(X,Z,0),Toward,Height});
         }
     }
@@ -121,7 +137,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                (*Normal)[0]->Type!=EJson::Number||(*Normal)[1]->Type!=EJson::Number)return false;
             const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber(),Length=NX*NX+NY*NY;
             if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||!FMath::IsFinite(Z)||!FMath::IsFinite(Length)||
-               FMath::Abs(X)>60||FMath::Abs(Y)>50||Z< -2||Z>20||Length<.9||Length>1.1)return false;
+               FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ||Z< -2||Z>MaxHeight||Length<.9||Length>1.1)return false;
             const double Scale=1./FMath::Sqrt(Length);
             ClimbHolds.Add({{X,Y,Z},{NX*Scale,NY*Scale,0}});
         }
@@ -148,8 +164,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             if(!Item.IsValid()||Item->Type!=EJson::Object||!Numbers(Item->AsObject(),TEXT("a"),3,A)||
                !Numbers(Item->AsObject(),TEXT("b"),3,B)||!Numbers(Item->AsObject(),TEXT("outward"),2,N)||
                !Item->AsObject()->TryGetBoolField(TEXT("wall"),bWall)||
-               FMath::Abs(A[0])>60||FMath::Abs(A[1])>50||A[2]< -2||A[2]>20||
-               FMath::Abs(B[0])>60||FMath::Abs(B[1])>50||B[2]!=A[2]||
+               FMath::Abs(A[0])>MaxX||FMath::Abs(A[1])>MaxZ||A[2]< -2||A[2]>MaxHeight||
+               FMath::Abs(B[0])>MaxX||FMath::Abs(B[1])>MaxZ||B[2]!=A[2]||
                FMath::Abs(FMath::Abs(N[0])+FMath::Abs(N[1])-1.)>.001)return false;
             Ledges.Add({{A[0],A[1],A[2]},{B[0],B[1],B[2]},{N[0],N[1],0},bWall});
         }
@@ -163,14 +179,14 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             double X=0,Z=0;
             if(!Item.IsValid()||Item->Type!=EJson::Object||!Item->AsObject()->TryGetNumberField(TEXT("x"),X)||
                !Item->AsObject()->TryGetNumberField(TEXT("z"),Z)||!FMath::IsFinite(X)||!FMath::IsFinite(Z)||
-               FMath::Abs(X)>60||FMath::Abs(Z)>50)return false;
+               FMath::Abs(X)>MaxX||FMath::Abs(Z)>MaxZ)return false;
             KeeperPosts.Add(FVector2D(X,Z));
         }
     }
     const TArray<TSharedPtr<FJsonValue>>* Spots=nullptr;
     if(Root->TryGetArrayField(TEXT("activities"),Spots)&&Spots)
     {
-        if(Spots->Num()>1024)return false;
+        if(Spots->Num()>8192)return false;
         for(const auto& Item:*Spots)
         {
             double X=0,Y=0,Z=0;FString Use;
@@ -187,7 +203,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const auto Kind=Use==TEXT("work")?MaskyrActivity::Kind::Work:Use==TEXT("browse")?MaskyrActivity::Kind::Browse:
                 Use==TEXT("kneel")?MaskyrActivity::Kind::Kneel:Use==TEXT("drink")?MaskyrActivity::Kind::Drink:MaskyrActivity::Kind::None;
             if(Kind==MaskyrActivity::Kind::None||Toward.ContainsNaN()||!FMath::IsFinite(X)||!FMath::IsFinite(Y)||
-               !FMath::IsFinite(Z)||FMath::Abs(X)>60||FMath::Abs(Y)>50||Z< -2||Z>20)return false;
+               !FMath::IsFinite(Z)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ||Z< -2||Z>MaxHeight)return false;
             ActivitySpots.Add({FVector(X,Y,Z),Toward,Kind});
         }
     }
@@ -209,8 +225,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             N[I]=(*Entry)[I]->AsNumber();if(!FMath::IsFinite(N[I]))return false;
             End[I]=(*Exit)[I]->AsNumber();if(!FMath::IsFinite(End[I]))return false;
         }
-        if(FMath::Abs(N[0])>60||FMath::Abs(N[1])>50||N[2]<-2||N[2]>20||
-           FMath::Abs(End[0])>60||FMath::Abs(End[1])>50||End[2]<-2||End[2]>20)return false;
+        if(FMath::Abs(N[0])>MaxX||FMath::Abs(N[1])>MaxZ||N[2]<-2||N[2]>MaxHeight||
+           FMath::Abs(End[0])>MaxX||FMath::Abs(End[1])>MaxZ||End[2]<-2||End[2]>MaxHeight)return false;
         const bool bClimb=Kind==TEXT("climb")&&End[2]>N[2];
         Ids.Add(static_cast<int32>(Id));
         const bool bDrop=Kind==TEXT("drop");
@@ -241,7 +257,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
                     if(!Values[I].IsValid()||Values[I]->Type!=EJson::Number)return false;
                     V[I]=Values[I]->AsNumber();if(!FMath::IsFinite(V[I]))return false;
                 }
-                if(FMath::Abs(V[0])>60||FMath::Abs(V[1])>50||V[2]<-2||V[2]>20)return false;
+                if(FMath::Abs(V[0])>MaxX||FMath::Abs(V[1])>MaxZ||V[2]<-2||V[2]>MaxHeight)return false;
                 auto& LinkPath=Kind==TEXT("jump")?VerticalLinks.Last().JumpPath:
                     bStairLink?VerticalLinks.Last().StairPath:VerticalLinks.Last().ClimbPath;
                 LinkPath.Add(FVector(V[0],V[1],V[2]));
@@ -277,7 +293,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
             if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>64||Id!=static_cast<int32>(Id)||WindowIds.Contains(static_cast<int32>(Id))||
                !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
-               !FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||FMath::Abs(X)>60||FMath::Abs(Z)>50||Floor<0||Floor>20||
+               !FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||FMath::Abs(X)>MaxX||FMath::Abs(Z)>MaxZ||Floor<0||Floor>MaxHeight||
                !O->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
                !(*Normal)[0].IsValid()||!(*Normal)[1].IsValid())return false;
             const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber();

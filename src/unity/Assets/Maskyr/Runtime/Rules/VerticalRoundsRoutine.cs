@@ -15,16 +15,20 @@ namespace Maskyr.Rules
         private readonly VerticalRoom? room;
         private readonly SpatialPoint[] looks;
         private readonly int delay;
+        // In a gathering, how close counts as there once somebody is in the way.
+        private readonly float settle;
         private int stop,wait,waypoint,retry,failed;
         private SpatialPoint[] path=Array.Empty<SpatialPoint>();
         private SpatialPoint goal,look;
         private int surface;
+        // Held by people twice running, as two meeting in a doorway are.
+        public bool Jammed;
         public VerticalRoundsRoutine(VerticalDistrict district,VerticalPalace home,bool noble)
             :this(district,noble?district.Roster.Rounds.Single(r=>r.Ordinal==home.NobleOrdinal):
                 new VerticalRounds(home.StewardOrdinal,0,new SpatialPoint(home.Post.X,16,0))){}
-        public VerticalRoundsRoutine(VerticalDistrict district,VerticalRounds rounds,VerticalRoom? room=null,int delay=0)
+        public VerticalRoundsRoutine(VerticalDistrict district,VerticalRounds rounds,VerticalRoom? room=null,int delay=0,float settle=0)
         {
-            this.district=district;this.rounds=rounds;this.room=room;this.delay=delay;
+            this.district=district;this.rounds=rounds;this.room=room;this.delay=delay;this.settle=settle;
             looks=rounds.Stops.Select(point=>district.Activities.Where(a=>At(a.Stand,point))
                 .Select(a=>new SpatialPoint(a.Stand.X+a.FaceX,a.Stand.Z+a.FaceZ,a.Stand.Height))
                 .DefaultIfEmpty(rounds.Look).First()).ToArray();
@@ -67,6 +71,7 @@ namespace Maskyr.Rules
                 if(wanted!=body.SurfaceId){Stairs(body,wanted,around);return false;}
             }
             if(body.Position.Distance(target)<=.10f)return true;
+            if(failed>0&&body.Position.Distance(target)<=settle&&Math.Abs(body.Position.Height-target.Height)<.2f)return true;
             Walk(body,target,around);return false;
         }
         private void Stairs(TraversalBody body,int wanted,IReadOnlyList<SocialNeighbor>? around)
@@ -134,7 +139,7 @@ namespace Maskyr.Rules
             if(length<.00001f){surface=0;return;}
             float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
             if(body.TryWalk(dx*scale,dz*scale,false))retry=0;
-            else if(++retry>=30){surface=retry=0;wait=30;GiveUp();}
+            else if(++retry>=30){surface=retry=0;wait=30;Jammed=failed>0;GiveUp();}
         }
         // Somebody is standing there: do something else and come back later.
         private void GiveUp()

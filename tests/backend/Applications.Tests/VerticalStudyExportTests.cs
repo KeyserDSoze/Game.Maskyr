@@ -42,6 +42,30 @@ public sealed class VerticalStudyExportTests
         using var fixture=JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory!.FullName,"scripts","fixtures","district-v3.json")));
         Assert.Equal(root.GetRawText(),fixture.RootElement.GetRawText());
     }
+    // scripts/pavone-dressing.py reads these sections; the editor map is built from the same boxes.
+    [Fact]
+    public void PavoneLayoutExportDescribesItsHousesRoomsAndOpenings()
+    {
+        var district=VerticalDistrict.CreatePiazza();
+        using var doc=JsonDocument.Parse(VerticalStudyExport.LayoutPiazza());
+        var root=doc.RootElement;
+        Assert.Equal(4,root.GetProperty("version").GetInt32());
+        Assert.Equal(VerticalDistrict.IdPiazza,root.GetProperty("map").GetString());
+        Assert.Equal(district.Boxes.Count,root.GetProperty("boxes").GetArrayLength());
+        Assert.Equal(district.Links.Count,root.GetProperty("links").GetArrayLength());
+        var piazza=root.GetProperty("piazza");
+        Assert.Equal(district.Boxes.Count,piazza.GetProperty("roles").GetArrayLength());
+        Assert.Equal(district.Piazza!.Rooms.Count,piazza.GetProperty("rooms").GetArrayLength());
+        Assert.Equal(district.Piazza.Openings.Count,piazza.GetProperty("openings").GetArrayLength());
+        Assert.Equal(district.Piazza.Furniture.Count,piazza.GetProperty("furniture").GetArrayLength());
+        var buildings=piazza.GetProperty("buildings").EnumerateArray().ToArray();
+        Assert.Equal(8,buildings.Length);
+        foreach(var building in buildings)
+        {
+            Assert.Equal(9,building.GetProperty("cells").GetArrayLength());
+            Assert.Equal(9,building.GetProperty("roof").GetArrayLength());
+        }
+    }
     [Fact]
     public void PublicProjectionContainsNoSlotRoleOrPrivateAttackDeadline()
     {

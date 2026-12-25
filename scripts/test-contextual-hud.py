@@ -22,12 +22,14 @@ class ContextualHudTests(unittest.TestCase):
         self.assertNotIn('WasInputKeyJustPressed(EKeys::S)',client)
 
     def test_runtime_uses_the_rendered_district(self):
+        self.assertIn('VerticalDistrict.CreatePiazza',read('src/tools/MatchHarness/LiveDistrict.cs'))
+        self.assertIn('LiveDistrict.Current',read('src/tools/MatchHarness/VerticalSimulation.cs'))
+        self.assertIn('VerticalDistrict.CreatePiazza()',read('src/tools/UnrealWorker/VerticalWorker.cs'))
         for path in ('src/tools/MatchHarness/VerticalSimulation.cs','src/tools/UnrealWorker/VerticalWorker.cs'):
             source=read(path)
-            self.assertIn('VerticalDistrict.CreateV3()',source)
-            self.assertIn('.Roster.Spawns',source)
+            self.assertIn('.Seats(seed)',source)
             self.assertIn('.Roster.Civilians',source)
-        self.assertIn('map=VerticalDistrict.IdV3',read('src/tools/MatchHarness/VerticalRoom.cs'))
+        self.assertIn('map=VerticalDistrict.IdPiazza',read('src/tools/MatchHarness/VerticalRoom.cs'))
 
 if __name__=='__main__':unittest.main()
 

@@ -14,7 +14,7 @@ internal sealed class NativeFrameContract
         using var document=JsonDocument.Parse(frame);
         var root=document.RootElement;
         bool Has(string name)=>root.TryGetProperty(name,out _);
-        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0))return "root fields";
+        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0)+(Has("city")?1:0))return "root fields";
         int tick=root.GetProperty("tick").GetInt32();
         if(tick is <0 or >14400||tick<lastTick)return "tick";
         if(root.GetProperty("remainingMs").GetInt32()!=480000-tick*1000/30)return "remaining time";
@@ -72,6 +72,13 @@ internal sealed class NativeFrameContract
             }
         }
         if(!found)return "own body missing";
+        if(Has("city"))
+        {
+            var city=root.GetProperty("city");
+            if(city.EnumerateObject().Count()!=2||city.GetProperty("kind").GetString() is not
+                   ("crier" or "merchant" or "patrol" or "tavern" or "musicians" or "laundry" or "dusk")||
+               city.GetProperty("since").GetInt32() is var since&&(since<0||since>tick))return "city";
+        }
         if(Has("openWindows"))
         {
             int previous=0;
@@ -116,7 +123,8 @@ internal sealed class NativeFrameContract
         roster=names;lastTick=tick;ownId=id;ack=sequence;
         return null;
     }
+    // MaskyrSpatialBounds: the widest map's bounds.
     private static bool InBounds(JsonElement value)=>
-        Math.Abs(value.GetProperty("x").GetDouble())<=60&&Math.Abs(value.GetProperty("z").GetDouble())<=50&&
-        value.GetProperty("height").GetDouble() is >= -2 and <=20;
+        Math.Abs(value.GetProperty("x").GetDouble())<=80&&Math.Abs(value.GetProperty("z").GetDouble())<=64&&
+        value.GetProperty("height").GetDouble() is >= -2 and <=22;
 }

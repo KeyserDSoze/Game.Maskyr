@@ -252,6 +252,6 @@ internal sealed class TrainingRooms(TimeProvider clock,Action<TrainingReport> re
         name is {Length:<=20}&&name.All(c=>char.IsAsciiLetterOrDigit(c)||c is '_' or '.' or '-');
     private static bool Valid(RoomSettings settings)=>SoloTrainingSession.Offers(settings.Mode)&&
         TrainingBotPolicy.TryParse(settings.Difficulty,out _)&&settings.Palette is 4 or 6 or 8;
-    private static byte[] Waiting(string mode)=>JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.IdV3,mode,
+    private static byte[] Waiting(string mode)=>JsonSerializer.SerializeToUtf8Bytes(new{version=2,map=VerticalDistrict.IdPiazza,mode,
         tick=0,remainingMs=480000,state="waiting",entities=Array.Empty<object>(),self=(object?)null});
 }

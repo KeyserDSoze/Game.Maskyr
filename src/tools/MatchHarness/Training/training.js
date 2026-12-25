@@ -59,12 +59,16 @@ function draw(){
  if(frame&&layout){
  const a=own();if(a){camera.x=a.x;camera.z=a.z;}scale=Math.max(16,Math.min(w/27,h/19));lastView={w,h};
  const X=x=>w/2+(x-camera.x)*scale,Z=z=>h/2+(z-camera.z)*scale,level=a?.height??0;
- ctx.fillStyle="#b6ae94";ctx.fillRect(X(-40),Z(-30),80*scale,60*scale);
+ const [left,right,top,bottom]=layout.bounds;
+ ctx.fillStyle="#b6ae94";ctx.fillRect(X(left),Z(top),(right-left)*scale,(bottom-top)*scale);
  ctx.strokeStyle="#827b641f";ctx.lineWidth=1;
- for(let x=-40;x<=40;x+=2){ctx.beginPath();ctx.moveTo(X(x),Z(-30));ctx.lineTo(X(x),Z(30));ctx.stroke();}
- for(let z=-30;z<=30;z+=2){ctx.beginPath();ctx.moveTo(X(-40),Z(z));ctx.lineTo(X(40),Z(z));ctx.stroke();}
+ for(let x=left;x<=right;x+=2){ctx.beginPath();ctx.moveTo(X(x),Z(top));ctx.lineTo(X(x),Z(bottom));ctx.stroke();}
+ for(let z=top;z<=bottom;z+=2){ctx.beginPath();ctx.moveTo(X(left),Z(z));ctx.lineTo(X(right),Z(z));ctx.stroke();}
+ // Only what the window shows: the piazza has thousands of walls and furnishings.
+ const reachX=w/2/scale,reachZ=h/2/scale;
  for(const b of layout.boxes){
  const [x,z,height]=b.center,[dx,dz,dh]=b.size;
+ if(Math.abs(x-camera.x)>reachX+dx/2||Math.abs(z-camera.z)>reachZ+dz/2)continue;
  if(height-dh/2>level+1.6||height+dh/2<=level+.05)continue;
  ctx.fillStyle=dh>.5?"#645f54":"#8c826e";ctx.fillRect(X(x-dx/2),Z(z-dz/2),dx*scale,dz*scale);
  }
@@ -106,7 +110,7 @@ async function start(){
  socket.onopen=()=>socket.send(JSON.stringify({version:2,ticket,catalog:"social-v2"}));
  socket.onmessage=e=>{
  try{
- const next=JSON.parse(e.data);if(next.version!==2||!next.self||!Array.isArray(next.entities)||next.entities.length!==57||frame&&next.tick<frame.tick)throw Error();
+ const next=JSON.parse(e.data);if(next.version!==2||!next.self||!Array.isArray(next.entities)||next.entities.length!==151||frame&&next.tick<frame.tick)throw Error();
  previous=frame;frame=next;receivedAt=performance.now();done=next.state==="finished";status(done?"Terminata":"Allenamento in corso");update();if(done){clear();void result();}
  }catch{status("Frame non valido");socket.close();}
  };

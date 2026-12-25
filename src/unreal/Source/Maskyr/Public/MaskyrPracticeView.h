@@ -31,6 +31,8 @@ class UStaticMeshComponent;
 class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
+class ADirectionalLight;
+class ASkyLight;
 class SMaskyrSignIn;
 class SMaskyrFriends;
 // The request about a room that is on its way.
@@ -160,6 +162,10 @@ private:
     TWeakObjectPtr<APostProcessVolume> GradeVolume;
     float IndoorCover=0.f;
     void UpdateIndoorGrade(float DeltaSeconds);
+    TWeakObjectPtr<ADirectionalLight> SunLight;
+    TWeakObjectPtr<ASkyLight> SkyFill;
+    float DuskShown=0.f;
+    void UpdateDusk();
     struct FLooseVisual
     {
         FString State;

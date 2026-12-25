@@ -70,6 +70,8 @@ namespace Maskyr.Rules
             public int CivilianRespawn,PlungeVictim;
             public VerticalCivilianRoute? Route;
             public VerticalRoundsRoutine? Rounds;
+            // Set while something in the city takes them away from their day.
+            public VerticalRoundsRoutine? Errand;
             public SpatialPoint[] SocialPath=Array.Empty<SpatialPoint>();
             public SpatialPoint SocialDestination;
             public int SocialWaypoint,SocialPlannedAt;
@@ -208,7 +210,7 @@ namespace Maskyr.Rules
             return b.SqueezeUntil>Tick&&bodies.TryGetValue(other,out var o)&&!o.Immovable;
         }
         // A player held back by people, not by walls, slips through them.
-        private const int SqueezeTicks=8,WalkPatience=10,RunPatience=2;
+        private const int SqueezeTicks=8,WalkPatience=10,RunPatience=2,StairPatience=60,StairSqueeze=30,JamSqueeze=90;
         private void Squeeze(Body b,Input input,SpatialPoint before)
         {
             float length=(float)Math.Sqrt(input.X*input.X+input.Z*input.Z);
@@ -400,7 +402,7 @@ namespace Maskyr.Rules
         }
         private static TraversalState Posture(Body b)=>b.Motion.CrossingWalkway?TraversalState.Grounded:b.Motion.State;
         private bool Available(Body b)=>Live(b)&&b.Motion.State==TraversalState.Grounded&&!combat.IsStunned(b.Id)&&!combat.IsWindingUp(b.Id);
-        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Rounds==null));
+        private Dictionary<int,SocialPresence> SocialBodies()=>bodies.Values.ToDictionary(b=>b.Id,b=>new SocialPresence(b.Id,b.Motion.Position,b.Motion.SurfaceId,Available(b)&&!b.Keeper&&b.Rounds==null&&b.Errand==null));
         private bool SocialLine(int actor,int target)
         {
             var a=bodies[actor].Motion.Position;var b=bodies[target].Motion.Position;
@@ -409,6 +411,29 @@ namespace Maskyr.Rules
         // Nobody stops to chat at the head or foot of a flight.
         private bool OnLanding(Body b)=>district.Map.LinksFrom(b.Motion.SurfaceId)
             .Any(l=>l.IsStair&&b.Motion.Position.Distance(l.Entry)<1.6f);
+        private int cityEvent=-1;
+        // What is happening in the city, the same for every player.
+        public VerticalCityEvent? PublicCityEvent()=>cityEvent<0?null:district.Roster.Events[cityEvent];
+        private void CityStep()
+        {
+            if(!movingCrowd||!canonicalRoster)return;
+            int now=Array.FindIndex(district.Roster.Events,e=>Tick>=e.Start&&Tick<e.End);
+            if(now==cityEvent)return;
+            foreach(var b in civilianBodies.Where(b=>b.Errand!=null))
+            {b.Errand=null;b.Rounds?.Reset();b.Route?.Interrupt(b.Motion);}
+            cityEvent=now;
+            if(now<0)return;
+            int turn=0;
+            foreach(var errand in district.Roster.Events[now].Errands)
+            {
+                var b=civilianBodies[errand.Ordinal];
+                if(!Live(b))continue;
+                social.Remove(b.Id,Tick);
+                // They set off one after another, not as one body.
+                b.Errand=new VerticalRoundsRoutine(district,
+                    new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*7,settle:3.5f);
+            }
+        }
         private void SocialStep()
         {
             if(!movingCrowd)return;
@@ -436,7 +461,7 @@ namespace Maskyr.Rules
             // Local initiatives have independent cooldowns. Bound attempts per
             // pulse so a busy square cannot create a burst of simultaneous groups.
             nextSocialTick=Tick+socialRandom.Next(45,91);
-            var leaving=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&
+            var leaving=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&b.Errand==null&&
                 social.TryDescribe(b.Id,out _,out _,out var phase)&&
                 (phase==SocialPhase.Talking||phase==SocialPhase.Browsing)).OrderBy(b=>b.Id).ToArray();
             if(leaving.Length>0&&socialRandom.Next(6)==0)
@@ -445,7 +470,7 @@ namespace Maskyr.Rules
                 social.Disengage(member.Id,Tick);nextInitiative[member.Id]=Tick+600;
                 return;
             }
-            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&!social.Contains(b.Id)&&!OnLanding(b)&&
+            var actors=civilianBodies.Where(b=>Available(b)&&!b.Scene&&!b.Keeper&&b.Errand==null&&!social.Contains(b.Id)&&!OnLanding(b)&&
                 (!nextInitiative.TryGetValue(b.Id,out int ready)||Tick>=ready)).OrderBy(b=>b.Id).ToArray();
             if(actors.Length==0)return;
             int first=socialRandom.Next(actors.Length),success=0;
@@ -453,7 +478,7 @@ namespace Maskyr.Rules
             {
                 var actor=actors[(first+i)%actors.Length];
                 nextInitiative[actor.Id]=Tick+socialRandom.Next(120,361);
-                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!b.Keeper&&
+                var candidates=bodies.Values.Where(b=>b.Id!=actor.Id&&Available(b)&&!b.Scene&&!b.Keeper&&b.Errand==null&&
                     // Residents may join a player's existing group, but must
                     // never opt an unjoined player into automatic movement.
                     (b.Slot==0||social.Contains(b.Id))&&(b.Slot>0||!OnLanding(b))&&
@@ -594,7 +619,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,b.Spawn.Surface,b.Spawn.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -625,6 +650,7 @@ namespace Maskyr.Rules
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
+            CityStep();
             SocialStep();
             // Freeze observations for this tick so avoidance is independent of update order.
             walkingNeighbors=bodies.Values.Where(b=>Live(b)&&b.Motion.State==TraversalState.Grounded)
@@ -668,6 +694,7 @@ namespace Maskyr.Rules
                 }
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
+                else if(b.Errand!=null)b.Errand.Step(b.Motion,walkingNeighbors);
                 else if(b.Rounds!=null)b.Rounds.Step(b.Motion,walkingNeighbors);
                 else if(b.Route!=null)b.Route.Step(b.Motion,walkingNeighbors);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
@@ -738,6 +765,14 @@ namespace Maskyr.Rules
                     Squeeze(b,input,before);
                 }
                 var after=b.Motion.Position;
+                // Someone waiting at a landing can hold up whoever is on the flight for ever.
+                if(b.Slot==0&&b.Motion.OnStair)
+                {
+                    b.Stalled=before.Distance(after)<.001f?b.Stalled+1:0;
+                    if(b.Stalled>=StairPatience){b.Stalled=0;b.SqueezeUntil=Tick+StairSqueeze;}
+                }
+                // The piazza's doorways and passages are where two can meet head on and stay there.
+                if(district.Piazza!=null&&b.Slot==0&&(b.Errand??b.Rounds) is {Jammed:true} held){held.Jammed=false;b.SqueezeUntil=Tick+JamSqueeze;}
                 float dx=after.X-before.X,dz=after.Z-before.Z;
                 b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
                 if(b.Motion.OnStair)
@@ -751,9 +786,9 @@ namespace Maskyr.Rules
                     length*AuthoritativeArena.TickRate<=TraversalBody.RunSpeed+.5f;
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
-                if(length<=.00001f&&b.Rounds!=null)
+                if(length<=.00001f&&(b.Errand??b.Rounds) is {} routine)
                 {
-                    var look=b.Rounds.Attention(b.Motion);
+                    var look=routine.Attention(b.Motion);
                     float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);
                     if(ll>.01f){b.FacingX=lx/ll;b.FacingZ=lz/ll;}
                 }
@@ -951,7 +986,9 @@ namespace Maskyr.Rules
         public void HandToComputer(int slot)
         {
             if(!training||!players.ContainsKey(slot)||trainingBots.ContainsKey(slot))return;
-            trainingBots.Add(slot,new TrainingBot(trainingSeed,slot,trainingLevel,district.Links,district.Roster.Patrol));
+            // The piazza's buildings and stalls stand between most places; older maps are open streets.
+            trainingBots.Add(slot,new TrainingBot(trainingSeed,slot,trainingLevel,district.Links,district.Roster.Patrol,
+                district.MapId==VerticalDistrict.IdPiazza?(from,goal)=>VerticalGroundGrid.For(district).Path(from,goal):null));
         }
         public VerticalPrivateBody PrivateFor(int slot)
         {

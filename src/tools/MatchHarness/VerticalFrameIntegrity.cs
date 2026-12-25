@@ -7,7 +7,8 @@ namespace Game.Maskyr.MatchHarness;
 internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int appearanceLimit=6)
 {
     // Four players and the district's civilians, shopkeepers included.
-    internal static readonly int BodyCount=VerticalDistrict.CreateV3().Roster.Civilians.Length+4;
+    internal static readonly int BodyCount=LiveDistrict.Current.Roster.Civilians.Length+4;
+    private static readonly SpatialBounds Bounds=LiveDistrict.Current.Map.Bounds;
     private int tick=-1;
     private int[] ids=[],appearances=[],owners=[],acks=[];
     internal void Accept(VerticalRoomFrame frame)
@@ -15,14 +16,14 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
             throw new InvalidDataException("Invalid vertical frame sequence.");
         int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
-        string? common=null,commonCues=null,commonMovables=null,commonWindows=null;
+        string? common=null,commonCues=null,commonMovables=null,commonWindows=null,commonCity=null;
         for(int slot=0;slot<4;slot++)
         {
             if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
             using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
             var root=doc.RootElement;
-            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)+(root.TryGetProperty("openWindows",out var openWindows)?1:0)||root.GetProperty("version").GetInt32()!=2||
-                root.GetProperty("map").GetString()!=VerticalDistrict.IdV3||root.GetProperty("mode").GetString()!=mode||
+            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)+(root.TryGetProperty("openWindows",out var openWindows)?1:0)+(root.TryGetProperty("city",out var city)?1:0)||root.GetProperty("version").GetInt32()!=2||
+                root.GetProperty("map").GetString()!=VerticalDistrict.IdPiazza||root.GetProperty("mode").GetString()!=mode||
                 root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
                 root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
                 throw new InvalidDataException("Invalid frame header.");
@@ -39,6 +40,12 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 foreach(var item in openWindows.EnumerateArray())
                 {int id=item.GetInt32();if(id<=last||id>64)throw new InvalidDataException("Invalid window id.");last=id;}
             }
+            string cityText=city.ValueKind==JsonValueKind.Undefined?"":city.GetRawText();
+            if(slot==0)commonCity=cityText;
+            else if(commonCity!=cityText)throw new InvalidDataException("City events differ by recipient.");
+            if(city.ValueKind!=JsonValueKind.Undefined&&(city.ValueKind!=JsonValueKind.Object||city.EnumerateObject().Count()!=2||
+               !VerticalCityEvent.Known(city.GetProperty("kind").GetString())||city.GetProperty("since").GetInt32() is var since&&(since<0||since>frame.Tick)))
+                throw new InvalidDataException("Invalid city event.");
             string movableText=movables.ValueKind==JsonValueKind.Undefined?"":movables.GetRawText();
             if(slot==0)commonMovables=movableText;
             else if(commonMovables!=movableText)throw new InvalidDataException("Movables differ by recipient.");
@@ -62,9 +69,7 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                        !b.TryGetProperty("visible",out _)||!b.TryGetProperty("speed",out _)||
                        !b.TryGetProperty("facingX",out _)||!b.TryGetProperty("facingZ",out _))
                         throw new InvalidDataException("Invalid public schema.");
-                    if(!(b.GetProperty("x").GetSingle() is >=-60 and <=60)||
-                       !(b.GetProperty("z").GetSingle() is >=-50 and <=50)||
-                       !(b.GetProperty("height").GetSingle() is >=-2 and <=20))
+                    if(!Inside(b))
                         throw new InvalidDataException("Invalid position.");
                 }
             }
@@ -96,9 +101,7 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                        kind is not ("crate" or "barrel" or "jug" or "basket")||
                        state is not ("resting" or "carried" or "flying" or "broken")||
                        (state=="carried"?!nextIds.Contains(holder):holder!=0)||
-                       m.GetProperty("x").GetSingle() is < -60 or >60||
-                       m.GetProperty("z").GetSingle() is < -50 or >50||
-                       m.GetProperty("height").GetSingle() is < -2 or >20)
+                       !Inside(m))
                         throw new InvalidDataException("Invalid movable state.");
                 }
             }
@@ -144,5 +147,10 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 throw new InvalidDataException("Unbalanced civilian appearances.");
         }
         tick=frame.Tick;ids=nextIds;appearances=nextAppearances;owners=nextOwners;acks=nextAcks;
+    }
+    private static bool Inside(JsonElement item)
+    {
+        float x=item.GetProperty("x").GetSingle(),z=item.GetProperty("z").GetSingle(),h=item.GetProperty("height").GetSingle();
+        return x>=Bounds.MinX&&x<=Bounds.MaxX&&z>=Bounds.MinZ&&z<=Bounds.MaxZ&&h>=Bounds.MinHeight&&h<=Bounds.MaxHeight;
     }
 }
