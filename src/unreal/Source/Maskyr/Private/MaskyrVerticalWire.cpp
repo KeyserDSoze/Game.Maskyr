@@ -2,6 +2,7 @@
 #include "MaskyrPracticeWire.h"
 #include "MaskyrLooks.h"
 #include "MaskyrSpatialBounds.h"
+#include "MaskyrCityLines.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonWriter.h"
@@ -110,10 +111,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     if(!bOwn)return false;
     if(O->HasField(TEXT("city")))
     {
-        const FObject* City=nullptr;
-        if(!O->TryGetObjectField(TEXT("city"),City)||!City||!City->IsValid()||(*City)->Values.Num()!=2||!Str(*City,TEXT("kind"),F.City)||
-           !(F.City==TEXT("crier")||F.City==TEXT("merchant")||F.City==TEXT("patrol")||F.City==TEXT("tavern")||
-             F.City==TEXT("musicians")||F.City==TEXT("laundry")||F.City==TEXT("dusk"))||!Int(*City,TEXT("since"),0,F.Tick,F.CitySince))return false;
+        const FObject* City=nullptr;double X=0,Z=0;
+        if(!O->TryGetObjectField(TEXT("city"),City)||!City||!City->IsValid()||(*City)->Values.Num()!=5||!Str(*City,TEXT("kind"),F.City))return false;
+        const auto* Scene=MaskyrCity::Find(TCHAR_TO_UTF8(*F.City));
+        if(!Scene||!Int(*City,TEXT("since"),0,F.Tick,F.CitySince)||!Int(*City,TEXT("line"),-1,MaskyrCity::LineCount(*Scene)-1,F.CityLine)||
+           !Num(*City,TEXT("x"),-MaskyrSpatialBounds::MaxX,MaskyrSpatialBounds::MaxX,X)||
+           !Num(*City,TEXT("z"),-MaskyrSpatialBounds::MaxZ,MaskyrSpatialBounds::MaxZ,Z))return false;
+        F.CityAt=FVector2D(X,Z);
     }
     if(O->HasField(TEXT("openWindows")))
     {

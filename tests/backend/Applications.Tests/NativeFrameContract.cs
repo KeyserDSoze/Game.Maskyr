@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Maskyr.Rules;
 
 namespace Game.Maskyr.Applications.Tests;
 
@@ -75,9 +76,10 @@ internal sealed class NativeFrameContract
         if(Has("city"))
         {
             var city=root.GetProperty("city");
-            if(city.EnumerateObject().Count()!=2||city.GetProperty("kind").GetString() is not
-                   ("crier" or "merchant" or "patrol" or "tavern" or "musicians" or "laundry" or "dusk")||
-               city.GetProperty("since").GetInt32() is var since&&(since<0||since>tick))return "city";
+            if(city.EnumerateObject().Count()!=5||!VerticalCityProgram.Known(city.GetProperty("kind").GetString())||
+               city.GetProperty("since").GetInt32() is var since&&(since<0||since>tick)||
+               city.GetProperty("line").GetInt32() is var line&&(line<-1||line>=VerticalCityProgram.Spoken)||
+               !(Math.Abs(city.GetProperty("x").GetSingle())<=80)||!(Math.Abs(city.GetProperty("z").GetSingle())<=64))return "city";
         }
         if(Has("openWindows"))
         {

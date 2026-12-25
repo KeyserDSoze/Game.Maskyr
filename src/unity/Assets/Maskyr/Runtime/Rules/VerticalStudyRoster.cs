@@ -39,26 +39,6 @@ namespace Maskyr.Rules
         public readonly int Ordinal,Look;
         public VerticalRoleLook(int ordinal,int look){Ordinal=ordinal;Look=look;}
     }
-    // Where one of the townsfolk goes, and what they look at there, while something happens in the city.
-    public readonly struct VerticalErrand
-    {
-        public readonly int Ordinal,Rest;
-        public readonly SpatialPoint Look;
-        public readonly SpatialPoint[] Stops;
-        public VerticalErrand(int ordinal,int rest,SpatialPoint look,params SpatialPoint[] stops)
-        {Ordinal=ordinal;Rest=rest;Look=look;Stops=stops;}
-    }
-    // Something that happens at a set tick of the match. Everybody sees it alike; no geometry changes.
-    public sealed class VerticalCityEvent
-    {
-        public static bool Known(string? kind)=>kind is "crier" or "merchant" or "patrol" or "tavern" or "musicians" or "laundry" or "dusk";
-        public string Kind{get;}
-        public int Start{get;}
-        public int End{get;}
-        public VerticalErrand[] Errands{get;}
-        public VerticalCityEvent(string kind,int start,int end,VerticalErrand[] errands)
-        {Kind=kind;Start=start;End=end;Errands=errands;}
-    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -73,11 +53,11 @@ namespace Maskyr.Rules
         public VerticalTradeHolder[] Trades{get;}
         // Which walk surface each civilian starts on, for maps with more than streets.
         public int[] CivilianSurfaces{get;}
-        // In order of time, never overlapping.
-        public VerticalCityEvent[] Events{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityEvent[]? events=null)
+        // What the city can do; each match draws its programme from these.
+        public VerticalCityScene[] Scenes{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null)
         {
-            Events=events??Array.Empty<VerticalCityEvent>();
+            Scenes=scenes??Array.Empty<VerticalCityScene>();
             CivilianSurfaces=civilianSurfaces??Array.Empty<int>();
             Trades=trades??Array.Empty<VerticalTradeHolder>();
             Rounds=rounds??Array.Empty<VerticalRounds>();

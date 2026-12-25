@@ -85,6 +85,8 @@ jobs:
           "${RUNNER_TEMP}/maskyr-spatial-bounds"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-daylight.cpp -o "${RUNNER_TEMP}/maskyr-daylight"
           "${RUNNER_TEMP}/maskyr-daylight"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-city-lines.cpp -o "${RUNNER_TEMP}/maskyr-city-lines"
+          "${RUNNER_TEMP}/maskyr-city-lines"
           python3 scripts/test-facade-surfaces.py
           python3 scripts/test-native-camera-contract.py
           python3 scripts/test-native-session-flow-contract.py
@@ -138,6 +140,7 @@ jobs:
         run: |
           node art/characters/test-model-pack.mjs
           python3 scripts/test-unreal-audio.py
+          python3 scripts/test-city-audio.py
           python3 scripts/test-art-surfaces.py
           python3 scripts/test-district-surfaces.py
           python3 scripts/test-district-art-contract.py

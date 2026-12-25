@@ -8,7 +8,10 @@ The map matches are played on ([ADR 0150](../adr/0150-piazza-del-pavone-and-city
 | --- | --- |
 | Atlas data: houses, floors, room uses | `src/unity/Assets/Maskyr/Runtime/Rules/PiazzaAtlas.cs` |
 | Walls, stairs, bridges, hoists, furniture | `VerticalPiazza.cs` |
-| Townsfolk, their rounds and the city events | `VerticalPiazzaPeople.cs` |
+| Townsfolk, their rounds and where city events can be held | `VerticalPiazzaPeople.cs` |
+| Which events a match holds, when, and with how many | `VerticalCityProgram.cs` |
+| What is said at them, in English and Italian | `src/unreal/Source/Maskyr/Public/MaskyrCityLines.h` |
+| Your music, voices and effects | [`audio/`](../audio/README.md) |
 | Art plan and editor script | `scripts/pavone-dressing.py`, `src/unreal/Editor/dress_piazza.py` |
 
 Game X is the atlas X minus 80; game Z is 64 minus the atlas Y.
@@ -17,15 +20,18 @@ Game X is the atlas X minus 80; game Z is 64 minus the atlas Y.
 
 Eight minutes at 30 ticks a second. Walls never move; people and light do.
 
-| From | To | Event |
-| --- | --- | --- |
-| 0:20 | 1:20 | The town crier gathers a crowd |
-| 1:35 | 2:35 | A merchant arrives with porters |
-| 2:50 | 3:40 | The guard changes its round |
-| 4:05 | 5:00 | The tavern spills into the street |
-| 5:10 | 6:00 | Musicians at the fountain |
-| 6:05 | 7:00 | Washing goes out on the terraces |
-| 7:00 | end | Dusk |
+No two matches need be alike. From 0:15-0:30 one thing happens at a time, for
+35-50 seconds, with 3-10 seconds between; that is about eight in a match, out of
+22, none twice in a match. The last minute (from 7:00) is always dusk.
+
+Crier, preacher, charlatan, auction, edict, musicians, jugglers, unveiling,
+storyteller, astrologer, quarrel, dice, tavern, alms, patrol, procession,
+wedding, funeral, dance, merchant, water chain and washing on the terraces.
+
+Each draws its place, its crowd (from 4 to 24 people, not always the same
+neighbours) and the order of its six lines, one every seven seconds. To add one:
+a place and formation in `Scenes()`, its name in `VerticalCityProgram.Kinds`,
+its words in `MaskyrCityLines.h`, then `python3 scripts/city-voices.py`.
 
 ## Checking it
 
@@ -33,6 +39,7 @@ Eight minutes at 30 ticks a second. Walls never move; people and light do.
 dotnet test tests/backend/Domains.Tests -c Release --filter "FullyQualifiedName~VerticalPiazzaTests"
 dotnet run --project src/tools/MatchHarness -c Release -- --vertical-layout-piazza piazza.json
 MASKYR_PIAZZA_LAYOUT=piazza.json python3 scripts/test-pavone-dressing.py
+python3 scripts/test-city-audio.py
 ```
 
 On Windows, `start-maskyr.ps1 -RebuildGraphics` rebuilds the art after the

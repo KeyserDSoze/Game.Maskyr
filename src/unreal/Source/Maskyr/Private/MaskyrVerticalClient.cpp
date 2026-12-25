@@ -538,6 +538,10 @@ void AMaskyrPracticeView::OnVerticalMessage(const FString& Message)
         if(bTerminal){Freeze();NearbyLink=NearbyClimbLink=NearbyDropLink=0;VerticalAction=TEXT("none");Status=bSoloTraining?FString::Printf(TEXT("%s | %s %d"),*LocalV(TEXT("Training complete"),TEXT("Allenamento terminato")),*LocalV(TEXT("Score"),TEXT("Punti")),Frame.Score):LocalV(TEXT("Study completed"),TEXT("Studio terminato"));}
     }
     VerticalLatest=MoveTemp(Frame);
+    if(IsValid(Audio)&&VerticalLatest->State==TEXT("running"))
+        if(const auto* Own=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}))
+            Audio->PlayCity(VerticalLatest->City,VerticalLatest->CitySince,VerticalLatest->CityLine,VerticalLatest->Tick,Own->Position*100.,
+                FVector(VerticalLatest->CityAt.X*100.,VerticalLatest->CityAt.Y*100.,0),MaskyrLanguage::Italian());
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
 }
 // The hoists are drawn from the layout; rider and counterweight follow public positions only.

@@ -1,0 +1,265 @@
+file,speaker,text
+voices/it/crier_0.wav,Banditore,"Udite, udite! Per ordine della Signoria di Firenze!"
+voices/it/crier_1.wav,Banditore,"Il grano si venda a una lira lo staio, non un soldo di più."
+voices/it/crier_2.wav,Banditore,Dopo l'Ave Maria nessuno porti lame in piazza.
+voices/it/crier_3.wav,Banditore,Smarrita una mula grigia con la gualdrappa rossa!
+voices/it/crier_4.wav,Banditore,"La guerra di Pisa va bene, dice il Gonfaloniere."
+voices/it/crier_5.wav,Banditore,Chi getta acque sporche dalla finestra paghi cinque soldi!
+voices/it/preacher_0.wav,Frate,"Pentiti, Firenze, finché ne hai il tempo!"
+voices/it/preacher_1.wav,Frate,Voi vestite di velluto e i poveri vanno scalzi.
+voices/it/preacher_2.wav,Frate,Bruciate i dadi e gli specchi!
+voices/it/preacher_3.wav,Frate,Vedo maschere ovunque. Chi conosce più il suo vicino?
+voices/it/preacher_4.wav,Frate,"L'usuraio conta fiorini, il cielo conta peccati."
+voices/it/preacher_5.wav,Frate,Tornate a casa e fate pace col fratello.
+voices/it/charlatan_0.wav,Ciarlatano,Un sorso solo e la gotta sparisce!
+voices/it/charlatan_1.wav,Ciarlatano,"Teriaca di Venezia, venuta dritta dal Levante!"
+voices/it/charlatan_2.wav,Ciarlatano,Con quest'unguento un canonico ha rimesso i capelli!
+voices/it/charlatan_3.wav,Ciarlatano,"Contro la peste, il mal di denti e i mariti gelosi!"
+voices/it/charlatan_4.wav,Ciarlatano,"Non un fiorino, non mezzo: quattro soldi!"
+voices/it/charlatan_5.wav,Ciarlatano,Chi dice che è acqua? L'acqua si paga a parte.
+voices/it/auction_0.wav,Venditore all'incanto,Un tappeto turchesco! Chi apre a due fiorini?
+voices/it/auction_1.wav,Venditore all'incanto,Tre! Sento tre da quello in rosso.
+voices/it/auction_2.wav,Venditore all'incanto,"Un letto con le cortine, quasi mai dormito."
+voices/it/auction_3.wav,Venditore all'incanto,Roba di un lanaiolo andato in rovina!
+voices/it/auction_4.wav,Venditore all'incanto,E uno... e due... nessuno? Vergogna.
+voices/it/auction_5.wav,Venditore all'incanto,Aggiudicato! E che vi porti più fortuna che a lui.
+voices/it/edict_0.wav,Notaio,Nell'anno del Signore millecinquecentotto...
+voices/it/edict_1.wav,Notaio,...la gabella del vino è cresciuta di due soldi.
+voices/it/edict_2.wav,Notaio,Ogni casa dia un uomo all'ordinanza.
+voices/it/edict_3.wav,Notaio,Alla fonte non si lavino panni.
+voices/it/edict_4.wav,Notaio,Dieci fiorini di taglia per l'assassino in maschera.
+voices/it/edict_5.wav,Notaio,"Dato in Palagio, e nessuno alleghi ignoranza."
+voices/it/musicians_0.wav,Cantore,"Un canto carnascialesco, e tutti al ritornello!"
+voices/it/musicians_1.wav,Cantore,"Quant'è bella giovinezza, che si fugge tuttavia..."
+voices/it/musicians_2.wav,Cantore,"Chi vuol esser lieto, sia..."
+voices/it/musicians_3.wav,Cantore,...di doman non c'è certezza.
+voices/it/musicians_4.wav,Cantore,"Una moneta per il liuto, che mangia anche lui."
+voices/it/musicians_5.wav,Cantore,Ora un saltarello. Alzate quei piedi!
+voices/it/jugglers_0.wav,Saltimbanco,Cinque coltelli e due sole mani!
+voices/it/jugglers_1.wav,Saltimbanco,"Signori, guardate bene... anche le borse."
+voices/it/jugglers_2.wav,Saltimbanco,Più in alto? Volete più in alto?
+voices/it/jugglers_3.wav,Saltimbanco,Mio fratello lo fece una volta. Una sola.
+voices/it/jugglers_4.wav,Saltimbanco,Da Napoli a Milano mai rotto un uovo!
+voices/it/jugglers_5.wav,Saltimbanco,"Applaudite forte, o resto quassù!"
+voices/it/unveiling_0.wav,Pittore,Due anni di lavoro sotto questo telo.
+voices/it/unveiling_1.wav,Pittore,"Il pavone ha cento occhi, contateli!"
+voices/it/unveiling_2.wav,Pittore,Maestro Leonardo ci avrebbe messo dieci anni.
+voices/it/unveiling_3.wav,Pittore,Solo l'azzurro d'oltremare è costato otto fiorini.
+voices/it/unveiling_4.wav,Pittore,"No, quella non è vostra moglie. Non del tutto."
+voices/it/unveiling_5.wav,Pittore,"Guardatela da più lontano, vi prego."
+voices/it/storyteller_0.wav,Cantastorie,Udite come Orlando perse il senno per amore.
+voices/it/storyteller_1.wav,Cantastorie,"C'era un mugnaio, e il mugnaio aveva un segreto..."
+voices/it/storyteller_2.wav,Cantastorie,"Il Saracino trasse la spada, lucente come il mezzodì!"
+voices/it/storyteller_3.wav,Cantastorie,Sette anni ella attese alla finestra.
+voices/it/storyteller_4.wav,Cantastorie,E sotto la maschera... chi trovò?
+voices/it/storyteller_5.wav,Cantastorie,"Il finale domani, per chi paga oggi."
+voices/it/astrologer_0.wav,Astrologo,Saturno entra nella vostra casa. Chiudete l'uscio.
+voices/it/astrologer_1.wav,Astrologo,Guardatevi da chi cammina troppo tranquillo.
+voices/it/astrologer_2.wav,Astrologo,Un maschio! O una femmina. Le stelle ne son certe.
+voices/it/astrologer_3.wav,Astrologo,Di martedì non prestate denaro.
+voices/it/astrologer_4.wav,Astrologo,Sapevo che venivate. Fanno due soldi.
+voices/it/astrologer_5.wav,Astrologo,In questa piazza qualcuno non è chi sembra.
+voices/it/quarrel_0.wav,Lite,Mi devi tre fiorini da San Giovanni!
+voices/it/quarrel_1.wav,Lite,Il tuo ciuco ha mangiato i miei cavoli!
+voices/it/quarrel_2.wav,Lite,"Ripetilo, se hai coraggio!"
+voices/it/quarrel_3.wav,Lite,"Ti ho venduto panno, non miracoli!"
+voices/it/quarrel_4.wav,Lite,"Tenetemi, o lo rovino!"
+voices/it/quarrel_5.wav,Lite,Chiamate gli Otto! Chiamate le guardie!
+voices/it/dice_0.wav,Giocatore,Sette! Fuori i soldi.
+voices/it/dice_1.wav,Giocatore,Questi dadi son truccati.
+voices/it/dice_2.wav,Giocatore,Ancora una. Mi gira la fortuna.
+voices/it/dice_3.wav,Giocatore,"Se ci vede il frate, siamo spacciati."
+voices/it/dice_4.wav,Giocatore,Mi gioco il mantello.
+voices/it/dice_5.wav,Giocatore,Zitti! Arrivano le guardie.
+voices/it/tavern_0.wav,Avventore,"Al Gonfaloniere, che ci paghi il conto!"
+voices/it/tavern_1.wav,Avventore,Questo vino ha conosciuto molta acqua.
+voices/it/tavern_2.wav,Avventore,"Oste, un altro boccale!"
+voices/it/tavern_3.wav,Avventore,"Ho visto uno saltare da un tetto all'altro, giuro."
+voices/it/tavern_4.wav,Avventore,L'hai visto dopo il quarto bicchiere.
+voices/it/tavern_5.wav,Avventore,"Cantiamo, prima che suoni il coprifuoco!"
+voices/it/alms_0.wav,Maestro di casa,"Un pane a testa, senza spingere."
+voices/it/alms_1.wav,Maestro di casa,Il padrone dona per l'anima di suo padre.
+voices/it/alms_2.wav,Maestro di casa,Dio benedica questa casa!
+voices/it/alms_3.wav,Maestro di casa,Ancora voi? Il vostro l'avete avuto.
+voices/it/alms_4.wav,Maestro di casa,C'è la minestra per gl'infermi.
+voices/it/alms_5.wav,Maestro di casa,Prima i piccoli. Fate largo.
+voices/it/patrol_0.wav,Caporale,Fate largo alla guardia!
+voices/it/patrol_1.wav,Caporale,Occhi ai tetti.
+voices/it/patrol_2.wav,Caporale,"A due a due, e al passo."
+voices/it/patrol_3.wav,Caporale,Al mercato c'è stata una coltellata. Attenti.
+voices/it/patrol_4.wav,Caporale,"Voi, scopritevi il volto!"
+voices/it/patrol_5.wav,Caporale,"Circolare, non c'è niente da vedere."
+voices/it/procession_0.wav,Priore,Largo al gonfalone del santo.
+voices/it/procession_1.wav,Priore,Prega per noi.
+voices/it/procession_2.wav,Priore,Scopritevi il capo al passaggio.
+voices/it/procession_3.wav,Priore,"Alte le candele, e piano."
+voices/it/procession_4.wav,Priore,Andiamo a chieder la pioggia.
+voices/it/procession_5.wav,Priore,"Venite con noi, c'è posto."
+voices/it/wedding_0.wav,Invitato,Evviva gli sposi!
+voices/it/wedding_1.wav,Invitato,Figli maschi e fiorini!
+voices/it/wedding_2.wav,Invitato,Con la sua dote si compra la piazza.
+voices/it/wedding_3.wav,Invitato,Confetti per tutti!
+voices/it/wedding_4.wav,Invitato,Lui trema da stamattina.
+voices/it/wedding_5.wav,Invitato,"Al banchetto, prima che si freddi!"
+voices/it/funeral_0.wav,Dolente,"Era un brav'uomo, quando pagava."
+voices/it/funeral_1.wav,Dolente,L'eterno riposo donagli.
+voices/it/funeral_2.wav,Dolente,Così all'improvviso... e una ferita così piccola.
+voices/it/funeral_3.wav,Dolente,Nessuno ha visto chi è stato.
+voices/it/funeral_4.wav,Dolente,"Piano, fate piano."
+voices/it/funeral_5.wav,Dolente,La Misericordia lo accompagna.
+voices/it/dance_0.wav,Maestro di ballo,"Le mani, e a sinistra!"
+voices/it/dance_1.wav,Maestro di ballo,La riverenza alla dama.
+voices/it/dance_2.wav,Maestro di ballo,"Più svelti, il tamburo non è stanco!"
+voices/it/dance_3.wav,Maestro di ballo,Attenti alla fontana!
+voices/it/dance_4.wav,Maestro di ballo,Quello era il mio piede.
+voices/it/dance_5.wav,Maestro di ballo,Ancora un giro!
+voices/it/merchant_0.wav,Mercante,"Piano con quella balla, è panno di Fiandra!"
+voices/it/merchant_1.wav,Mercante,Sei giorni di strada da Venezia.
+voices/it/merchant_2.wav,Mercante,"Pepe e garofani, contate ogni sacco."
+voices/it/merchant_3.wav,Mercante,"Largo, che pesa!"
+voices/it/merchant_4.wav,Mercante,I gabellieri se ne son presi un terzo.
+voices/it/merchant_5.wav,Mercante,Chi tocca compra.
+voices/it/water_0.wav,Tintore,"Acqua ai tini, prima che il colore si guasti!"
+voices/it/water_1.wav,Tintore,"Passate, senza rovesciare!"
+voices/it/water_2.wav,Tintore,Ho le braccia più lunghe di stamattina.
+voices/it/water_3.wav,Tintore,Quel secchio è bucato.
+voices/it/water_4.wav,Tintore,"Blu fino ai gomiti, e mai un grazie."
+voices/it/water_5.wav,Tintore,Ancora! Il tino grande è mezzo vuoto.
+voices/it/laundry_0.wav,Fantesca,Tira bene quel lenzuolo!
+voices/it/laundry_1.wav,Fantesca,Il vento porta tutto ai vicini.
+voices/it/laundry_2.wav,Fantesca,Da quassù si vede tutta la piazza.
+voices/it/laundry_3.wav,Fantesca,Chi ha pestato i miei panni puliti?
+voices/it/laundry_4.wav,Fantesca,Ancora gente sui tetti. Che maniere.
+voices/it/laundry_5.wav,Fantesca,"Svelta, che minaccia pioggia."
+voices/en/crier_0.wav,Crier,Hear ye! By order of the Signoria of Florence!
+voices/en/crier_1.wav,Crier,Grain is to be sold at one lira the bushel.
+voices/en/crier_2.wav,Crier,No blades in the square after the Angelus.
+voices/en/crier_3.wav,Crier,Lost: a grey mule with a red saddlecloth!
+voices/en/crier_4.wav,Crier,"The war with Pisa goes well, says the Gonfalonier."
+voices/en/crier_5.wav,Crier,Whoever throws slops from a window pays five soldi!
+voices/en/preacher_0.wav,Friar,"Repent, Florence, while there is still time!"
+voices/en/preacher_1.wav,Friar,You wear velvet while the poor go barefoot.
+voices/en/preacher_2.wav,Friar,Burn your dice and your mirrors!
+voices/en/preacher_3.wav,Friar,I see masks everywhere. Who knows his neighbour?
+voices/en/preacher_4.wav,Friar,The usurer counts florins; heaven counts sins.
+voices/en/preacher_5.wav,Friar,Go home and make peace with your brother.
+voices/en/charlatan_0.wav,Charlatan,One sip and the gout is gone!
+voices/en/charlatan_1.wav,Charlatan,"Theriac of Venice, straight from the East!"
+voices/en/charlatan_2.wav,Charlatan,This ointment gave a canon back his hair!
+voices/en/charlatan_3.wav,Charlatan,"Against plague, toothache and jealous husbands!"
+voices/en/charlatan_4.wav,Charlatan,"Not one florin, not half: four soldi!"
+voices/en/charlatan_5.wav,Charlatan,Who says it is water? Water is extra.
+voices/en/auction_0.wav,Auctioneer,A Turkish carpet! Who opens at two florins?
+voices/en/auction_1.wav,Auctioneer,Three! I hear three from the man in red.
+voices/en/auction_2.wav,Auctioneer,"A bed with its curtains, hardly slept in."
+voices/en/auction_3.wav,Auctioneer,Goods of a wool merchant gone to ruin!
+voices/en/auction_4.wav,Auctioneer,Going once... twice... nobody? Shame on you.
+voices/en/auction_5.wav,Auctioneer,Sold! May it bring you better luck than him.
+voices/en/edict_0.wav,Notary,In the year of Our Lord fifteen hundred and eight...
+voices/en/edict_1.wav,Notary,...the duty on wine is raised by two soldi.
+voices/en/edict_2.wav,Notary,Every household shall give a man to the militia.
+voices/en/edict_3.wav,Notary,No clothes are to be washed at the fountain.
+voices/en/edict_4.wav,Notary,Ten florins for news of the masked killer.
+voices/en/edict_5.wav,Notary,"Given at the Palazzo, and let none plead ignorance."
+voices/en/musicians_0.wav,Singer,"A carnival song, and all join the refrain!"
+voices/en/musicians_1.wav,Singer,"How fair is youth, that flies so fast..."
+voices/en/musicians_2.wav,Singer,"Who would be merry, let him be..."
+voices/en/musicians_3.wav,Singer,...of tomorrow nothing is certain.
+voices/en/musicians_4.wav,Singer,"A coin for the lute, it has to eat too."
+voices/en/musicians_5.wav,Singer,Now a saltarello. Lift those feet!
+voices/en/jugglers_0.wav,Juggler,"Five knives, and only two hands!"
+voices/en/jugglers_1.wav,Juggler,"Watch closely, sirs... and your purses too."
+voices/en/jugglers_2.wav,Juggler,Higher? You want it higher?
+voices/en/jugglers_3.wav,Juggler,My brother did this once. Only once.
+voices/en/jugglers_4.wav,Juggler,"From Naples to Milan, never broke an egg!"
+voices/en/jugglers_5.wav,Juggler,"Clap louder, or I stay up here!"
+voices/en/unveiling_0.wav,Painter,Two years of work under this cloth.
+voices/en/unveiling_1.wav,Painter,"The peacock has a hundred eyes, count them!"
+voices/en/unveiling_2.wav,Painter,Master Leonardo would have taken ten years.
+voices/en/unveiling_3.wav,Painter,The ultramarine alone cost eight florins.
+voices/en/unveiling_4.wav,Painter,"No, that is not your wife. Not entirely."
+voices/en/unveiling_5.wav,Painter,"Judge it from further back, I beg you."
+voices/en/storyteller_0.wav,Storyteller,Hear how Orlando lost his wits for love.
+voices/en/storyteller_1.wav,Storyteller,"There was a miller, and the miller had a secret..."
+voices/en/storyteller_2.wav,Storyteller,"The Saracen drew his sword, bright as noon!"
+voices/en/storyteller_3.wav,Storyteller,Seven years she waited at the window.
+voices/en/storyteller_4.wav,Storyteller,And under the mask... whom did he find?
+voices/en/storyteller_5.wav,Storyteller,"The ending tomorrow, for those who pay today."
+voices/en/astrologer_0.wav,Astrologer,Saturn enters your house. Bar the door.
+voices/en/astrologer_1.wav,Astrologer,Beware of one who walks too calmly.
+voices/en/astrologer_2.wav,Astrologer,A son! Or a daughter. The stars are certain.
+voices/en/astrologer_3.wav,Astrologer,Lend no money on a Tuesday.
+voices/en/astrologer_4.wav,Astrologer,I foresaw your coming. Two soldi.
+voices/en/astrologer_5.wav,Astrologer,Someone in this square is not who he seems.
+voices/en/quarrel_0.wav,Quarrel,You have owed me three florins since Saint John!
+voices/en/quarrel_1.wav,Quarrel,Your donkey ate my cabbages!
+voices/en/quarrel_2.wav,Quarrel,"Say that again, if you dare!"
+voices/en/quarrel_3.wav,Quarrel,"I sold you cloth, not miracles!"
+voices/en/quarrel_4.wav,Quarrel,"Hold me back, or I will ruin him!"
+voices/en/quarrel_5.wav,Quarrel,Call the Eight! Call the watch!
+voices/en/dice_0.wav,Player,Seven! Pay up.
+voices/en/dice_1.wav,Player,These dice are loaded.
+voices/en/dice_2.wav,Player,Once more. My luck is turning.
+voices/en/dice_3.wav,Player,"If the friar sees us, we are done for."
+voices/en/dice_4.wav,Player,I stake my cloak.
+voices/en/dice_5.wav,Player,Hush! Here comes the watch.
+voices/en/tavern_0.wav,Drinker,"To the Gonfalonier, may he pay our bill!"
+voices/en/tavern_1.wav,Drinker,This wine has met a great deal of water.
+voices/en/tavern_2.wav,Drinker,"Host, another jug!"
+voices/en/tavern_3.wav,Drinker,"I saw a man leap from roof to roof, I swear."
+voices/en/tavern_4.wav,Drinker,You saw it after the fourth cup.
+voices/en/tavern_5.wav,Drinker,"Sing, before the curfew bell!"
+voices/en/alms_0.wav,Steward,"One loaf each, and no pushing."
+voices/en/alms_1.wav,Steward,My lord gives for the soul of his father.
+voices/en/alms_2.wav,Steward,God bless this house!
+voices/en/alms_3.wav,Steward,You again? You have had yours.
+voices/en/alms_4.wav,Steward,There is broth for the sick.
+voices/en/alms_5.wav,Steward,Little ones first. Make way.
+voices/en/patrol_0.wav,Corporal,Make way for the watch!
+voices/en/patrol_1.wav,Corporal,Eyes on the roofs.
+voices/en/patrol_2.wav,Corporal,"Two abreast, and keep step."
+voices/en/patrol_3.wav,Corporal,A stabbing at the market. Look sharp.
+voices/en/patrol_4.wav,Corporal,"You there, uncover your face!"
+voices/en/patrol_5.wav,Corporal,"Move along, there is nothing to see."
+voices/en/procession_0.wav,Prior,Make way for the banner of the saint.
+voices/en/procession_1.wav,Prior,Pray for us.
+voices/en/procession_2.wav,Prior,Bare your heads as we pass.
+voices/en/procession_3.wav,Prior,"Candles high, and slowly."
+voices/en/procession_4.wav,Prior,We go to pray for rain.
+voices/en/procession_5.wav,Prior,"Walk with us, there is room."
+voices/en/wedding_0.wav,Guest,Long live the bride and groom!
+voices/en/wedding_1.wav,Guest,Sons and florins!
+voices/en/wedding_2.wav,Guest,Her dowry would buy this square.
+voices/en/wedding_3.wav,Guest,Sugared almonds for all!
+voices/en/wedding_4.wav,Guest,He has been trembling since morning.
+voices/en/wedding_5.wav,Guest,"To the banquet, before it gets cold!"
+voices/en/funeral_0.wav,Mourner,"He was a good man, when he paid."
+voices/en/funeral_1.wav,Mourner,Grant him eternal rest.
+voices/en/funeral_2.wav,Mourner,So sudden... and such a small wound.
+voices/en/funeral_3.wav,Mourner,Nobody saw who did it.
+voices/en/funeral_4.wav,Mourner,"Softly, go softly."
+voices/en/funeral_5.wav,Mourner,The Misericordia brothers will see him home.
+voices/en/dance_0.wav,Dancing master,"Join hands, and to the left!"
+voices/en/dance_1.wav,Dancing master,Bow to your partner.
+voices/en/dance_2.wav,Dancing master,"Faster, the drum is not tired!"
+voices/en/dance_3.wav,Dancing master,Mind the fountain!
+voices/en/dance_4.wav,Dancing master,That was my foot.
+voices/en/dance_5.wav,Dancing master,Once more round!
+voices/en/merchant_0.wav,Merchant,"Gently with that bale, it is Flanders cloth!"
+voices/en/merchant_1.wav,Merchant,Six days on the road from Venice.
+voices/en/merchant_2.wav,Merchant,"Pepper and cloves, count every sack."
+voices/en/merchant_3.wav,Merchant,Mind your backs!
+voices/en/merchant_4.wav,Merchant,The customs men took a third of it.
+voices/en/merchant_5.wav,Merchant,"Who touches, buys."
+voices/en/water_0.wav,Dyer,"Water for the vats, before the colour turns!"
+voices/en/water_1.wav,Dyer,"Pass it on, and do not spill it!"
+voices/en/water_2.wav,Dyer,My arms are longer than this morning.
+voices/en/water_3.wav,Dyer,That bucket has a hole.
+voices/en/water_4.wav,Dyer,"Blue to the elbows, and never a thank you."
+voices/en/water_5.wav,Dyer,Again! The big vat is still half empty.
+voices/en/laundry_0.wav,Maid,Pull that sheet tight!
+voices/en/laundry_1.wav,Maid,The wind will take it all to the neighbours.
+voices/en/laundry_2.wav,Maid,From up here you see the whole square.
+voices/en/laundry_3.wav,Maid,Who has been treading on my clean linen?
+voices/en/laundry_4.wav,Maid,People on the roofs again. What manners.
+voices/en/laundry_5.wav,Maid,"Hurry, it looks like rain."

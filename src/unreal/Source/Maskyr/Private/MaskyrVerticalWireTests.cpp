@@ -74,10 +74,14 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 }
                 TestFalse(TEXT("Duplicate window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[1,1]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 TestFalse(TEXT("Out of range window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[65]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
-                const FString CityFrame=Clean.LeftChop(1)+TEXT(",\"city\":{\"kind\":\"crier\",\"since\":0}}");
+                const FString CityFrame=Clean.LeftChop(1)+TEXT(",\"city\":{\"kind\":\"crier\",\"since\":0,\"line\":2,\"x\":1.5,\"z\":-3}}");
                 if(TestTrue(TEXT("City event"),FMaskyrVerticalWire::Decode(CityFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
+                {
                     TestEqual(TEXT("City event kind"),Invalid.City,FString(TEXT("crier")));
+                    TestEqual(TEXT("City event line"),Invalid.CityLine,2);
+                }
                 TestFalse(TEXT("Unknown city event"),FMaskyrVerticalWire::Decode(CityFrame.Replace(TEXT("crier"),TEXT("riot")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestFalse(TEXT("Unknown line"),FMaskyrVerticalWire::Decode(CityFrame.Replace(TEXT("\"line\":2"),TEXT("\"line\":6")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 const FString Cue=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"request\",\"side\":1,\"until\":%d}"),Next.Bodies[0].Id,Next.Tick+30);
                 const FString WithCue=Clean.LeftChop(1)+TEXT(",\"stairCues\":[")+Cue+TEXT("]}");
                 TestTrue(TEXT("Public stair cue"),FMaskyrVerticalWire::Decode(WithCue,Mode,nullptr,static_cast<int32>(Sent),Invalid));

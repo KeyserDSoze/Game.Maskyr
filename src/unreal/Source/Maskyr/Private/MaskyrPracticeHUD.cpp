@@ -9,6 +9,7 @@
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "MaskyrLanguage.h"
+#include "MaskyrCityLines.h"
 
 namespace
 {
@@ -388,19 +389,23 @@ void AMaskyrPracticeHUD::DrawHUD()
             Center(Local(EnBand[F->RadarBand],ItBand[F->RadarBand]),CY+Radius+8*U,.8f,
                 F->RadarBand==0?Muted:Glow);
         }
-        // Something new in the city is told for eight seconds, under the radar.
-        if(const int32 Age=F->Tick-F->CitySince;!F->City.IsEmpty()&&F->State==TEXT("running")&&Age<240)
+        // Something new in the city is told for eight seconds, under the radar; near enough, it is also heard.
+        if(const auto* Happening=F->City.IsEmpty()||F->State!=TEXT("running")?nullptr:MaskyrCity::Find(TCHAR_TO_UTF8(*F->City)))
         {
-            const TCHAR* Kinds[]={TEXT("crier"),TEXT("merchant"),TEXT("patrol"),TEXT("tavern"),TEXT("musicians"),TEXT("laundry"),TEXT("dusk")};
-            const TCHAR* En[]={TEXT("The town crier calls the people to the square"),TEXT("A merchant arrives with his porters"),
-                TEXT("The guard changes its round"),TEXT("The tavern spills into the street"),TEXT("Music at the fountain"),
-                TEXT("The washing goes out on the terraces"),TEXT("Dusk falls on the square")};
-            const TCHAR* It[]={TEXT("Il banditore raduna la gente in piazza"),TEXT("Arriva un mercante con i facchini"),
-                TEXT("La guardia cambia il giro di ronda"),TEXT("L'osteria si riversa in strada"),TEXT("Musica alla fontana"),
-                TEXT("Si stendono i panni sulle terrazze"),TEXT("Cala la sera sulla piazza")};
-            for(int32 I=0;I<UE_ARRAY_COUNT(Kinds);++I)
-                if(F->City==Kinds[I])
-                    Center(Local(En[I],It[I]),H*.2f,1.f,FLinearColor(.93f,.89f,.81f,FMath::Min(1.f,(240-Age)/60.f)));
+            const auto Say=[](const MaskyrCity::Text& T)
+            {return FString(UTF8_TO_TCHAR(MaskyrLanguage::Italian()?T.Italian:T.English));};
+            const int32 Age=F->Tick-F->CitySince;
+            if(Age<MaskyrCity::NoticeTicks)
+                Center(Say(Happening->Notice),H*.2f,1.f,FLinearColor(.93f,.89f,.81f,FMath::Min(1.f,(MaskyrCity::NoticeTicks-Age)/60.f)));
+            const auto* Own=F->Bodies.FindByPredicate([F](const FMaskyrVerticalBody& Body){return Body.Id==F->OwnId;});
+            if(F->CityLine>=0&&F->CityLine<MaskyrCity::LineCount(*Happening)&&Age%MaskyrCity::LineTicks<MaskyrCity::SaidTicks&&Own&&
+                FVector2D::Distance(FVector2D(Own->Position.X,Own->Position.Y),F->CityAt)<=MaskyrCity::Earshot)
+            {
+                const FString Said=FString::Printf(TEXT("%s: \u00AB%s\u00BB"),*Say(Happening->Speaker),*Say(Happening->Lines[F->CityLine]));
+                float TW=0,TH=0;GetTextSize(Said,TW,TH,nullptr,.95f*U);
+                DrawRect(Ink,(W-TW)*.5f-10*U,H*.25f-4*U,TW+20*U,TH+8*U);
+                Center(Said,H*.25f,.95f,Gold);
+            }
         }
         if(const float Fresh=View->TargetNoticeCue().Opacity(FPlatformTime::Seconds());
            Fresh>0&&F->TargetAppearance>=0&&F->State==TEXT("running"))

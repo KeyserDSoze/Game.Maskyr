@@ -298,6 +298,7 @@ namespace Maskyr.Rules
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
             combat=new ContextualCombat(this);
+            cityProgram=VerticalCityProgram.Draw(district.Roster,seed);
             this.movingCrowd=movingCrowd;socialRandom=new Random(unchecked(seed^0x5A217D));radarRandom=new Random(unchecked(seed^0x71C3A9));social=new SocialGroups(seed,district);nextSocialTick=120;
             // Legacy offline fixtures preserve their original selections. Live admissions supply trusted choices.
             var selected=selectedAppearances??Enumerable.Range(0,4).ToArray();
@@ -413,25 +414,32 @@ namespace Maskyr.Rules
             .Any(l=>l.IsStair&&b.Motion.Position.Distance(l.Entry)<1.6f);
         private int cityEvent=-1;
         // What is happening in the city, the same for every player.
-        public VerticalCityEvent? PublicCityEvent()=>cityEvent<0?null:district.Roster.Events[cityEvent];
+        private readonly VerticalCityEvent[] cityProgram;
+        public VerticalCityNews? PublicCityEvent()
+        {
+            if(cityEvent<0)return null;
+            var e=cityProgram[cityEvent];
+            int line=e.Lines.Length==0?-1:e.Lines[(Tick-e.Start)/VerticalCityProgram.LineTicks%e.Lines.Length];
+            return new VerticalCityNews(e.Kind,e.Start,line,e.At);
+        }
         private void CityStep()
         {
             if(!movingCrowd||!canonicalRoster)return;
-            int now=Array.FindIndex(district.Roster.Events,e=>Tick>=e.Start&&Tick<e.End);
+            int now=Array.FindIndex(cityProgram,e=>Tick>=e.Start&&Tick<e.End);
             if(now==cityEvent)return;
             foreach(var b in civilianBodies.Where(b=>b.Errand!=null))
             {b.Errand=null;b.Rounds?.Reset();b.Route?.Interrupt(b.Motion);}
             cityEvent=now;
             if(now<0)return;
             int turn=0;
-            foreach(var errand in district.Roster.Events[now].Errands)
+            foreach(var errand in cityProgram[now].Errands)
             {
                 var b=civilianBodies[errand.Ordinal];
                 if(!Live(b))continue;
                 social.Remove(b.Id,Tick);
                 // They set off one after another, not as one body.
                 b.Errand=new VerticalRoundsRoutine(district,
-                    new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*7,settle:3.5f);
+                    new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*5,settle:3.5f);
             }
         }
         private void SocialStep()

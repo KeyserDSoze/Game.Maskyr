@@ -27,7 +27,7 @@ internal static class VerticalWorker
         var options=new JsonSerializerOptions{IncludeFields=true,IgnoreReadOnlyProperties=true};
         void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
             entities=arena.PublicSnapshot(),cues=arena.PublicStairCues(),movables=arena.PublicMovables(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray(),
-            city=arena.PublicCityEvent()?.Kind,citySince=arena.PublicCityEvent()?.Start??0},options));
+            city=arena.PublicCityEvent() is { } city?new{kind=city.Kind,since=city.Since,line=city.Line,x=city.At.X,z=city.At.Z}:null},options));
         Snapshot();
         var detached=new HashSet<int>();
         while(!arena.Finished)

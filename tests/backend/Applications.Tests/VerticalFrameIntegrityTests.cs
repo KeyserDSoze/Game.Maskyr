@@ -1,4 +1,5 @@
 using Game.Maskyr.MatchHarness;
+using Maskyr.Rules;
 using Xunit;
 namespace Game.Maskyr.Applications.Tests;
 public sealed class VerticalFrameIntegrityTests
@@ -115,4 +116,22 @@ public sealed class VerticalFrameIntegrityTests
         Assert.Throws<System.IO.InvalidDataException>(()=>new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,Encode())));
     }
 
+    // A room match runs into whatever the city does, and every seat must be told the same.
+    [Fact]
+    public async Task FramesStayValidWhileSomethingHappensInTheCity()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",23,new[]{0,0,1,1},8,8);
+        var integrity=new VerticalFrameIntegrity("deathmatch",8,8);
+        var frame=sim.Initial;integrity.Accept(frame);
+        var first=VerticalCityProgram.Draw(LiveDistrict.Current.Roster,23)[0];
+        for(int tick=1;tick<=first.Start+VerticalCityProgram.LineTicks+1;tick++)
+        {
+            frame=await sim.StepAsync(Array.Empty<VerticalCommand>(),CancellationToken.None);
+            integrity.Accept(frame);
+        }
+        using var doc=System.Text.Json.JsonDocument.Parse(frame.Frames[0]);
+        var city=doc.RootElement.GetProperty("city");
+        Assert.Equal(first.Kind,city.GetProperty("kind").GetString());
+        Assert.Equal(first.Lines[1],city.GetProperty("line").GetInt32());
+    }
 }

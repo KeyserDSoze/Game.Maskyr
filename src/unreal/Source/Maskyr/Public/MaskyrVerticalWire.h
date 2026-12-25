@@ -36,6 +36,9 @@ struct FMaskyrVerticalObservation
     // What the city is doing and since which tick; empty on an ordinary minute.
     FString City;
     int32 CitySince=0;
+    // The line being said (-1 for none) and where, in metres.
+    int32 CityLine=-1;
+    FVector2D CityAt=FVector2D::ZeroVector;
 };
 struct FMaskyrTrainingScore
 {

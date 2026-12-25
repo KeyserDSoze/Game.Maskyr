@@ -43,9 +43,7 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
             string cityText=city.ValueKind==JsonValueKind.Undefined?"":city.GetRawText();
             if(slot==0)commonCity=cityText;
             else if(commonCity!=cityText)throw new InvalidDataException("City events differ by recipient.");
-            if(city.ValueKind!=JsonValueKind.Undefined&&(city.ValueKind!=JsonValueKind.Object||city.EnumerateObject().Count()!=2||
-               !VerticalCityEvent.Known(city.GetProperty("kind").GetString())||city.GetProperty("since").GetInt32() is var since&&(since<0||since>frame.Tick)))
-                throw new InvalidDataException("Invalid city event.");
+            if(city.ValueKind!=JsonValueKind.Undefined&&!CityValid(city,frame.Tick))throw new InvalidDataException("Invalid city event.");
             string movableText=movables.ValueKind==JsonValueKind.Undefined?"":movables.GetRawText();
             if(slot==0)commonMovables=movableText;
             else if(commonMovables!=movableText)throw new InvalidDataException("Movables differ by recipient.");
@@ -147,6 +145,16 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 throw new InvalidDataException("Unbalanced civilian appearances.");
         }
         tick=frame.Tick;ids=nextIds;appearances=nextAppearances;owners=nextOwners;acks=nextAcks;
+    }
+    // What is happening in the city: a known kind, begun by now, a line of its kind and a place on the map.
+    internal static bool CityValid(JsonElement city,int tick)
+    {
+        if(city.ValueKind!=JsonValueKind.Object||city.EnumerateObject().Count()!=5)return false;
+        string? kind=city.GetProperty("kind").GetString();
+        int since=city.GetProperty("since").GetInt32(),line=city.GetProperty("line").GetInt32();
+        float x=city.GetProperty("x").GetSingle(),z=city.GetProperty("z").GetSingle();
+        return VerticalCityProgram.Known(kind)&&since>=0&&since<=tick&&line>=-1&&line<VerticalCityProgram.LineCount(kind!)&&
+            x>=Bounds.MinX&&x<=Bounds.MaxX&&z>=Bounds.MinZ&&z<=Bounds.MaxZ;
     }
     private static bool Inside(JsonElement item)
     {

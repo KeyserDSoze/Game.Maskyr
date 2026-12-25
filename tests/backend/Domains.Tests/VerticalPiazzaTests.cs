@@ -327,31 +327,73 @@ public sealed class VerticalPiazzaTests
         }
     }
 
+    private static string Told(VerticalCityEvent[] program)=>string.Join("|",program.Select(e=>
+        $"{e.Kind} {e.Start} {e.End} {e.At.X:0.0},{e.At.Z:0.0} {string.Join(",",e.Errands.Select(x=>x.Ordinal))} {string.Join(",",e.Lines)}"));
+
     [Fact]
-    public void TheCityChangesDuringTheMatch()
+    public void EveryMatchDrawsItsOwnCityEvents()
     {
-        var events=District.Roster.Events;
-        Assert.Equal(new[]{"crier","merchant","patrol","tavern","musicians","laundry","dusk"},events.Select(e=>e.Kind));
-        for(int i=1;i<events.Length;i++)Assert.True(events[i].Start>=events[i-1].End,events[i].Kind);
-        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,19,District.Seats(19),
+        var programs=Enumerable.Range(1,60).Select(seed=>VerticalCityProgram.Draw(District.Roster,seed)).ToArray();
+        Assert.Equal(Told(programs[0]),Told(VerticalCityProgram.Draw(District.Roster,1)));
+        Assert.Equal(programs.Length,programs.Select(Told).Distinct().Count());
+        foreach(var program in programs)
+        {
+            Assert.True(program.Length>=8,$"Only {program.Length} events.");
+            Assert.Equal("dusk",program[^1].Kind);
+            Assert.Equal(program.Length,program.Select(e=>e.Kind).Distinct().Count());
+            for(int i=1;i<program.Length;i++)Assert.True(program[i].Start>=program[i-1].End,program[i].Kind);
+        }
+        var all=programs.SelectMany(p=>p).ToArray();
+        Assert.True(VerticalCityProgram.Kinds.Length>=20);
+        Assert.Equal(VerticalCityProgram.Kinds.OrderBy(k=>k),all.Select(e=>e.Kind).Distinct().OrderBy(k=>k));
+        Assert.True(programs.Select(p=>p[0].Kind).Distinct().Count()>=12,"The first event hardly changes.");
+        foreach(var kind in all.GroupBy(e=>e.Kind).Where(g=>g.Key is not ("dusk" or "patrol")))
+        {
+            Assert.True(kind.Select(e=>e.Errands.Length).Distinct().Count()>=3,$"{kind.Key} always draws the same number.");
+            Assert.True(kind.Select(e=>string.Join(",",e.Lines)).Distinct().Count()>=3,$"{kind.Key} always says the same.");
+            Assert.All(kind,e=>Assert.Equal(VerticalCityProgram.LineCount(e.Kind),e.Lines.Distinct().Count()));
+        }
+        Assert.All(all,e=>Assert.Equal(e.Errands.Length,e.Errands.Select(x=>x.Ordinal).Distinct().Count()));
+    }
+
+    [Theory]
+    [InlineData(19)]
+    [InlineData(43)]
+    [InlineData(91)]
+    [InlineData(7)]
+    public void PeopleTurnUpWhereTheCityCallsThem(int seed)
+    {
+        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,seed,District.Seats(seed),
             District.Roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8);
-        // Where each gathering happens, and how many more stand there than on an ordinary minute.
-        var places=new[]{("crier",events[0].Errands[0].Look),("tavern",events[3].Errands[0].Look),("musicians",events[4].Errands[^1].Look)};
-        int Near(SpatialPoint at)=>arena.PublicSnapshot().Count(b=>b.Position.Height<1&&b.Position.Distance(new SpatialPoint(at.X,at.Z,b.Position.Height))<9);
-        var before=places.ToDictionary(p=>p.Item1,_=>0);
+        var ids=Enumerable.Range(0,District.Roster.Civilians.Length).ToDictionary(o=>o,
+            o=>arena.PublicSnapshot().Single(b=>b.Position.Distance(District.Roster.Civilians[o])<.01f&&
+                Math.Abs(b.Position.Height-District.Roster.Civilians[o].Height)<.01f).EntityId);
+        var program=VerticalCityProgram.Draw(District.Roster,seed);
+        var reached=program.Select(_=>new HashSet<int>()).ToArray();
+        var heard=new HashSet<(string,int)>();
         Assert.Null(arena.PublicCityEvent());
-        for(int tick=1;tick<13000;tick++)
+        for(int tick=1;tick<12900;tick++)
         {
             arena.Step();
-            foreach(var (kind,at) in places)
+            if(tick%30!=0)continue;
+            int now=Array.FindIndex(program,e=>tick>=e.Start&&tick<e.End);
+            var news=arena.PublicCityEvent();
+            Assert.Equal(now<0?null:program[now].Kind,news?.Kind);
+            if(news==null)continue;
+            heard.Add((news.Kind,news.Line));
+            var at=arena.PublicSnapshot().ToDictionary(b=>b.EntityId,b=>b.Position);
+            foreach(var errand in program[now].Errands)
             {
-                var happening=events.Single(e=>e.Kind==kind);
-                if(tick==happening.Start-1)before[kind]=Near(at);
-                if(tick!=happening.End-1)continue;
-                Assert.Equal(kind,arena.PublicCityEvent()?.Kind);
-                Assert.True(Near(at)>=before[kind]+6,$"{kind}: {before[kind]} then {Near(at)} people.");
+                var p=at[ids[errand.Ordinal]];
+                if(errand.Stops.Any(stop=>p.Distance(stop)<=4&&Math.Abs(p.Height-stop.Height)<.5f))reached[now].Add(errand.Ordinal);
             }
         }
-        Assert.Equal("dusk",arena.PublicCityEvent()?.Kind);
+        for(int i=0;i<program.Length;i++)
+        {
+            int called=program[i].Errands.Length;
+            Assert.True(reached[i].Count*10>=called*6,$"{program[i].Kind} at {program[i].At.X:0},{program[i].At.Z:0}: {reached[i].Count} of {called} turned up.");
+        }
+        Assert.True(heard.GroupBy(h=>h.Item1).Count(g=>g.Count()>=3)>=5,"Little is said.");
     }
+
 }

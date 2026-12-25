@@ -23,6 +23,7 @@ For every future imported asset record source URL, author, license/version, redi
 | Unreal generated material graphs | generate_materials.py | Original project-authored parameters; no external texture samples | Material study |
 | Unreal synthetic PCM | scripts/unreal-audio.py / generate_audio.py | Original deterministic synthesis; no samples, speech or music | Audio study |
 | Unreal smoke wisps | MaskyrStudyStage generated translucent material | Original geometry/material study | Prototype |
+| Music, voices and effects added by the project owner | audio/ ([rules](../audio/README.md)) | None added yet; record source, tool and plan, date and licence per file | Empty |
 
 | Unreal V3 periodic detail maps | scripts/unreal-materials.py and generate_surface_detail.py | Original deterministic RGB PNG generation, no external samples | Material study; generated assets not checked in |
 | Unreal skeletal asset manifest | scripts/unreal-skeletal.py and validate_skeletal_assets.py | Required provenance and shared skeleton check; actual mesh/animation assets not supplied | Validation tooling only |

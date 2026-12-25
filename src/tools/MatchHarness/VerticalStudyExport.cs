@@ -135,7 +135,7 @@ internal static class VerticalStudyExport
                 x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
         var openWindows=arena.OpenWindows();
         if(openWindows.Length>0)frame["openWindows"]=openWindows;
-        if(arena.PublicCityEvent() is { } city)frame["city"]=new{kind=city.Kind,since=city.Start};
+        if(arena.PublicCityEvent() is { } city)frame["city"]=new{kind=city.Kind,since=city.Since,line=city.Line,x=city.At.X,z=city.At.Z};
         return JsonSerializer.SerializeToUtf8Bytes(frame);
     }
     internal static byte[] Fixtures()

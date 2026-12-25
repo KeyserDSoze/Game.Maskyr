@@ -125,7 +125,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 throw new InvalidDataException("Invalid initial private state.");
         }
         var city=root.GetProperty("city");
-        if(city.ValueKind!=JsonValueKind.Null&&(!VerticalCityEvent.Known(city.GetString())||root.GetProperty("citySince").GetInt32() is var since&&(since<0||since>expected)))
+        if(city.ValueKind!=JsonValueKind.Null&&!VerticalFrameIntegrity.CityValid(city,expected))
             throw new InvalidDataException("Invalid city event.");
         mailbox.Observe(own.Select(p=>p.GetProperty("Ack").GetInt32()).ToArray());
         ownIds=slots;entityIds=ids;appearances=currentAppearances;tick=expected;frame=root.Clone();
@@ -206,8 +206,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
             };
             if(cues.Length>0)result["stairCues"]=cues;
             if(movables.Length>0)result["movables"]=movables;
-            if(frame.GetProperty("city") is {ValueKind:JsonValueKind.String} city)
-                result["city"]=new{kind=city.GetString(),since=frame.GetProperty("citySince").GetInt32()};
+            if(frame.GetProperty("city") is {ValueKind:JsonValueKind.Object} city)
+                result["city"]=city;
             return JsonSerializer.SerializeToUtf8Bytes(result);
         }).ToArray();
         return new VerticalRoomFrame(tick,frames);

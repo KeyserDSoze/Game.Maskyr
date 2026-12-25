@@ -1,4 +1,5 @@
 #include "MaskyrAudioStudy.h"
+#include "MaskyrCityLines.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundAttenuation.h"
@@ -27,6 +28,17 @@ void FMaskyrAudioStudy::SelectConversation(const FVector& Listener,TArray<FMasky
     Requests.RemoveAll([&](const FMaskyrStepRequest& R){return FVector::DistSquared(Listener,R.Position)>600.0*600.0;});
     Select(Listener,Requests,FMath::Clamp(Limit,0,4));
 }
+// A file of the player's own, imported from the audio folder, comes before the synthetic study.
+USoundBase* AMaskyrAudioScene::Sound(const FString& Name)
+{
+    if(const auto* Known=Library.Find(Name))return Known->Get();
+    USoundBase* Found=nullptr;
+    const TCHAR* Folders[]={TEXT("/Game/Generated/Audio/User"),TEXT("/Game/Generated/Audio")};
+    for(const TCHAR* Folder:Folders)
+        if(!Found)Found=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("%s/%s.%s"),Folder,*Name,*Name),nullptr,LOAD_NoWarn|LOAD_Quiet);
+    Library.Add(Name,Found);
+    return Found;
+}
 void AMaskyrAudioScene::Configure(bool bCourtyard,bool bSocial)
 {
     if(bConfigured)return;
@@ -36,19 +48,23 @@ void AMaskyrAudioScene::Configure(bool bCourtyard,bool bSocial)
     Settings.bAttenuate=true;Settings.bSpatialize=true;
     Settings.AttenuationShapeExtents=FVector(200,0,0);
     Settings.FalloffDistance=1600;
+    Stage=NewObject<USoundAttenuation>(this);
+    Stage->Attenuation=Settings;
+    Stage->Attenuation.AttenuationShapeExtents=FVector(500,0,0);
+    Stage->Attenuation.FalloffDistance=2500;
     for(int32 I=0;I<3;++I)
-        if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Step%d.Step%d"),I,I)))Steps.Add(S);
+        if(auto* S=Sound(FString::Printf(TEXT("Step%d"),I)))Steps.Add(S);
     if(bSocial)for(int32 I=0;I<3;++I)
-        if(auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/Talk%d.Talk%d"),I,I)))Talk.Add(S);
+        if(auto* S=Sound(FString::Printf(TEXT("Talk%d"),I)))Talk.Add(S);
     if(bSocial)
     {
         const TCHAR* Names[]={TEXT("CueThreat"),TEXT("CueGain"),TEXT("CueLoss"),TEXT("CueSwing")};
         for(const TCHAR* Name:Names)
-            Cues.Add(LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name)));
+            Cues.Add(Sound(Name));
     }
     auto Bed=[&](const TCHAR* Name,const FVector& P,float Gain)
     {
-        auto* S=LoadObject<USoundBase>(nullptr,*FString::Printf(TEXT("/Game/Generated/Audio/%s.%s"),Name,Name));
+        auto* S=Sound(Name);
         if(S)if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,S,P,FRotator::ZeroRotator,Gain,1,0,Attenuation))
             Beds.Add(A);
     };
@@ -105,8 +121,36 @@ void AMaskyrAudioScene::PlaySwings(const FVector& Listener,TArray<FMaskyrStepReq
         if(auto* A=UGameplayStatics::SpawnSoundAtLocation(this,Cues[3].Get(),R.Position,FRotator::ZeroRotator,.4f,1,0,Attenuation))
             SwingVoices.Add(A);
 }
+void AMaskyrAudioScene::PlayCity(const FString& Kind,int32 Since,int32 Line,int32 Now,const FVector& Listener,const FVector& At,bool bItalian)
+{
+    if(!SquareMusic.IsValid())
+        if(auto* S=Sound(TEXT("music_square")))SquareMusic=UGameplayStatics::SpawnSound2D(this,S,.22f);
+    if(Kind!=EventKind)
+    {
+        EventKind=Kind;
+        if(EventMusic.IsValid())EventMusic->FadeOut(2.f,0.f);
+        EventMusic=nullptr;
+        if(!Kind.IsEmpty())
+            if(auto* S=Sound(TEXT("music_")+Kind))
+                // Evening is everywhere; everything else has its place in the quarter.
+                EventMusic=Kind==TEXT("dusk")?UGameplayStatics::SpawnSound2D(this,S,.35f):
+                    UGameplayStatics::SpawnSoundAtLocation(this,S,At,FRotator::ZeroRotator,.6f,1,0,Stage);
+    }
+    if(Kind.IsEmpty()||Line<0)return;
+    const int32 Age=Now-Since,Window=Age/MaskyrCity::LineTicks;
+    // A line is started at its beginning only, never picked up halfway.
+    if((Since==SaidSince&&Window==SaidWindow)||Age%MaskyrCity::LineTicks>=30||
+        FVector::Dist2D(Listener,At)>MaskyrCity::Earshot*100.f)return;
+    SaidSince=Since;SaidWindow=Window;
+    if(SaidVoice.IsValid())SaidVoice->Stop();
+    if(auto* S=Sound(FString::Printf(TEXT("voice_%s_%s_%d"),bItalian?TEXT("it"):TEXT("en"),*Kind,Line)))
+        SaidVoice=UGameplayStatics::SpawnSoundAtLocation(this,S,At+FVector(0,0,170),FRotator::ZeroRotator,1.f,1,0,Stage);
+}
 void AMaskyrAudioScene::Stop()
 {
+    for(auto* Each:{&SquareMusic,&EventMusic,&SaidVoice})
+    {if(Each->IsValid())(*Each)->Stop();*Each=nullptr;}
+    EventKind.Empty();SaidSince=SaidWindow=-1;
     for(auto& A:Voices)if(A.IsValid())A->Stop();
     for(auto& A:Beds)if(A.IsValid())A->Stop();
     for(auto& A:TalkVoices)if(A.IsValid())A->Stop();
