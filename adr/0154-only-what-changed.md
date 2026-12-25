@@ -11,8 +11,8 @@ are people.
 ## Decision
 
 - Training and room servers keep, for each connection, the last frame sent, and
-  send the bodies that differ from it as short arrays; loose objects only when
-  one of them changed. The first frame of a connection is whole.
+  send the bodies that differ from it as short arrays and only the loose objects
+  that changed. The first frame of a connection is whole.
 - The difference is taken as a frame leaves. Frames dropped for a slow player
   never enter the chain, so it cannot break.
 - A client asks for this in its hello. Without it the frames are as before.
@@ -20,7 +20,8 @@ are people.
 
 ## Consequences
 
-- About 70 KB/s for each player, 12 times less, in the same measure.
+- About 85 KB/s for each player, 10 times less, in the same measure, with
+  townsfolk carrying objects about.
 - The server parses each frame once more for each player.
 - The native client rebuilds a frame from the previous one. Its decoder was
   checked against real frames with stand-ins for the engine types, not yet in

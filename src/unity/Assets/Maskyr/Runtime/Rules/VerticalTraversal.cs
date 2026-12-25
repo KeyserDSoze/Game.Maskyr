@@ -283,7 +283,7 @@ namespace Maskyr.Rules
         public bool TryWalk(float x,float z,bool running)
         {
             if(State!=TraversalState.Grounded||!(x>=-1&&x<=1&&z>=-1&&z<=1))return false;
-            float length=(float)Math.Sqrt(x*x+z*z),step=(running?RunSpeed:WalkSpeed)/AuthoritativeArena.TickRate;
+            float length=(float)Math.Sqrt(x*x+z*z),step=(running?RunSpeed:WalkSpeed)*speedScale/AuthoritativeArena.TickRate;
             if(length>1){x/=length;z/=length;}
             var next=new SpatialPoint(Position.X+x*step,Position.Z+z*step,Position.Height);
             if(!map.Contains(SurfaceId,next)||!world.HasSupport(entity,next)||!Sweep(Position,next))return false;

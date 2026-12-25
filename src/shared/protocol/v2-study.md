@@ -28,6 +28,6 @@ A client may add `"delta":true` to the hello of a training or room server. The f
 connection is whole. After it, a running frame carries `moved` in place of `entities`: one array for
 each body that changed, `[entityId,x,z,height,facingX,facingZ,speed,flags]`, in ascending id order,
 with flags visible 1, windup 2, staggered 4 and 8 times the motion (grounded, traversing, interrupted,
-airborne, hanging). Bodies not listed and all appearances stay as before. `movables` is left out when
-none changed. Every other field is as in a whole frame. A frame that is not running, or whose bodies
+airborne, hanging). Bodies not listed and all appearances stay as before. `movables` lists only the
+objects that changed, matched by id, and is left out when none did. Every other field is as in a whole frame. A frame that is not running, or whose bodies
 differ, is whole. The practice gateway does not accept `delta`. See ADR 0154.

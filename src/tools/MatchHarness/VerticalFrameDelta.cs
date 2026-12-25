@@ -12,7 +12,7 @@ internal sealed class VerticalFrameDelta
     private static readonly string[] Numbers=["x","z","height","facingX","facingZ","speed"];
     private static readonly string[] Motions=["grounded","traversing","interrupted","airborne","hanging"];
     private readonly Dictionary<int,(int Appearance,string Text)> bodies=new();
-    private string? movables;
+    private readonly Dictionary<int,string> things=new();
 
     internal byte[] Next(byte[] frame)
     {
@@ -31,12 +31,18 @@ internal sealed class VerticalFrameDelta
             else if(before.Text!=text)moved.Add((id,body));
             bodies[id]=(appearance,text);
         }
-        var loose=root.TryGetProperty("movables",out var list)?list.GetRawText():null;
-        bool still=loose is not null&&loose==movables;
+        var changed=new List<JsonElement>();
+        int loose=0;
+        if(root.TryGetProperty("movables",out var list))foreach(var thing in list.EnumerateArray())
+        {
+            int id=thing.GetProperty("id").GetInt32();
+            var text=thing.GetRawText();
+            if(!things.TryGetValue(id,out var before))follows=false;
+            else if(before!=text)changed.Add(thing);
+            things[id]=text;loose++;
+        }
         // What is left unsaid stays as it was, so whatever disappears takes a whole frame.
-        if(loose is null&&movables is not null)follows=false;
-        movables=loose;
-        if(!running||bodies.Count!=entities.GetArrayLength()){bodies.Clear();movables=null;follows=false;}
+        if(!running||bodies.Count!=entities.GetArrayLength()||things.Count!=loose){bodies.Clear();things.Clear();follows=false;}
         if(!follows)return frame;
 
         var buffer=new ArrayBufferWriter<byte>(4096);
@@ -45,7 +51,14 @@ internal sealed class VerticalFrameDelta
             writer.WriteStartObject();
             foreach(var property in root.EnumerateObject())
             {
-                if(property.NameEquals("movables")&&still)continue;
+                if(property.NameEquals("movables"))
+                {
+                    if(changed.Count==0)continue;
+                    writer.WriteStartArray("movables");
+                    foreach(var thing in changed)thing.WriteTo(writer);
+                    writer.WriteEndArray();
+                    continue;
+                }
                 if(!property.NameEquals("entities")){property.WriteTo(writer);continue;}
                 writer.WriteStartArray("moved");
                 foreach(var (id,body) in moved)

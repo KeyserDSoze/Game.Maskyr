@@ -29,7 +29,7 @@ The browser is an overhead diagnostic/gameplay prototype, not the finished Unrea
 | E (not carrying) | The swing also damages loose objects in reach: jugs break in one blow, crates in two, barrels in three |
 | R | Traverse any nearby authored link |
 
-Loose objects (jugs, baskets, barrels, crates) exist only in solo training: carrying is a visible action that would reveal a player among civilians in a hidden-role match. A carried object slows the walk (barrels and crates the most) and cannot be taken up a wall. Broken objects reappear at their spot after 20 seconds.
+Loose objects (jugs, baskets, barrels, crates) exist only in solo training and friend rooms. In the piazza some townsfolk fetch and carry them too, so having one in hand does not give a player away. A carried object slows the walk (barrels and crates the most) and cannot be taken up a wall. Broken objects reappear at their spot after 20 seconds.
 
 ## Native Unreal client
 

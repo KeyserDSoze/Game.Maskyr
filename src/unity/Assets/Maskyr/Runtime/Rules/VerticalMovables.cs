@@ -29,7 +29,7 @@ namespace Maskyr.Rules
     }
 
     // Loose objects: picked up, carried, dropped, thrown and smashed. They are public world state and never collide with
-    // bodies, so they cannot trap anyone; carrying is player-only, hence the mode that enables them must not hide roles.
+    // bodies, so they cannot trap anyone. Townsfolk carry them too, so that having one in hand tells nothing.
     public sealed class VerticalMovables
     {
         public const float PickupReach=1.5f,PickupHeight=.8f,SmashReach=1.7f,CarryAhead=.7f,CarryHeight=1f,DropAhead=.8f,
@@ -65,6 +65,16 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalMovable> Snapshot()=>items.Select(i=>new VerticalMovable(i.Id,i.Kind,i.State,i.Position,i.Home,i.Holder,i.Health)).ToArray();
         public bool Carrying(int holder)=>holder>0&&items.Any(i=>i.State==MovableState.Carried&&i.Holder==holder);
         public float SpeedScale(int holder)=>items.FirstOrDefault(i=>i.State==MovableState.Carried&&i.Holder==holder) is {} item?CarryScale(item.Kind):1f;
+        // Where a thing lies, if it lies anywhere.
+        public SpatialPoint? Resting(int id)=>id>0&&id<=items.Count&&items[id-1].State==MovableState.Resting?items[id-1].Position:(SpatialPoint?)null;
+        // Puts a thing in free hands from wherever it is, for those who come into a match already loaded.
+        public bool Give(int id,int holder,SpatialPoint at,float fx,float fz)
+        {
+            if(holder<=0||!Finite(at,fx,fz)||Resting(id)==null||Carrying(holder))return false;
+            var item=items[id-1];var (ux,uz)=Unit(fx,fz);
+            item.State=MovableState.Carried;item.Holder=holder;
+            item.Position=new SpatialPoint(at.X+ux*CarryAhead,at.Z+uz*CarryAhead,at.Height+CarryHeight);return true;
+        }
         public MovableBreak[] DrainBreaks(){var result=breaks.ToArray();breaks.Clear();return result;}
 
         private static bool Finite(SpatialPoint p,float fx,float fz)=>p.Finite&&float.IsFinite(fx)&&float.IsFinite(fz);

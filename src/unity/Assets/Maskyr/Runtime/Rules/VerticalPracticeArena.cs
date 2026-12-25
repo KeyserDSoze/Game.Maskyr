@@ -67,6 +67,7 @@ namespace Maskyr.Rules
             public float YieldX,YieldZ,YieldForwardX,YieldForwardZ;
             public bool YieldFast,Immovable,Sociable;
             public VerticalGetaway? Heist;
+            public VerticalBearer? Bearer;
             public bool Visible=true;
             public int CivilianRespawn,PlungeVictim;
             public VerticalCivilianRoute? Route;
@@ -282,7 +283,7 @@ namespace Maskyr.Rules
         private readonly bool training;
         private readonly int trainingSeed;
         private readonly TrainingDifficulty trainingLevel;
-        // Loose objects exist only in solo training: carrying is player-only, so they would reveal roles in a hidden-role match.
+        // Loose objects exist only in solo training and friend rooms, where some townsfolk carry them as players do.
         private readonly VerticalMovables? movables;
         public int Tick=>combat.Tick;
         public string MapId=>district.MapId;
@@ -398,6 +399,22 @@ namespace Maskyr.Rules
             // The people take the first seats; the computer plays the rest.
             if(soloTraining)for(int slot=trainingHumans+1;slot<=4;slot++)HandToComputer(slot);
             if(soloTraining&&district.Movables.Count>0)movables=new VerticalMovables(district.Movables,SegmentClear,SupportBelow);
+            if(movables!=null&&movingCrowd&&canonicalRoster)Porterage(seed);
+        }
+        private const int Bearers=8;
+        // Some of those who walk the streets fetch and carry, half of them already loaded as the match opens.
+        private void Porterage(int seed)
+        {
+            var random=new Random(seed^0x5eed);
+            var walkers=district.Roster.Sociable.Except(district.Roster.Thieves.Select(t=>t.Ordinal))
+                .OrderBy(_=>random.Next()).Take(Bearers).ToArray();
+            var things=movables!.Snapshot().OrderBy(_=>random.Next()).ToArray();
+            for(int i=0;i<walkers.Length;i++)
+            {
+                var b=civilianBodies[walkers[i]];
+                b.Bearer=new VerticalBearer(district,movables,b.Motion.Position,walkers[i],random.Next());
+                if(i%2==0&&i<things.Length)movables.Give(things[i].Id,b.Id,b.Motion.Position,b.FacingX,b.FacingZ);
+            }
         }
         private void SeedGroups()
         {
@@ -486,7 +503,7 @@ namespace Maskyr.Rules
             int now=Array.FindIndex(cityProgram,e=>Tick>=e.Start&&Tick<e.End);
             if(now==cityEvent)return;
             foreach(var b in civilianBodies.Where(b=>b.Errand!=null))
-            {b.Errand=null;b.Rounds?.Reset();b.Route?.Interrupt(b.Motion);}
+            {b.Errand=null;b.Rounds?.Reset();b.Route?.Interrupt(b.Motion);b.Bearer?.Way.Interrupt();}
             cityEvent=now;
             if(now<0)return;
             int turn=0;
@@ -592,7 +609,7 @@ namespace Maskyr.Rules
                 if(b.SocialMotion)
                 {
                     b.Motion.Halt();b.SocialMotion=false;b.SocialPath=Array.Empty<SpatialPoint>();
-                    b.Route?.Interrupt(b.Motion);b.Rounds?.Interrupt();
+                    b.Route?.Interrupt(b.Motion);b.Rounds?.Interrupt();b.Bearer?.Way.Interrupt();
                 }
                 return false;
             }
@@ -720,7 +737,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -780,6 +797,7 @@ namespace Maskyr.Rules
                 bool falling=b.Motion.Plunging||b.Motion.State==TraversalState.Interrupted;
                 if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id,Tick);
+                if(b.Bearer!=null)b.Motion.SpeedScale=movables!.SpeedScale(b.Id);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
                 if(stairDecisions.TryGetValue(b.Id,out var stairDecision))
                     b.Motion.TryShiftStair(stairDecision.Offset);
@@ -799,6 +817,7 @@ namespace Maskyr.Rules
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
                 else if(b.Heist!=null)StepHeist(b);
                 else if(b.Errand!=null)b.Errand.Step(b.Motion,walkingNeighbors);
+                else if(b.Bearer!=null&&b.Motion.SurfaceId==1)b.Bearer.Step(b.Motion,b.Id,b.FacingX,b.FacingZ,Tick,walkingNeighbors);
                 else if(b.Rounds!=null)b.Rounds.Step(b.Motion,walkingNeighbors);
                 else if(b.Route!=null)b.Route.Step(b.Motion,walkingNeighbors);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
@@ -882,7 +901,7 @@ namespace Maskyr.Rules
                     if(b.Stalled>=StairPatience){b.Stalled=0;b.SqueezeUntil=Tick+StairSqueeze;}
                 }
                 // The piazza's doorways and passages are where two can meet head on and stay there.
-                if(district.Piazza!=null&&b.Slot==0&&(b.Errand??b.Rounds) is {Jammed:true} held){held.Jammed=false;b.SqueezeUntil=Tick+JamSqueeze;}
+                if(district.Piazza!=null&&b.Slot==0&&(b.Errand??b.Bearer?.Way??b.Rounds) is {Jammed:true} held){held.Jammed=false;b.SqueezeUntil=Tick+JamSqueeze;}
                 float dx=after.X-before.X,dz=after.Z-before.Z;
                 b.Speed=before.Distance(after)*AuthoritativeArena.TickRate;
                 if(b.Motion.OnStair)
@@ -897,7 +916,7 @@ namespace Maskyr.Rules
                 b.VelocityX=continuous?dx*AuthoritativeArena.TickRate:0;
                 b.VelocityZ=continuous?dz*AuthoritativeArena.TickRate:0;
                 if(length<=.00001f&&b.Heist?.Watching is SpatialPoint mark)Face(b,mark);
-                else if(length<=.00001f&&!social.Contains(b.Id)&&(b.Errand??b.Rounds) is {} routine)
+                else if(length<=.00001f&&!social.Contains(b.Id)&&(b.Errand??(b.Bearer==null?b.Rounds:null)) is {} routine)
                 {
                     var look=routine.Attention(b.Motion);
                     float lx=look.X-after.X,lz=look.Z-after.Z,ll=(float)Math.Sqrt(lx*lx+lz*lz);

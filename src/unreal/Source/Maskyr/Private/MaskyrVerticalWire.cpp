@@ -182,6 +182,8 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
             Last=static_cast<int32>(Number);F.OpenWindows.Add(Last);
         }
     }
+    // Among the changes, only the loose objects that changed are listed.
+    if(bChanges)F.Movables=Prev->Movables;
     if(O->HasField(TEXT("movables")))
     {
         const TArray<TSharedPtr<FJsonValue>>* Loose=nullptr;
@@ -195,11 +197,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
                !(M.Kind==TEXT("crate")||M.Kind==TEXT("barrel")||M.Kind==TEXT("jug")||M.Kind==TEXT("basket"))||
                !Str(L,TEXT("state"),M.State)||!(M.State==TEXT("resting")||M.State==TEXT("carried")||M.State==TEXT("flying")||M.State==TEXT("broken"))||
                !Pos(L,M.Position)||!Int(L,TEXT("holder"),0,MAX_int32,M.Holder)||(M.State==TEXT("carried")?!Ids.Contains(M.Holder):M.Holder!=0))return false;
-            LooseIds.Add(M.Id);F.Movables.Add(MoveTemp(M));
+            LooseIds.Add(M.Id);
+            if(!bChanges){F.Movables.Add(MoveTemp(M));continue;}
+            FMaskyrVerticalMovable* Known=F.Movables.FindByPredicate([&M](const FMaskyrVerticalMovable& Other){return Other.Id==M.Id;});
+            if(!Known)return false;
+            *Known=MoveTemp(M);
         }
     }
-    // Among the changes, loose objects are only listed when one of them moved.
-    else if(bChanges)F.Movables=Prev->Movables;
     if(O->HasField(TEXT("stairCues")))
     {
         const TArray<TSharedPtr<FJsonValue>>* Cues=nullptr;

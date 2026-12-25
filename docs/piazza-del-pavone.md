@@ -64,6 +64,13 @@ thief runs for it by the hoist, or up the wall of the inn and back over the
 scaffolding, takes the stairs down, puts the takings in the strongbox and stays
 home. To the other players the thief is one more body running.
 
+## Carrying things
+
+Some of those who walk the streets fetch jugs, baskets, barrels and crates,
+carry them across the quarter and set them down, half of them already loaded as
+the match opens. They reach no further and walk no faster with a load than a
+player does.
+
 ## Beds and the evening
 
 X by a free bed lies down in it, X again or moving gets up; a double bed takes

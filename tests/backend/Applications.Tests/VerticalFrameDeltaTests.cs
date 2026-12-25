@@ -39,7 +39,9 @@ public sealed class VerticalFrameDeltaTests
         using var start=JsonDocument.Parse(first);
         var bodies=start.RootElement.GetProperty("entities").EnumerateArray()
             .ToDictionary(b=>b.GetProperty("entityId").GetInt32(),Body);
-        var movables=start.RootElement.GetProperty("movables").GetRawText();
+        var things=start.RootElement.GetProperty("movables").EnumerateArray()
+            .ToDictionary(m=>m.GetProperty("id").GetInt32(),m=>m.GetRawText());
+        int fewest=int.MaxValue;
         long whole=0,sent=0;
         for(int tick=0;tick<600;tick++)
         {
@@ -58,13 +60,19 @@ public sealed class VerticalFrameDeltaTests
             }
             foreach(var body in full.RootElement.GetProperty("entities").EnumerateArray())
                 Assert.Equal(Body(body),bodies[body.GetProperty("entityId").GetInt32()]);
-            if(change.RootElement.TryGetProperty("movables",out var loose))movables=loose.GetRawText();
-            Assert.Equal(full.RootElement.GetProperty("movables").GetRawText(),movables);
+            int listed=0;
+            if(change.RootElement.TryGetProperty("movables",out var loose))
+                foreach(var thing in loose.EnumerateArray()){things[thing.GetProperty("id").GetInt32()]=thing.GetRawText();listed++;}
+            fewest=Math.Min(fewest,things.Count-listed);
+            foreach(var thing in full.RootElement.GetProperty("movables").EnumerateArray())
+                Assert.Equal(thing.GetRawText(),things[thing.GetProperty("id").GetInt32()]);
             foreach(var property in full.RootElement.EnumerateObject().Where(p=>p.Name is not ("entities" or "movables")))
                 Assert.Equal(property.Value.GetRawText(),change.RootElement.GetProperty(property.Name).GetRawText());
             Assert.Equal(full.RootElement.EnumerateObject().Count(p=>p.Name!="movables"),
                 change.RootElement.EnumerateObject().Count(p=>p.Name!="movables"));
         }
+        // Things lying still are not sent again.
+        Assert.True(fewest>=things.Count/2,$"Only {fewest} of {things.Count} things left unsaid in one frame.");
         Assert.True(sent*8<whole,$"{sent} bytes sent for {whole}.");
     }
 

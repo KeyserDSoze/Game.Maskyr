@@ -640,6 +640,46 @@ public sealed class VerticalPiazzaTests
         }
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(11)]
+    public void TownsfolkFetchAndCarryThingsAsPlayersDo(int seed)
+    {
+        var roster=District.Roster;
+        var spawns=Enumerable.Range(1,4).Select(s=>new SpatialSpawn(s,roster.Spawns[(s-1)*2].Position)).ToArray();
+        var arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,seed,spawns,
+            roster.Civilians,movingCrowd:true,selectedAppearances:new[]{0,1,2,3},catalogSize:8,soloTraining:true,trainingHumans:4);
+        var people=Enumerable.Range(1,4).Select(s=>arena.PrivateFor(s).EntityId).ToHashSet();
+        VerticalMovable[] Held()=>arena.PublicMovables().Where(m=>m.State==MovableState.Carried).ToArray();
+        Assert.True(Held().Length>=3,$"{Held().Length} things in hand as the match opens.");
+        var carriers=new HashSet<int>();
+        var carried=new HashSet<int>();
+        var walking=new HashSet<int>();
+        int fewest=int.MaxValue;
+        for(int tick=1;tick<=5400;tick++)
+        {
+            arena.Step();
+            if(tick%30!=0)continue;
+            var held=Held();
+            fewest=Math.Min(fewest,held.Length);
+            var bodies=arena.PublicSnapshot().ToDictionary(b=>b.EntityId);
+            foreach(var m in held)
+            {
+                Assert.DoesNotContain(m.Holder,people);
+                carriers.Add(m.Holder);carried.Add(m.Id);
+                if(bodies[m.Holder].Speed>.3f)walking.Add(m.Holder);
+                // The weight slows them as it slows a player.
+                Assert.InRange(bodies[m.Holder].Speed,0,TraversalBody.WalkSpeed*VerticalMovables.CarryScale(m.Kind)+.05f);
+            }
+        }
+        var moved=arena.PublicMovables().Count(m=>m.State==MovableState.Resting&&m.Position.Distance(m.Home)>8);
+        Assert.True(carriers.Count>=6,$"{carriers.Count} townsfolk carried something.");
+        Assert.True(walking.Count>=5,$"{walking.Count} walked with it.");
+        Assert.True(carried.Count>=10,$"{carried.Count} things were carried.");
+        Assert.True(moved>=4,$"{moved} things were left somewhere else.");
+        Assert.True(fewest>=1,"Nobody was carrying anything for a while.");
+    }
+
     private static VerticalPracticeArena Town(SpatialPoint first,int seed=3,int surface=1)
     {
         var roster=District.Roster;
