@@ -13,6 +13,12 @@ namespace Maskyr.Rules
             public readonly Dictionary<int,TraversalLink[]> Edges;
             public Graph(VerticalDistrict district)
             {
+                // The piazza's townsfolk go up and down the stairs of its houses.
+                if(district.Piazza!=null)
+                {
+                    Edges=district.Links.Where(l=>l.IsStair).OrderBy(l=>l.Id).GroupBy(l=>l.From).ToDictionary(g=>g.Key,g=>g.ToArray());
+                    return;
+                }
                 var allowed=new HashSet<int>{1};
                 foreach(var l in district.Lofts)allowed.Add(l.Surface);
                 foreach(var p in district.Passages)allowed.Add(p.Surface);
@@ -136,7 +142,7 @@ namespace Maskyr.Rules
         // A shortcut keeps a shoulder's width from corners, so there is room to pass someone.
         private bool Wide(SpatialPoint a,SpatialPoint b)
         {
-            foreach(var box in district.Boxes)
+            foreach(var box in district.Index.Along(a,b,SpatialBlockoutWorld.Radius+.16f))
                 if(SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius+.15f,SpatialBlockoutWorld.Height))return false;
             return !district.Map.StairBlocks(a,b);
         }
@@ -211,6 +217,22 @@ namespace Maskyr.Rules
                 return grid;
             }
         }
+        // The ground floor of a piazza house and its doorsteps: its doors are too narrow for the street grid.
+        public static VerticalFloorGrid ForHouse(VerticalDistrict district,int building)
+        {
+            var floors=grids.GetValue(district,_=>new Dictionary<int,VerticalFloorGrid>());
+            lock(floors)
+            {
+                int key=-1000-building;
+                if(!floors.TryGetValue(key,out var grid))
+                {
+                    var b=district.Buildings[building];
+                    floors.Add(key,grid=new VerticalFloorGrid(district,
+                        new WalkSurface(1,b.MinX-Doorstep,b.MaxX+Doorstep,b.MinZ-Doorstep,b.MaxZ+Doorstep,0),.5f));
+                }
+                return grid;
+            }
+        }
         // A ground-floor room and its doorstep need finer cells than the street grid.
         public const float Doorstep=2.5f;
         public static VerticalFloorGrid ForRoom(VerticalDistrict district,VerticalRoom room)
@@ -230,20 +252,18 @@ namespace Maskyr.Rules
         private readonly WalkSurface floor;
         private readonly int width,depth;
         private readonly bool[] open;
-        private readonly SpatialBox[] obstacles,supports;
+        // Whether the step east (odd) or north (even) of a cell is clear, once tried: 1 yes, 2 no.
+        private readonly byte[] edges;
+        private readonly SpatialBox[] supports;
         private VerticalFloorGrid(VerticalDistrict district,WalkSurface area,float step)
         {
             this.district=district;this.step=step;floor=area;
             width=(int)Math.Ceiling((floor.MaxX-floor.MinX)/step)+1;
             depth=(int)Math.Ceiling((floor.MaxZ-floor.MinZ)/step)+1;
-            obstacles=district.Boxes.Where(b=>b.Center.Height+b.Size.Height/2>floor.Height+.001f&&
-                b.Center.Height-b.Size.Height/2<floor.Height+SpatialBlockoutWorld.Height&&
-                b.Center.X+b.Size.X/2+.5f>=floor.MinX&&b.Center.X-b.Size.X/2-.5f<=floor.MaxX&&
-                b.Center.Z+b.Size.Z/2+.5f>=floor.MinZ&&b.Center.Z-b.Size.Z/2-.5f<=floor.MaxZ).ToArray();
             supports=district.Boxes.Where(b=>Math.Abs(b.Center.Height+b.Size.Height/2-floor.Height)<.001f&&
                 b.Center.X+b.Size.X/2>=floor.MinX&&b.Center.X-b.Size.X/2<=floor.MaxX&&
                 b.Center.Z+b.Size.Z/2>=floor.MinZ&&b.Center.Z-b.Size.Z/2<=floor.MaxZ).ToArray();
-            open=new bool[width*depth];
+            open=new bool[width*depth];edges=new byte[width*depth*2];
             for(int i=0;i<open.Length;i++)open[i]=Stand(Point(i));
         }
         private SpatialPoint Point(int i)=>new(floor.MinX+i%width*step,floor.MinZ+i/width*step,floor.Height);
@@ -251,19 +271,29 @@ namespace Maskyr.Rules
         {
             const float r=SpatialBlockoutWorld.Radius;
             return floor.Contains(p)&&SpatialBlockoutWorld.SupportsFootprint(supports,p)&&!district.Map.StairBlocks(p,p)&&
-                !obstacles.Any(b=>SpatialBlockoutWorld.Segment(p,p,b,r,SpatialBlockoutWorld.Height));
+                !Hits(p,p,r);
+        }
+        private bool Hits(SpatialPoint a,SpatialPoint b,float radius)
+        {
+            foreach(var box in district.Index.Along(a,b,radius+.01f))
+                if(SpatialBlockoutWorld.Segment(a,b,box,radius,SpatialBlockoutWorld.Height))return true;
+            return false;
+        }
+        private bool Passage(int from,int to)
+        {
+            int key=Math.Min(from,to)*2+(Math.Abs(from-to)==1?1:0);
+            if(edges[key]==0)edges[key]=Clear(Point(from),Point(to))?(byte)1:(byte)2;
+            return edges[key]==1;
         }
         private bool Clear(SpatialPoint a,SpatialPoint b)
         {
-            if(district.Map.StairBlocks(a,b)||
-               obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)))return false;
+            if(district.Map.StairBlocks(a,b)||Hits(a,b,SpatialBlockoutWorld.Radius))return false;
             int samples=Math.Max(1,(int)Math.Ceiling(a.Distance(b)/.25f));
             for(int i=0;i<=samples;i++)if(!Stand(a.Toward(b,(float)i/samples)))return false;
             return true;
         }
         // A shortcut must not graze a corner, or rounding errors would catch on it.
-        private bool Shortcut(SpatialPoint a,SpatialPoint b)=>Clear(a,b)&&
-            !obstacles.Any(box=>SpatialBlockoutWorld.Segment(a,b,box,SpatialBlockoutWorld.Radius+.05f,SpatialBlockoutWorld.Height));
+        private bool Shortcut(SpatialPoint a,SpatialPoint b)=>Clear(a,b)&&!Hits(a,b,SpatialBlockoutWorld.Radius+.05f);
         private int Nearest(SpatialPoint p)
         {
             int best=-1;float distance=float.MaxValue;
@@ -287,7 +317,7 @@ namespace Maskyr.Rules
             while(queue.Count>0&&parent[end]<0)
             {
                 int c=queue.Dequeue(),x=c%width,z=c/width;
-                void Visit(int n){if(open[n]&&parent[n]<0&&(n==end||!VerticalRoutes.Taken(Point(n),crowd))&&Clear(Point(c),Point(n))){parent[n]=c;queue.Enqueue(n);}}
+                void Visit(int n){if(open[n]&&parent[n]<0&&(n==end||!VerticalRoutes.Taken(Point(n),crowd))&&Passage(c,n)){parent[n]=c;queue.Enqueue(n);}}
                 if(x>0)Visit(c-1);if(x+1<width)Visit(c+1);
                 if(z>0)Visit(c-width);if(z+1<depth)Visit(c+width);
             }

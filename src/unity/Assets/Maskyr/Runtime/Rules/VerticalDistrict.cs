@@ -88,6 +88,21 @@ namespace Maskyr.Rules
             Activities=VerticalActivities.Build(this).AsReadOnly();
             Pulleys=(id==IdV3?VerticalPulleys.Build(Surfaces):piazza?.Pulleys??new List<VerticalPulley>()).AsReadOnly();
         }
+        // The seats of one match. A map with more starting places than players spreads them evenly.
+        public SpatialSpawn[] Seats(int seed,int count=4)
+        {
+            var all=Roster.Spawns;
+            if(all.Length<=count)return all;
+            int stride=all.Length/count,first=(int)((uint)seed%(uint)stride);
+            return Enumerable.Range(0,count).Select(i=>new SpatialSpawn(i+1,all[first+i*stride].Position,all[first+i*stride].Surface)).ToArray();
+        }
+        // The floor a point stands on; the street is surface 1.
+        internal int SurfaceOf(SpatialPoint p)
+        {
+            if(Math.Abs(p.Height)<.05f)return 1;
+            foreach(var surface in Surfaces)if(surface.Contains(p))return surface.Id;
+            return 1;
+        }
         // Whether a standing body can move straight between two points, ignoring other bodies.
         public bool ClearForBody(SpatialPoint from,SpatialPoint to)
         {

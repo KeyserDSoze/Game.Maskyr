@@ -319,7 +319,9 @@ namespace Maskyr.Rules
             {
                 int ordinal=i-roster.Length;
                 var scene=canonicalRoster&&ordinal>=0?district.Roster.SceneMembers.FirstOrDefault(m=>m.Ordinal==ordinal):default;
-                var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],scene.Surface>0?scene.Surface:1);
+                int level=canonicalRoster&&ordinal>=0&&ordinal<district.Roster.CivilianSurfaces.Length?district.Roster.CivilianSurfaces[ordinal]:
+                    scene.Surface>0?scene.Surface:1;
+                var spawn=i<roster.Length?roster[i]:new SpatialSpawn(0,crowd[ordinal],level);
                 if(!district.Map.Contains(spawn.Surface,spawn.Position)||!this.world.Register(ids[i],spawn.Position))
                     throw new InvalidOperationException("Spatial registration blocked.");
                 int id=ids[i];
@@ -337,7 +339,14 @@ namespace Maskyr.Rules
                         if(keeper.Ordinal==ordinal&&canonicalRoster){body.Keeper=body.Immovable=true;body.SpawnFx=keeper.FacingX;body.SpawnFz=keeper.FacingZ;body.FacingX=keeper.FacingX;body.FacingZ=keeper.FacingZ;}
                     var home=palaces.Palaces.FirstOrDefault(p=>p.StewardOrdinal==ordinal||p.NobleOrdinal==ordinal);
                     var rounds=district.Roster.Rounds.FirstOrDefault(r=>r.Ordinal==ordinal);
-                    if(home.Id>0)
+                    // In the piazza each has their own day, keeps a post, or stands talking.
+                    if(district.Piazza!=null&&canonicalRoster)
+                    {
+                        if(rounds.Ordinal==ordinal&&rounds.Stops!=null)
+                        {body.Rounds=new VerticalRoundsRoutine(district,rounds,delay:ordinal%13*17);body.Scene=true;}
+                        else body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,true);
+                    }
+                    else if(home.Id>0)
                     {
                         bool noble=home.NobleOrdinal==ordinal;
                         body.Rounds=new VerticalRoundsRoutine(district,home,noble);
@@ -659,7 +668,7 @@ namespace Maskyr.Rules
                 }
                 else if(b.Motion.State==TraversalState.Grounded&&FollowGroup(b)){}
                 else if(b.Slot>0&&b.Motion.State==TraversalState.Hanging)StepOnEdge(b,inputs[b.Slot]);
-                else if(b.Rounds!=null)b.Rounds.Step(b.Motion);
+                else if(b.Rounds!=null)b.Rounds.Step(b.Motion,walkingNeighbors);
                 else if(b.Route!=null)b.Route.Step(b.Motion,walkingNeighbors);
                 else if(b.Motion.State==TraversalState.Traversing||b.Motion.State==TraversalState.Airborne)
                 {

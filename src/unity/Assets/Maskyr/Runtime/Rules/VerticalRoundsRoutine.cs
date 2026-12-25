@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 #nullable enable
@@ -57,27 +58,83 @@ namespace Maskyr.Rules
             return null;
         }
         public void Reset(){stop=waypoint=retry=failed=surface=0;wait=delay;look=rounds.Look;path=Array.Empty<SpatialPoint>();}
-        private bool Move(TraversalBody body,SpatialPoint target)
+        private bool Move(TraversalBody body,SpatialPoint target,IReadOnlyList<SocialNeighbor>? around)
         {
-            if(body.Position.Distance(target)<=.10f)return true;
-            if(surface!=body.SurfaceId||!goal.Equals(target))
+            // A stop on another floor of a piazza house is reached by its stairs.
+            if(district.Piazza!=null)
             {
-                surface=body.SurfaceId;goal=target;waypoint=retry=0;
-                path=room is {} shop?VerticalFloorGrid.ForRoom(district,shop).Path(body.Position,target):
-                    surface==1?VerticalGroundGrid.For(district).Path(body.Position,target):
-                    VerticalFloorGrid.For(district,surface).Path(body.Position,target);
+                int wanted=district.SurfaceOf(target);
+                if(wanted!=body.SurfaceId){Stairs(body,wanted,around);return false;}
             }
-            if(path.Length==0){surface=0;GiveUp();return false;}
+            if(body.Position.Distance(target)<=.10f)return true;
+            Walk(body,target,around);return false;
+        }
+        private void Stairs(TraversalBody body,int wanted,IReadOnlyList<SocialNeighbor>? around)
+        {
+            var route=VerticalResidentPaths.Find(district,body.SurfaceId,wanted);
+            if(route.Length==0||!district.Map.TryLink(route[0],out var link)||link==null){wait=30;failed=2;GiveUp();return;}
+            if(body.Position.Distance(link.Entry)>.15f){Walk(body,link.Entry,around);return;}
+            // Somebody may be on the flight or at its foot.
+            if(!body.TryStart(link.Id)){wait=30;GiveUp();}
+        }
+        private SpatialPoint[] Route(TraversalBody body,SpatialPoint target,IReadOnlyList<SpatialPoint>? crowd)
+        {
+            if(room is {} shop)return VerticalFloorGrid.ForRoom(district,shop).Path(body.Position,target,crowd);
+            if(body.SurfaceId!=1)return VerticalFloorGrid.For(district,body.SurfaceId).Path(body.Position,target,crowd);
+            if(district.Piazza==null)return VerticalGroundGrid.For(district).Path(body.Position,target,crowd);
+            int here=House(body.Position),there=House(target);
+            if(here==there)
+                return here<0?VerticalGroundGrid.For(district).Unstuck(body.Position,target,crowd):
+                    VerticalFloorGrid.ForHouse(district,here).Path(body.Position,target,crowd);
+            // Out by a door, across the street and in by another.
+            if(here>=0)return VerticalFloorGrid.ForHouse(district,here).Path(body.Position,Door(here,target),crowd);
+            var door=Door(there,body.Position);
+            return body.Position.Distance(door)<VerticalFloorGrid.Doorstep?
+                VerticalFloorGrid.ForHouse(district,there).Path(body.Position,target,crowd):
+                VerticalGroundGrid.For(district).Unstuck(body.Position,door,crowd);
+        }
+        private int House(SpatialPoint p)
+        {
+            for(int i=0;i<district.Buildings.Count;i++)
+            {
+                var b=district.Buildings[i];
+                if(p.X>b.MinX&&p.X<b.MaxX&&p.Z>b.MinZ&&p.Z<b.MaxZ)return i;
+            }
+            return -1;
+        }
+        // The pavement before the entrance of a house nearest to a place.
+        private SpatialPoint Door(int house,SpatialPoint near)
+        {
+            var b=district.Buildings[house];
+            float cx=(b.MinX+b.MaxX)/2,cz=(b.MinZ+b.MaxZ)/2;
+            return district.Piazza!.Openings.Where(o=>o.Building==house&&o.Floor==0&&o.Kind=="entrance")
+                .Select(o=>o.AlongX?new SpatialPoint(o.X,o.Z+Math.Sign(o.Z-cz)*1.2f,0):new SpatialPoint(o.X+Math.Sign(o.X-cx)*1.2f,o.Z,0))
+                .OrderBy(p=>p.Distance(near)).First();
+        }
+        private void Walk(TraversalBody body,SpatialPoint target,IReadOnlyList<SocialNeighbor>? around)
+        {
+            // A way through a doorway ends before the goal does: plan the next leg from there.
+            bool arrived=district.Piazza!=null&&path.Length>0&&waypoint>=path.Length-1&&
+                body.Position.Distance(path[path.Length-1])<=.05f;
+            if(surface!=body.SurfaceId||!goal.Equals(target)||arrived)
+            {
+                // Once stuck in the piazza, walk round whoever is standing about.
+                var crowd=district.Piazza!=null&&failed>0&&around!=null?around.Where(n=>n.Surface==body.SurfaceId&&n.Position.Distance(body.Position) is >.05f and <8f&&
+                    n.Position.Distance(target)>.9f).Select(n=>n.Position).ToList():null;
+                surface=body.SurfaceId;goal=target;waypoint=retry=0;
+                path=Route(body,target,crowd);
+                if(path.Length==0&&crowd!=null)path=Route(body,target,null);
+            }
+            if(path.Length==0){surface=0;wait=district.Piazza!=null?30:0;GiveUp();return;}
             // Reach each corner before turning so furniture is never clipped.
             while(waypoint<path.Length-1&&body.Position.Distance(path[waypoint])<=.01f)waypoint++;
             var next=path[waypoint];
             float dx=next.X-body.Position.X,dz=next.Z-body.Position.Z;
             float length=(float)Math.Sqrt(dx*dx+dz*dz);
-            if(length<.00001f){surface=0;return false;}
+            if(length<.00001f){surface=0;return;}
             float scale=Math.Min(1,length/(TraversalBody.WalkSpeed/AuthoritativeArena.TickRate))/length;
             if(body.TryWalk(dx*scale,dz*scale,false))retry=0;
             else if(++retry>=30){surface=retry=0;wait=30;GiveUp();}
-            return false;
         }
         // Somebody is standing there: do something else and come back later.
         private void GiveUp()
@@ -85,13 +142,13 @@ namespace Maskyr.Rules
             if(++failed<3)return;
             failed=0;stop=(stop+1)%rounds.Stops.Length;
         }
-        public void Step(TraversalBody body)
+        public void Step(TraversalBody body,IReadOnlyList<SocialNeighbor>? around=null)
         {
             if(body.State==TraversalState.Interrupted){body.TryRecoverFall();return;}
             if(body.State!=TraversalState.Grounded){body.Step();return;}
             if(wait>0){wait--;return;}
             if(rounds.Stops.Length==0)return;
-            if(Move(body,rounds.Stops[stop])){look=looks[stop];stop=(stop+1)%rounds.Stops.Length;surface=failed=0;wait=rounds.Rest;}
+            if(Move(body,rounds.Stops[stop],around)){look=looks[stop];stop=(stop+1)%rounds.Stops.Length;surface=failed=0;wait=rounds.Rest;}
         }
         public SpatialPoint Attention(TraversalBody body)=>look;
     }
