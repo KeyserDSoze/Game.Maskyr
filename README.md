@@ -4,6 +4,8 @@
 
 Maskyr is an original online social-stealth PvP game: blend into crowds, read behavior, deceive rivals and strike without exposing yourself.
 
+Matches are played on the [Piazza del Pavone](docs/piazza-del-pavone.md).
+
 ## First playable vertical slice
 
 - One original district and eight selectable original appearances in the local social-v2 study; four participants. Visual approval is still pending.

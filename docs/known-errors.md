@@ -319,3 +319,17 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   shop awning and the climbing ledges: balconies, awnings, signs and ledges are
   added by the art scripts, not by the layout. Check anything new on a facade
   against their plans; `scripts/test-pulley-clearance.py` shows how. See #296.
+
+## People who must pass one another
+
+- Townsfolk froze for good on the piazza's flights and blocked players too. The
+  flights were 2.2 m wide, so stepping aside left less than a body's width, and a
+  climber who set off a step behind the foot hit the edge of the floor above.
+  After adding or narrowing a flight or a doorway, run
+  `NobodyStaysFrozenOnAStair`, and size stair openings for someone entering from
+  `ClimbEntryRadius` behind the foot. See #315.
+- `VerticalWalkerFreezeTests` failed for two walkers nowhere near a change: they
+  were idlers in a long chat, which has no time limit, and any change in crowd
+  behaviour reshuffles the whole simulation. Find out what a frozen walker is
+  doing before blaming the change, and keep a map's workaround on that map. See
+  #315.
