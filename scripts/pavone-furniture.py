@@ -343,7 +343,7 @@ def bed(f,w,d,h,style,seed):
     legs(f,w,d,.18,.12,"Walnut",.07)
     f.box(0,0,.24,w,d,.16,"Walnut")
     f.box(0,0,.365,w-.1,d-.1,.13,"Linen")
-    f.box(-w*.16,0,.435,w*.66,d-.06,.03,style["accent"])
+    f.box(-w*.14,0,.435,w*.6,d-.06,.03,style["accent"])
     f.box(w*.2,0,.445,.14,d-.06,.02,"Linen",False)
     for v in (-d*.22,d*.22):f.ball(w/2-.3,v,.49,.36,d*.34,.14,"Linen")
     f.box(w/2-.04,0,h*.6,.08,d,h*1.2 if style["noble"] else h*.9,"Walnut")

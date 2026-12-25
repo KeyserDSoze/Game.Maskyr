@@ -102,6 +102,9 @@ class PlacementTests(unittest.TestCase):
         self.assertGreater(shapes(self.plan,"planter","Sphere"),0,"plants stay in the pot")
         statues=sum(f["kind"]=="statue" for f in self.data["piazza"]["furniture"])
         self.assertEqual(shapes(self.plan,"statue","Cube"),statues*3,"every statue keeps its plinth")
+        beds=sum(f["kind"]=="bed" for f in self.data["piazza"]["furniture"])
+        self.assertEqual(shapes(self.plan,"bed","Cube"),beds*2,"every bed keeps its coverlet and turned sheet")
+        self.assertEqual(shapes(self.plan,"bed","Sphere"),0,"and the model's own pillows")
 
     def test_models_stand_where_their_piece_stands(self):
         items=[f for f in self.data["piazza"]["furniture"] if f["kind"] in MODELS["RULES"]]

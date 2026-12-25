@@ -17,8 +17,8 @@ pinned=runpy.run_path(str(HERE/"pavone-surfaces.py"))
 
 TABLE={"models":("WoodenTable_01",),"copies":(2,1,1),"above":1.}
 # Per furniture kind: the models (one is picked per piece), the most copies across, deep and high,
-# and which primitive parts stay: `above` a share of the height (what lies on top), or `below`
-# a height in metres (a plinth, on which the model then stands).
+# and which primitive parts stay: `above` a share of the height (what lies on top), `between` two
+# shares (bedding), or `below` a height in metres (a plinth, on which the model then stands).
 RULES={
     "barrel":{"models":("wine_barrel_01",)},
     "tavern_barrel":{"models":("wine_barrel_01",),"copies":(2,1,1)},
@@ -30,8 +30,8 @@ RULES={
     "chair":{"models":("gallinera_chair",)},
     # A bed may be turned to lie along its footprint, and its posts may stand a little higher.
     # Turned along its footprint with the head at the piece's right hand; at this rise its
-    # mattress is 0.43 m high, where sleepers are drawn.
-    "bed":{"models":("GothicBed_01",),"turn":True,"rise":1.5},
+    # mattress is 0.43 m high, where sleepers are drawn. The coverlet and turned sheet stay on it.
+    "bed":{"models":("GothicBed_01",),"turn":True,"rise":1.5,"between":(.43,.45)},
     "wardrobe":{"models":("GothicCabinet_01",)},
     "washtub":{"models":("wooden_bucket_02",),"above":.7},
     "dye_vat":{"models":("wooden_bucket_02",),"above":.75},
@@ -126,6 +126,9 @@ def substitute(canvas,start,frame,kind,width,depth,height,seed,sizes):
     def stays(part):
         rise=part["center"][2]-frame.base
         if "above" in rule:return rise>=rule["above"]*height-.001
+        if "between" in rule:
+            low,high=rule["between"]
+            return low*height<=rise+.001 and rise<=high*height+.001
         return "below" in rule and rise<rule["below"]
     canvas.parts[start:]=[part for part in canvas.parts[start:] if stays(part)]
     for name,(u,v,w),size,turn in placements:
