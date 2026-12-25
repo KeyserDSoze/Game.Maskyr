@@ -33,14 +33,14 @@ if(!(Test-Path $map)){
     if(!(Test-Path $layout) -or !(Test-Path $report)){throw 'Existing map has no generation evidence. Use a clean workspace or restore the matching evidence.'}
     $canonical=Join-Path ([IO.Path]::GetTempPath()) ("maskyr-"+[Guid]::NewGuid()+".json")
     try{
-        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-v3 $canonical
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-piazza $canonical
         if($LASTEXITCODE -ne 0){throw 'Layout export failed'}
-        if((Get-FileHash $canonical).Hash -ne (Get-FileHash $layout).Hash){throw 'Map layout is stale; use a clean generated workspace'}
+        if((Get-FileHash $canonical).Hash -ne (Get-FileHash $layout).Hash){throw 'Map layout is stale; run start-maskyr.ps1 -RebuildGraphics'}
     }finally{Remove-Item $canonical -ErrorAction SilentlyContinue}
 }
 $geometry=Get-Content $report -Raw | ConvertFrom-Json
 $district=Get-Content $layout -Raw | ConvertFrom-Json
-if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne @($district.boxes).Count -or $geometry.links -ne @($district.links).Count -or $district.map -ne 'hollow-district-v3'){throw 'Invalid map evidence'}
+if($geometry.layoutSha256 -ine (Get-FileHash $layout -Algorithm SHA256).Hash -or $geometry.boxes -ne @($district.boxes).Count -or $geometry.links -ne @($district.links).Count -or $district.map -ne 'piazza-del-pavone-v1'){throw 'Invalid map evidence'}
 $renaissance=$env:MASKYR_RENAISSANCE_KIT
 $renaissanceReport=Join-Path $root 'TestResults/Unreal/renaissance/import.json'
 $renaissanceContent=Join-Path $content 'Generated/RenaissanceKit'

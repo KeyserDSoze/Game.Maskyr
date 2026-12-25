@@ -8,7 +8,9 @@ import unreal
 
 raw=Path(os.environ["MASKYR_VERTICAL_LAYOUT"]).read_bytes()
 data=json.loads(raw)
-if (data.get("version"),data.get("map")) not in ((2,"hollow-district-v2-study"),(3,"hollow-district-v3")) or not 1<=len(data.get("boxes",[]))<=2048 or not 1<=len(data.get("links",[]))<=2048:
+# The Piazza del Pavone has whole buildings of walls and furniture, so its bound is higher.
+limit=8192 if data.get("version")==4 else 2048
+if (data.get("version"),data.get("map")) not in ((2,"hollow-district-v2-study"),(3,"hollow-district-v3"),(4,"piazza-del-pavone-v1")) or not 1<=len(data.get("boxes",[]))<=limit or not 1<=len(data.get("links",[]))<=limit:
     raise RuntimeError("Unexpected vertical district contract")
 if data["version"]==2 and (len(data["boxes"])!=33 or len(data["links"])!=16):
     raise RuntimeError("Unexpected study district contract")

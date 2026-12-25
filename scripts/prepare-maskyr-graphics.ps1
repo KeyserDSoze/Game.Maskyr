@@ -28,6 +28,7 @@ $targets=@(
     'src\unreal\Content\Generated\DistrictSurfaces',
     'src\unreal\Content\Generated\DistrictMeshes',
     'src\unreal\Content\Generated\RenaissanceKit',
+    'src\unreal\Content\Generated\Piazza',
     'src\unreal\Content\Maskyr\Characters\GeneratedRenaissanceV1',
     'src\unreal\Content\Maskyr\Animations\GeneratedRenaissanceV1',
     'src\unreal\Content\Maskyr\Maps\HollowDistrictStudy.umap',

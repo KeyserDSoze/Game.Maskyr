@@ -188,7 +188,7 @@ switch($Action){
         $layout=Join-Path $directory 'district.json'
         $result=Join-Path $directory 'geometry.json'
         Remove-Item $layout,$result -ErrorAction SilentlyContinue
-        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-v3 $layout
+        & dotnet run --project (Join-Path $root 'src/tools/MatchHarness') -c Release --no-launch-profile -- --vertical-layout-piazza $layout
         if($LASTEXITCODE -ne 0 -or !(Test-Path $layout)){throw 'Vertical layout export failed'}
         $env:MASKYR_VERTICAL_LAYOUT=$layout
         $env:MASKYR_VERTICAL_REPORT=$result
@@ -251,6 +251,34 @@ switch($Action){
         } finally {Remove-Item Env:MASKYR_RENAISSANCE_FBX,Env:MASKYR_RENAISSANCE_REPORT -ErrorAction SilentlyContinue}
     }
     'dress-vertical' {
+        $exported=Join-Path $root 'TestResults/Unreal/vertical/district.json'
+        if((Test-Path $exported) -and (Get-Content $exported -Raw | ConvertFrom-Json).map -eq 'piazza-del-pavone-v1'){
+            Build-Target 'MaskyrEditor'
+            $geometry=Join-Path $root 'TestResults/Unreal/vertical/geometry.json'
+            $result=Join-Path $root 'TestResults/Unreal/vertical/dressing.json'
+            if(!(Test-Path $geometry)){throw 'Generate and verify vertical geometry first'}
+            Remove-Item $result -ErrorAction SilentlyContinue
+            $env:MASKYR_VERTICAL_LAYOUT=$exported
+            $env:MASKYR_VERTICAL_REPORT=$geometry
+            $env:MASKYR_DRESS_REPORT=$result
+            try {
+                Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',('-script='+(Join-Path $root 'src/unreal/Editor/dress_piazza.py')))
+                if(!(Test-Path $result)){throw 'Dressing evidence missing'}
+                $e=Get-Content $result -Raw | ConvertFrom-Json
+                $district=Get-Content $exported -Raw | ConvertFrom-Json
+                if($e.version -ne 1 -or $e.map -ne $district.map -or $e.layoutSha256 -ine (Get-FileHash $exported).Hash -or
+                   $e.canonicalBoxes -ne @($district.boxes).Count -or $e.canonicalLinks -ne @($district.links).Count -or
+                   !$e.collisionFree -or $e.parts -lt 50000 -or $e.parts -gt 160000 -or $e.lights -lt 150){
+                    throw 'Invalid Pavone dressing evidence'
+                }
+                foreach($source in 'pavone-dressing.py','pavone-furniture.py','pavone-shapes.py'){
+                    if($e.sourceSha256.$source -ine (Get-FileHash (Join-Path $root "scripts/$source")).Hash){
+                        throw "Stale Pavone dressing evidence: $source"
+                    }
+                }
+            } finally {Remove-Item Env:MASKYR_VERTICAL_LAYOUT,Env:MASKYR_VERTICAL_REPORT,Env:MASKYR_DRESS_REPORT -ErrorAction SilentlyContinue}
+            break
+        }
         if(!$Blender -or !(Test-Path -LiteralPath $Blender -PathType Leaf)){throw 'Set MASKYR_BLENDER to the Blender executable to generate district meshes'}
         $meshDirectory=Join-Path $root 'TestResults/Unreal/district-meshes'
         New-Item $meshDirectory -ItemType Directory -Force | Out-Null
