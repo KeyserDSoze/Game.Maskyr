@@ -294,7 +294,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.PanelWidth;
             Card(X,Y,Width,GameMenu.PanelHeight);
             Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
-            Text(TEXT("HOLLOW DISTRICT"),X+20*U,Y+78*U,.9f,Muted);
+            Text(TEXT("PIAZZA DEL PAVONE"),X+20*U,Y+78*U,.9f,Muted);
             if(bHome)Text(View->IsGuest()?Local(TEXT("Guest: results are not saved"),TEXT("Ospite: i risultati non vengono salvati")):
                 FString::Printf(TEXT("%s | %s %d"),*View->MenuView().User,*Local(TEXT("Level"),TEXT("Livello")),View->MenuView().Level),
                 X+20*U,Y+100*U,.72f,Gold);

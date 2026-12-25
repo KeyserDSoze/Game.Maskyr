@@ -76,7 +76,7 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,18.f)
                     [
                         SNew(STextBlock)
-                        .Text_Lambda(SignInText(TEXT("Florence, the Hollow District"),TEXT("Firenze, il quartiere di Hollow")))
+                        .Text_Lambda(SignInText(TEXT("Florence, Piazza del Pavone"),TEXT("Firenze, Piazza del Pavone")))
                         .Font(SignInFont(TEXT("Regular"),13)).ColorAndOpacity(SignInMuted)
                     ]
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,14.f)
