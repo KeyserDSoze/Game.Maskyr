@@ -12,7 +12,8 @@ namespace MaskyrDaylight
     constexpr float ShadowRed=1.f, ShadowGreen=.95f, ShadowBlue=.84f;
     constexpr float WhiteTemperature=6900.f;
     constexpr float Bloom=.035f, BloomThreshold=1.8f;
-    constexpr float ExposureBias=.6f, ExposureMin=1.2f, ExposureMax=2.5f;
+    // No push above middle grey, and room to stop down now that the paving bounces light.
+    constexpr float ExposureBias=0.f, ExposureMin=1.2f, ExposureMax=4.5f;
     // Evening falls over the square: a lower, redder and weaker sun.
     constexpr float DuskSunIntensity=8.f, DuskSkyIntensity=.85f;
     constexpr float DuskSunRed=1.f, DuskSunGreen=.6f, DuskSunBlue=.36f, DuskSunPitch=-13.f;

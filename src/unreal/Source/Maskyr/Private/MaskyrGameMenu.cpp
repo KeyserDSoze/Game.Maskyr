@@ -138,7 +138,7 @@ bool AMaskyrPracticeView::HandleGameMenuAction(EMaskyrGameMenuAction Action)
             if(auto* PC=GetWorld()->GetFirstPlayerController())PC->ConsoleCommand(TEXT("quit"));
             return true;
         case EMaskyrGameMenuAction::Quality:
-            Options.Quality=(Options.Quality+1)%3;bChanged=true;break;
+            Options.Quality=(Options.Quality+1)%4;bChanged=true;break;
         case EMaskyrGameMenuAction::FrameLimit:
             Options.CycleFrameLimit();bChanged=true;break;
         case EMaskyrGameMenuAction::VSync:
@@ -184,6 +184,7 @@ void AMaskyrPracticeView::GameMenuKeys(APlayerController* PC)
         if(PC->WasInputKeyJustPressed(EKeys::One)){Options.Quality=0;ApplyClientOptions(true);}
         else if(PC->WasInputKeyJustPressed(EKeys::Two)){Options.Quality=1;ApplyClientOptions(true);}
         else if(PC->WasInputKeyJustPressed(EKeys::Three)){Options.Quality=2;ApplyClientOptions(true);}
+        else if(PC->WasInputKeyJustPressed(EKeys::Four)){Options.Quality=3;ApplyClientOptions(true);}
         else if(PC->WasInputKeyJustPressed(EKeys::F))HandleGameMenuAction(EMaskyrGameMenuAction::FrameLimit);
         else if(PC->WasInputKeyJustPressed(EKeys::V))HandleGameMenuAction(EMaskyrGameMenuAction::VSync);
         else if(PC->WasInputKeyJustPressed(EKeys::M))HandleGameMenuAction(EMaskyrGameMenuAction::Sensitivity);

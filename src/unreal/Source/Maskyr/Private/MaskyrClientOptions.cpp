@@ -28,6 +28,7 @@ void AMaskyrPracticeView::ApplyClientOptions(bool bSave)
         if(auto* Settings=GEngine->GetGameUserSettings())
         {
             Settings->SetOverallScalabilityLevel(Options.Quality);
+            Settings->SetResolutionScaleValueEx(Options.ResolutionScale());
             Settings->SetFrameRateLimit(static_cast<float>(Options.FrameLimit));
             Settings->SetVSyncEnabled(Options.bVSync);
             Settings->ApplyNonResolutionSettings();

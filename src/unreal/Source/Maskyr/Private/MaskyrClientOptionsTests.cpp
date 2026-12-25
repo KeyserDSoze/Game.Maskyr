@@ -9,6 +9,9 @@ bool FMaskyrClientOptionsTest::RunTest(const FString& Parameters)
     FMaskyrClientOptions O;
     O.Quality=99;O.FrameLimit=43;O.Sensitivity=9;O.Normalize();
     TestEqual(TEXT("Quality bounded"),O.Quality,2);
+    TestEqual(TEXT("High draws every pixel"),O.ResolutionScale(),100.f);
+    O.Quality=3;O.Normalize();TestEqual(TEXT("Epic kept"),O.Quality,3);
+    O.Quality=0;TestTrue(TEXT("Low draws fewer pixels"),O.ResolutionScale()<100.f);
     TestEqual(TEXT("Unknown FPS resets"),O.FrameLimit,60);
     TestEqual(TEXT("Sensitivity bounded"),O.Sensitivity,2);
     O.FrameLimit=30;O.CycleFrameLimit();TestEqual(TEXT("30 to 60"),O.FrameLimit,60);

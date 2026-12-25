@@ -30,6 +30,8 @@ The Win64 Unreal Development package is the intended game, with Docker-hosted on
 
 Requirements: Windows 10/11 x64, Unreal Engine 5.9 (Epic Games Launcher), Visual Studio Build Tools 2026 with C++ and Windows 11 SDK plus .NET Framework 4.8 SDK, .NET 10 SDK, Python 3, Docker Desktop (running), Blender 4.5 LTS (for packaging), and the Pillow Python package (`py -m pip install pillow`).
 
+Graphics card: bounced light and reflections (Lumen) need DirectX 12 with Shader Model 6, about a GeForce GTX 1070 or better. Older cards start on DirectX 11 without them ([ADR 0151](adr/0151-lumen-that-runs.md)).
+
 Set the paths once per PowerShell session (adjust to your installs):
 
 ```powershell

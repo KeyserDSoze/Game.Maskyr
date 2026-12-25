@@ -267,12 +267,12 @@ void AMaskyrPracticeHUD::DrawHUD()
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.OptionsWidth;
             Card(X,Y,Width,GameMenu.OptionsHeight);
             Text(Local(TEXT("OPTIONS"),TEXT("IMPOSTAZIONI")),X+20*U,Y+18*U,1.8f,Gold);
-            const TCHAR* EnQuality[]={TEXT("Low"),TEXT("Medium"),TEXT("High")};
-            const TCHAR* ItQuality[]={TEXT("Bassa"),TEXT("Media"),TEXT("Alta")};
+            const TCHAR* EnQuality[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic")};
+            const TCHAR* ItQuality[]={TEXT("Bassa"),TEXT("Media"),TEXT("Alta"),TEXT("Epica")};
             const TCHAR* EnMouse[]={TEXT("Low"),TEXT("Normal"),TEXT("High")};
             const TCHAR* ItMouse[]={TEXT("Bassa"),TEXT("Normale"),TEXT("Alta")};
             Button(GameMenu.Quality,EMaskyrGameMenuAction::Quality,
-                FString::Printf(TEXT("1 / 2 / 3  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),.82f);
+                FString::Printf(TEXT("1 - 4  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),.82f);
             Button(GameMenu.FrameLimit,EMaskyrGameMenuAction::FrameLimit,
                 FString::Printf(TEXT("F  |  FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),.9f);
             Button(GameMenu.VSync,EMaskyrGameMenuAction::VSync,

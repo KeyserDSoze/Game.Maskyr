@@ -142,6 +142,7 @@ jobs:
           python3 scripts/test-unreal-audio.py
           python3 scripts/test-city-audio.py
           python3 scripts/test-piazza-client-assets.py
+          python3 scripts/test-render-settings.py
           python3 scripts/test-art-surfaces.py
           python3 scripts/test-district-surfaces.py
           python3 scripts/test-district-art-contract.py

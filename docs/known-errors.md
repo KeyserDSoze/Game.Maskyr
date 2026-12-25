@@ -106,6 +106,14 @@ Mistakes already made in this repository, with the cause and the rule that preve
 
 ## Rendering
 
+- Faces went black against the sun and the square looked washed out (#322). The
+  config selected Lumen, but the game was built for DirectX 11 / SM5 without
+  Generate Mesh Distance Fields, so there was no bounced light at all, and
+  exposure and tints had been tuned around that. Selecting a renderer feature
+  does not turn it on: set its prerequisites, and read the shader model in the
+  window title (`PCD3D_SM6`).
+- "High" drew 87 % of the window (engine scalability preset) and looked
+  pixelated. Set the resolution scale after `SetOverallScalabilityLevel`.
 - The movable sky light floods covered rooms with blue light. Do not fix interiors by raising lantern intensity; the indoor exposure grade in `AMaskyrPracticeView::UpdateIndoorGrade` handles it and is tunable with `maskyr.Indoor*` console variables.
 - The procedural timber material stretches a blue zigzag over scaled boxes. Timber uses the masonry PBR set with a warm colour.
 

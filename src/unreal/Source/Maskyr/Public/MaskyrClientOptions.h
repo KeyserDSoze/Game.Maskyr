@@ -7,12 +7,14 @@ struct FMaskyrClientOptions
     bool bVSync=true,bHints=true;
     void Normalize()
     {
-        if(Quality<0||Quality>2)Quality=2;
+        if(Quality<0||Quality>3)Quality=2;
         if(FrameLimit!=0&&FrameLimit!=30&&FrameLimit!=60&&FrameLimit!=120)FrameLimit=60;
         Sensitivity=FMath::Clamp(Sensitivity,0,2);
     }
     void CycleFrameLimit(){FrameLimit=FrameLimit==30?60:FrameLimit==60?120:FrameLimit==120?0:30;}
     double MouseScale()const{return Sensitivity==0?.65:Sensitivity==2?1.5:1.;}
+    // Percent of the window that is really drawn. The engine's own "High" draws 87 and looks soft.
+    float ResolutionScale()const{return Quality==0?67.f:Quality==1?83.f:100.f;}
 };
 
 // The eight looks a player can choose, in selection order.
