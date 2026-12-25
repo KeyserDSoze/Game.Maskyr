@@ -26,6 +26,13 @@ namespace
         if(!Num(O,TEXT("x"),-MaxX,MaxX,X)||!Num(O,TEXT("z"),-MaxZ,MaxZ,Y)||!Num(O,TEXT("height"),-2,MaxHeight,Z))return false;
         V=FVector(X,Y,Z);return true;
     }
+    const TCHAR* const MotionNames[]={TEXT("grounded"),TEXT("traversing"),TEXT("interrupted"),TEXT("airborne"),TEXT("hanging")};
+    // What a body may look like at all, whether it came whole or as a move.
+    bool Consistent(const FMaskyrVerticalBody& B)
+    {
+        return FMath::Abs(B.Facing.SizeSquared()-1)<.01&&!(B.bWindup&&B.bStaggered)&&(!B.bWindup||B.bVisible)&&
+            (!B.bStaggered||B.bVisible)&&(B.bVisible||B.Speed==0);
+    }
     bool Body(const FObject& O,FMaskyrVerticalBody& B,int32 CatalogSize)
     {
         double X=0,Y=0,S=0;
@@ -35,11 +42,38 @@ namespace
            !Num(O,TEXT("speed"),0,32,S)||!Bool(O,TEXT("visible"),B.bVisible)||!Str(O,TEXT("motion"),B.Motion)||
            !Bool(O,TEXT("windup"),B.bWindup)||!Bool(O,TEXT("staggered"),B.bStaggered))return false;
         B.Facing=FVector2D(X,Y);B.Speed=static_cast<float>(S);
-        return FMath::Abs(B.Facing.SizeSquared()-1)<.01&&
-            (B.Motion==TEXT("grounded")||B.Motion==TEXT("traversing")||B.Motion==TEXT("interrupted")||B.Motion==TEXT("airborne")||
-             B.Motion==TEXT("hanging"))&&
-            !(B.bWindup&&B.bStaggered)&&(!B.bWindup||B.bVisible)&&(!B.bStaggered||B.bVisible)&&
-            (B.bVisible||B.Speed==0);
+        bool bKnownMotion=false;
+        for(const TCHAR* Name:MotionNames)bKnownMotion|=B.Motion==Name;
+        return bKnownMotion&&Consistent(B);
+    }
+    // Between whole frames a body that changed is eight numbers: id, x, z, height, facing x and z,
+    // speed and flags (visible 1, windup 2, staggered 4, motion from 8). The others stay as they were.
+    bool Moved(const TArray<TSharedPtr<FJsonValue>>& Items,TArray<FMaskyrVerticalBody>& Bodies)
+    {
+        using namespace MaskyrSpatialBounds;
+        const double Low[]={1,-MaxX,-MaxZ,-2,-1.001,-1.001,0,0},High[]={MAX_int32,MaxX,MaxZ,MaxHeight,1.001,1.001,32,39};
+        int32 At=0;
+        for(const auto& Item:Items)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Array||Item->AsArray().Num()!=8)return false;
+            double N[8];
+            for(int32 I=0;I<8;++I)
+            {
+                const TSharedPtr<FJsonValue>& Value=Item->AsArray()[I];
+                if(!Value.IsValid()||Value->Type!=EJson::Number)return false;
+                N[I]=Value->AsNumber();
+                if(!FMath::IsFinite(N[I])||N[I]<Low[I]||N[I]>High[I])return false;
+            }
+            const int32 Id=static_cast<int32>(N[0]),Flags=static_cast<int32>(N[7]);
+            // Moves come in the order of the bodies, so one pass finds them all.
+            while(At<Bodies.Num()&&Bodies[At].Id<Id)++At;
+            if(N[0]!=Id||N[7]!=Flags||At==Bodies.Num()||Bodies[At].Id!=Id)return false;
+            FMaskyrVerticalBody& B=Bodies[At++];
+            B.Position=FVector(N[1],N[2],N[3]);B.Facing=FVector2D(N[4],N[5]);B.Speed=static_cast<float>(N[6]);
+            B.bVisible=(Flags&1)!=0;B.bWindup=(Flags&2)!=0;B.bStaggered=(Flags&4)!=0;B.Motion=MotionNames[Flags>>3];
+            if(!Consistent(B))return false;
+        }
+        return true;
     }
 }
 bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode,const FMaskyrVerticalObservation* Prev,
@@ -93,20 +127,36 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
        (!F.bAlive&&(F.IncomingUntil||F.StunnedUntil))||
        (F.Mode==TEXT("manhunt")?(F.Round!=(F.Tick<7200?1:2)||F.TargetAppearance!=-1):(F.Round!=0||F.bHunter)))return false;
     if(Prev&&Prev->OwnId!=0&&(F.OwnId!=Prev->OwnId||F.Ack<Prev->Ack))return false;
+    // After the first frame of a connection a server may send only what changed.
+    const bool bChanges=O->HasField(TEXT("moved"));
     const TArray<TSharedPtr<FJsonValue>>* Items=nullptr;
-    if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()<4||Items->Num()>304)return false;
-    TSet<int32> Ids;bool bOwn=false;int32 LastId=0;
-    for(const auto& Item:*Items)
+    if(bChanges)
     {
-        FMaskyrVerticalBody B;
-        if(!Item.IsValid()||Item->Type!=EJson::Object||!Body(Item->AsObject(),B,CatalogSize)||Ids.Contains(B.Id)||B.Id<=LastId)return false;
-        Ids.Add(B.Id);LastId=B.Id;
+        if(!Prev||Prev->OwnId==0||!O->TryGetArrayField(TEXT("moved"),Items)||!Items)return false;
+        F.Bodies=Prev->Bodies;
+        if(!Moved(*Items,F.Bodies))return false;
+    }
+    else
+    {
+        if(!O->TryGetArrayField(TEXT("entities"),Items)||!Items||Items->Num()<4||Items->Num()>304)return false;
+        int32 LastId=0;
+        for(const auto& Item:*Items)
+        {
+            FMaskyrVerticalBody B;
+            if(!Item.IsValid()||Item->Type!=EJson::Object||!Body(Item->AsObject(),B,CatalogSize)||B.Id<=LastId)return false;
+            LastId=B.Id;
+            F.Bodies.Add(MoveTemp(B));
+        }
+    }
+    TSet<int32> Ids;bool bOwn=false;
+    for(const FMaskyrVerticalBody& B:F.Bodies)
+    {
+        Ids.Add(B.Id);
         if(B.Id==F.OwnId)
         {
             if(!B.Position.Equals(OwnPos,.00001)||B.bVisible!=F.bAlive||B.bStaggered!=(F.StunnedUntil>0))return false;
             bOwn=true;
         }
-        F.Bodies.Add(MoveTemp(B));
     }
     if(!bOwn)return false;
     if(O->HasField(TEXT("city")))
@@ -148,6 +198,8 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
             LooseIds.Add(M.Id);F.Movables.Add(MoveTemp(M));
         }
     }
+    // Among the changes, loose objects are only listed when one of them moved.
+    else if(bChanges)F.Movables=Prev->Movables;
     if(O->HasField(TEXT("stairCues")))
     {
         const TArray<TSharedPtr<FJsonValue>>* Cues=nullptr;

@@ -10,7 +10,7 @@ namespace Game.Maskyr.MatchHarness;
 // An exclusive offline-development host: no admission API, database, progression, or ranked services.
 internal static class SoloTrainingHost
 {
-    internal sealed record Hello(int Version,string Ticket,string? Catalog=null,string? Character=null);
+    internal sealed record Hello(int Version,string Ticket,string? Catalog=null,string? Character=null,bool Delta=false);
     internal static readonly JsonSerializerOptions Wire=new(JsonSerializerDefaults.Web)
     {PropertyNameCaseInsensitive=false,UnmappedMemberHandling=JsonUnmappedMemberHandling.Disallow,
         MaxDepth=4,RespectRequiredConstructorParameters=true,AllowDuplicateProperties=false};
@@ -65,6 +65,7 @@ internal static class SoloTrainingHost
             using var stop=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
             Task? reader=null;
             SoloTrainingSession? session=null;
+            VerticalFrameDelta? delta=null;
             try
             {
                 var buffer=new byte[2048];
@@ -78,15 +79,20 @@ internal static class SoloTrainingHost
                         await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"training admission rejected",handshake.Token);
                         return;
                     }
+                    if(hello.Delta)delta=new();
                 }
                 using var sessionStop=session.Cancelled.Register(stop.Cancel);
                 stop.Token.ThrowIfCancellationRequested();
-                await Send(socket,session.Initial(),stop.Token);
+                var initial=session.Initial();
+                await Send(socket,delta?.Next(initial)??initial,stop.Token);
                 var playing=session;
                 reader=Read(socket,intent=>playing.Offer(intent),buffer,stop.Token);
                 using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1d/30));
                 while(!reader.IsCompleted&&!session.Finished&&await timer.WaitForNextTickAsync(stop.Token))
-                    await Send(socket,session.Advance(),stop.Token);
+                {
+                    var frame=session.Advance();
+                    await Send(socket,delta?.Next(frame)??frame,stop.Token);
+                }
                 if(socket.State==WebSocketState.Open||socket.State==WebSocketState.CloseReceived)
                 {
                     using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -110,6 +116,7 @@ internal static class SoloTrainingHost
         using var stop=CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
         Task? reader=null;
         RoomSeat? seat=null;
+        VerticalFrameDelta? delta=null;
         try
         {
             var buffer=new byte[2048];
@@ -123,13 +130,14 @@ internal static class SoloTrainingHost
                     await socket.CloseOutputAsync(WebSocketCloseStatus.PolicyViolation,"training admission rejected",handshake.Token);
                     return;
                 }
+                if(hello.Delta)delta=new();
             }
             var joined=seat;
             reader=Read(socket,intent=>rooms.Offer(joined,intent),buffer,stop.Token);
             // A player who closes while the room waits has no frames to notice it by.
             _=reader.ContinueWith(_=>stop.Cancel(),CancellationToken.None,TaskContinuationOptions.ExecuteSynchronously,TaskScheduler.Default);
             await foreach(var frame in joined.Frames.ReadAllAsync(stop.Token))
-                await Send(socket,frame,stop.Token);
+                await Send(socket,delta?.Next(frame)??frame,stop.Token);
             if(socket.State==WebSocketState.Open)
             {
                 using var closing=new CancellationTokenSource(TimeSpan.FromSeconds(2));

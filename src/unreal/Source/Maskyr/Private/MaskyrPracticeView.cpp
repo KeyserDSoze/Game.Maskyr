@@ -501,6 +501,8 @@ void AMaskyrPracticeView::OnConnected()
         auto Hello=MakeShared<FJsonObject>();Hello->SetNumberField(TEXT("version"),2);
         Hello->SetStringField(TEXT("ticket"),Ticket);Hello->SetStringField(TEXT("catalog"),TEXT("social-v2"));
         if(!VerticalCharacter.IsEmpty())Hello->SetStringField(TEXT("character"),VerticalCharacter);
+        // A training or room server can send only what changed; the practice gateway sends whole frames.
+        if(bSoloTraining)Hello->SetBoolField(TEXT("delta"),true);
         FString Encoded;
         if(!FJsonSerializer::Serialize(Hello,TJsonWriterFactory<>::Create(&Encoded))){Fail();return;}
         Socket->Send(Encoded);

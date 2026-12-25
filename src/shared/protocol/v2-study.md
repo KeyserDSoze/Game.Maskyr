@@ -21,3 +21,13 @@ The default hello remains {"version":2,"ticket":"<64 hex>"} and uses saved legac
 ## Ledges and drop attacks (#283, #284)
 
 No new intent or frame field. Public motion adds `hanging`: climbing down onto an edge, hanging, moving along it, pulling up. `release` climbs down from a rim and lets go once hanging; `jump` pulls up, or leaps back with axes away from the wall. `strike` with nobody within reach may drop the sender onto a target below: the body is `airborne` with `windup` until the attack resolves. `incomingUntilTick` still appears only in the last nine ticks. The layout export adds `hangEdges` entries `{a:[x,z,height], b:[x,z,height], outward:[x,z], wall}`. Client, gateway and worker must be from the same revision: earlier builds reject `hanging` frames. See ADR 0143.
+
+## Only what changed (#333)
+
+A client may add `"delta":true` to the hello of a training or room server. The first frame of a
+connection is whole. After it, a running frame carries `moved` in place of `entities`: one array for
+each body that changed, `[entityId,x,z,height,facingX,facingZ,speed,flags]`, in ascending id order,
+with flags visible 1, windup 2, staggered 4 and 8 times the motion (grounded, traversing, interrupted,
+airborne, hanging). Bodies not listed and all appearances stay as before. `movables` is left out when
+none changed. Every other field is as in a whole frame. A frame that is not running, or whose bodies
+differ, is whole. The practice gateway does not accept `delta`. See ADR 0154.
