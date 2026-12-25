@@ -382,8 +382,6 @@ namespace MaskyrPresentationMath::BodyMotion
         {
             if(!bStaggered||!std::isfinite(Now)){Start=-1.;return -1.;}
             if(Start<0.||Now<Start)Start=Now;
-            // Still stunned when it should be over: another blow caught it, and it goes straight down.
-            else if(Now-Start>StunSeconds+.2)Start=Now-StaggerSeconds;
             return Now-Start;
         }
     };

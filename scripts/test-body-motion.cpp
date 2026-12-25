@@ -338,11 +338,12 @@ static void Stuns()
     assert(Changes==2&&Long.front().Stage==Stunned::Stagger);
     assert(Long[75].Stage==Stunned::Fall&&Long[75].Phase>.99);
     assert(Long.back().Stage==Stunned::GetUp&&Long.back().Phase>.95);
-    // The next blow starts over, and one that lands while already down does not leave the figure standing.
+    // The next blow starts over.
     assert(Play(5,Clock,40.).front().Stage==Stunned::Stagger);
-    const auto Twice=Play(230,Clock,50.);
-    assert(Twice[175].Stage==Stunned::Fall);
-    for(size_t I=160;I<Twice.size();++I)assert(Twice[I].Stage==Stunned::Fall);
+    // A flag that stays up longer than the five seconds, as on a slow server, never plays a second fall:
+    // nobody already stunned can be stunned again.
+    const auto Slow=Play(230,Clock,50.);
+    for(size_t I=151;I<Slow.size();++I)assert(Slow[I].Stage==Stunned::GetUp&&Slow[I].Phase>.99);
     assert(Clock.Since(false,70.)<0);
 }
 

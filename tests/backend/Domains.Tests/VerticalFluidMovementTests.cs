@@ -137,9 +137,12 @@ public sealed class VerticalFluidMovementTests
         Assert.True(jump.AtTick(28).Height<0);
     }
 
-    private static VerticalPracticeArena Arena(VerticalDistrict d,SpatialPoint player,SpatialPoint other,params SpatialPoint[] civilians)
+    private static VerticalPracticeArena Arena(VerticalDistrict d,SpatialPoint player,SpatialPoint other,params SpatialPoint[] civilians)=>
+        ArenaOn(d,1,player,other,civilians);
+    // The player on a given surface, a roof rather than the street.
+    private static VerticalPracticeArena ArenaOn(VerticalDistrict d,int surface,SpatialPoint player,SpatialPoint other,params SpatialPoint[] civilians)
     {
-        var spawns=new[]{new SpatialSpawn(1,player),new SpatialSpawn(2,other),
+        var spawns=new[]{new SpatialSpawn(1,player,surface),new SpatialSpawn(2,other),
             new SpatialSpawn(3,new SpatialPoint(-30,0,0)),new SpatialSpawn(4,new SpatialPoint(30,0,0))};
         return new VerticalPracticeArena(d,new SpatialBlockoutWorld(d),"deathmatch",19,spawns,civilians);
     }
@@ -237,6 +240,27 @@ public sealed class VerticalFluidMovementTests
         var top=climb.Position;
         climb.Step(climb.X,climb.Z,run);
         Assert.InRange(top.Distance(climb.Position),pace/30*.85f,pace/30*1.1f);
+    }
+
+    // A drop goes away from the wall it leaves: that is the way to keep running, not back into it.
+    [Theory]
+    [InlineData(1f,true)]
+    [InlineData(-1f,false)]
+    public void ADropCarriesOnAwayFromTheWall(float held,bool carries)
+    {
+        var d=VerticalDistrict.CreateV3();
+        var link=d.Links.Single(l=>l.Id==1012);
+        Assert.Equal(TraversalKind.Drop,link.Kind);
+        var away=link.Outward;
+        var drop=new Climb{Arena=ArenaOn(d,link.From,link.Entry,new SpatialPoint(0,20,0))};
+        drop.Step(away.X,away.Z,true,VerticalAction.Traverse,link.Id);
+        Assert.Equal(TraversalState.Traversing,drop.State);
+        for(int i=0;i<150&&drop.Arrived==0;i++)drop.Step(away.X*held,away.Z*held);
+        Assert.True(drop.Arrived>0,"dropped");
+        var foot=drop.Position;
+        drop.Step(away.X*held,away.Z*held);
+        if(carries)Assert.InRange(foot.Distance(drop.Position),5f/30*.85f,5f/30*1.1f);
+        else Assert.InRange(foot.Distance(drop.Position),0,5f/30*.4f);
     }
 
     [Fact]

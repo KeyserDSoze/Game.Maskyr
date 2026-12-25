@@ -290,15 +290,17 @@ namespace Maskyr.Rules
             arrived=length>.01f;
             if(arrived)arrival=(x/length,z/length);
         }
-        // Forward is into the wall that was climbed, or else along the last stretch of the way.
+        // Forward is along the last level stretch of the way. A way straight up or down has none:
+        // then it is into the wall that was climbed, or away from the one that was dropped from.
         private void ArriveAlongPath()
         {
-            if(activeOutward.X!=0||activeOutward.Z!=0){Arrive(-activeOutward.X,-activeOutward.Z);return;}
             for(int i=path.Length-1;i>0;i--)
             {
                 float x=path[i].X-path[i-1].X,z=path[i].Z-path[i-1].Z;
                 if(x*x+z*z>.0004f){Arrive(x,z);return;}
             }
+            float side=activeKind==TraversalKind.Drop?1:-1;
+            Arrive(side*activeOutward.X,side*activeOutward.Z);
         }
         public SpatialPoint Position {get;private set;}
         public int SurfaceId {get;private set;}

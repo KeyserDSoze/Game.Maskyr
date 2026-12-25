@@ -12,7 +12,7 @@ showed the same fall for 0.4 s (#338, #278).
   first 0.55 s is a stumble, which outlasts the 0.4 s of a parry.
 - A flag still raised then plays the knockdown once, holds it on the ground,
   and plays the existing get-up clip so that it ends as the five second stun
-  does. A blow that lands while down keeps the figure down.
+  does. The rules refuse to stun somebody already stunned.
 - The stumble is one more clip of the pack, `Idle_Shield_Break`. Heads stop
   following the camera and bodies stop leaning while staggered.
 - The same for players, computer opponents and townsfolk.
