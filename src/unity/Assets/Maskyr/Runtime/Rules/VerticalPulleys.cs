@@ -11,8 +11,8 @@ namespace Maskyr.Rules
         public readonly TraversalLink Ride;
         // Unit vector from the wall toward the street.
         public readonly float OutwardX,OutwardZ;
-        internal VerticalPulley(int id,TraversalLink ride,float outwardZ)
-        {Id=id;Ride=ride;OutwardX=0;OutwardZ=outwardZ;}
+        internal VerticalPulley(int id,TraversalLink ride,float outwardX,float outwardZ)
+        {Id=id;Ride=ride;OutwardX=outwardX;OutwardZ=outwardZ;}
     }
     public static class VerticalPulleys
     {
@@ -35,7 +35,7 @@ namespace Maskyr.Rules
                 var top=new SpatialPoint(x,inside,roof.Height);
                 int ticks=(int)Math.Ceiling((foot.Distance(rim)+rim.Distance(top))*AuthoritativeArena.TickRate/Speed);
                 result.Add(new VerticalPulley(result.Count+1,
-                    new TraversalLink(result.Count+1,1,roof.Id,TraversalKind.Climb,foot,top,ticks,rim),outward));
+                    new TraversalLink(result.Count+1,1,roof.Id,TraversalKind.Climb,foot,top,ticks,rim),0,outward));
             }
             return result;
         }

@@ -1,0 +1,290 @@
+using Maskyr.Rules;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Game.Maskyr.Domains.Tests;
+public sealed class VerticalPiazzaTests
+{
+    private static readonly VerticalDistrict District=VerticalDistrict.CreatePiazza();
+    private static PiazzaPlan Plan=>District.Piazza!;
+    private readonly ITestOutputHelper output;
+    public VerticalPiazzaTests(ITestOutputHelper output)=>this.output=output;
+
+    private static int Surface(int building,int floor)=>floor==0?1:100+building*10+floor;
+    private static float FloorHeight(int surface)=>District.Surfaces.Single(s=>s.Id==surface).Height;
+    private static bool Stands(int surface,SpatialPoint p)=>District.Map.Contains(surface,p)&&District.ClearForBody(p,p)&&
+        SpatialBlockoutWorld.SupportsFootprint(District.Boxes,p);
+    // Every place a body can walk to on one floor, from a starting point, inside a rectangle.
+    private sealed class Reach
+    {
+        private readonly HashSet<(int,int)> seen=new();
+        private const float Step=.25f;
+        private readonly float height;
+        public Reach(int surface,SpatialPoint start,float x0,float x1,float z0,float z1)
+        {
+            height=start.Height;
+            var queue=new Queue<(int X,int Z)>();
+            var first=((int)Math.Round(start.X/Step),(int)Math.Round(start.Z/Step));
+            seen.Add(first);queue.Enqueue(first);
+            while(queue.Count>0)
+            {
+                var c=queue.Dequeue();var from=At(c);
+                foreach(var next in new[]{(c.X+1,c.Z),(c.X-1,c.Z),(c.X,c.Z+1),(c.X,c.Z-1)})
+                {
+                    if(seen.Contains(next))continue;
+                    var to=At(next);
+                    if(to.X<x0||to.X>x1||to.Z<z0||to.Z>z1||!District.ClearForBody(from,to)||!Stands(surface,to))continue;
+                    seen.Add(next);queue.Enqueue(next);
+                }
+            }
+        }
+        private SpatialPoint At((int X,int Z) c)=>new(c.X*Step,c.Z*Step,height);
+        public int Count=>seen.Count;
+        public bool Near(float x,float z,float within=.5f)
+        {
+            int span=(int)Math.Ceiling(within/Step);
+            int cx=(int)Math.Round(x/Step),cz=(int)Math.Round(z/Step);
+            for(int i=-span;i<=span;i++)
+                for(int j=-span;j<=span;j++)
+                    if(seen.Contains((cx+i,cz+j))&&Math.Sqrt(Math.Pow((cx+i)*Step-x,2)+Math.Pow((cz+j)*Step-z,2))<=within)return true;
+            return false;
+        }
+    }
+    // The floor of one building: from outside its first entrance on the ground, from a stair landing above.
+    private static Reach Floor(int building,int floor)
+    {
+        var b=PiazzaAtlas.Buildings[building];var mass=District.Buildings[building];
+        SpatialPoint start;
+        if(floor==b.Floors.Length)
+        {
+            var mine=District.Links.Concat(District.Pulleys.Select(p=>p.Ride)).First(l=>l.Kind==TraversalKind.Climb&&
+                l.To==Surface(building,floor));
+            start=mine.Exit;
+        }
+        else if(floor==0)
+        {
+            var door=Plan.Openings.First(o=>o.Building==building&&o.Floor==0&&o.Kind=="entrance");
+            float cx=(mass.MinX+mass.MaxX)/2,cz=(mass.MinZ+mass.MaxZ)/2;
+            start=door.AlongX?new SpatialPoint(door.X,door.Z+Math.Sign(door.Z-cz)*1.2f,0):new SpatialPoint(door.X+Math.Sign(door.X-cx)*1.2f,door.Z,0);
+        }
+        else
+        {
+            var flight=Plan.Flights.First(f=>f.Building==building&&f.Floor==floor-1);
+            start=flight.Landing;
+        }
+        return new Reach(Surface(building,floor),start,mass.MinX-2.5f,mass.MaxX+2.5f,mass.MinZ-2.5f,mass.MaxZ+2.5f);
+    }
+
+    [Fact]
+    public void TheQuarterIsTheAtlasSizeWithItsEightBuildings()
+    {
+        Assert.Equal(VerticalDistrict.IdPiazza,District.MapId);
+        Assert.Equal(160,District.Map.Bounds.MaxX-District.Map.Bounds.MinX);
+        Assert.Equal(128,District.Map.Bounds.MaxZ-District.Map.Bounds.MinZ);
+        Assert.Equal(8,District.Buildings.Count);
+        output.WriteLine($"boxes {District.Boxes.Count} surfaces {District.Surfaces.Count} links {District.Links.Count} edges {District.HangEdges.Count} furniture {Plan.Furniture.Count} spots {District.Activities.Count} movables {District.Movables.Count}");
+        Assert.True(District.Boxes.Count<6000,"boxes "+District.Boxes.Count);
+    }
+    [Fact]
+    public void EveryRoomOfEveryFloorIsReachedThroughItsDoorsAndStairs()
+    {
+        var closed=new List<string>();
+        for(int building=0;building<8;building++)
+            for(int floor=0;floor<PiazzaAtlas.Buildings[building].Floors.Length;floor++)
+            {
+                var reach=Floor(building,floor);
+                // A stair room is crossed by its flights; their feet and heads are checked below.
+                foreach(var room in Plan.Rooms.Where(r=>r.Building==building&&r.Floor==floor&&r.Use!=RoomUse.Stair))
+                    if(!reach.Near(room.CentreX,room.CentreZ,.8f))
+                        closed.Add($"{PiazzaAtlas.Buildings[building].Id}{floor}:{room.Cell} {room.Use}");
+                foreach(var door in Plan.Openings.Where(o=>o.Building==building&&o.Floor==floor&&o.Bottom<=0))
+                    if(!reach.Near(door.X,door.Z))closed.Add($"{PiazzaAtlas.Buildings[building].Id}{floor} {door.Kind} {door.X},{door.Z}");
+                foreach(var flight in Plan.Flights.Where(f=>f.Building==building))
+                {
+                    if(flight.Floor==floor&&!reach.Near(flight.Bottom.X,flight.Bottom.Z,.3f))
+                        closed.Add($"{PiazzaAtlas.Buildings[building].Id}{floor} foot of stair {flight.Cell}");
+                    if(flight.Floor==floor-1&&!reach.Near(flight.Landing.X,flight.Landing.Z,.3f))
+                        closed.Add($"{PiazzaAtlas.Buildings[building].Id}{floor} head of stair {flight.Cell}");
+                }
+            }
+        Assert.True(closed.Count==0,string.Join("; ",closed));
+    }
+    private static TraversalBody Body(int surface,SpatialPoint at)
+    {
+        var world=new VerticalStairWorld(District,new SpatialBlockoutWorld(District));
+        Assert.True(world.Register(1,at),$"cannot stand at {at.X},{at.Z},{at.Height}");
+        return new TraversalBody(1,District.Map,world,surface,at,clear:District.ClearForBody);
+    }
+    private static void Finish(TraversalBody body)
+    {
+        for(int i=0;i<400&&body.State!=TraversalState.Grounded;i++)body.Step();
+        Assert.Equal(TraversalState.Grounded,body.State);
+    }
+    private static void Take(TraversalLink link)
+    {
+        var body=Body(link.From,link.Entry);
+        Assert.True(body.TryStart(link.Id),$"link {link.Id} {link.Kind} refused at {link.Entry.X},{link.Entry.Z}");
+        Finish(body);
+        Assert.True(body.SurfaceId==link.To&&body.Position.Distance(link.Exit)<.1f,
+            $"link {link.Id} {link.Kind} ended on {body.SurfaceId} at {body.Position.X},{body.Position.Z},{body.Position.Height}");
+    }
+    [Fact]
+    public void EveryStairGoesUpAndComesDown()
+    {
+        var stairs=District.Links.Where(l=>l.IsStair).ToArray();
+        Assert.Equal(PiazzaAtlas.Buildings.Sum(b=>b.Floors.Length*b.Stairs.Length*2),stairs.Length);
+        foreach(var link in stairs)Take(link);
+    }
+    [Fact]
+    public void EveryOtherWayUpDownAndAcrossCanBeTaken()
+    {
+        foreach(var link in District.Links.Where(l=>!l.IsStair&&l.Kind!=TraversalKind.Door))Take(link);
+        foreach(var b in District.Buildings)
+            Assert.Contains(District.Links.Concat(District.Pulleys.Select(p=>p.Ride)),l=>l.Kind==TraversalKind.Climb&&!l.IsStair&&
+                l.Exit.X>b.MinX&&l.Exit.X<b.MaxX&&l.Exit.Z>b.MinZ&&l.Exit.Z<b.MaxZ&&Math.Abs(l.Exit.Height-b.Height)<.01f);
+    }
+    [Fact]
+    public void ThreeHoistsCarryToTheRoofs()
+    {
+        Assert.Equal(3,District.Pulleys.Count);
+        foreach(var pulley in District.Pulleys)
+        {
+            var body=Body(pulley.Ride.From,pulley.Ride.Entry);
+            Assert.True(body.TryRide(pulley.Ride));
+            Finish(body);
+            Assert.Equal(pulley.Ride.To,body.SurfaceId);
+        }
+    }
+    // Walks straight toward a point, as a player holding a direction does.
+    private static void Walk(TraversalBody body,float x,float z,string what)
+    {
+        for(int i=0;i<900;i++)
+        {
+            float dx=x-body.Position.X,dz=z-body.Position.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+            if(length<.2f)return;
+            Assert.True(body.TryDrive(dx/length,dz/length,false),$"{what}: stopped at {body.Position.X},{body.Position.Z},{body.Position.Height} on {body.SurfaceId}");
+            Assert.Equal(TraversalState.Grounded,body.State);
+        }
+        Assert.Fail($"{what}: still at {body.Position.X},{body.Position.Z}");
+    }
+    [Fact]
+    public void TheCoveredBridgesAreWalkedFromHouseToHouse()
+    {
+        foreach(var span in PiazzaAtlas.Bridges)
+        {
+            int from=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==span.From),to=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==span.To);
+            float x=span.X0-80,north=64-span.Y0,south=64-span.Y1;
+            var body=Body(Surface(from,1),new SpatialPoint(x,north+1.1f,span.Z0));
+            Walk(body,x,south-1.1f,span.Id);
+            Assert.Equal(Surface(to,1),body.SurfaceId);
+            Walk(body,x,north+1.1f,span.Id);
+            Assert.Equal(Surface(from,1),body.SurfaceId);
+        }
+    }
+    [Fact]
+    public void TheRoofLinksCrossFromRoofToRoof()
+    {
+        int Roof(char id){int i=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);return Surface(i,PiazzaAtlas.Buildings[i].Floors.Length);}
+        void Cross(char from,char to)
+        {
+            var seen=new HashSet<int>{Roof(from)};var queue=new Queue<int>();queue.Enqueue(Roof(from));
+            var roofs=new HashSet<int>(Enumerable.Range(0,8).Select(i=>Roof(PiazzaAtlas.Buildings[i].Id)));
+            while(queue.Count>0)
+            {
+                int at=queue.Dequeue();
+                foreach(var link in District.Links.Where(l=>l.From==at&&(l.Kind==TraversalKind.Door||l.Kind==TraversalKind.Jump)))
+                    if(link.To!=1&&(link.To==Roof(to)||!roofs.Contains(link.To))&&seen.Add(link.To))queue.Enqueue(link.To);
+            }
+            Assert.True(seen.Contains(Roof(to)),$"{from} to {to}");
+        }
+        Cross('A','B');Cross('G','F');Cross('F','E');
+        foreach(var jump in District.Links.Where(l=>l.Kind==TraversalKind.Jump))Take(jump);
+        foreach(var way in District.Links.Where(l=>l.IsWalkway&&l.From>=400&&l.From<500||l.IsWalkway&&l.To>=400&&l.To<500))
+        {
+            var body=Body(way.From,way.Entry);
+            Walk(body,way.Exit.X,way.Exit.Z,"walkway "+way.Id);
+            Assert.Equal(way.To,body.SurfaceId);
+        }
+    }
+    [Fact]
+    public void EightSpawnsStandClearAndFarApart()
+    {
+        var spawns=District.Roster.Spawns;
+        Assert.Equal(Enumerable.Range(1,8),spawns.Select(s=>s.Slot));
+        foreach(var spawn in spawns)Assert.True(Stands(spawn.Surface,spawn.Position),"spawn "+spawn.Slot);
+        foreach(var a in spawns)foreach(var b in spawns.Where(s=>s.Slot>a.Slot))Assert.True(a.Position.Distance(b.Position)>=20);
+    }
+    [Fact]
+    public void RoomsAreFurnishedRatherThanEmpty()
+    {
+        var bare=new List<string>();
+        for(int i=0;i<Plan.Rooms.Count;i++)
+        {
+            var room=Plan.Rooms[i];
+            if(room.Use==RoomUse.Stair)continue;
+            int pieces=Plan.Furniture.Count(f=>f.Room==i);
+            if(pieces<(room.Use is RoomUse.Loggia or RoomUse.Balcony?2:5))
+                bare.Add($"{PiazzaAtlas.Buildings[room.Building].Id}{room.Floor}:{room.Cell} {room.Use}={pieces}");
+        }
+        output.WriteLine(string.Join("; ",bare));
+        Assert.True(bare.Count==0,string.Join("; ",bare));
+        Assert.True(Plan.Furniture.Count(f=>f.Room>=0)>=Plan.Rooms.Count*8,"furniture "+Plan.Furniture.Count);
+    }
+    [Fact]
+    public void TheCrowdMatchesTheAtlasCensus()
+    {
+        var roster=District.Roster;
+        Assert.Equal(147,roster.Civilians.Length);
+        Assert.Equal(147,roster.CivilianSurfaces.Length);
+        var world=new SpatialBlockoutWorld(District);
+        for(int i=0;i<147;i++)
+        {
+            Assert.True(Stands(roster.CivilianSurfaces[i],roster.Civilians[i]),"civilian "+i);
+            Assert.True(world.Register(i+1,roster.Civilians[i]),"overlap "+i);
+        }
+        bool Inside(SpatialPoint p,VerticalBuilding b)=>p.X>b.MinX&&p.X<b.MaxX&&p.Z>b.MinZ&&p.Z<b.MaxZ;
+        var indoors=District.Buildings.Select(b=>roster.Civilians.Count(p=>Inside(p,b))).ToArray();
+        Assert.Equal(new[]{15,14,12,10,15,12,13,12},indoors);
+    }
+    [Fact]
+    public void EveryStopOfADayCanBeWalkedTo()
+    {
+        var floors=new Dictionary<(int,int),Reach>();
+        var streets=new Reach(1,District.Roster.Spawns[0].Position,-80,80,-64,64);
+        var lost=new List<string>();
+        foreach(var day in District.Roster.Rounds)
+            foreach(var stop in day.Stops)
+            {
+                int building=-1;
+                for(int i=0;i<8;i++)
+                {
+                    var b=District.Buildings[i];
+                    if(stop.X>b.MinX&&stop.X<b.MaxX&&stop.Z>b.MinZ&&stop.Z<b.MaxZ)building=i;
+                }
+                bool found;
+                if(building<0)found=streets.Near(stop.X,stop.Z,.6f);
+                else
+                {
+                    var b=PiazzaAtlas.Buildings[building];
+                    int floor=Enumerable.Range(0,b.Floors.Length+1).Single(f=>Math.Abs(FloorHeight(Surface(building,f))-stop.Height)<.05f||f==0&&stop.Height<.05f);
+                    if(!floors.TryGetValue((building,floor),out var reach))floors.Add((building,floor),reach=Floor(building,floor));
+                    found=reach.Near(stop.X,stop.Z,.6f);
+                }
+                if(!found)lost.Add($"{day.Ordinal} at {stop.X},{stop.Z},{stop.Height}");
+            }
+        Assert.True(lost.Count==0,lost.Count+": "+string.Join("; ",lost.Take(20)));
+    }
+    [Fact]
+    public void EverySpawnOpensOntoTheStreets()
+    {
+        var streets=new Reach(1,District.Roster.Spawns[0].Position,-80,80,-64,64);
+        foreach(var spawn in District.Roster.Spawns)Assert.True(streets.Near(spawn.Position.X,spawn.Position.Z),"spawn "+spawn.Slot);
+        foreach(var door in Plan.Openings.Where(o=>o.Kind=="entrance"))Assert.True(streets.Near(door.X,door.Z),$"entrance {door.X},{door.Z}");
+        foreach(var link in District.Links.Concat(District.Pulleys.Select(p=>p.Ride)).Where(l=>l.From==1&&l.Kind==TraversalKind.Climb&&!l.IsStair&&l.To!=1))
+            if(link.Exit.Height>2)
+            {
+                bool indoor=District.Buildings.Any(b=>link.Entry.X>b.MinX&&link.Entry.X<b.MaxX&&link.Entry.Z>b.MinZ&&link.Entry.Z<b.MaxZ);
+                if(!indoor)Assert.True(streets.Near(link.Entry.X,link.Entry.Z),$"foot of climb {link.Entry.X},{link.Entry.Z}");
+            }
+    }
+}

@@ -172,7 +172,10 @@ namespace Maskyr.Rules
                 .OrderByDescending(s=>s.Height).ThenBy(s=>s.Id);
 #nullable enable
         public bool TryLink(int id,out TraversalLink? link)=>links.TryGetValue(id,out link);
-        internal IEnumerable<TraversalLink> LinksFrom(int surface)=>links.Values.Where(l=>l.From==surface).OrderBy(l=>l.Id);
+        private Dictionary<int,TraversalLink[]>? outgoing;
+        internal IEnumerable<TraversalLink> LinksFrom(int surface)=>
+            (outgoing??=links.Values.GroupBy(l=>l.From).ToDictionary(g=>g.Key,g=>g.OrderBy(l=>l.Id).ToArray()))
+                .TryGetValue(surface,out var found)?found:Array.Empty<TraversalLink>();
 #nullable restore
     }
     // Trusted engine boundary. TrySweep must be atomic: on false the capsule stays at from.

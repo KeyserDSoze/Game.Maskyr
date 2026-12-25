@@ -55,6 +55,8 @@ namespace Maskyr.Rules
             foreach(var f in district.StoreyFurniture)Offer(f.Kind,f.Surface,f.Center.X,f.Center.Z,f.Size.X,f.Size.Z,Around(f.Size));
             if(district.Palazzo!=null)
                 foreach(var f in district.Palazzo.Furniture)Offer(f.Kind,f.Surface,f.Center.X,f.Center.Z,f.Size.X,f.Size.Z,Around(f.Size));
+            // The piazza's furniture already faces into its room.
+            if(district.Piazza!=null)spots.AddRange(district.Piazza.Spots);
             // Customers stand on the open side of a market stall, facing its keeper. The fountain,
             // loose crates and the wagon are used from any side; the preacher's crate is taken.
             foreach(var p in district.Props)

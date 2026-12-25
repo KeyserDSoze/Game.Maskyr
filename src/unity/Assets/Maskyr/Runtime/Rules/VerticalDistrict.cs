@@ -55,15 +55,17 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalTower> Towers {get;}
         public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
         public VerticalPalazzo? Palazzo {get;}
+        public PiazzaPlan? Piazza {get;}
         public TraversalMap Map {get;}
         public IReadOnlyList<SpatialBox> Boxes {get;}
+        internal BoxIndex Index {get;}
         public IReadOnlyList<WalkSurface> Surfaces {get;}
         public IReadOnlyList<TraversalLink> Links {get;}
         public IReadOnlyList<VerticalActivitySpot> Activities {get;}
         public IReadOnlyList<VerticalPulley> Pulleys {get;}
-        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0,VerticalPalazzo? palazzo=null)
+        private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0,VerticalPalazzo? palazzo=null,PiazzaPlan? piazza=null)
         {
-            Palazzo=palazzo;
+            Palazzo=palazzo;Piazza=piazza;
             Windows=(windows??new List<VerticalWindow>()).AsReadOnly();
             ResidentialPartitionCount=residentialPartitions;
             HouseFurnitureBoxes=(houseFurnitureBoxes??new List<int>()).AsReadOnly();
@@ -72,7 +74,7 @@ namespace Maskyr.Rules
             Ledges=(city?.Ledges??new List<VerticalLedge>()).AsReadOnly();
             Bridges=(city?.Bridges??new List<VerticalRoofBridge>()).AsReadOnly();
             Rooms=(city?.Rooms??new List<VerticalRoom>()).AsReadOnly();
-            Handholds=(city?.Handholds??new List<VerticalHandhold>()).AsReadOnly();
+            Handholds=(city?.Handholds??piazza?.Handholds??new List<VerticalHandhold>()).AsReadOnly();
             Lofts=(city?.Lofts??new List<VerticalLoft>()).AsReadOnly();
             Storeys=(storeys??new List<VerticalStorey>()).AsReadOnly();
             Passages=(city?.Passages??new List<VerticalPassage>()).AsReadOnly();
@@ -81,14 +83,15 @@ namespace Maskyr.Rules
                     MapId=id;Roster=roster;Buildings=buildings.AsReadOnly();Props=(props??new List<VerticalProp>()).AsReadOnly();
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
-            Map.Edges=VerticalHangEdges.Build(Boxes,Surfaces,Map);HangEdges=Array.AsReadOnly(Map.Edges);
+            Index=new BoxIndex(Boxes);
+            Map.Edges=VerticalHangEdges.Build(Boxes,Index,Surfaces,Map);HangEdges=Array.AsReadOnly(Map.Edges);
             Activities=VerticalActivities.Build(this).AsReadOnly();
-            Pulleys=(id==IdV3?VerticalPulleys.Build(Surfaces):new List<VerticalPulley>()).AsReadOnly();
+            Pulleys=(id==IdV3?VerticalPulleys.Build(Surfaces):piazza?.Pulleys??new List<VerticalPulley>()).AsReadOnly();
         }
         // Whether a standing body can move straight between two points, ignoring other bodies.
         public bool ClearForBody(SpatialPoint from,SpatialPoint to)
         {
-            foreach(var box in Boxes)
+            foreach(var box in Index.Along(from,to,SpatialBlockoutWorld.Radius+.01f))
                 if(SpatialBlockoutWorld.Segment(from,to,box,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))return false;
             return !Map.StairBlocks(from,to);
         }
@@ -471,7 +474,7 @@ namespace Maskyr.Rules
         private bool Clear(int id,SpatialPoint from,SpatialPoint to)
         {
             if(!Bounded(from)||!Bounded(to))return false;
-            foreach(var box in district.Boxes)if(Segment(from,to,box,Radius,Height))return false;
+            foreach(var box in district.Index.Along(from,to,Radius+.01f))if(Segment(from,to,box,Radius,Height))return false;
             foreach(var stair in solidStairs)if(stair.Blocks(from,to))return false;
             foreach(var other in bodies)if(other.Key!=id&&!hidden.Contains(other.Key)&&Segment(from,to,Body(other.Value),Radius,Height))return false;
             return true;
@@ -494,7 +497,22 @@ namespace Maskyr.Rules
         public bool HasSupport(int entity,SpatialPoint point)
         {
             if(!Bounded(point))return false;
-            return SupportsFootprint(district.Boxes,point)||solidStairs.Any(stair=>stair.Supports(point));
+            return Floor(point)||solidStairs.Any(stair=>stair.Supports(point));
+        }
+        private bool Floor(SpatialPoint point)
+        {
+            const float epsilon=.001f;
+            float x0=point.X-Radius,x1=point.X+Radius,z0=point.Z-Radius,z1=point.Z+Radius;
+            List<SpatialBox>? level=null;
+            foreach(var box in district.Index.Around(x0,x1,z0,z1))
+            {
+                var c=box.Center;var s=box.Size;
+                if(Math.Abs(point.Height-(c.Height+s.Height/2))>=epsilon)continue;
+                if(x0>=c.X-s.X/2-epsilon&&x1<=c.X+s.X/2+epsilon&&
+                   z0>=c.Z-s.Z/2-epsilon&&z1<=c.Z+s.Z/2+epsilon)return true;
+                (level??=new List<SpatialBox>()).Add(box);
+            }
+            return level!=null&&level.Count>1&&SupportsFootprint(level,point);
         }
         // Adjacent slabs can jointly support a body crossing their seam.
         // Check the union of their top faces without bridging real openings.
@@ -545,7 +563,7 @@ namespace Maskyr.Rules
         {
             if(!bodies.ContainsKey(actor)||!bodies.ContainsKey(candidate)||hidden.Contains(actor)||hidden.Contains(candidate)||
                !district.Map.Bounds.Contains(from)||!district.Map.Bounds.Contains(to))return false;
-            foreach(var box in district.Boxes)if(Segment(from,to,box,0,0))return false;
+            foreach(var box in district.Index.Along(from,to,.01f))if(Segment(from,to,box,0,0))return false;
             foreach(var other in bodies)if(other.Key!=actor&&other.Key!=candidate&&!hidden.Contains(other.Key)&&
                 Segment(from,to,Body(other.Value),0,0))return false;
             return true;

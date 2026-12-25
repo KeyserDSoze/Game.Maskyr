@@ -43,7 +43,7 @@ namespace Maskyr.Rules
     internal static class VerticalHangEdges
     {
         private const float Step=.2f,Inset=.1f,MinimumLength=.4f,MinimumFootHeight=.25f;
-        public static HangEdge[] Build(IReadOnlyList<SpatialBox> boxes,IReadOnlyList<WalkSurface> surfaces,TraversalMap map)
+        public static HangEdge[] Build(IReadOnlyList<SpatialBox> boxes,BoxIndex index,IReadOnlyList<WalkSurface> surfaces,TraversalMap map)
         {
             // Grouped by rounded position, but every edge keeps the exact box coordinates.
             var found=new Dictionary<(int Surface,int X,int Z,int Line,int Height),
@@ -60,11 +60,10 @@ namespace Maskyr.Rules
                 if(floors.Length==0)continue;
                 // Only the boxes around this one can block an edge of it.
                 near.Clear();
-                foreach(var other in boxes)
+                foreach(var other in index.Around(c.X-s.X/2-2,c.X+s.X/2+2,c.Z-s.Z/2-2,c.Z+s.Z/2+2))
                 {
                     var o=other.Center;var size=other.Size;
-                    if(Math.Abs(o.X-c.X)<=(s.X+size.X)/2+2&&Math.Abs(o.Z-c.Z)<=(s.Z+size.Z)/2+2&&
-                       o.Height+size.Height/2>top-HangEdge.Drop-.1f&&o.Height-size.Height/2<top+SpatialBlockoutWorld.Height+.1f)
+                    if(o.Height+size.Height/2>top-HangEdge.Drop-.1f&&o.Height-size.Height/2<top+SpatialBlockoutWorld.Height+.1f)
                         near.Add(other);
                 }
                 foreach(var side in sides)

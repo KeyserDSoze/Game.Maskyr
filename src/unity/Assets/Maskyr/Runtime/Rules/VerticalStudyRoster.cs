@@ -51,8 +51,11 @@ namespace Maskyr.Rules
         public VerticalRounds[] Rounds{get;}
         public VerticalRoleLook[] RoleLooks{get;}
         public VerticalTradeHolder[] Trades{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null)
+        // Which walk surface each civilian starts on, for maps with more than streets.
+        public int[] CivilianSurfaces{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null)
         {
+            CivilianSurfaces=civilianSurfaces??Array.Empty<int>();
             Trades=trades??Array.Empty<VerticalTradeHolder>();
             Rounds=rounds??Array.Empty<VerticalRounds>();
             RoleLooks=roleLooks??Array.Empty<VerticalRoleLook>();
