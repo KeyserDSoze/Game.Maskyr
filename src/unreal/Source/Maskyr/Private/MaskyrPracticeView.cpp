@@ -786,7 +786,7 @@ bool AMaskyrPracticeView::RenderBodies(float Dt,double Now)
                 }
             const FVector C=Controls.Camera(P);
             DetailOrigin=P;
-            SetActorLocationAndRotation(C,(Focus-C).Rotation());
+            SetActorLocationAndRotation(C,Controls.View(Focus-C));
         }
     if(IsValid(Audio))
     {

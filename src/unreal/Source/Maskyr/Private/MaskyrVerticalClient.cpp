@@ -1162,7 +1162,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             const FVector Safe=CameraMotion.Resolve(Pivot,Desired,Clear,Dt,Snap);
             PreviousCameraOrigin=Origin;bCameraOriginReady=true;
             const FVector Look=Aim-Safe;
-            const FRotator CameraRotation=Look.IsNearlyZero()?(Aim-Desired).Rotation():Look.Rotation();
+            const FRotator CameraRotation=Controls.View(Look.IsNearlyZero()?Aim-Desired:Look);
             SetActorLocationAndRotation(Safe,CameraRotation);
             // A sprint widens the view a little for the sense of speed; the strike pulse narrows it.
             const float Sprint=FMath::SmoothStep(2.8f,5.f,V->RenderedSpeed);

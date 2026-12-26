@@ -144,7 +144,18 @@ bool FMaskyrViewControlsTest::RunTest(const FString& Parameters)
     C.MouseOrbit(0,10000);
     TestEqual(TEXT("Pitch upper clamp"),C.Pitch,65.0);
     C.MouseOrbit(0,-10000);
-    TestEqual(TEXT("Pitch lower clamp"),C.Pitch,15.0);
+    TestEqual(TEXT("The view tips right up"),C.Pitch,MaskyrCameraRig::PitchMin);
+    {
+        const FVector Focus(0,0,145);
+        FMaskyrViewControls Up=C;Up.Yaw=0;
+        const FVector Eye=Up.Camera(Focus);
+        TestTrue(TEXT("Looking up, the camera stays above the street and behind"),Eye.Z>40&&Eye.X<-150);
+        const FRotator Sky=Up.View(Focus-Eye);
+        TestTrue(TEXT("Looking up, it sees the sky ahead"),Sky.Pitch>75&&FMath::Abs(Sky.Yaw)<1&&FMath::IsNearlyZero(Sky.Roll));
+        Up.Pitch=22;
+        const FVector Back=Up.Camera(Focus);
+        TestTrue(TEXT("Looking down, it looks at its aim"),Up.View(Focus-Back).Equals((Focus-Back).Rotation(),.001));
+    }
     {
         FMaskyrCameraFollow Follow;
         TestTrue(TEXT("Initial follow snaps"),Follow.Update(FVector(0,0,100),.016,false).Equals(FVector(0,0,100),.01));

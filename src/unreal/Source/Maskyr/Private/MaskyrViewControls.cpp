@@ -10,7 +10,7 @@ void FMaskyrViewControls::MouseOrbit(double X,double Y)
     Orbit.MouseInput(X,Y);
     const double Speed=Orbit.FreeLook?1.35:1.;
     Yaw=FMath::UnwindDegrees(Yaw+FMath::Clamp(X,-4000.,4000.)*1.15*Speed);
-    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Y,-4000.,4000.)*.45,15.,65.);
+    Pitch=MaskyrCameraRig::Clamp(Pitch+FMath::Clamp(Y,-4000.,4000.)*.45);
 }
 void FMaskyrViewControls::UpdateShoulder(double Dt)
 {
@@ -82,7 +82,19 @@ FVector2D FMaskyrViewControls::Axes(double Forward,double Right,bool bFocused,bo
 FVector FMaskyrViewControls::Camera(const FVector& Focus) const
 {
     const double A=FMath::DegreesToRadians(Yaw);
-    return Focus+FVector(-FMath::Cos(A)*Distance,-FMath::Sin(A)*Distance,Distance*FMath::Tan(FMath::DegreesToRadians(Pitch)));
+    const MaskyrCameraRig::Arm Arm=MaskyrCameraRig::At(Pitch,Distance);
+    return Focus+FVector(-FMath::Cos(A)*Arm.Back,-FMath::Sin(A)*Arm.Back,Arm.Rise);
+}
+FRotator FMaskyrViewControls::View(const FVector& Toward) const
+{
+    const MaskyrCameraRig::Arm Arm=MaskyrCameraRig::At(Pitch,Distance);
+    FRotator Look=Toward.Rotation();
+    if(Arm.Free>0.)
+    {
+        Look.Pitch+=(Arm.Look-Look.Pitch)*Arm.Free;
+        Look.Yaw+=FMath::FindDeltaAngleDegrees(Look.Yaw,Yaw)*Arm.Free;
+    }
+    return Look;
 }
 
 bool FMaskyrViewControls::RetainLock(int32 Own,const FVector2D& Position,const FMaskyrLockCandidate& C,double Keep)
@@ -142,7 +154,8 @@ void FMaskyrViewControls::AssistPitch(const FVector& Own,const FVector& Target,d
     // On the same level the player keeps the pitch chosen with the mouse.
     if(FMath::Abs(Delta.Z)<200)return;
     const double Down=FMath::RadiansToDegrees(FMath::Atan2(-Delta.Z,FMath::Max(100.,Delta.Size2D())));
-    const double Desired=FMath::Clamp(30.+Down*.6,15.,65.);
+    // A mark on a roof overhead tips the view up toward it.
+    const double Desired=FMath::Clamp(30.+Down*.6,-35.,65.);
     const double Limit=60*FMath::Min(Dt,.25);
-    Pitch=FMath::Clamp(Pitch+FMath::Clamp(Desired-Pitch,-Limit,Limit),15.,65.);
+    Pitch=MaskyrCameraRig::Clamp(Pitch+FMath::Clamp(Desired-Pitch,-Limit,Limit));
 }

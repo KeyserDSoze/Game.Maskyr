@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "MaskyrPresentationMath.h"
+#include "MaskyrCameraRig.h"
 
 struct FMaskyrLockCandidate
 {
@@ -41,6 +42,8 @@ struct FMaskyrViewControls
     // Tips the camera down toward a mark below, or up toward one above.
     void AssistPitch(const FVector& Own,const FVector& Target,double Dt);
     FVector Camera(const FVector& Focus) const;
+    // The way the camera looks: toward its aim, or past it at the sky as the mouse tips it up.
+    FRotator View(const FVector& Toward) const;
 };
 
  // Pure presentation state. Retraction is immediate, extension is damped.
