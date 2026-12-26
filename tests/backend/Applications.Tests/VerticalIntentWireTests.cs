@@ -21,6 +21,11 @@ public sealed class VerticalIntentWireTests
         Assert.True(VerticalIntentWire.TryDecode(valid.Replace("strike","release").Replace("42","0"),out var release));
         Assert.Equal(VerticalAction.Release,release.Action);
         Assert.False(VerticalIntentWire.TryDecode(valid.Replace("strike","release"),out _));
+        // A thing looked at is named by its number and, in "link", by what is done with it.
+        Assert.True(VerticalIntentWire.TryDecode(valid.Replace("strike","use").Replace("\"link\":0","\"link\":3"),out var use));
+        Assert.Equal((VerticalAction.Use,42,(int)VerticalUse.Window),(use.Action,use.Target,use.Link));
+        Assert.False(VerticalIntentWire.TryDecode(valid.Replace("strike","use"),out _));
+        Assert.False(VerticalIntentWire.TryDecode(valid.Replace("strike","use").Replace("\"link\":0","\"link\":40"),out _));
         foreach(var bad in new[]{valid.Replace("\"version\":2","\"version\":1"),
             valid.Replace("\"x\":0.5","\"x\":2"),valid.Replace("\"target\":42","\"target\":-1"),
             valid.Replace("\"link\":0","\"link\":7"),valid.Replace("\"run\":true","\"run\":1"),

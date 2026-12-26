@@ -5,7 +5,10 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield,Release,Pass}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield,Release,Pass,Use}
+    // What a Use command does, to the thing its target names: a door or hatch, a window, an edge or hold
+    // (its place in the district's hang edges, from one), a pulley or a loose thing.
+    public enum VerticalUse {None,Door,DoorThrough,Window,WindowThrough,WindowLeap,Rim,Pulley,Thing,Hold}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -15,9 +18,10 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Pass&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Use&&
+            (Action==VerticalAction.Use?Target>0&&Link>(int)VerticalUse.None&&Link<=(int)VerticalUse.Hold:
             (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
-            (Action==VerticalAction.Traverse?Link>0:Link==0);
+            (Action==VerticalAction.Traverse?Link>0:Link==0));
     }
     public readonly struct SpatialSpawn
     {
@@ -94,6 +98,8 @@ namespace Maskyr.Rules
             public SpatialPoint? Night;
             public SpatialPoint? Rise;
             public int SeatBlocked;
+            // On the way to something looked at from a few steps off.
+            public Approach? Approach;
             // The door being passed through, and where that ends.
             public int Passing,PassUntil;
             public SpatialPoint PassTo;
@@ -728,7 +734,7 @@ namespace Maskyr.Rules
         }
         public void Detach(int slot)
         {
-            if(inputs.TryGetValue(slot,out var input)){input.Clear();players[slot].Passing=0;combat.Detach(players[slot].Id);social.Remove(players[slot].Id,Tick);}
+            if(inputs.TryGetValue(slot,out var input)){input.Clear();players[slot].Passing=0;players[slot].Approach=null;combat.Detach(players[slot].Id);social.Remove(players[slot].Id,Tick);}
         }
         private bool Live(Body b)=>b.Visible&&(b.Slot==0||match.IsAlive(b.Slot));
         private SpatialFigure Figure(Body b)=>new SpatialFigure(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Live(b));
@@ -772,7 +778,7 @@ namespace Maskyr.Rules
             b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
             ForgetGrants(b.Id);
-            b.Visible=true;b.Passing=0;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.Passing=0;b.Approach=null;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -800,7 +806,7 @@ namespace Maskyr.Rules
                 combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
                 doors.Reset();shutting.Clear();closing.Clear();hatchPasses.Clear();
-                windows.ShutFacades();windowPasses.Clear();shuttingWindows.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                windows.ShutFacades();windowPasses.Clear();shuttingWindows.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values){b.Passing=0;b.Approach=null;}
                 if(Evening)CloseForTheNight();
                 if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
@@ -835,7 +841,7 @@ namespace Maskyr.Rules
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 // A parried attacker keeps falling and is staggered where it lands.
                 bool falling=b.Motion.Plunging||b.Motion.State==TraversalState.Interrupted;
-                if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;b.Passing=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;b.Passing=0;b.Approach=null;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id,Tick);
                 if(b.Bearer!=null)b.Motion.SpeedScale=movables!.SpeedScale(b.Id);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
@@ -905,7 +911,8 @@ namespace Maskyr.Rules
                         b.Motion.Freehand=!trainingBots.ContainsKey(b.Slot);
                         b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick||b.SqueezeUntil>Tick?.7f:1f);
                         input.Hold();
-                        if(b.Passing!=0&&StepPass(b,input)){}
+                        if(b.Approach!=null&&StepUse(b,input)){}
+                        else if(b.Passing!=0&&StepPass(b,input)){}
                         else if(b.Seat!=null||b.Rise!=null)
                         {
                             if(StepSeat(b,input,carrying)){}
@@ -938,6 +945,13 @@ namespace Maskyr.Rules
                             if(carrying||!TryWindowPass(b))TryPass(b);
                             input.Action=VerticalAction.None;
                             if(b.Passing==0)b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
+                        else if(input.Action==VerticalAction.Use)
+                        {
+                            // A load in the hands stays out of windows and up no wall.
+                            if(carrying&&(VerticalUse)input.Link is VerticalUse.WindowThrough or VerticalUse.WindowLeap or VerticalUse.Rim or VerticalUse.Hold)
+                                input.Action=VerticalAction.None;
+                            else StartUse(b,input);
                         }
                         else if(input.Action==VerticalAction.Release)
                         {
@@ -1044,12 +1058,13 @@ namespace Maskyr.Rules
             }
             return false;
         }
-        private const float SeatReach=1.4f,RiseStep=.45f;
+        private const float SeatReach=2.4f,RiseStep=.45f;
         // Returns false once the seat is left, so the rest of the command moves the body.
         private bool StepSeat(Body b,Input input,bool carrying)
         {
             bool moving=input.X*input.X+input.Z*input.Z>.04f;
-            if(moving||carrying||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Release)
+            if(moving||carrying||input.Action==VerticalAction.Jump||input.Action==VerticalAction.Traverse||input.Action==VerticalAction.Release||
+               input.Action==VerticalAction.Use)
             {LeaveSeat(b);return false;}
             if(b.Seat is {} seat&&input.Action==VerticalAction.Interact)
             {
@@ -1085,6 +1100,8 @@ namespace Maskyr.Rules
             if(Tick-input.Received>8)input.Clear();
             bool fresh=Tick-input.ActionReceived<=8;
             if(fresh&&input.Action==VerticalAction.Release&&b.Motion.TryReleaseGrip())return;
+            // Walking up to something starts from the ground.
+            if(input.Action==VerticalAction.Use)input.Action=VerticalAction.None;
             if(b.Motion.Hanging&&movables?.Carrying(b.Id)!=true&&TryWindowFromSill(b,input,fresh))return;
             // Jump leaps where the stick points; pressed while the hands are still on their way, it waits.
             bool jump=fresh&&input.Action==VerticalAction.Jump;

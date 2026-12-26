@@ -108,7 +108,7 @@ void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,A
     else if(Own->Motion==TEXT("grounded"))
     {
         // The nearest free place to rest, as the server chooses it.
-        double Reach=1.4;
+        double Reach=2.4;
         const auto Offer=[&](const FVector& Stand,int32 State)
         {
             const double Distance=FVector::Dist(Own->Position,Stand);
