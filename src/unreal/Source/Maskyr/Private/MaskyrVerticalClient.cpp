@@ -395,26 +395,29 @@ bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
     if(Doors->Num()>64)return false;
     for(const auto& Item:*Doors)
     {
-        double Id=0,X=0,Z=0,Floor=0,Width=0,Height=0;FString Kind;bool bNight=false;
+        double Id=0,X=0,Z=0,Floor=0,Width=0,Height=0,Depth=0;FString Kind;bool bNight=false;
         const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
         const auto O=Item->AsObject();
         if(!O->TryGetNumberField(TEXT("id"),Id)||Id!=DoorVisuals.Num()+1||!O->TryGetStringField(TEXT("kind"),Kind)||
-           !(Kind==TEXT("house")||Kind==TEXT("shop")||Kind==TEXT("guarded")||Kind==TEXT("home"))||
+           !(Kind==TEXT("house")||Kind==TEXT("shop")||Kind==TEXT("guarded")||Kind==TEXT("home")||Kind==TEXT("hatch"))||
            !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
            !O->TryGetNumberField(TEXT("width"),Width)||!O->TryGetNumberField(TEXT("height"),Height)||
+           !O->TryGetNumberField(TEXT("depth"),Depth)||
            !O->TryGetBoolField(TEXT("night"),bNight)||!O->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
            !(*Normal)[0].IsValid()||!(*Normal)[1].IsValid())return false;
         const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber();
         if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||
            FMath::Abs(X)>MaskyrSpatialBounds::MaxX||FMath::Abs(Z)>MaskyrSpatialBounds::MaxZ||
-           !(Floor>=0&&Floor<=MaskyrSpatialBounds::MaxHeight)||!(Width>=.5&&Width<=4)||!(Height>=1&&Height<=4)||
+           !(Floor>=0&&Floor<=MaskyrSpatialBounds::MaxHeight)||
+           !(Width>=.5&&Width<=8)||!(Height>=.1&&Height<=4)||!(Depth>=.1&&Depth<=8)||
            !((FMath::Abs(NX)==1&&NY==0)||(FMath::Abs(NY)==1&&NX==0)))return false;
         FDoorVisual Visual;
         auto& D=Visual.Door;
         D.Id=static_cast<int32>(Id);D.X=float(X);D.Y=float(Z);D.Floor=float(Floor);D.Width=float(Width);D.Height=float(Height);
         D.NX=float(NX);D.NY=float(NY);
         D.Home=Kind==TEXT("home");D.StandsOpen=Kind==TEXT("shop")||Kind==TEXT("guarded");D.Night=bNight;
+        D.Hatch=Kind==TEXT("hatch");D.Depth=float(Depth);
         Visual.Opening=D.StandsOpen?1.f:0.f;
         DoorVisuals.Add(MoveTemp(Visual));
     }
@@ -461,6 +464,7 @@ void AMaskyrPracticeView::UpdateDoors(float DeltaSeconds)
         Visual.Opening=Next;Visual.bPlaced=true;
         for(int32 Leaf=0;Leaf<Visual.Pieces.Num()/6;++Leaf)
         {
+            if(D.Hatch){PlaceLid(Visual,Leaf);continue;}
             const auto Pose=MaskyrDoorMotion::Leaf(D,D.Home||Leaf==1?1:-1,Visual.Opening);
             const FQuat Rotation=FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Pose.DirY,Pose.DirX)),0).Quaternion();
             const FVector Hinge=FVector(Pose.HingeX,Pose.HingeY,D.Floor)*100.;
@@ -479,6 +483,31 @@ void AMaskyrPracticeView::UpdateDoors(float DeltaSeconds)
             for(const double Face:{-6.5,6.5})Place(Index++,FVector(Length-16,Face,112),FVector(11,4,14));
         }
     }
+}
+
+// Half a trapdoor: planks across the opening, straps and a ring.
+void AMaskyrPracticeView::PlaceLid(const FDoorVisual& Visual,int32 Leaf)
+{
+    const auto& D=Visual.Door;
+    const auto Pose=MaskyrDoorMotion::Lid(D,Leaf?1:-1,Visual.Opening);
+    const FVector Along(-D.NY,D.NX,0),Out(Pose.DirX,Pose.DirY,Pose.DirZ);
+    const FQuat Rotation=FRotationMatrix::MakeFromXY(Along,Out).ToQuat();
+    FVector Hinge=FVector(Pose.HingeX,Pose.HingeY,Pose.HingeZ)*100.;
+    const double Length=Pose.Length*100.,Width=D.Width*100.-2.;
+    // Local x runs along the hinge, y out over the opening and z up off the planks.
+    const double Up=Leaf?1.:-1.;
+    const auto Place=[&](int32 Index,const FVector& Local,const FVector& Size)
+    {
+        if(auto* Piece=Visual.Pieces[Leaf*6+Index].Get())
+        {
+            Piece->SetWorldLocationAndRotation(Hinge+Rotation.RotateVector(FVector(Local.X,Local.Y,Local.Z*Up)),Rotation);
+            Piece->SetWorldScale3D(Size*.01);
+        }
+    };
+    Place(0,FVector(0,Length*.5,-4),FVector(Width,Length-1,8));
+    int32 Index=1;
+    for(const double At:{-.38,0.,.38})Place(Index++,FVector(Width*At,Length*.5,1),FVector(10,Length-8,3));
+    for(const double At:{-18.,18.})Place(Index++,FVector(At,Length-14,3),FVector(14,11,4));
 }
 
 bool AMaskyrPracticeView::DoorInTheWay(const FVector& From,const FVector& To) const
@@ -832,7 +861,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
-    NearbyDoor=0;bNearbyDoorOpen=false;
+    NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=false;
     NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
     UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
     if(Focused)
@@ -937,16 +966,19 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Best=Distance;NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);
             }
         }
-        if(Own->Motion==TEXT("grounded"))
+        // A hatch is also worked from the stair below it.
+        if(Own->Motion==TEXT("grounded")||Own->Motion==TEXT("traversing"))
         {
             float Best=1.6f;
             for(const auto& V:DoorVisuals)
             {
+                if(V.Door.StandsOpen||(!V.Door.Hatch&&Own->Motion!=TEXT("grounded")))continue;
                 const float Px=float(Own->Position.X),Py=float(Own->Position.Y);
-                const float Away=FMath::Abs(MaskyrDoorMotion::Outward(V.Door,Px,Py));
-                if(V.Door.StandsOpen||Away>Best||!MaskyrDoorMotion::AtHand(V.Door,Px,Py,float(Own->Position.Z),
+                // A door before one comes first, a hatch only when there is none.
+                const float Away=V.Door.Hatch?1.6f:FMath::Abs(MaskyrDoorMotion::Outward(V.Door,Px,Py));
+                if(Away>Best||(V.Door.Hatch&&NearbyDoor>0)||!MaskyrDoorMotion::AtHand(V.Door,Px,Py,float(Own->Position.Z),
                     float(Own->Facing.X),float(Own->Facing.Y)))continue;
-                Best=Away;NearbyDoor=V.Door.Id;bNearbyDoorOpen=VerticalLatest->OpenDoors.Contains(V.Door.Id);
+                Best=Away;NearbyDoor=V.Door.Id;bNearbyHatch=V.Door.Hatch;bNearbyDoorOpen=VerticalLatest->OpenDoors.Contains(V.Door.Id);
             }
         }
         if(Own->Motion==TEXT("grounded"))
@@ -1495,7 +1527,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 // A hand goes to the ring of a leaf as it starts to swing or as it is drawn to.
                 for(const auto& Visual:DoorVisuals)
                 {
-                    if(Visual.Opening<=0.f||Visual.Opening>=1.f)continue;
+                    if(Visual.Door.Hatch||Visual.Opening<=0.f||Visual.Opening>=1.f)continue;
                     const auto Swing=MaskyrDoorMotion::Leaf(Visual.Door,Visual.Door.Home?1:-1,Visual.Opening);
                     const FVector Handle=FVector(Swing.HingeX+Swing.DirX*(Swing.Length-.16f),Swing.HingeY+Swing.DirY*(Swing.Length-.16f),
                         Visual.Door.Floor+1.12f)*100.;

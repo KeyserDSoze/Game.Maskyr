@@ -53,9 +53,10 @@ public sealed class VerticalDoorTests
     public void EveryStreetPortalAndEveryHomeHasADoor()
     {
         var openings=District.Piazza!.Openings.Where(o=>o.Kind is "entrance" or "front").ToArray();
-        Assert.Equal(openings.Length,District.Doors.Count);
+        var upright=District.Doors.Where(d=>!d.IsHatch).ToArray();
+        Assert.Equal(openings.Length,upright.Length);
         Assert.Equal(10,District.Doors.Count(d=>d.Kind==DoorKind.Home));
-        foreach(var door in District.Doors)
+        foreach(var door in upright)
         {
             var opening=openings.Single(o=>Math.Abs(o.X-door.X)<.01f&&Math.Abs(o.Z-door.Z)<.21f&&Math.Abs(o.Height-door.Floor)<.01f||
                 Math.Abs(o.X-door.X)<.21f&&Math.Abs(o.Z-door.Z)<.01f&&Math.Abs(o.Height-door.Floor)<.01f);
@@ -73,7 +74,7 @@ public sealed class VerticalDoorTests
     [Fact]
     public void AShutDoorStopsAWalkerUntilItIsOpened()
     {
-        foreach(var door in District.Doors.Where(d=>!d.StandsOpen))
+        foreach(var door in District.Doors.Where(d=>!d.StandsOpen&&!d.IsHatch))
         {
             var visit=new Visit(door);
             visit.Walk(40);
@@ -103,7 +104,7 @@ public sealed class VerticalDoorTests
     [InlineData(.5f)]
     public void OneMoveOpensPassesAndShuts(float along)
     {
-        foreach(var door in District.Doors.Where(d=>!d.StandsOpen))
+        foreach(var door in District.Doors.Where(d=>!d.StandsOpen&&!d.IsHatch))
         {
             var visit=new Visit(door,1.3f,along:along);
             visit.Walk(2);
@@ -135,6 +136,124 @@ public sealed class VerticalDoorTests
         }
     }
 
+    // The foot of the last flight under each hatch, and the way up it.
+    private static (PiazzaFlight Flight,float X,float Z) Under(VerticalDoor hatch)
+    {
+        var flight=District.Piazza!.Flights.Single(f=>f.Floor==PiazzaAtlas.Buildings[f.Building].Floors.Length-1&&
+            Math.Abs(f.Rim.Height-hatch.Top)<.01f&&hatch.Aside(f.Rim)<1);
+        float x=flight.Rim.X-flight.Bottom.X,z=flight.Rim.Z-flight.Bottom.Z,length=(float)Math.Sqrt(x*x+z*z);
+        return (flight,x/length,z/length);
+    }
+    // Somebody alone at the foot of the stair under a hatch.
+    private sealed class Climb
+    {
+        private readonly VerticalPracticeArena arena;
+        public readonly VerticalDoor Hatch;
+        private readonly float x,z;
+        private int sequence;
+        public Climb(VerticalDoor hatch,bool fromTheTop=false)
+        {
+            Hatch=hatch;var (flight,dx,dz)=Under(hatch);x=dx;z=dz;
+            var link=District.Links.Single(l=>l.Id==flight.Link);
+            var spawns=new[]{new SpatialSpawn(1,fromTheTop?flight.Landing:flight.Bottom,fromTheTop?link.To:link.From),
+                new SpatialSpawn(2,District.Roster.Spawns[2].Position),
+                new SpatialSpawn(3,District.Roster.Spawns[4].Position),new SpatialSpawn(4,District.Roster.Spawns[6].Position)};
+            arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,3,spawns,Array.Empty<SpatialPoint>());
+        }
+        public SpatialPoint Position=>arena.PrivateFor(1).Position;
+        public bool Open=>arena.OpenDoors().Contains(Hatch.Id);
+        // Toward 1 goes up the flight, -1 down.
+        public void Step(int toward=0,VerticalAction action=VerticalAction.None)
+        {
+            Assert.True(arena.Submit(1,new VerticalIntent(++sequence,x*toward,z*toward,false,action)));
+            arena.Step();
+        }
+        public void Walk(int ticks,int toward=1){for(int i=0;i<ticks;i++)Step(toward);}
+        // Back off the landing askew, onto the lid rather than down the stair.
+        public void Lean()
+        {
+            float cos=.64f,sin=.77f;
+            for(int i=0;i<8;i++)
+            {
+                Assert.True(arena.Submit(1,new VerticalIntent(++sequence,-x*cos+z*sin,-x*sin-z*cos,false)));
+                arena.Step();
+            }
+        }
+    }
+    private static IEnumerable<VerticalDoor> Hatches=>District.Doors.Where(d=>d.IsHatch);
+
+    [Fact]
+    public void EveryStairThatComesOutOnARoofIsCoveredByAHatch()
+    {
+        int stairs=PiazzaAtlas.Buildings.Sum(b=>b.Stairs.Length);
+        Assert.Equal(stairs,Hatches.Count());
+        foreach(var hatch in Hatches)
+        {
+            var (flight,_,_)=Under(hatch);
+            Assert.Equal(PiazzaBuilderHeight(flight.Building),hatch.Top,3);
+            // Nothing of the roof is left open above the flight.
+            var box=hatch.Leaf;
+            foreach(float u in new[]{-.45f,0,.45f})
+                foreach(float v in new[]{-.45f,0,.45f})
+                {
+                    var p=new SpatialPoint(box.Center.X+u*box.Size.X,box.Center.Z+v*box.Size.Z,box.Center.Height);
+                    Assert.DoesNotContain(District.Boxes,b=>Math.Abs(p.X-b.Center.X)<b.Size.X/2-.01f&&Math.Abs(p.Z-b.Center.Z)<b.Size.Z/2-.01f&&
+                        Math.Abs(p.Height-b.Center.Height)<b.Size.Height/2-.01f);
+                }
+        }
+    }
+    private static float PiazzaBuilderHeight(int building)=>District.Buildings[building].Height;
+    [Fact]
+    public void AShutHatchStopsTheClimberUntilItIsPushedOpen()
+    {
+        foreach(var hatch in Hatches)
+        {
+            var climb=new Climb(hatch);
+            Assert.False(climb.Open);
+            climb.Walk(300);
+            Assert.True(climb.Position.Height<hatch.Top-1.5f,$"hatch {hatch.Id} let through to {climb.Position.Height:0.00}");
+            climb.Step(0,VerticalAction.Interact);
+            Assert.True(climb.Open,$"hatch {hatch.Id} did not open from {climb.Position.Height:0.00}");
+            climb.Walk(300);
+            Assert.True(Math.Abs(climb.Position.Height-hatch.Top)<.05f,$"hatch {hatch.Id} stopped at {climb.Position.Height:0.00}");
+        }
+    }
+    [Fact]
+    public void VGoesThroughAHatchAndShutsItBehindBothWays()
+    {
+        foreach(var hatch in Hatches)
+        {
+            var climb=new Climb(hatch);
+            // Up until the lid is in the way.
+            climb.Walk(300);
+            climb.Step(0,VerticalAction.Pass);
+            Assert.True(climb.Open,$"hatch {hatch.Id} from below at {climb.Position.Height:0.00}");
+            // Up to the roof and off the lid, then stand still.
+            for(int tick=0;tick<330&&!(climb.Position.Height>hatch.Top-.01f&&hatch.Aside(climb.Position)>.42f);tick++)climb.Step(1);
+            climb.Walk(20,0);
+            Assert.True(Math.Abs(climb.Position.Height-hatch.Top)<.05f,$"hatch {hatch.Id} up {climb.Position.Height:0.00}");
+            Assert.False(climb.Open,$"hatch {hatch.Id} left open above");
+            climb.Step(0,VerticalAction.Pass);
+            Assert.True(climb.Open,$"hatch {hatch.Id} from above");
+            climb.Walk(400,-1);
+            Assert.True(climb.Position.Height<hatch.Top-2.5f,$"hatch {hatch.Id} down {climb.Position.Height:0.00}");
+            Assert.False(climb.Open,$"hatch {hatch.Id} left open below");
+        }
+    }
+    [Fact]
+    public void AShutHatchIsRoofThatCannotBePulledFromUnderSomebody()
+    {
+        foreach(var hatch in Hatches)
+        {
+            var climb=new Climb(hatch,fromTheTop:true);
+            climb.Lean();
+            Assert.True(hatch.Aside(climb.Position)<.35f,$"hatch {hatch.Id} stood {hatch.Aside(climb.Position):0.00} m off the lid");
+            climb.Step(0,VerticalAction.Interact);
+            Assert.False(climb.Open,$"hatch {hatch.Id} opened under somebody");
+            Assert.Equal(hatch.Top,climb.Position.Height,3);
+        }
+    }
+
     [Theory]
     [InlineData(5)]
     [InlineData(23)]
@@ -154,14 +273,16 @@ public sealed class VerticalDoorTests
             {
                 if(!open.Contains(door.Id)){alone[door.Id]=0;continue;}
                 if(!was.Contains(door.Id)){openings++;used.Add(door.Id);}
-                bool near=bodies.Any(b=>b.Visible&&Math.Abs(b.Position.Height-door.Floor)<1&&
-                    Math.Abs(Outward(door,b.Position))<1.6f&&Math.Abs((b.Position.Z-door.Z)*door.NormalX-(b.Position.X-door.X)*door.NormalZ)<door.Width/2+.6f);
+                bool near=bodies.Any(b=>b.Visible&&(door.IsHatch?
+                    b.Position.Height>door.Top-3.4f&&b.Position.Height<door.Top+1&&door.Aside(b.Position)<1:
+                    Math.Abs(b.Position.Height-door.Floor)<1&&Math.Abs(Outward(door,b.Position))<1.6f&&
+                    Math.Abs((b.Position.Z-door.Z)*door.NormalX-(b.Position.X-door.X)*door.NormalZ)<door.Width/2+.6f));
                 alone[door.Id]=near?0:alone[door.Id]+1;
                 worst=Math.Max(worst,alone[door.Id]);
             }
             was=open;
         }
-        output.WriteLine($"{openings} openings of {used.Count} doors, longest left open with nobody by {worst} ticks");
+        output.WriteLine($"{openings} openings of {used.Count} doors ({used.Count(id=>District.Doors[id-1].IsHatch)} hatches), longest left open with nobody by {worst} ticks");
         Assert.True(openings>=4&&used.Count>=3,$"{openings} openings of {used.Count} doors");
         Assert.True(worst<=20,"left open "+worst);
     }

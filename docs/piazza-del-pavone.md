@@ -48,7 +48,9 @@ climbs down to hang. The holds are the stone courses under the windows
 Street portals and home doors are shut until somebody opens them. X opens or
 shuts the one before you; V opens it, takes you through and shuts it behind.
 Townsfolk always shut up after themselves, so a door standing open says somebody
-careless went that way. Shops stand open by day, as do the portals a guard keeps
+careless went that way. Stairs come out on the roofs through hatches, worked the
+same way, from the roof or from the stair; shut, they are roof to walk on. Shops
+stand open by day, as do the portals a guard keeps
 ([ADR 0160](../adr/0160-doors.md)).
 
 ## Sitting and talking

@@ -301,8 +301,8 @@ namespace Maskyr.Rules
             if(world==null)throw new ArgumentNullException(nameof(world));
             var stairs=new VerticalStairWorld(district,world);
             furnishings=district.Rooms.Count>0?new VerticalFurnishingWorld(district,stairs):null;
-            doors=new VerticalDoorState(district.Doors);
-            var leaves=new VerticalDoorWorld((ISpatialArenaWorld?)furnishings??stairs,doors){Pushed=DoorPushed};
+            doors=new VerticalDoorState(district);
+            leaves=new VerticalDoorWorld((ISpatialArenaWorld?)furnishings??stairs,doors){Pushed=DoorPushed};
             this.world=new VerticalCrowdWorld(leaves){Passes=Passes};this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
@@ -777,7 +777,7 @@ namespace Maskyr.Rules
             {
                 combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
-                doors.Reset();shutting.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                doors.Reset();shutting.Clear();hatchPasses.Clear();foreach(var b in bodies.Values)b.Passing=0;
                 if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
@@ -842,6 +842,9 @@ namespace Maskyr.Rules
                     {
                         var stairInput=inputs[b.Slot];
                         if(Tick-stairInput.Received>8)stairInput.Clear();
+                        // A hatch overhead is worked without leaving the stair.
+                        if(stairInput.Action is VerticalAction.Interact or VerticalAction.Pass&&Tick-stairInput.ActionReceived<=8)
+                        {TryHatch(b,stairInput.Action==VerticalAction.Pass);stairInput.Action=VerticalAction.None;}
                         if(stairInput.Action==VerticalAction.Jump&&Tick-stairInput.ActionReceived<=8&&
                            movables?.Carrying(b.Id)!=true)
                             stairWalk=b.Motion.TryJump(stairInput.X,stairInput.Z,stairInput.Run);
@@ -1164,7 +1167,7 @@ namespace Maskyr.Rules
         }
         private float SupportBelow(float x,float z,float maxHeight)
         {
-            float best=float.NaN;
+            float best=doors.LidBelow(x,z,maxHeight);
             foreach(var box in district.Boxes)
             {
                 var c=box.Center;var s=box.Size;float top=c.Height+s.Height/2;

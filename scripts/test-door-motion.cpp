@@ -47,5 +47,21 @@ int main()
     assert(!Blocks(portal, aside, asideIn));
     assert(!Blocks(portal, outside, over));
     assert(!Blocks(portal, outside, aside));
+    // A hatch over a stair running east-west: hinged on its long edges, flat when shut, up when open.
+    Door hatch;
+    hatch.Hatch = true; hatch.Width = 5.f; hatch.Depth = 2.6f; hatch.Height = .2f; hatch.Floor = 8.2f; hatch.NY = 1.f;
+    assert(AtHand(hatch, 0.f, 0.f, 6.2f, 1.f, 0.f));
+    assert(AtHand(hatch, 0.f, 2.2f, 8.4f, 0.f, 1.f));
+    assert(!AtHand(hatch, 0.f, 3.f, 8.4f, 0.f, -1.f));
+    assert(!AtHand(hatch, 0.f, 0.f, 4.2f, 1.f, 0.f));
+    for (int side : { -1, 1 })
+    {
+        const LidPose shut = Lid(hatch, side, 0.f), open = Lid(hatch, side, 1.f);
+        assert(std::fabs(shut.HingeZ-8.4f) < .001f && std::fabs(shut.DirZ) < .001f);
+        assert(std::fabs(shut.HingeY+shut.DirY*shut.Length) < .001f);
+        assert(open.DirZ > .9f && open.DirY*side >= 0.f);
+    }
+    const float onRoof[3] = { 0.f, 0.f, 10.f }, below[3] = { 0.f, 0.f, 7.f };
+    assert(Blocks(hatch, onRoof, below));
     std::puts("door motion ok");
 }

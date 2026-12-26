@@ -6,7 +6,7 @@ Geometry, tones, photographs and model placements come from the same plan the ed
 the light and the materials are only an approximation of Unreal's. Views: square; a room use such
 as DiningRoom, Bedroom or Library (the first such room of the layout); a tenement home by trade,
 as Baker (its sala) or Baker:Chamber, with :1 to :3 for another corner; Stairs or Stairs:n for a
-flight of steps; Front:AS and the like for a facade; or Tenement, that floor seen from above with its ceiling off.
+flight of steps; Front:AS and the like for a facade; Hatch:n for a trapdoor on a roof; or Tenement, that floor seen from above with its ceiling off.
 """
 import json
 import math
@@ -123,6 +123,12 @@ def viewpoint(data,view):
         out=Vector((0,1 if side=="N" else -1,0)) if side in "NS" else Vector((1 if side=="E" else -1,0,0))
         along=Vector((1,0,0)) if side in "NS" else Vector((0,1,0))
         return face+out*9+along*6+Vector((0,0,-2.4)),face-along*2+Vector((0,0,.2)),22
+    if name=="Hatch":
+        hatches=[d for d in data["piazza"]["doors"] if d["kind"]=="hatch"]
+        door=hatches[int(rest or 0)]
+        middle=Vector((door["x"],door["z"],door["floor"]+door["height"]))
+        nx,ny=door["normal"]
+        return middle+Vector((nx*5-ny*3,ny*5+nx*3,3.6)),middle,22
     if name=="Stairs":
         # A flight seen whole from the room side, Stairs:3 for the fourth of the layout.
         flight=data["piazza"]["flights"][int(rest or 0)]
@@ -191,6 +197,15 @@ def render(data,plan,models,maps,lock,view,out):
     # The leaves are drawn by the game: here as a match begins, shops and guarded portals open.
     for door in data["piazza"].get("doors",[]):
         nx,ny=door["normal"];tx,ty=-ny,nx
+        if door["kind"]=="hatch":
+            x,y,top=door["x"],door["z"],door["floor"]+door["height"]
+            long,deep=door["width"],door["depth"]
+            size=(deep,long) if nx else (long,deep)
+            if near((x,y,top),(*size,0)):
+                place(mesh("Cube","Walnut"),(x,y,top-.03),(size[0]-.02,size[1]-.02,.08))
+                for at in (-.38,0,.38):
+                    place(mesh("Cube","Iron"),(x+tx*long*at,y+ty*long*at,top+.02),(deep-.1,.1,.03) if nx else (.1,deep-.1,.03))
+            continue
         half,home=door["width"]/2-.03,door["kind"]=="home"
         angle=1.66 if door["kind"] in ("shop","guarded") else 0
         for side in (1,) if home else (-1,1):

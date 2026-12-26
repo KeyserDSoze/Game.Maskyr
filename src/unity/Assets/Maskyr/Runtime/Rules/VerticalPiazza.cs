@@ -454,6 +454,14 @@ namespace Maskyr.Rules
                         Math.Min(300,(int)Math.Ceiling(length/1.8f*AuthoritativeArena.TickRate)),top){IsStair=true,SolidHalfWidth=HalfWidth});
                     links.Add(new TraversalLink(down,Surface(index,f+1),Surface(index,f),TraversalKind.Drop,end,start,
                         Math.Min(300,(int)Math.Ceiling(length/2.2f*AuthoritativeArena.TickRate)),top){IsStair=true,SolidHalfWidth=HalfWidth});
+                    // Where the stair comes out on the roof a hatch keeps out the rain and strangers.
+                    if(f==b.Floors.Length-1)
+                    {
+                        var hole=Hole(b,cell,f);float sizeX=hole.X1-hole.X0,sizeZ=hole.Z1-hole.Z0;
+                        bool alongX=frame.AcrossX!=0;
+                        plan.Doors.Add(new VerticalDoor(plan.Doors.Count+1,DoorKind.Hatch,(hole.X0+hole.X1)/2,(hole.Z0+hole.Z1)/2,
+                            high-Slab,alongX?sizeZ:sizeX,Slab,frame.AcrossX,frame.AcrossZ,false,alongX?sizeX:sizeZ));
+                    }
                     var outward=(-frame.AcrossX,-frame.AcrossZ);
                     plan.Flights.Add(new PiazzaFlight(index,cell,f,up,start,top,end,HalfWidth,outward.Item1,outward.Item2));
                     // Masonry under the low end, so nobody walks into the steps.

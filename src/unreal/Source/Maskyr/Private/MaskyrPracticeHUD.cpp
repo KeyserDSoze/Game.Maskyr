@@ -527,6 +527,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             else if(View->EdgeHint()==2&&Hint.IsEmpty())Hint=Local(TEXT("C   Hang from the edge"),TEXT("C   Appenditi al bordo"));
             if(View->DoorHint()==1)Hint=Local(TEXT("X   Open the door  |  V   Go in and shut it"),TEXT("X   Apri la porta  |  V   Passa e richiudi"));
             else if(View->DoorHint()==2)Hint=Local(TEXT("X   Shut the door  |  V   Go through and shut it"),TEXT("X   Chiudi la porta  |  V   Passa e richiudi"));
+            else if(View->DoorHint()==3)Hint=Local(TEXT("X   Open the hatch  |  V   Go through and shut it"),TEXT("X   Apri la botola  |  V   Passa e richiudi"));
+            else if(View->DoorHint()==4)Hint=Local(TEXT("X   Shut the hatch"),TEXT("X   Chiudi la botola"));
             if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
             else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
             else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));

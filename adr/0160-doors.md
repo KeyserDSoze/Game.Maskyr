@@ -21,6 +21,10 @@ portals that stay open for trade or under a guard (#344, #251).
   reaching it and shut behind them, including a door a person left open once they
   go through it. No door is shut on a body.
 - The client swings the leaves in about 0.4 s. The art no longer paints them.
+- Every stair that comes out on a roof is covered by a hatch (#346), the same
+  kind of door lying flat. Shut, it is roof to walk on and stops whoever climbs.
+  It is worked from beside it or from the stair; it does not open under somebody
+  standing on it. V opens it and shuts it once that person is through.
 
 ## Consequences
 

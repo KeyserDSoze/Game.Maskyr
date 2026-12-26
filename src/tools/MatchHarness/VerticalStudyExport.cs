@@ -98,7 +98,7 @@ internal static class VerticalStudyExport
         rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),trade=r.Trade.ToString(),
             min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,ceiling=r.Ceiling}),
         doors=plan.Doors.Select(d=>new{id=d.Id,kind=d.Kind.ToString().ToLowerInvariant(),x=d.X,z=d.Z,floor=d.Floor,
-            width=d.Width,height=d.Height,normal=new[]{d.NormalX,d.NormalZ},night=d.LocksAtNight}),
+            width=d.Width,height=d.Height,depth=d.Depth,normal=new[]{d.NormalX,d.NormalZ},night=d.LocksAtNight}),
         openings=plan.Openings.Select(o=>new{building=o.Building,floor=o.Floor,kind=o.Kind,x=o.X,z=o.Z,height=o.Height,
             width=o.Width,bottom=o.Bottom,top=o.Top,alongX=o.AlongX}),
         furniture=plan.Furniture.Select(f=>new{kind=f.Kind,surface=f.Surface,x=f.X,z=f.Z,height=f.Height,

@@ -80,8 +80,8 @@ public:
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
-    // 0 no door to work at hand, 1 a shut one, 2 an open one.
-    int32 DoorHint() const{return NearbyDoor>0?(bNearbyDoorOpen?2:1):0;}
+    // 0 no door to work at hand, 1 a shut one, 2 an open one, 3 and 4 the same of a roof hatch.
+    int32 DoorHint() const{return NearbyDoor>0?(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
     bool AtWindowHang() const{return bWindowHang;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
@@ -306,10 +306,11 @@ private:
     };
     TArray<FDoorVisual> DoorVisuals;
     int32 NearbyDoor=0;
-    bool bNearbyDoorOpen=false;
+    bool bNearbyDoorOpen=false,bNearbyHatch=false;
     bool ReadDoors(const TSharedPtr<FJsonObject>& Piazza);
     void BuildDoors();
     void UpdateDoors(float DeltaSeconds);
+    void PlaceLid(const FDoorVisual& Visual,int32 Leaf);
     // Metres in layout axes.
     bool DoorInTheWay(const FVector& From,const FVector& To) const;
     void BuildPalaceDoors();
