@@ -51,6 +51,7 @@ namespace Maskyr.Rules
     {
         public readonly List<PiazzaRoom> Rooms=new();
         public readonly List<PiazzaOpening> Openings=new();
+        public readonly List<VerticalDoor> Doors=new();
         public readonly List<PiazzaFurniture> Furniture=new();
         public readonly List<PiazzaFlight> Flights=new();
         // What each collision box is, in box order: "wall:A", "floor:H", "backdrop" and so on.
@@ -200,7 +201,16 @@ namespace Maskyr.Rules
                         float from=alongX?cx0:Math.Max(cz0,z0+Outer),to=alongX?cx1:Math.Min(cz1,z1-Outer);
                         var gaps=new List<Gap>();
                         float middle=alongX?(cx0+cx1)/2:(cz0+cz1)/2;
-                        if(f==0&&floor.Entrances.Any(e=>e.Side==side&&e.Cell==cell))gaps.Add(new Gap("entrance",middle,1.8f,0,Math.Min(2.8f,y1-y0)));
+                        float line0=side=='N'?z1-Outer:side=='S'?z0:side=='W'?x0:x1-Outer;
+                        if(f==0&&floor.Entrances.Any(e=>e.Side==side&&e.Cell==cell))
+                        {
+                            float height=Math.Min(2.8f,y1-y0),line=line0+Outer/2;
+                            gaps.Add(new Gap("entrance",middle,PiazzaAtlas.PortalWidth,0,height));
+                            var kind=PiazzaAtlas.Portal(b,side,cell);
+                            plan.Doors.Add(new VerticalDoor(plan.Doors.Count+1,kind,alongX?middle:line,alongX?line:middle,y0,
+                                PiazzaAtlas.PortalWidth,height,side=='W'?-1:side=='E'?1:0,side=='S'?-1:side=='N'?1:0,
+                                PiazzaAtlas.ShutsAtNight(b,kind)));
+                        }
                         if(f==1)
                         {
                             foreach(var bridge in PiazzaAtlas.Bridges)
@@ -212,7 +222,6 @@ namespace Maskyr.Rules
                             foreach(var leap in Leaps)
                                 if(leap.Building==b.Id&&leap.Side==side&&leap.Cell==cell)gaps.Add(new Gap("leap",middle,leap.Width,1f,Math.Min(3.4f,y1-y0)));
                         }
-                        float line0=side=='N'?z1-Outer:side=='S'?z0:side=='W'?x0:x1-Outer;
                         Wall(index,f,Role("wall"),alongX,line0,line0+Outer,from,to,y0,y1,gaps);
                     }
                 }
@@ -339,6 +348,10 @@ namespace Maskyr.Rules
                 Wall(building,floor,"wall:"+b.Id,true,north?front-Inner:front,north?front:front+Inner,
                     Math.Max(cx0-Inner/2,WX(b.X)+Inner/2),Math.Min(cx1+Inner/2,WX(b.X+b.Width)-Inner/2),y0,y1,
                     spans.Select(s=>new Gap("front",(s.X0+s.X1)/2,PiazzaAtlas.DoorWidth,0,door)).ToList());
+                // Every household has its own door onto the corridor.
+                foreach(var s in spans)
+                    plan.Doors.Add(new VerticalDoor(plan.Doors.Count+1,DoorKind.Home,(s.X0+s.X1)/2,north?front-Inner/2:front+Inner/2,y0,
+                        PiazzaAtlas.DoorWidth,door,0,north?-1:1,false));
                 for(int k=0;k<spans.Length;k++)
                 {
                     var (x0,x1)=spans[k];

@@ -54,6 +54,7 @@ namespace Maskyr.Rules
         public IReadOnlyList<VerticalPassage> Passages {get;}
         public IReadOnlyList<VerticalTower> Towers {get;}
         public IReadOnlyList<VerticalMovableSpawn> Movables {get;}
+        public IReadOnlyList<VerticalDoor> Doors {get;}
         public VerticalPalazzo? Palazzo {get;}
         public PiazzaPlan? Piazza {get;}
         public TraversalMap Map {get;}
@@ -66,6 +67,7 @@ namespace Maskyr.Rules
         private VerticalDistrict(string id,SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,List<TraversalLink> links,        VerticalRoster roster,List<VerticalBuilding> buildings,List<VerticalProp>? props=null,VerticalCityBuilder? city=null,List<VerticalMovableSpawn>? movables=null,List<VerticalStorey>? storeys=null,List<VerticalFurniture>? storeyFurniture=null,List<VerticalShopFixture>? shopFixtures=null,List<int>? houseFurnitureBoxes=null,List<VerticalWindow>? windows=null,int residentialPartitions=0,VerticalPalazzo? palazzo=null,PiazzaPlan? piazza=null)
         {
             Palazzo=palazzo;Piazza=piazza;
+            Doors=(piazza?.Doors??new List<VerticalDoor>()).AsReadOnly();
             Windows=(windows??new List<VerticalWindow>()).AsReadOnly();
             ResidentialPartitionCount=residentialPartitions;
             HouseFurnitureBoxes=(houseFurnitureBoxes??new List<int>()).AsReadOnly();

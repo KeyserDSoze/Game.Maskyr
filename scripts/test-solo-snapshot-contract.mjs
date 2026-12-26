@@ -13,6 +13,15 @@ test("solo snapshots require the movable projection",()=>{
   assert.throws(()=>assertSoloSnapshotEnvelope(empty));
 });
 
+test("open doors are an ascending list of ids",()=>{
+  const open=snapshot();open.openDoors=[2,30];
+  assert.doesNotThrow(()=>assertSoloSnapshotEnvelope(open));
+  for(const wrong of [[],[30,2],[0],[65],["2"]]){
+    const frame=snapshot();frame.openDoors=wrong;
+    assert.throws(()=>assertSoloSnapshotEnvelope(frame));
+  }
+});
+
 test("unexpected fields cannot silently enter the solo envelope",()=>{
   const extra=snapshot();extra.internalState={};
   assert.throws(()=>assertSoloSnapshotEnvelope(extra));

@@ -114,6 +114,8 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-body-motion.cpp -o "${RUNNER_TEMP}/maskyr-body-motion"
           "${RUNNER_TEMP}/maskyr-body-motion"
           python3 scripts/test-climb-routes-layout.py "${RUNNER_TEMP}/maskyr-body-motion"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-door-motion.cpp -o "${RUNNER_TEMP}/maskyr-door-motion"
+          "${RUNNER_TEMP}/maskyr-door-motion"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-pursuit.cpp -o "${RUNNER_TEMP}/maskyr-pursuit"
           "${RUNNER_TEMP}/maskyr-pursuit"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-account-form.cpp -o "${RUNNER_TEMP}/maskyr-account-form"

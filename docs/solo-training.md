@@ -24,7 +24,8 @@ The browser is an overhead diagnostic/gameplay prototype, not the finished Unrea
 | G | Join / replace / disengage |
 | Space | Jump, or grab an authored climb anchor ahead (2.1 m walking, 3.4 m with a Shift run-up) |
 | Shift + W into a wall | Auto-climb an authored anchor within 1.6 m without pressing Space |
-| X | Pick up the nearest loose object within 1.5 m, or put down the one you carry |
+| X | Open or shut the door before you; otherwise pick up the nearest loose object within 1.5 m, or put down the one you carry |
+| V | Open a door, pass through and shut it behind you |
 | E (carrying) | Throw the carried object: it takes one point of damage on impact (a jug shatters, a crate cracks, a basket never breaks) |
 | E (not carrying) | The swing also damages loose objects in reach: jugs break in one blow, crates in two, barrels in three |
 | R | Traverse any nearby authored link |

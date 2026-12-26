@@ -525,6 +525,8 @@ void AMaskyrPracticeHUD::DrawHUD()
             if(View->HasDropStrikeHint())Hint=Local(TEXT("E   Strike from above"),TEXT("E   Colpisci dall'alto"));
             else if(View->EdgeHint()==1)Hint=Local(TEXT("SPACE  Climb up / leap back  |  C  Let go"),TEXT("SPAZIO  Sali / salta via  |  C  Lascia"));
             else if(View->EdgeHint()==2&&Hint.IsEmpty())Hint=Local(TEXT("C   Hang from the edge"),TEXT("C   Appenditi al bordo"));
+            if(View->DoorHint()==1)Hint=Local(TEXT("X   Open the door  |  V   Go in and shut it"),TEXT("X   Apri la porta  |  V   Passa e richiudi"));
+            else if(View->DoorHint()==2)Hint=Local(TEXT("X   Shut the door  |  V   Go through and shut it"),TEXT("X   Chiudi la porta  |  V   Passa e richiudi"));
             if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
             else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
             else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));
@@ -569,7 +571,7 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
         for(int32 I=0;I<6;++I)
             DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
-        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take / Pulley"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi / Carrucola")),H-M-39*U,.82f,Ivory);
+        Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take / Door / Pulley  |  V  Pass a door"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi / Porta / Carrucola  |  V  Varca la porta")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  C  Hang / Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  C  Appenditi / Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }
         if(View->IsLocalMenuOpen())

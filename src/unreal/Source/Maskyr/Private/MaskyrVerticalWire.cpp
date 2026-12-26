@@ -81,7 +81,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))+int32(O->HasField(TEXT("city")))||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))+int32(O->HasField(TEXT("openDoors")))+int32(O->HasField(TEXT("city")))||
        (O->HasField(TEXT("movables"))&&!Type(O,TEXT("movables"),EJson::Array))||
        (O->HasField(TEXT("stairCues"))&&!Type(O,TEXT("stairCues"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
        (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3")&&Map!=TEXT("piazza-del-pavone-v1"))||
@@ -182,6 +182,19 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
             Last=static_cast<int32>(Number);F.OpenWindows.Add(Last);
         }
     }
+    if(O->HasField(TEXT("openDoors")))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* DoorItems=nullptr;
+        if(!O->TryGetArrayField(TEXT("openDoors"),DoorItems)||!DoorItems||DoorItems->Num()>64)return false;
+        int32 Last=0;
+        for(const auto& Item:*DoorItems)
+        {
+            if(!Item.IsValid()||Item->Type!=EJson::Number)return false;
+            const double Number=Item->AsNumber();
+            if(Number<=Last||Number>64||!FMath::IsFinite(Number)||Number!=static_cast<int32>(Number))return false;
+            Last=static_cast<int32>(Number);F.OpenDoors.Add(Last);
+        }
+    }
     // Among the changes, only the loose objects that changed are listed.
     if(bChanges)F.Movables=Prev->Movables;
     if(O->HasField(TEXT("movables")))
@@ -279,7 +292,7 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
        !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
-       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact")||Action==TEXT("yield")||Action==TEXT("release"))||
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact")||Action==TEXT("yield")||Action==TEXT("release")||Action==TEXT("pass"))||
        ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
     auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);

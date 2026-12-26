@@ -423,10 +423,7 @@ def facades(data,canvas):
             for low,high,opening in side.openings(data,index,0):
                 if opening["kind"]!="entrance":continue
                 t,wide=(low+high)/2,high-low
-                for edge in (-1,1):
-                    side.box(canvas,t+edge*(wide/2+wide/4+.14),1.35,.05,wide/2-.04,.08,2.62,"Walnut",True,"door-leaf")
-                    for z in (.45,1.35,2.25):
-                        side.box(canvas,t+edge*(wide/2+wide/4+.14),z,.095,wide/2-.1,.02,.09,"Iron",False,"door-leaf")
+                # The leaves themselves swing with the match: the game draws them.
                 side.arch(canvas,t,opening["top"]+.1,wide/2+.14,.17,.075,"PietraSerena",fill=house["accent"])
                 side.disc(canvas,t,opening["top"]+.45,.065,.34,.014,"Gold")
                 doors=side.openings(data,index,0)

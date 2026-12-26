@@ -74,6 +74,10 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 }
                 TestFalse(TEXT("Duplicate window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[1,1]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 TestFalse(TEXT("Out of range window"),FMaskyrVerticalWire::Decode(WindowFrame.Replace(TEXT("[1,3]"),TEXT("[65]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                const FString DoorFrame=Clean.LeftChop(1)+TEXT(",\"openDoors\":[2,30]}");
+                if(TestTrue(TEXT("Open doors"),FMaskyrVerticalWire::Decode(DoorFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
+                    TestEqual(TEXT("Open door count"),Invalid.OpenDoors.Num(),2);
+                TestFalse(TEXT("Unordered doors"),FMaskyrVerticalWire::Decode(DoorFrame.Replace(TEXT("[2,30]"),TEXT("[30,2]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 const FString CityFrame=Clean.LeftChop(1)+TEXT(",\"city\":{\"kind\":\"crier\",\"since\":0,\"line\":2,\"x\":1.5,\"z\":-3}}");
                 if(TestTrue(TEXT("City event"),FMaskyrVerticalWire::Decode(CityFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
                 {

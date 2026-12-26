@@ -15,7 +15,7 @@ internal sealed class NativeFrameContract
         using var document=JsonDocument.Parse(frame);
         var root=document.RootElement;
         bool Has(string name)=>root.TryGetProperty(name,out _);
-        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0)+(Has("city")?1:0))return "root fields";
+        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0)+(Has("openDoors")?1:0)+(Has("city")?1:0))return "root fields";
         int tick=root.GetProperty("tick").GetInt32();
         if(tick is <0 or >14400||tick<lastTick)return "tick";
         if(root.GetProperty("remainingMs").GetInt32()!=480000-tick*1000/30)return "remaining time";
@@ -88,6 +88,15 @@ internal sealed class NativeFrameContract
             {
                 if(window.GetInt32()<=previous||window.GetInt32()>64)return "open windows";
                 previous=window.GetInt32();
+            }
+        }
+        if(Has("openDoors"))
+        {
+            int previous=0;
+            foreach(var door in root.GetProperty("openDoors").EnumerateArray())
+            {
+                if(door.GetInt32()<=previous||door.GetInt32()>64)return "open doors";
+                previous=door.GetInt32();
             }
         }
         if(Has("movables"))

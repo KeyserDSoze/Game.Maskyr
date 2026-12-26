@@ -64,7 +64,7 @@ namespace Maskyr.Rules
     // own: metres from the north-west corner, x east, y south. Cells run 0-8, rows north to south.
     public static class PiazzaAtlas
     {
-        public const float Width=160,Depth=128,DoorWidth=1.6f,DoorHeight=2.6f;
+        public const float Width=160,Depth=128,DoorWidth=1.6f,DoorHeight=2.6f,PortalWidth=2.4f;
         // Between two homes, and between one room of a home and the next, with how deep the rooms
         // at its two ends are. The sala between them takes what is left.
         public const float PartyWall=.2f,Screen=.16f,InnerDoor=1.4f,WorkroomDepth=2.8f,CameraDepth=3f;
@@ -156,6 +156,20 @@ namespace Maskyr.Rules
                 new AtlasFloor(new[]{RoomUse.Stair,RoomUse.Bedroom,RoomUse.Study,RoomUse.Washhouse,RoomUse.Corridor,RoomUse.Bedroom,RoomUse.Attic,RoomUse.CommonRoom,RoomUse.Stair},
                     WestCross))
         };
+
+        // What a street door is: the loggias and the bankers', the inn's and the workshops' stand open for trade,
+        // a guard keeps the main portal of the two great palaces and every other is kept shut.
+        public static DoorKind Portal(AtlasBuilding b,char side,int cell)
+        {
+            if(b.Id=='A'||b.Id=='B')return side=='S'&&cell==7?DoorKind.Guarded:DoorKind.House;
+            if(b.Id=='D')return DoorKind.House;
+            if(b.Id=='C'||b.Id=='E'||b.Id=='G')return DoorKind.Shop;
+            var use=b.Floors[0].Rooms[cell];
+            return use==RoomUse.Shop||use==RoomUse.Cobbler?DoorKind.Shop:DoorKind.House;
+        }
+        // When the evening comes the shops close, and so do the villa and the house of the lantern.
+        public static bool ShutsAtNight(AtlasBuilding b,DoorKind kind)=>
+            kind==DoorKind.Shop||b.Id=='B'||b.Id=='D'||b.Id=='A'&&kind!=DoorKind.Guarded;
 
         // Covered bridges at the first floor.
         public static readonly AtlasSpan[] Bridges=

@@ -124,6 +124,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(expected==0&&(!alive||p.GetProperty("Ack").GetInt32()!=0||p.GetProperty("Score").GetInt32()!=0||incoming!=0||stun!=0))
                 throw new InvalidDataException("Invalid initial private state.");
         }
+        var doors=root.GetProperty("doors").EnumerateArray().Select(d=>d.GetInt32()).ToArray();
+        if(doors.Length>64||doors.Any(d=>d is <1 or >64)||!doors.SequenceEqual(doors.Distinct().OrderBy(d=>d)))
+            throw new InvalidDataException("Invalid door state.");
         var city=root.GetProperty("city");
         if(city.ValueKind!=JsonValueKind.Null&&!VerticalFrameIntegrity.CityValid(city,expected))
             throw new InvalidDataException("Invalid city event.");
@@ -206,6 +209,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
             };
             if(cues.Length>0)result["stairCues"]=cues;
             if(movables.Length>0)result["movables"]=movables;
+            if(frame.GetProperty("doors").GetArrayLength()>0)result["openDoors"]=frame.GetProperty("doors");
             if(frame.GetProperty("city") is {ValueKind:JsonValueKind.Object} city)
                 result["city"]=city;
             return JsonSerializer.SerializeToUtf8Bytes(result);

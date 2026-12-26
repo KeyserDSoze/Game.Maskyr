@@ -97,6 +97,8 @@ internal static class VerticalStudyExport
             cells=Enumerable.Range(0,9).Select(cell=>PiazzaBuilder.Cell(b,cell)).Select(c=>new[]{c.X0,c.X1,c.Z0,c.Z1})}),
         rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),trade=r.Trade.ToString(),
             min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,ceiling=r.Ceiling}),
+        doors=plan.Doors.Select(d=>new{id=d.Id,kind=d.Kind.ToString().ToLowerInvariant(),x=d.X,z=d.Z,floor=d.Floor,
+            width=d.Width,height=d.Height,normal=new[]{d.NormalX,d.NormalZ},night=d.LocksAtNight}),
         openings=plan.Openings.Select(o=>new{building=o.Building,floor=o.Floor,kind=o.Kind,x=o.X,z=o.Z,height=o.Height,
             width=o.Width,bottom=o.Bottom,top=o.Top,alongX=o.AlongX}),
         furniture=plan.Furniture.Select(f=>new{kind=f.Kind,surface=f.Surface,x=f.X,z=f.Z,height=f.Height,
@@ -140,6 +142,8 @@ internal static class VerticalStudyExport
                 x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
         var openWindows=arena.OpenWindows();
         if(openWindows.Length>0)frame["openWindows"]=openWindows;
+        var openDoors=arena.OpenDoors();
+        if(openDoors.Length>0)frame["openDoors"]=openDoors;
         if(arena.PublicCityEvent() is { } city)frame["city"]=new{kind=city.Kind,since=city.Since,line=city.Line,x=city.At.X,z=city.At.Z};
         return JsonSerializer.SerializeToUtf8Bytes(frame);
     }

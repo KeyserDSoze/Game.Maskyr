@@ -43,6 +43,14 @@ round the corner; jump with none goes up. C lets go, and at the edge of a roof
 climbs down to hang. The holds are the stone courses under the windows
 ([ADR 0159](../adr/0159-hold-to-hold.md)).
 
+## Doors
+
+Street portals and home doors are shut until somebody opens them. X opens or
+shuts the one before you; V opens it, takes you through and shuts it behind.
+Townsfolk always shut up after themselves, so a door standing open says somebody
+careless went that way. Shops stand open by day, as do the portals a guard keeps
+([ADR 0160](../adr/0160-doors.md)).
+
 ## Sitting and talking
 
 Settles, benches and the throne can be sat on. Stand by a free place and press

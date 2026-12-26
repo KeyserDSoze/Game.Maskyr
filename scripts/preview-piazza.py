@@ -188,6 +188,20 @@ def render(data,plan,models,maps,lock,view,out):
         if near(q["center"],q["size"]):
             data_,size=models[q["model"]]
             place(data_,q["center"],[q["size"][i]/size[i] for i in range(3)],q["rotation"])
+    # The leaves are drawn by the game: here as a match begins, shops and guarded portals open.
+    for door in data["piazza"].get("doors",[]):
+        nx,ny=door["normal"];tx,ty=-ny,nx
+        half,home=door["width"]/2-.03,door["kind"]=="home"
+        angle=1.66 if door["kind"] in ("shop","guarded") else 0
+        for side in (1,) if home else (-1,1):
+            length=half*2 if home else half
+            dx=-tx*side*math.cos(angle)-nx*math.sin(angle);dy=-ty*side*math.cos(angle)-ny*math.sin(angle)
+            x,y=door["x"]+tx*side*half+dx*length/2,door["z"]+ty*side*half+dy*length/2
+            turn=(0,math.degrees(math.atan2(dy,dx)),0)
+            if not near((x,y,door["floor"]),(length,length,0)):continue
+            place(mesh("Cube","Walnut"),(x,y,door["floor"]+door["height"]/2),(length-.01,.08,door["height"]-.04),turn)
+            for at in (.14,.5,.86):
+                place(mesh("Cube","Iron"),(x,y,door["floor"]+door["height"]*at),(length-.1,.1,.08),turn)
     scene=bpy.context.scene
     for light in plan["lights"]:
         if (above and near(light["position"][:2]+[floor],(0,0,0))) or \

@@ -4,7 +4,9 @@ const keys=["version","map","mode","tick","remainingMs","state","entities","self
 
 // Solo training publishes loose objects. Multiplayer deliberately omits them.
 export function assertSoloSnapshotEnvelope(frame){
-  // Something happening in the city is named while it lasts.
-  assert.deepEqual(Object.keys(frame).filter(k=>k!=="city").sort(),[...keys].sort());
+  // Something happening in the city is named while it lasts, and doors only while some stand open.
+  assert.deepEqual(Object.keys(frame).filter(k=>k!=="city"&&k!=="openDoors").sort(),[...keys].sort());
+  if("openDoors" in frame)assert.ok(frame.openDoors.length>0&&frame.openDoors.every((id,i)=>
+    Number.isInteger(id)&&id>(frame.openDoors[i-1]??0)&&id<=64));
   assert.ok(Array.isArray(frame.movables)&&frame.movables.length>0);
 }

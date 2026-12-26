@@ -5,7 +5,7 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield,Release}
+    public enum VerticalAction {None,Jump,Traverse,Strike,Parry,Social,Interact,Yield,Release,Pass}
     public readonly struct VerticalIntent
     {
         public readonly int Sequence,Target,Link;
@@ -15,7 +15,7 @@ namespace Maskyr.Rules
         public VerticalIntent(int sequence,float x,float z,bool run,VerticalAction action=VerticalAction.None,int target=0,int link=0)
         {Sequence=sequence;X=x;Z=z;Run=run;Action=action;Target=target;Link=link;}
         public bool Valid=>Sequence>0&&X>=-1&&X<=1&&Z>=-1&&Z<=1&&
-            Action>=VerticalAction.None&&Action<=VerticalAction.Release&&
+            Action>=VerticalAction.None&&Action<=VerticalAction.Pass&&
             (Action==VerticalAction.Strike||Action==VerticalAction.Social?Target>=0:Target==0)&&
             (Action==VerticalAction.Traverse?Link>0:Link==0);
     }
@@ -55,7 +55,7 @@ namespace Maskyr.Rules
     }
 
     // Isolated v2 practice study. No ability, XP, persistence, ticket or production room coupling.
-    public sealed class VerticalPracticeArena:IContextualCombatWorld
+    public sealed partial class VerticalPracticeArena:IContextualCombatWorld
     {
         private sealed class Body
         {
@@ -85,6 +85,9 @@ namespace Maskyr.Rules
             public SpatialPoint? Night;
             public SpatialPoint? Rise;
             public int SeatBlocked;
+            // The door being passed through, and where that ends.
+            public int Passing,PassUntil;
+            public SpatialPoint PassTo;
             public VerticalTrade Trade;
             public int GroupedSince=-1;
             public float SpawnFx,SpawnFz=1;
@@ -194,7 +197,7 @@ namespace Maskyr.Rules
         private bool ClearPath(int entity,SpatialPoint from,SpatialPoint to)
         {
             const float radius=SpatialBlockoutWorld.Radius,height=SpatialBlockoutWorld.Height;
-            if(!district.ClearForBody(from,to))return false;
+            if(!ClearOfScene(from,to))return false;
             foreach(var other in bodies.Values)
             {
                 if(other.Id==entity||!Live(other))continue;
@@ -204,10 +207,12 @@ namespace Maskyr.Rules
             }
             return true;
         }
+        private bool ClearOfScene(SpatialPoint from,SpatialPoint to)=>district.ClearForBody(from,to)&&
+            doors.Blocking(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)==0;
         private TraversalBody NewBody(int id,int surface,SpatialPoint position,bool player)=>
             new TraversalBody(id,district.Map,world,surface,position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),
                 (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick),
-                player?(Func<SpatialPoint,SpatialPoint,bool>)district.ClearForBody:null,
+                player?(Func<SpatialPoint,SpatialPoint,bool>)ClearOfScene:null,
                 player?(Func<SpatialPoint,SpatialPoint,bool>)((from,to)=>ClearPath(id,from,to)):null);
         // Off the ground nothing in the crowd stops a body; on it only a player
         // squeezing past, and never through somebody holding a post.
@@ -296,7 +301,9 @@ namespace Maskyr.Rules
             if(world==null)throw new ArgumentNullException(nameof(world));
             var stairs=new VerticalStairWorld(district,world);
             furnishings=district.Rooms.Count>0?new VerticalFurnishingWorld(district,stairs):null;
-            this.world=new VerticalCrowdWorld((ISpatialArenaWorld?)furnishings??stairs){Passes=Passes};this.mode=mode;
+            doors=new VerticalDoorState(district.Doors);
+            var leaves=new VerticalDoorWorld((ISpatialArenaWorld?)furnishings??stairs,doors){Pushed=DoorPushed};
+            this.world=new VerticalCrowdWorld(leaves){Passes=Passes};this.mode=mode;
             var roster=spawns.OrderBy(s=>s.Slot).ToArray();
             var crowd=civilians.ToArray();
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
@@ -700,7 +707,7 @@ namespace Maskyr.Rules
         }
         public void Detach(int slot)
         {
-            if(inputs.TryGetValue(slot,out var input)){input.Clear();combat.Detach(players[slot].Id);social.Remove(players[slot].Id,Tick);}
+            if(inputs.TryGetValue(slot,out var input)){input.Clear();players[slot].Passing=0;combat.Detach(players[slot].Id);social.Remove(players[slot].Id,Tick);}
         }
         private bool Live(Body b)=>b.Visible&&(b.Slot==0||match.IsAlive(b.Slot));
         private SpatialFigure Figure(Body b)=>new SpatialFigure(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Live(b));
@@ -743,7 +750,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
-            b.Visible=true;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
+            b.Visible=true;b.Passing=0;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
         {
@@ -769,7 +776,9 @@ namespace Maskyr.Rules
             if(match.Round!=round||match.Finished)
             {
                 combat.ResetRound();pulleyReady.Clear();
-                social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();if(movingCrowd&&!match.Finished)SeedGroups();
+                social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
+                doors.Reset();shutting.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
@@ -801,7 +810,7 @@ namespace Maskyr.Rules
                 if(!b.Visible&&(b.Slot==0?Tick>=b.CivilianRespawn:match.CanRespawn(b.Slot)))Respawn(b);
                 // A parried attacker keeps falling and is staggered where it lands.
                 bool falling=b.Motion.Plunging||b.Motion.State==TraversalState.Interrupted;
-                if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
+                if(!Live(b)||combat.IsStunned(b.Id)&&!falling){social.Remove(b.Id,Tick);b.Motion.Halt();b.Speed=b.VelocityX=b.VelocityZ=0;b.Passing=0;if(b.Slot>0)inputs[b.Slot].Clear();continue;}
                 if(!Available(b))social.Remove(b.Id,Tick);
                 if(b.Bearer!=null)b.Motion.SpeedScale=movables!.SpeedScale(b.Id);
                 var before=b.Motion.Position;int beforeSurface=b.Motion.SurfaceId;
@@ -868,7 +877,8 @@ namespace Maskyr.Rules
                         b.Motion.Freehand=!trainingBots.ContainsKey(b.Slot);
                         b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick||b.SqueezeUntil>Tick?.7f:1f);
                         input.Hold();
-                        if(b.Seat!=null||b.Rise!=null)
+                        if(b.Passing!=0&&StepPass(b,input)){}
+                        else if(b.Seat!=null||b.Rise!=null)
                         {
                             if(StepSeat(b,input,carrying)){}
                             else b.Motion.TryDrive(input.X,input.Z,input.Run);
@@ -889,10 +899,15 @@ namespace Maskyr.Rules
                             // Whatever else is within reach answers first; a seat comes last.
                             if(!(!carrying&&TryPulley(b))&&
                                !windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
-                               !TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                               !TryDoorToggle(b)&&!TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick)))&&!carrying)TrySit(b);
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
+                        }
+                        else if(input.Action==VerticalAction.Pass)
+                        {
+                            TryPass(b);input.Action=VerticalAction.None;
+                            if(b.Passing==0)b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
                         else if(input.Action==VerticalAction.Release)
                         {
@@ -981,6 +996,7 @@ namespace Maskyr.Rules
                 }
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
+            DoorStep();
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
             UpdateRadar();
         }
@@ -1128,6 +1144,7 @@ namespace Maskyr.Rules
         // A loose object is a point against the authoritative boxes; the ground slab is a box too, so it counts as support.
         private bool SegmentClear(SpatialPoint a,SpatialPoint b)
         {
+            if(doors.Blocking(a,b,0,0)!=0)return false;
             foreach(var box in district.Boxes)
             {
                 var c=box.Center;var s=box.Size;

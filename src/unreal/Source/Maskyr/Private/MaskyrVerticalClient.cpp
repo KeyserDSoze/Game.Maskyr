@@ -103,6 +103,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ)return false;
         PiazzaLife.Square({X,Y},true);
     }
+    Report.Part=TEXT("doors");
+    if(!ReadDoors(Piazza&&Piazza->IsValid()?*Piazza:nullptr))return false;
     KeeperPosts.Reset();
     ActivitySpots.Reset();
     Pulleys.Reset();
@@ -380,6 +382,113 @@ void AMaskyrPracticeView::UpdateWindowVisuals(float DeltaSeconds)
         const FVector Direction=Swing.RotateVector(Tangent);
         Leaf->SetWorldLocationAndRotation(Hinge+Direction*75.,Direction.Rotation().Quaternion());
     }
+}
+
+bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
+{
+    for(auto& Visual:DoorVisuals)
+        for(auto& Piece:Visual.Pieces)
+            if(auto* Component=Piece.Get()){RemoveInstanceComponent(Component);Component->DestroyComponent();}
+    DoorVisuals.Reset();
+    const TArray<TSharedPtr<FJsonValue>>* Doors=nullptr;
+    if(!Piazza.IsValid()||!Piazza->TryGetArrayField(TEXT("doors"),Doors)||!Doors)return true;
+    if(Doors->Num()>64)return false;
+    for(const auto& Item:*Doors)
+    {
+        double Id=0,X=0,Z=0,Floor=0,Width=0,Height=0;FString Kind;bool bNight=false;
+        const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
+        if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
+        const auto O=Item->AsObject();
+        if(!O->TryGetNumberField(TEXT("id"),Id)||Id!=DoorVisuals.Num()+1||!O->TryGetStringField(TEXT("kind"),Kind)||
+           !(Kind==TEXT("house")||Kind==TEXT("shop")||Kind==TEXT("guarded")||Kind==TEXT("home"))||
+           !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
+           !O->TryGetNumberField(TEXT("width"),Width)||!O->TryGetNumberField(TEXT("height"),Height)||
+           !O->TryGetBoolField(TEXT("night"),bNight)||!O->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
+           !(*Normal)[0].IsValid()||!(*Normal)[1].IsValid())return false;
+        const double NX=(*Normal)[0]->AsNumber(),NY=(*Normal)[1]->AsNumber();
+        if(!FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||
+           FMath::Abs(X)>MaskyrSpatialBounds::MaxX||FMath::Abs(Z)>MaskyrSpatialBounds::MaxZ||
+           !(Floor>=0&&Floor<=MaskyrSpatialBounds::MaxHeight)||!(Width>=.5&&Width<=4)||!(Height>=1&&Height<=4)||
+           !((FMath::Abs(NX)==1&&NY==0)||(FMath::Abs(NY)==1&&NX==0)))return false;
+        FDoorVisual Visual;
+        auto& D=Visual.Door;
+        D.Id=static_cast<int32>(Id);D.X=float(X);D.Y=float(Z);D.Floor=float(Floor);D.Width=float(Width);D.Height=float(Height);
+        D.NX=float(NX);D.NY=float(NY);
+        D.Home=Kind==TEXT("home");D.StandsOpen=Kind==TEXT("shop")||Kind==TEXT("guarded");D.Night=bNight;
+        Visual.Opening=D.StandsOpen?1.f:0.f;
+        DoorVisuals.Add(MoveTemp(Visual));
+    }
+    BuildDoors();
+    return true;
+}
+
+// Each leaf is a walnut board with three iron straps and a ring on either face.
+void AMaskyrPracticeView::BuildDoors()
+{
+    UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
+    if(!Cube)return;
+    UMaterialInterface* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Walnut.MI_Dress_Walnut"));
+    if(!Wood)Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
+    UMaterialInterface* Iron=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Iron.MI_Dress_Iron"));
+    for(auto& Visual:DoorVisuals)
+    {
+        const int32 Leaves=Visual.Door.Home?1:2;
+        for(int32 Index=0;Index<Leaves*6;++Index)
+        {
+            auto* Piece=NewObject<UStaticMeshComponent>(this);
+            AddInstanceComponent(Piece);
+            Piece->SetMobility(EComponentMobility::Movable);
+            Piece->SetStaticMesh(Cube);
+            Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(auto* Material=Index%6==0?Wood:Iron)Piece->SetMaterial(0,Material);
+            Piece->RegisterComponent();
+            Visual.Pieces.Add(Piece);
+        }
+        Visual.bPlaced=false;
+    }
+    UpdateDoors(0.f);
+}
+
+void AMaskyrPracticeView::UpdateDoors(float DeltaSeconds)
+{
+    for(auto& Visual:DoorVisuals)
+    {
+        const auto& D=Visual.Door;
+        const bool Open=VerticalLatest.IsSet()?VerticalLatest->OpenDoors.Contains(D.Id):D.StandsOpen;
+        // A swing takes about four tenths of a second.
+        const float Next=MaskyrDoorMotion::Advance(Visual.Opening,Open,DeltaSeconds*.6f);
+        if(Visual.bPlaced&&Next==Visual.Opening)continue;
+        Visual.Opening=Next;Visual.bPlaced=true;
+        for(int32 Leaf=0;Leaf<Visual.Pieces.Num()/6;++Leaf)
+        {
+            const auto Pose=MaskyrDoorMotion::Leaf(D,D.Home||Leaf==1?1:-1,Visual.Opening);
+            const FQuat Rotation=FRotator(0,FMath::RadiansToDegrees(FMath::Atan2(Pose.DirY,Pose.DirX)),0).Quaternion();
+            const FVector Hinge=FVector(Pose.HingeX,Pose.HingeY,D.Floor)*100.;
+            const double Length=Pose.Length*100.,Height=D.Height*100.-4.;
+            const auto Place=[&](int32 Index,const FVector& Local,const FVector& Size)
+            {
+                if(auto* Piece=Visual.Pieces[Leaf*6+Index].Get())
+                {
+                    Piece->SetWorldLocationAndRotation(Hinge+Rotation.RotateVector(Local),Rotation);
+                    Piece->SetWorldScale3D(Size*.01);
+                }
+            };
+            Place(0,FVector(Length*.5,0,Height*.5),FVector(Length-1,8,Height));
+            int32 Index=1;
+            for(const double At:{.14,.5,.86})Place(Index++,FVector(Length*.5,0,Height*At),FVector(Length-10,10,8));
+            for(const double Face:{-6.5,6.5})Place(Index++,FVector(Length-16,Face,112),FVector(11,4,14));
+        }
+    }
+}
+
+bool AMaskyrPracticeView::DoorInTheWay(const FVector& From,const FVector& To) const
+{
+    const float A[3]{float(From.X),float(From.Y),float(From.Z)},B[3]{float(To.X),float(To.Y),float(To.Z)};
+    return DoorVisuals.ContainsByPredicate([&](const FDoorVisual& V)
+    {
+        const bool Open=VerticalLatest.IsSet()?VerticalLatest->OpenDoors.Contains(V.Door.Id):V.Door.StandsOpen;
+        return !Open&&MaskyrDoorMotion::Blocks(V.Door,A,B);
+    });
 }
 
 // The palace leaves are presentation only. Traversal and access remain server-owned.
@@ -714,6 +823,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     ShowDueFrames(Now);
     if(!IsValid(Stage))return;
     UpdatePalaceDoors(Dt);
+    UpdateDoors(Dt);
     UpdateWindowVisuals(Dt);
     auto* PC=GetWorld()->GetFirstPlayerController();
     const bool Focused=PC&&FApp::HasFocus();
@@ -722,6 +832,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
+    NearbyDoor=0;bNearbyDoorOpen=false;
     NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
     UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
     if(Focused)
@@ -757,8 +868,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             if(!Reachable(B))return false;
             // Eye to head at a distance, over heads and stalls; chest to chest at arm's length.
             const bool Far=FVector::Dist(Own->Position,B.Position)>2.4;
-            return !GetWorld()->LineTraceTestByChannel(Center(*Own)+FVector(0,0,Far||Own->Position.Z-B.Position.Z>.75?70:0),
-                Center(B)+FVector(0,0,Far?60:0),ECC_Visibility);
+            const FVector From=Center(*Own)+FVector(0,0,Far||Own->Position.Z-B.Position.Z>.75?70:0),To=Center(B)+FVector(0,0,Far?60:0);
+            return !DoorInTheWay(From*.01,To*.01)&&!GetWorld()->LineTraceTestByChannel(From,To,ECC_Visibility);
         };
         const auto* Locked=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==LockedId;});
         bLockInSight=Locked&&Line(*Locked);
@@ -827,6 +938,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
         }
         if(Own->Motion==TEXT("grounded"))
+        {
+            float Best=1.6f;
+            for(const auto& V:DoorVisuals)
+            {
+                const float Px=float(Own->Position.X),Py=float(Own->Position.Y);
+                const float Away=FMath::Abs(MaskyrDoorMotion::Outward(V.Door,Px,Py));
+                if(V.Door.StandsOpen||Away>Best||!MaskyrDoorMotion::AtHand(V.Door,Px,Py,float(Own->Position.Z),
+                    float(Own->Facing.X),float(Own->Facing.Y)))continue;
+                Best=Away;NearbyDoor=V.Door.Id;bNearbyDoorOpen=VerticalLatest->OpenDoors.Contains(V.Door.Id);
+            }
+        }
+        if(Own->Motion==TEXT("grounded"))
             for(const auto& Pulley:Pulleys)
                 if(FVector::Dist(Own->Position,Pulley.Foot)<=1.2)
                 {NearbyPulley=Pulley.Id;bPulleyReady=Now-Pulley.RiddenAt>=MaskyrPursuit::RecoverySeconds;break;}
@@ -852,7 +975,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0||SeatState>0))||
+                else if(NearbyDoor>0&&PC->WasInputKeyJustPressed(EKeys::V)){VerticalAction=TEXT("pass");VerticalActionTarget=VerticalActionLink=0;}
+                else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0||NearbyDoor>0||SeatState>0))||
                         (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
                     {VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}
                 else if(Own->Motion==TEXT("traversing")&&PC->WasInputKeyJustPressed(EKeys::C)){VerticalAction=TEXT("release");VerticalActionTarget=VerticalActionLink=0;}
@@ -1362,6 +1486,21 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                     const FVector Delta=Handle-Shoulder;
                     const FVector2D Horizontal(Delta.X,Delta.Y);
                     const float Facing=FVector2D::DotProduct(Horizontal.GetSafeNormal(),FVector2D(Forward.X,Forward.Y));
+                    const float Weight=MaskyrDoorMotion::ContactWeight(Delta.Size(),Facing);
+                    if(Weight<=Best)continue;
+                    const int32 Side=Move::NearerSide({0,0,0},{Forward.X,Forward.Y,0},{Delta.X,Delta.Y,Delta.Z});
+                    Hands=FMaskyrHandTargets();
+                    Hands.World[Side]=Handle;Hands.Weight[Side]=Weight;Best=Weight;
+                }
+                // A hand goes to the ring of a leaf as it starts to swing or as it is drawn to.
+                for(const auto& Visual:DoorVisuals)
+                {
+                    if(Visual.Opening<=0.f||Visual.Opening>=1.f)continue;
+                    const auto Swing=MaskyrDoorMotion::Leaf(Visual.Door,Visual.Door.Home?1:-1,Visual.Opening);
+                    const FVector Handle=FVector(Swing.HingeX+Swing.DirX*(Swing.Length-.16f),Swing.HingeY+Swing.DirY*(Swing.Length-.16f),
+                        Visual.Door.Floor+1.12f)*100.;
+                    const FVector Delta=Handle-Shoulder;
+                    const float Facing=FVector2D::DotProduct(FVector2D(Delta.X,Delta.Y).GetSafeNormal(),FVector2D(Forward.X,Forward.Y));
                     const float Weight=MaskyrDoorMotion::ContactWeight(Delta.Size(),Facing);
                     if(Weight<=Best)continue;
                     const int32 Side=Move::NearerSide({0,0,0},{Forward.X,Forward.Y,0},{Delta.X,Delta.Y,Delta.Z});

@@ -1,0 +1,34 @@
+# 0160 Doors that open and shut
+
+## Context
+
+The piazza's street entrances and homes were holes in the wall with leaves
+painted beside them. The owner asked for wider portals that are shut until
+somebody opens them, two ways of using them, townsfolk who always shut them, and
+portals that stay open for trade or under a guard (#344, #251).
+
+## Decision
+
+- Thirty doors: the twenty street entrances, now 2.4 m wide with two leaves, and
+  the ten front doors of the tenement homes. Doorways between rooms stay open.
+- The server holds each door's state and publishes the open ones (`openDoors`).
+  A shut leaf stops bodies, sight, blows and thrown things.
+- Shops and the two guarded portals stand open by day and are not worked by hand.
+  All other doors start shut.
+- Interact (X) opens a shut door or shuts an open one, which stays as left. Pass
+  (V, a new action) opens, walks through and shuts behind.
+- Townsfolk and computer opponents open what stands in their way just before
+  reaching it and shut behind them, including a door a person left open once they
+  go through it. No door is shut on a body.
+- The client swings the leaves in about 0.4 s. The art no longer paints them.
+
+## Consequences
+
+- A door left open is a clue, as the owner asked.
+- Navigation ignores doors: everybody who is meant to pass one can open it.
+- Layout and frames changed, so game and server must be updated together.
+- A wider portal moves some street furniture, so seeded matches differ. The
+  crowd-in-company check now averages three seeds: a single morning swings from
+  3.8 to 5.3 whatever the width.
+- There is no door sound yet. Checked by rules and portable geometry tests; not
+  yet seen in the engine.

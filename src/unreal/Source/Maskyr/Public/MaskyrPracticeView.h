@@ -21,11 +21,13 @@
 #include "MaskyrMenuState.h"
 #include "MaskyrRoomState.h"
 #include "MaskyrPrivateFeedback.h"
+#include "MaskyrDoorMotion.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
 
 class APlayerController;
+class FJsonObject;
 class IWebSocket;
 class UCameraComponent;
 class UStaticMeshComponent;
@@ -78,6 +80,8 @@ public:
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
+    // 0 no door to work at hand, 1 a shut one, 2 an open one.
+    int32 DoorHint() const{return NearbyDoor>0?(bNearbyDoorOpen?2:1):0;}
     bool AtWindowHang() const{return bWindowHang;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
@@ -292,6 +296,22 @@ private:
         TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
     };
     TArray<FPalaceDoorLeaf> PalaceDoors;
+    // The match's own doors: the server says which are open, the view swings their leaves.
+    struct FDoorVisual
+    {
+        MaskyrDoorMotion::Door Door;
+        float Opening=0;
+        bool bPlaced=false;
+        TArray<TWeakObjectPtr<UStaticMeshComponent>> Pieces;
+    };
+    TArray<FDoorVisual> DoorVisuals;
+    int32 NearbyDoor=0;
+    bool bNearbyDoorOpen=false;
+    bool ReadDoors(const TSharedPtr<FJsonObject>& Piazza);
+    void BuildDoors();
+    void UpdateDoors(float DeltaSeconds);
+    // Metres in layout axes.
+    bool DoorInTheWay(const FVector& From,const FVector& To) const;
     void BuildPalaceDoors();
     void UpdatePalaceDoors(float DeltaSeconds);
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
