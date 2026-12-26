@@ -101,7 +101,7 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Letting go of a ledge plays the fall"),FMaskyrSkeletalPose::Select(TEXT("descending"),1,false,false)==C::Jump);
     TestEqual(TEXT("Strike warp starts at zero"),FMaskyrSkeletalPose::StrikeWarp(0),0.f);
     TestEqual(TEXT("Strike warp ends at one"),FMaskyrSkeletalPose::StrikeWarp(1),1.f);
-    TestTrue(TEXT("Server peak lands on the thrust peak"),FMath::IsNearlyEqual(FMaskyrSkeletalPose::StrikeWarp(FMaskyrStrikePhase::Extension),.3f,.001f));
+    TestTrue(TEXT("Server peak lands on the thrust peak"),FMath::IsNearlyEqual(FMaskyrSkeletalPose::StrikeWarp(FMaskyrStrikePhase::Extension),.35f,.001f));
     TestTrue(TEXT("Strike warp is monotonic"),FMaskyrSkeletalPose::StrikeWarp(.5f)<FMaskyrSkeletalPose::StrikeWarp(.7f));
     TestFalse(TEXT("Landing is a one-shot"),FMaskyrSkeletalPose::Loops(C::Land));
     {
@@ -143,6 +143,22 @@ bool FMaskyrSkeletalPoseTest::RunTest(const FString& Parameters)
         Air.Reset();
         Air.Update(TEXT("grounded"),C::Walk,5,40.,true,3.);
         TestTrue(TEXT("A dive pushes off instead of striding"),Air.Update(TEXT("plunge"),C::Jump,5,40.02,true,3.1).Clip==C::JumpStart);
+    }
+    {
+        TestTrue(TEXT("Hands on an edge hang"),FMaskyrSkeletalPose::Select(TEXT("hang"),0,false,false,false,true)==C::Hang);
+        TestTrue(TEXT("The wall is climbed"),FMaskyrSkeletalPose::Select(TEXT("wall"),0,false,false,false,true)==C::WallClimb);
+        TestTrue(TEXT("A sill is still vaulted"),FMaskyrSkeletalPose::Select(TEXT("traversing"),1,false,false,false,true)==C::Climb);
+        TestTrue(TEXT("An edge is clambered over"),FMaskyrSkeletalPose::Select(TEXT("mantle"),2,false,false,false,true)==C::Mantle);
+        TestTrue(TEXT("Without the clips an edge keeps a still body"),FMaskyrSkeletalPose::Select(TEXT("hang"),0,false,false)==C::Idle);
+        FMaskyrAirMotion Air;
+        Air.Update(TEXT("grounded"),C::Walk,5,50.,true,3.,true);
+        TestTrue(TEXT("A running jump leaps"),Air.Update(TEXT("airborne"),C::Jump,5,50.02,true,3.1,true).Clip==C::Leap);
+        Air.Reset();
+        Air.Update(TEXT("grounded"),C::Idle,0,60.,true,8.,true);
+        Air.Update(TEXT("airborne"),C::Jump,0,60.1,true,8.,true);
+        TestTrue(TEXT("A long drop falls"),Air.Update(TEXT("airborne"),C::Jump,0,60.9,true,5.,true).Clip==C::Fall);
+        TestTrue(TEXT("A standing drop lands on one knee"),Air.Update(TEXT("grounded"),C::Idle,0,61.2,true,0.,true).Clip==C::LandDeep);
+        TestTrue(TEXT("Moving off ends the landing"),Air.Update(TEXT("grounded"),C::Run,5,61.3,true,0.,true).Clip==C::Run);
     }
     {
         const FQuat Start=FQuat::Identity;

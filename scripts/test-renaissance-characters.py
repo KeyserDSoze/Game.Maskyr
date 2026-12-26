@@ -1,5 +1,6 @@
 """Portable acceptance tests for the CC0 Renaissance character plan."""
 import runpy
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -12,11 +13,49 @@ class RenaissanceCharacterTests(unittest.TestCase):
         self.assertTrue(S["validate"]())
         self.assertEqual(S["NAMES"][:8],("noble","alchemist","mercenary","phantom","merchant","scholar","artisan","pilgrim"))
         self.assertEqual(S["NAMES"][8:],("keeper","shopwoman","lord","guard","preacher"))
-        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink","roll","sit","sit_talk","stagger","sit_down","stand_up"])
+        self.assertEqual(list(S["CLIPS"]),["idle","walk","run","strike","hit","down","respawn","parry","climb","jump","jump_start","land","stun","talk_idle","talk_walk","work","browse","kneel","drink","roll","sit","sit_talk","stagger","sit_down","stand_up",
+            "hang","mantle","leap","fall","land_deep","down_forward","wall_climb"])
 
-    def test_the_jump_is_a_persons_jump(self):
+    def test_a_leap_is_gathered_and_landed(self):
         self.assertEqual([S["CLIPS"][c] for c in ("jump_start","jump","land")],
-            [("UAL1","Jump_Start"),("UAL1","Jump_Loop"),("UAL1","Jump_Land")])
+            [("UAL2","NinjaJump_Start"),("UAL2","NinjaJump_Idle_Loop"),("UAL2","NinjaJump_Land")])
+        # The airborne first frames of the source are cut: the clip starts as the feet touch.
+        self.assertGreater(S["CUTS"]["land"][0],0)
+
+    def test_climbing_and_killing_have_clips_made_for_them(self):
+        self.assertEqual([S["CLIPS"][c] for c in ("wall_climb","hang","mantle","strike","down_forward")],
+            [("M2M","climb-wall"),("M2M","ledge-hang"),("M2M","ledge-climb-up"),("M2M","dagger-stab"),("M2M","death-a")])
+        fetched=runpy.run_path(str(ROOT/"scripts/mesh2motion.py"))
+        for library,name in S["CLIPS"].values():
+            if library=="M2M":self.assertIn(name,fetched["CLIPS"])
+        self.assertEqual({name for library,name in S["CLIPS"].values() if library=="M2M"},set(fetched["CLIPS"]))
+
+    def test_the_mantle_follows_the_clamber_the_client_measures(self):
+        header=(ROOT/"src/unreal/Source/Maskyr/Public/MaskyrBodyMotion.h").read_text(encoding="utf-8")
+        figure=lambda name:float(header.split(name+"=",1)[1].split(",",1)[0].split(";",1)[0])
+        self.assertEqual([figure(n) for n in ("ClamberBelow","HangOut","HangDrawn")],
+                         [S["CLAMBER_BELOW"],S["HANG_OUT"],S["HANG_DRAWN"]])
+        self.assertIn("(HangOut-S.Out)/%s"%S["CLAMBER_IN"],header)
+        times=[S["mantle_time"](k/S["MANTLE_FRAMES"]) for k in range(S["MANTLE_FRAMES"]+1)]
+        self.assertEqual(times,sorted(times))
+        # Standing at the end: the hips are over the feet, a hip height above them.
+        forward,up=S["mantle_shift"](1.,-.3)
+        self.assertAlmostEqual(-.3+forward,.05,3)
+        self.assertAlmostEqual(3.0+up,.9,2)
+        # Hanging low under the edge, they are drawn as far from the wall as the hands are placed for.
+        forward,up=S["mantle_shift"](0.,.09)
+        self.assertAlmostEqual(.09+forward,.09-S["EDGE_Y"]-S["HANG_DRAWN"],3)
+        self.assertAlmostEqual(up,S["CLAMBER_BELOW"]-S["EDGE_Z"],3)
+
+    def test_fetched_clips_are_pinned(self):
+        fetched=runpy.run_path(str(ROOT/"scripts/mesh2motion.py"))
+        asked=[]
+        with tempfile.TemporaryDirectory() as folder:
+            def wrong(url):
+                asked.append(url);return b"not the file"
+            with self.assertRaises(RuntimeError):fetched["ensure"](folder,wrong)
+            self.assertEqual(list(Path(folder).iterdir()),[])
+        self.assertIn(fetched["COMMIT"],asked[0])
 
     def test_client_and_packaging_expect_every_clip(self):
         stage=(ROOT/"src/unreal/Source/Maskyr/Private/MaskyrStudyStage.cpp").read_text(encoding="utf-8")

@@ -41,6 +41,8 @@ public:
     bool BuildMap(bool bCourtyard);
     bool EnableSkinned(bool bExpanded=false);
     bool HasSkinned() const{return bSkinned;}
+    // Whether the pack has the clips made for climbing, clambering and falling (#358).
+    bool HasMoves() const{return bMoves;}
     bool AddSkinnedBody(int32 Id,int32 Appearance,const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bRunning,const FTransform& World,bool bConversing=false,float StrikePhase=-1.f,bool bDown=false,float LookYaw=0.f,float Speaker=0.f,const FQuat& TorsoLean=FQuat::Identity,const FMaskyrHandTargets& Hands=FMaskyrHandTargets(),float ClimbRate=-1.f,MaskyrActivity::Kind Activity=MaskyrActivity::Kind::None,float ActivityPhase=0.f,const FMaskyrLimbTargets& Limbs=FMaskyrLimbTargets(),float MantlePhase=-1.f);
     void BeginBodies();
     void ResetMatchBodies();
@@ -63,7 +65,7 @@ private:
     TArray<TArray<FTransform>> Pending;
     TArray<FMaskyrStudyPart> Scratch;
     UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Materials;
-    bool bSmokeMaterial=false,bSkinned=false,bRenaissancePack=false;
+    bool bSmokeMaterial=false,bSkinned=false,bRenaissancePack=false,bMoves=false;
     UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> SkinnedMeshes;
     // Keeper, shopwoman, lord, guard and preacher, in appearance order from MaskyrLooks::FirstRole.
     UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> RoleMeshes;

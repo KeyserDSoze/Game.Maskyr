@@ -1,5 +1,5 @@
 """Deterministic plan for the CC0 Renaissance character pack (Quaternius Universal Base Characters,
-Modular Outfits - Fantasy [Standard] and Universal Animation Libraries 1/2).
+Modular Outfits - Fantasy [Standard] and Universal Animation Libraries 1/2, plus Mesh2Motion clips).
 
 Pure data and validation; Blender and Unreal scripts consume it, so every layer agrees on names.
 """
@@ -7,22 +7,23 @@ from pathlib import Path
 
 VERSION=1
 PACK="GeneratedRenaissanceV1"
-# The client clips, each backed by one Quaternius action.
+# The client clips, each backed by one Quaternius action or Mesh2Motion file (scripts/mesh2motion.py).
 CLIPS={
     "idle":("UAL1","Idle_Loop"),
     "walk":("UAL1","Walk_Loop"),
     "run":("UAL1","Jog_Fwd_Loop"),
-    # A straight thrust with the dagger in the fist; peaks at 30 % of the clip.
-    "strike":("UAL1","Punch_Cross"),
+    # A thrust with the dagger in the fist; peaks at 35 % of the clip.
+    "strike":("M2M","dagger-stab"),
     "hit":("UAL1","Hit_Chest"),
     "down":("UAL1","Death01"),
     "respawn":("UAL2","LayToIdle"),
     "parry":("UAL2","Sword_Block"),
+    # A vault: over a sill, up through a hatch.
     "climb":("UAL2","ClimbUp_1m"),
-    # A person's jump: push off, tuck, fall with one leg leading, bend the knees.
-    "jump":("UAL1","Jump_Loop"),
-    "jump_start":("UAL1","Jump_Start"),
-    "land":("UAL1","Jump_Land"),
+    # A leap: push off, legs gathered in the air, down into a deep crouch.
+    "jump":("UAL2","NinjaJump_Idle_Loop"),
+    "jump_start":("UAL2","NinjaJump_Start"),
+    "land":("UAL2","NinjaJump_Land"),
     "stun":("UAL2","Hit_Knockback"),
     "talk_idle":("UAL1","Idle_Talking_Loop"),
     "talk_walk":("UAL1","Walk_Formal_Loop"),
@@ -41,7 +42,54 @@ CLIPS={
     # Down onto a seat and up again.
     "sit_down":("UAL1","Sitting_Enter"),
     "stand_up":("UAL1","Sitting_Exit"),
+    # Hanging by the hands, and pulling up over an edge (#358).
+    "hang":("M2M","ledge-hang"),
+    "mantle":("M2M","ledge-climb-up"),
+    # A leap from a run, a long drop and the landing on one knee that ends it.
+    "leap":("M2M","jump-running"),
+    "fall":("M2M","freefall"),
+    "land_deep":("M2M","land-three-point"),
+    # Struck from behind: to the knees and onto the face.
+    "down_forward":("M2M","death-a"),
+    # Hand over hand up a wall; the client steps it with the height climbed.
+    "wall_climb":("M2M","climb-wall"),
 }
+# Where a clip is cut, in seconds of its source (None: to the end), and how much faster it plays.
+CUTS={"land":(2/24,None,1.),"land_deep":(11/24,26/24,1.),"down_forward":(34/24,96/24,1.6)}
+# The client steps the mantle with its clamber phase (MaskyrBodyMotion.h, LedgePhase): which
+# source second shows which phase, and how long the baked clip is.
+MANTLE=((0.,17/24),(.25,26/24),(.5,38/24),(1.,62/24))
+MANTLE_FRAMES=36
+# The edge the source clip hangs from and climbs: its height, and how far in front of the clip's
+# origin its face is. The client's own figures for the clamber follow.
+EDGE_Z,EDGE_Y=2.1,-.08
+CLAMBER_BELOW,HANG_OUT,HANG_DRAWN,CLAMBER_IN=1.1,.5,.3,1.2
+
+
+def smooth(low,high,value):
+    t=min(1.,max(0.,(value-low)/(high-low)))
+    return t*t*(3-2*t)
+
+
+def mantle_time(phase):
+    """The source second shown at a clamber phase."""
+    for (first,start),(last,end) in zip(MANTLE,MANTLE[1:]):
+        if phase<=last:return start+(end-start)*(phase-first)/(last-first)
+    return MANTLE[-1][1]
+
+
+def mantle_shift(phase,hips_y):
+    """What to add to the hips, forward and up, so the clip can be drawn where the server has the feet.
+
+    Blender axes: +y back from the wall, +z up. While the body hangs below the edge the clip keeps
+    its own place against the stone; as it comes over, it settles onto the feet.
+    """
+    below=max(0.,CLAMBER_BELOW*(1-2*phase))
+    out=HANG_OUT if phase<.5 else HANG_OUT-CLAMBER_IN*2*(phase-.5)
+    drawn=out-max(0.,out-HANG_DRAWN)*smooth(.2,.9,below)
+    settle=smooth(.6,1.,phase)
+    wanted=(1-settle)*(hips_y-EDGE_Y-drawn)+settle*.05
+    return wanted-hips_y,below-EDGE_Z
 # Bones whose base-body skin is hidden under each outfit part to avoid skin poking through cloth.
 COVERED={
     "Body":("spine_01","spine_02","spine_03","pelvis","clavicle_l","clavicle_r"),
@@ -153,5 +201,5 @@ def validate():
             raise ValueError("Invalid identity: "+i["name"])
         if i["outfit"] not in ("Peasant","Ranger") or "Body" not in i["parts"] or "Legs" not in i["parts"]:
             raise ValueError("Incomplete outfit: "+i["name"])
-    if len(CLIPS)!=25:raise ValueError("Twenty-five clips required")
+    if len(CLIPS)!=32:raise ValueError("Thirty-two clips required")
     return True

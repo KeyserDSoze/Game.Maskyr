@@ -164,6 +164,7 @@ for clip in plan["CLIPS"]:
     record["animations"][clip]={"asset":asset.get_path_name(),"length":round(asset.get_play_length(),3),"source":plan["CLIPS"][clip][1]}
 report.parent.mkdir(parents=True,exist_ok=True)
 report.write_text(json.dumps({"version":plan["VERSION"],"pack":pack,"skeleton":skeleton.get_path_name(),
-    "license":"CC0-1.0","author":"Quaternius","buildSha256":{p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in ("scripts/renaissance-characters.py","art/characters/renaissance/build_pack.py")},"textureSha256":{k:v["sha256"] for k,v in manifest["textures"].items()},
+    "license":"CC0-1.0","author":"Quaternius and Mesh2Motion","buildSha256":{p:hashlib.sha256((root/p).read_bytes()).hexdigest() for p in
+    ("scripts/renaissance-characters.py","scripts/mesh2motion.py","scripts/glb_meshopt.py","art/characters/renaissance/build_pack.py","art/characters/renaissance/retarget.py")},"textureSha256":{k:v["sha256"] for k,v in manifest["textures"].items()},
     "fbxSha256":{p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files},**record},indent=2),encoding="utf-8")
 unreal.log("MASKYR_RENAISSANCE_CHARACTERS_IMPORTED characters=%d animations=%d"%(len(record["characters"]),len(record["animations"])))

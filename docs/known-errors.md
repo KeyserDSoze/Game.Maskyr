@@ -377,3 +377,10 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   townsperson was placed differently and two crowd tests failed. Before blaming
   the behaviour, export the layout before and after and compare `openings` and
   `furniture`; only what you meant to change should differ. See #342.
+
+## Blender frame rate after an FBX import
+
+- `build_pack.py` sets 30 frames a second, but importing a hair FBX sets the
+  scene to the file's 24, so the clips are read and baked at 24. Turn seconds
+  into frames with the scene's own `render.fps` at that moment, never with an
+  assumed 30. See #358.

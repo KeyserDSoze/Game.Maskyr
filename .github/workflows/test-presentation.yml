@@ -39,6 +39,8 @@ jobs:
           python3 scripts/test-district-market.py
           python3 scripts/test-district-city.py
           python3 scripts/test-piazza-life.py
+          python3 scripts/test-renaissance-characters.py
+          python3 scripts/test-glb-meshopt.py
           python3 scripts/test-market-produce.py
           python3 scripts/test-piazza-bird-clearance.py
           g++ -std=c++17 -Wall -Wextra -Werror scripts/test-piazza-birds.cpp -o "${RUNNER_TEMP}/maskyr-piazza-birds"

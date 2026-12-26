@@ -3,7 +3,7 @@
 #include "MaskyrBodyMotion.h"
 #include "MaskyrVerticalWire.h"
 
-enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Stagger,SitDown,StandUp,Lie,Count};
+enum class EMaskyrSkeletalClip:uint8 {Idle,Walk,Run,Strike,Hit,Down,Respawn,Parry,Climb,Jump,Stun,TalkIdle,TalkWalk,JumpStart,Land,Work,Browse,Kneel,Drink,Roll,Sit,SitTalk,Stagger,SitDown,StandUp,Lie,Hang,Mantle,Leap,Fall,LandDeep,DownForward,WallClimb,Count};
 
 // Cosmetic jump timing. It consumes observed motion and never changes the
 // authoritative position or locomotion phase.
@@ -14,13 +14,14 @@ struct FMaskyrAirSample
 };
 struct FMaskyrAirMotion
 {
-    static constexpr double RollSeconds=.62;
-    bool bSawGround=false,bAir=false,bTakeoff=false,bLanding=false,bLeap=false,bRolling=false;
+    static constexpr double RollSeconds=.62,DeepSeconds=.8;
+    bool bSawGround=false,bAir=false,bTakeoff=false,bLanding=false,bLeap=false,bRolling=false,bDeep=false;
     double AirStart=0.,LandStart=0.,LastTime=-1.,Peak=0.;
     float LandStrength=0.f,LandDuration=0.f,GroundSpeed=0.f;
     void Reset(){*this=FMaskyrAirMotion();}
-    // Height is the feet in metres; it only measures how far the body dropped.
-    FMaskyrAirSample Update(const FString& Motion,EMaskyrSkeletalClip Base,float Speed,double Now,bool bEnabled,double Height=0.)
+    // Height is the feet in metres; it only measures how far the body dropped. bMoves says the pack has
+    // the leap, the long fall and the landing on one knee.
+    FMaskyrAirSample Update(const FString& Motion,EMaskyrSkeletalClip Base,float Speed,double Now,bool bEnabled,double Height=0.,bool bMoves=false)
     {
         using C=EMaskyrSkeletalClip;
         FMaskyrAirSample Result;Result.Clip=Base;
@@ -39,12 +40,17 @@ struct FMaskyrAirMotion
                 bLeap=bTakeoff&&Motion==TEXT("airborne")&&MaskyrPresentationMath::BodyMotion::RunningTakeoff(GroundSpeed);
             }
             Peak=FMath::Max(Peak,Height);
-            bAir=true;bSawGround=false;bLanding=bRolling=false;
+            bAir=true;bSawGround=false;bLanding=bRolling=bDeep=false;
             const float Age=static_cast<float>(FMath::Max(0.,Now-AirStart));
             // A running jump holds one long stride before gathering the legs.
-            if(bLeap&&Motion==TEXT("airborne")&&Age<.42f){Result.Clip=C::Run;Result.JumpPhase=.42f;}
+            if(bLeap&&Motion==TEXT("airborne")&&Age<.42f)
+            {
+                Result.Clip=bMoves?C::Leap:C::Run;Result.JumpPhase=bMoves?.15f+.6f*Age/.42f:.42f;
+            }
             // The push-off and tuck carry the rise of the .89 s managed jump arc.
             else if(bTakeoff&&Jumped&&Age<.40f)Result.Clip=C::JumpStart;
+            // Longer or deeper than any jump, the body falls with its arms out. A dive keeps the blade ready.
+            else if(bMoves&&Motion!=TEXT("plunge")&&(Age>1.1f||Peak-Height>2.5))Result.Clip=C::Fall;
             else if(Result.Clip==C::Jump)
             {
                 // Then scrub the airborne loop on the way down, so it never freezes.
@@ -55,7 +61,7 @@ struct FMaskyrAirMotion
         }
         if(Motion!=TEXT("grounded"))
         {
-            bAir=bTakeoff=bLanding=bSawGround=bLeap=bRolling=false;
+            bAir=bTakeoff=bLanding=bSawGround=bLeap=bRolling=bDeep=false;
             return Result;
         }
         const float SafeSpeed=FMath::IsFinite(Speed)?FMath::Clamp(Speed,0.f,5.f):0.f;
@@ -65,11 +71,19 @@ struct FMaskyrAirMotion
             const Landing Kind=MaskyrPresentationMath::BodyMotion::LandingFor(Peak-Height,SafeSpeed);
             LandStrength=Kind==Landing::Heavy?1.15f:FMath::Clamp(static_cast<float>((Now-AirStart)/.35),.45f,1.f);
             LandDuration=Kind==Landing::Heavy?.6f:.22f+.16f*LandStrength;
-            LandStart=Now;bRolling=Kind==Landing::Roll;bLanding=!bRolling;bAir=bTakeoff=bLeap=false;
+            LandStart=Now;bRolling=Kind==Landing::Roll;bDeep=bMoves&&Kind==Landing::Heavy;
+            bLanding=!bRolling&&!bDeep;bAir=bTakeoff=bLeap=false;
         }
         bSawGround=true;GroundSpeed=SafeSpeed;
         const bool Locomotion=Base==C::Idle||Base==C::Walk||Base==C::Run||Base==C::TalkIdle||Base==C::TalkWalk;
-        if(!Locomotion){bLanding=bRolling=false;return Result;}
+        if(!Locomotion){bLanding=bRolling=bDeep=false;return Result;}
+        if(bDeep)
+        {
+            // Down on one knee, held a moment; moving off ends it at once.
+            const float T=static_cast<float>((Now-LandStart)/DeepSeconds);
+            if(T<1.f&&SafeSpeed<1.2f){Result.Clip=C::LandDeep;Result.JumpPhase=FMath::Clamp(T*1.25f,0.f,.999f);return Result;}
+            bDeep=false;
+        }
         if(bRolling)
         {
             const float T=static_cast<float>((Now-LandStart)/RollSeconds);
@@ -84,7 +98,8 @@ struct FMaskyrAirMotion
             const float Fade=FMath::Clamp((Phase-.3f)/.7f,0.f,1.f);
             const float Ease=Fade*Fade*(3.f-2.f*Fade);
             Result.LandingWeight=FMath::Min(1.f,LandStrength*(.85f-.07f*SafeSpeed))*(1.f-Ease);
-            Result.LandingPhase=.05f+.65f*Phase;
+            // The leap's landing starts as the feet arrive; the older one a touch earlier in its clip.
+            Result.LandingPhase=bMoves?.7f*Phase:.05f+.65f*Phase;
         }
         return Result;
     }
@@ -131,17 +146,21 @@ struct FMaskyrStrikePhase
 class FMaskyrSkeletalPose
 {
 public:
-    static EMaskyrSkeletalClip Select(const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bConversing=false)
+    // bMoves says the pack has the clips made for hanging, clambering and climbing (#358).
+    static EMaskyrSkeletalClip Select(const FString& Motion,float Speed,bool bWindup,bool bStaggered,bool bConversing=false,bool bMoves=false)
     {
         using C=EMaskyrSkeletalClip;
         if(bStaggered)return C::Stun;
         if(bWindup)return C::Strike;
         // Letting go of a ledge is a fall, not a climb.
         if(Motion==TEXT("descending"))return C::Jump;
-        // Hanging shows this only if no exported edge matches the body.
-        if(Motion==TEXT("traversing")||Motion==TEXT("mantle")||Motion==TEXT("hanging"))return C::Climb;
-        // On the wall the limbs are placed one by one over a still body.
-        if(Motion==TEXT("wall"))return C::Idle;
+        if(Motion==TEXT("mantle"))return bMoves?C::Mantle:C::Climb;
+        // "hanging" is the server's, seen only if no exported edge matches the body.
+        if(Motion==TEXT("hanging"))return bMoves?C::Hang:C::Climb;
+        if(Motion==TEXT("traversing"))return C::Climb;
+        // On an edge or a wall the limbs are placed one by one over the pose, a still body without a better one.
+        if(Motion==TEXT("hang"))return bMoves?C::Hang:C::Idle;
+        if(Motion==TEXT("wall"))return bMoves?C::WallClimb:C::Idle;
         if(Motion==TEXT("airborne")||Motion==TEXT("interrupted")||Motion==TEXT("plunge"))return C::Jump;
         if(bConversing&&Speed<1.8f)return Speed>=.18f?C::TalkWalk:C::TalkIdle;
         return Speed>=3.5f?C::Run:Speed>=.08f?C::Walk:C::Idle;
@@ -150,7 +169,7 @@ public:
     {
         using C=EMaskyrSkeletalClip;
         return Clip==C::Idle||Clip==C::Walk||Clip==C::Run||Clip==C::Climb||Clip==C::TalkIdle||Clip==C::TalkWalk||
-            Clip==C::Sit||Clip==C::SitTalk;
+            Clip==C::Sit||Clip==C::SitTalk||Clip==C::Hang||Clip==C::Fall||Clip==C::WallClimb;
     }
     static bool PreservePhase(EMaskyrSkeletalClip From,EMaskyrSkeletalClip To)
     {
@@ -180,8 +199,14 @@ public:
         if(From==C::Stagger&&To==C::Stun)return .18f;
         if(To==C::Hit||To==C::Stun||To==C::Stagger)return .05f;
         if(To==C::Strike||To==C::Parry)return .08f;
-        if(To==C::Down)return .15f;
+        if(To==C::Down||To==C::DownForward)return .15f;
         if(To==C::Roll)return .1f;
+        if(To==C::LandDeep)return .06f;
+        if(From==C::LandDeep)return .3f;
+        // The arms come up into a long fall; a hand finds a hold quickly and rises slowly off it.
+        if(To==C::Fall)return .3f;
+        if(To==C::Hang||To==C::Mantle||To==C::Leap)return .12f;
+        if(From==C::Mantle)return .25f;
         if(From==C::Roll)return .18f;
         if(From==C::Lie||To==C::Lie)return .6f;
         // These carry the body onto the seat and off it themselves.
@@ -193,7 +218,8 @@ public:
         // Getting down to the floor and up again takes longer than changing gait.
         if(From==C::Kneel||To==C::Kneel)return .45f;
         if(From==C::JumpStart&&To==C::Jump)return .22f;
-        if(To==C::Jump||To==C::JumpStart||To==C::Climb)return .1f;
+        if(To==C::Jump||To==C::JumpStart||To==C::Climb||To==C::WallClimb)return .1f;
+        if(From==C::Hang||From==C::Leap||From==C::Fall)return .2f;
         if(To==C::Land)return .06f;
         if(From==C::Strike||From==C::Parry||From==C::Jump||From==C::Climb||From==C::Down)return .2f;
         return .22f;
@@ -202,7 +228,7 @@ public:
     // velocity across the transition into recovery.
     static float StrikeWarp(float Phase)
     {
-        constexpr float Server=FMaskyrStrikePhase::Extension,Clip=.30f;
+        constexpr float Server=FMaskyrStrikePhase::Extension,Clip=.35f;
         if(!FMath::IsFinite(Phase)||Phase<=0.f)return 0.f;
         if(Phase>=1.f)return 1.f;
         constexpr float A=Clip/Server,B=(1.f-Clip)/(1.f-Server);

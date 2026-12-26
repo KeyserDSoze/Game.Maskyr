@@ -1238,9 +1238,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(Running&&V->GhostUntil>Now&&Stage->HasSkinned())
                 {
-                    const float Turn=V->bFallAway?static_cast<float>(MaskyrPresentationMath::BodyMotion::GhostTurn(Now-V->ImpactAt)):0.f;
+                    // Struck from behind, a body goes to its knees and onto its face; without that
+                    // clip it twists to fall away.
+                    const bool bForward=V->bFallAway&&Stage->HasMoves();
+                    const float Turn=V->bFallAway&&!bForward?static_cast<float>(MaskyrPresentationMath::BodyMotion::GhostTurn(Now-V->ImpactAt)):0.f;
                     const FQuat Fallen=FQuat(FVector::UpVector,FMath::DegreesToRadians(Turn))*V->Rotation;
-                    if(!Stage->AddSkinnedBody(B.Id,B.Appearance,TEXT("grounded"),0,false,false,Running,FTransform(Fallen,V->Position),false,-1.f,true)){Fail();return;}
+                    if(!Stage->AddSkinnedBody(B.Id,B.Appearance,bForward?TEXT("fall_forward"):TEXT("grounded"),0,false,false,Running,
+                        FTransform(Fallen,V->Position),false,-1.f,true)){Fail();return;}
                     TArray<FTransform> Burst;
                     if(FMaskyrStrikeFx::Impact(static_cast<float>(Now-V->ImpactAt),V->Position-FVector(0,0,100),Burst))Stage->AddEffect(Burst,false);
                 }
@@ -1460,7 +1464,11 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             bool bFacingWall=false;
             FMaskyrHandTargets Hands;
             Move::Limbs Wanted;
-            float MantlePhase=-1.f;
+            float MantlePhase=-1.f,ClimbPhase=-1.f;
+            // A clamber from the top of a climb starts with the feet already level with the edge,
+            // halfway through the clip made for it.
+            const bool bMoves=Stage->HasMoves();
+            const auto Over=[bMoves](double Progress){return static_cast<float>(bMoves?.5+.5*Progress:Progress);};
             FVector Shift=FVector::ZeroVector;
             const Move::Vec At{Stood.X,Stood.Y,Stood.Z};
             bool bOnRope=false;
@@ -1468,7 +1476,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 BodyRotation=V->WallFacing.Update(BodyRotation,Rig->Outward,Dt);
                 bFacingWall=true;
-                if(Hoist.Stage==2)MantlePhase=static_cast<float>(Hoist.Phase);
+                if(Hoist.Stage==2)MantlePhase=Over(Hoist.Phase);
                 else
                 {
                     bOnRope=true;
@@ -1491,6 +1499,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 {
                     BodyRotation=V->WallFacing.Update(BodyRotation,Out,Dt);
                     bFacingWall=true;
+                    // The clip's left hand reaches as the placed one does.
+                    ClimbPhase=static_cast<float>(FMath::Frac(At.Z/Move::ClimbStride-.6));
                     Wanted=Move::ClimbPose(At,{ClimbOut.X,ClimbOut.Y,0},Climb.Rim,Climb.Exit,
                         ClimbHolds.GetData(),ClimbHolds.Num());
                     const Move::Vec Left=Move::LeftOf({-ClimbOut.X,-ClimbOut.Y,0});
@@ -1499,7 +1509,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
             else if(Climb.Where==Move::Stage::TopOut)
             {
-                MantlePhase=static_cast<float>(Climb.Progress);
+                MantlePhase=Over(Climb.Progress);
                 const FVector2D Across(Climb.Exit.X-Climb.Rim.X,Climb.Exit.Y-Climb.Rim.Y);
                 if(!Across.IsNearlyZero())
                 {
@@ -1682,14 +1692,16 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);
             const FString Motion=bPlunging?FString(TEXT("plunge")):V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
-                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge||bOnRope||bTravelling))?FString(TEXT("wall")):
+                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(bOnSill||bOnLedge||bOnRope||bTravelling))?FString(TEXT("hang")):
+                (bFacingWall&&Climb.Where==Move::Stage::Wall)?FString(TEXT("wall")):
                 B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
                 if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Seated?V->bTalking:Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,
                     // Through a leap the trunk is held still; hands and feet are placed one by one.
                     bTravelling?0.f:MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
-                    Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,MantlePhase)){Fail();return;}
+                    Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,
+                    MantlePhase>=0.f?MantlePhase:ClimbPhase)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));
         }

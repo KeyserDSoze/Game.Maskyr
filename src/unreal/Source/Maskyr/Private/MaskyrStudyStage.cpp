@@ -90,7 +90,7 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
 {
     if(bSkinned)return SkinnedMeshes.Num()==(bExpanded?8:4);
     const TCHAR* Names[]={TEXT("noble"),TEXT("alchemist"),TEXT("mercenary"),TEXT("phantom"),TEXT("merchant"),TEXT("scholar"),TEXT("artisan"),TEXT("pilgrim")};
-    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink"),TEXT("roll"),TEXT("sit"),TEXT("sit_talk"),TEXT("stagger"),TEXT("sit_down"),TEXT("stand_up")};
+    const TCHAR* Clips[]={TEXT("idle"),TEXT("walk"),TEXT("run"),TEXT("strike"),TEXT("hit"),TEXT("down"),TEXT("respawn"),TEXT("parry"),TEXT("climb"),TEXT("jump"),TEXT("stun"),TEXT("talk_idle"),TEXT("talk_walk"),TEXT("jump_start"),TEXT("land"),TEXT("work"),TEXT("browse"),TEXT("kneel"),TEXT("drink"),TEXT("roll"),TEXT("sit"),TEXT("sit_talk"),TEXT("stagger"),TEXT("sit_down"),TEXT("stand_up"),TEXT("hang"),TEXT("mantle"),TEXT("leap"),TEXT("fall"),TEXT("land_deep"),TEXT("down_forward"),TEXT("wall_climb")};
     USkeleton* Skeleton=nullptr;
     TArray<TObjectPtr<USkeletalMesh>> Meshes;
     TArray<TObjectPtr<UAnimSequence>> Animations;
@@ -124,21 +124,27 @@ bool AMaskyrStudyStage::EnableSkinned(bool bExpanded)
         }
         Roles.Add(Mesh);
     }
-    for(int32 I=0;I<(bRenaissance?25:bExpanded?13:11);++I)
+    // The clips before the climbing ones (#358); a pack built without those plays the older moves
+    // until graphics are rebuilt.
+    constexpr int32 Older=25;
+    for(int32 I=0;I<(bRenaissance?32:bExpanded?13:11);++I)
     {
         const TCHAR* Name=Clips[I];
         const FString Path=FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s.A_%s"),Pack,Name,Name);
+        if(I>=Older&&!FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/Maskyr/Animations/%s/A_%s"),Pack,Name)))break;
         auto* Clip=LoadObject<UAnimSequence>(nullptr,*Path);
         if(!Clip||Clip->GetSkeleton()!=Skeleton||Clip->GetPlayLength()<=0||Clip->GetPlayLength()>30)return false;
         Animations.Add(Clip);
     }
+    const bool bAllMoves=Animations.Num()==32;
     if(bRenaissance)
     {
+        if(!bAllMoves)Animations.SetNum(Older);
         // Lying in bed holds the first frame of getting up from the floor.
         const TObjectPtr<UAnimSequence> Rising=Animations[static_cast<int32>(EMaskyrSkeletalClip::Respawn)];
-        Animations.Add(Rising);
+        Animations.Insert(Rising,static_cast<int32>(EMaskyrSkeletalClip::Lie));
     }
-    SkinnedMeshes=MoveTemp(Meshes);RoleMeshes=MoveTemp(Roles);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;return true;
+    SkinnedMeshes=MoveTemp(Meshes);RoleMeshes=MoveTemp(Roles);SkinnedClips=MoveTemp(Animations);bSkinned=true;bRenaissancePack=bRenaissance;bMoves=bAllMoves;return true;
 }
 void AMaskyrStudyStage::UpdateFootGround(int32 Id,USkeletalMeshComponent* Component,const FTransform& AtFeet,float Speed,
     UMaskyrBlendAnimInstance* Blend)
@@ -212,16 +218,17 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     C->SetVisibility(true);C->SetComponentTickEnabled(true);
     FTransform AtFeet=World;AtFeet.AddToTranslation(FVector(0,0,-100));C->SetWorldTransform(AtFeet);
     const bool bTimedStrike=bRunning&&FMath::IsFinite(StrikePhase)&&StrikePhase>=0&&StrikePhase<=1;
-    auto Clip=bDown?EMaskyrSkeletalClip::Down:FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()>=13);
+    auto Clip=bDown?(bMoves&&Motion==TEXT("fall_forward")?EMaskyrSkeletalClip::DownForward:EMaskyrSkeletalClip::Down):
+        FMaskyrSkeletalPose::Select(Motion,Speed,bWindup||bTimedStrike,bStaggered,bConversing&&SkinnedClips.Num()>=13,bMoves);
     // The Renaissance pack blends walk and jog by ground speed, so Run is just a faster Walk.
     bool bLocomotion=bRenaissancePack&&bRunning&&Motion==TEXT("grounded")&&
         (Clip==EMaskyrSkeletalClip::Idle||Clip==EMaskyrSkeletalClip::Walk||Clip==EMaskyrSkeletalClip::Run);
     if(bLocomotion)Clip=EMaskyrSkeletalClip::Walk;
     float StartOverride=-1.f;
     const bool AirEnabled=bRenaissancePack&&SkinnedClips.Num()>=20&&bRunning&&!bDown&&!bWindup&&!bStaggered&&!bTimedStrike;
-    const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled,AtFeet.GetLocation().Z*.01);
+    const FMaskyrAirSample Air=AirMotion.FindOrAdd(Id).Update(Motion,Clip,Speed,FPlatformTime::Seconds(),AirEnabled,AtFeet.GetLocation().Z*.01,bMoves);
     Clip=Air.Clip;
-    if(Clip==EMaskyrSkeletalClip::Roll)bLocomotion=false;
+    if(Clip==EMaskyrSkeletalClip::Roll||Clip==EMaskyrSkeletalClip::Leap||Clip==EMaskyrSkeletalClip::LandDeep)bLocomotion=false;
     // Only the full pack has the stumble, the seat moves and the bed, the last one added.
     const bool bFullPack=SkinnedClips.Num()>static_cast<int32>(EMaskyrSkeletalClip::Lie);
     // A parry is a stumble; a stun is a fall, a spell on the ground and a rise, each played once.
@@ -275,8 +282,9 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     }
     // The authored takeoff starts with a crouch, but the body leaves the ground at once: begin at the push-off.
     if(Clip==EMaskyrSkeletalClip::JumpStart)StartOverride=.08f;
-    // A held pose of another clip: the running leap or the landing roll.
-    const bool bScrubAir=AirEnabled&&Air.JumpPhase>=0.f&&(Clip==EMaskyrSkeletalClip::Jump||Clip==EMaskyrSkeletalClip::Run||Clip==EMaskyrSkeletalClip::Roll);
+    // A held pose of another clip: the running leap or a landing.
+    const bool bScrubAir=AirEnabled&&Air.JumpPhase>=0.f&&(Clip==EMaskyrSkeletalClip::Jump||Clip==EMaskyrSkeletalClip::Run||
+        Clip==EMaskyrSkeletalClip::Roll||Clip==EMaskyrSkeletalClip::Leap||Clip==EMaskyrSkeletalClip::LandDeep);
     auto* Blend=Cast<UMaskyrBlendAnimInstance>(C->GetAnimInstance());
     if(!Blend)return false;
     const auto* Old=Playing.Find(Id);
@@ -327,8 +335,10 @@ bool AMaskyrStudyStage::AddSkinnedBody(int32 Id,int32 Appearance,const FString& 
     if(StunPhase>=0.f)Blend->Scrub(StunPhase);
     else if(SeatPhase>=0.f)Blend->Scrub(SeatPhase);
     else if(bScrubAir)Blend->Scrub(Air.JumpPhase);
-    // Stepping over an edge plays the authored clamber once, at the pace of the route.
-    else if(Clip==EMaskyrSkeletalClip::Climb&&FMath::IsFinite(MantlePhase)&&MantlePhase>=0.f)Blend->Scrub(FMath::Min(MantlePhase,.999f));
+    // Stepping over an edge plays the clamber once at the pace of the route, and climbing
+    // steps with the height, so the body moves with its hands.
+    else if((Clip==EMaskyrSkeletalClip::Climb||Clip==EMaskyrSkeletalClip::WallClimb||Clip==EMaskyrSkeletalClip::Mantle)&&FMath::IsFinite(MantlePhase)&&MantlePhase>=0.f)
+        Blend->Scrub(FMath::Min(MantlePhase,.999f));
     else if(bLying)Blend->Scrub(0.f);
     else if(bBusy&&!bResting)Blend->Scrub(ActivityPhase);
     else if(bTimedStrike&&Clip==EMaskyrSkeletalClip::Strike)Blend->Scrub(bRenaissancePack?FMaskyrSkeletalPose::StrikeWarp(StrikePhase):StrikePhase);

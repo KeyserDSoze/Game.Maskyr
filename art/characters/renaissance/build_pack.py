@@ -1,13 +1,16 @@
-"""Assemble the Renaissance characters (players and townsfolk) and their clips from the CC0 Quaternius packs.
+"""Assemble the Renaissance characters (players and townsfolk) and their clips from the CC0 Quaternius packs
+and the CC0 Mesh2Motion clips.
 
 Run: blender --background --factory-startup --python-exit-code 1 --python build_pack.py -- OUTPUT_DIRECTORY [--preview PNG_DIRECTORY]
-All Quaternius rigs share one 65-bone skeleton, so outfits, hair and animations need no retargeting.
+All Quaternius rigs share one 65-bone skeleton, so outfits, hair and their animations need no retargeting.
+Mesh2Motion rigs name the same bones, so retarget.py only copies their orientations.
 Generated FBX files are local build outputs; sources stay under ignored art/local/.
 """
 import math
 import os
 import runpy
 import sys
+import tempfile
 from pathlib import Path
 import bpy
 from mathutils import Vector
@@ -15,6 +18,9 @@ from mathutils import Vector
 ROOT=Path(__file__).resolve().parents[3]
 plan=runpy.run_path(str(ROOT/"scripts/renaissance-characters.py"))
 plan["validate"]()
+m2m=runpy.run_path(str(ROOT/"scripts/mesh2motion.py"))
+meshopt=runpy.run_path(str(ROOT/"scripts/glb_meshopt.py"))
+retarget=runpy.run_path(str(Path(__file__).with_name("retarget.py")))
 argv=sys.argv[sys.argv.index("--")+1:]
 output=Path(argv[0]).resolve()
 preview=Path(argv[argv.index("--preview")+1]).resolve() if "--preview" in argv else None
@@ -158,11 +164,62 @@ def load_actions():
         for action in bpy.data.actions:action.use_fake_user=True
         delete(imported)
     found={}
-    for clip,(_,name) in plan["CLIPS"].items():
+    for clip,(library,name) in plan["CLIPS"].items():
+        if library=="M2M":continue
         matches=[a for a in bpy.data.actions if a.name==name]
         if len(matches)!=1:raise RuntimeError("Missing or ambiguous action: "+name)
         found[clip]=matches[0]
     return found
+
+def bake(rig,clip,name,folder):
+    """Bring one Mesh2Motion file onto the rig as an action of its own."""
+    fps=bpy.context.scene.render.fps
+    with tempfile.TemporaryDirectory() as work:
+        plain=Path(work)/(name+".glb")
+        plain.write_bytes(meshopt["unpack"]((folder/(name+".glb")).read_bytes()))
+        imported=import_gltf(plain)
+    source=next(o for o in imported if o.type=="ARMATURE")
+    theirs=source.animation_data.action
+    first,last=theirs.frame_range
+    if clip=="mantle":
+        times=[plan["mantle_time"](k/plan["MANTLE_FRAMES"]) for k in range(plan["MANTLE_FRAMES"]+1)]
+    else:
+        start,end,speed=plan["CUTS"].get(clip,(0.,None,1.))
+        start=first/fps+start
+        end=last/fps if end is None else first/fps+end
+        count=max(1,round((end-start)/speed*fps))
+        times=[start+(end-start)*k/count for k in range(count+1)]
+    rig.animation_data_clear()
+    poses=[]
+    for k,time in enumerate(times):
+        frame=time*fps
+        bpy.context.scene.frame_set(int(frame),subframe=frame-int(frame))
+        hips=source.matrix_world@source.pose.bones["pelvis"].head
+        shift=Vector((0,0,0))
+        if clip=="mantle":
+            forward,up=plan["mantle_shift"](k/plan["MANTLE_FRAMES"],hips.y)
+            shift=Vector((0,forward,up))
+        elif clip=="land_deep":shift=Vector((0,.05-hips.y,0))
+        retarget["pose"](source,rig,shift)
+        poses.append({b.name:(b.matrix_basis.to_quaternion(),b.matrix_basis.to_translation()) for b in rig.pose.bones})
+    delete(imported)
+    animation=rig.animation_data_create()
+    animation.action=bpy.data.actions.new("M2M_"+clip)
+    before={}
+    for k,pose in enumerate(poses):
+        for bone in rig.pose.bones:
+            turn,place=pose[bone.name]
+            # The same turn has two quaternions: stay with the neighbour's.
+            if bone.name in before and before[bone.name].dot(turn)<0:turn.negate()
+            before[bone.name]=turn
+            bone.rotation_mode="QUATERNION"
+            bone.rotation_quaternion=turn;bone.location=place
+            bone.keyframe_insert("rotation_quaternion",frame=k+1)
+            bone.keyframe_insert("location",frame=k+1)
+    action=animation.action
+    for other in bpy.data.actions:
+        if other is not action:other.use_fake_user=True
+    return action
 
 def apply(rig,action,frame):
     animation=rig.animation_data_create()
@@ -203,10 +260,19 @@ for index,identity in enumerate(plan["IDENTITIES"]):
         start,end=actions["strike"].frame_range
         apply(rig,actions["strike"],int((start+end)/2));render(scene,identity["name"]+"-strike")
     if index==0:
-        for clip,action in actions.items():
-            start,end=action.frame_range
-            apply(rig,action,math.floor(start))
-            scene.frame_start=math.floor(start);scene.frame_end=math.ceil(end)
+        clips=m2m["ensure"](SRC/"Mesh2Motion")
+        for clip,(library,name) in plan["CLIPS"].items():
+            if library=="M2M":
+                action=bake(rig,clip,name,clips)
+                start,end=action.frame_range
+            else:
+                action=actions[clip]
+                start,end=action.frame_range
+                if clip in plan["CUTS"]:start+=plan["CUTS"][clip][0]*scene.render.fps
+            # A clip that leaves a bone alone must find it at rest, not as the last clip left it.
+            for bone in rig.pose.bones:bone.matrix_basis.identity()
+            apply(rig,action,math.ceil(start))
+            scene.frame_start=math.ceil(start);scene.frame_end=math.ceil(end)
             if scene.frame_end<=scene.frame_start:raise RuntimeError("Invalid clip duration: "+clip)
             export(output/("A_"+clip+".fbx"),[rig],True)
 print(f"MASKYR_RENAISSANCE_FBX_OK meshes={count} animations={len(plan['CLIPS'])}")
