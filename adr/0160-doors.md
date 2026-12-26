@@ -25,6 +25,13 @@ portals that stay open for trade or under a guard (#344, #251).
   kind of door lying flat. Shut, it is roof to walk on and stops whoever climbs.
   It is worked from beside it or from the stair; it does not open under somebody
   standing on it. V opens it and shuts it once that person is through.
+- A guard stands beside each guarded portal (#264), facing the street. Walking
+  in is refused until the guard has been asked, with X or V; asking always
+  succeeds and holds for 45 s. Going out is free. Townsfolk and computer
+  opponents stand a moment on the threshold before passing, so that waiting
+  there gives nobody away. With the guard down nobody stops anyone. The two
+  guards are townsfolk who used to listen to the crier; no city event calls
+  them away.
 
 ## Consequences
 

@@ -211,7 +211,7 @@ namespace Maskyr.Rules
             doors.Blocking(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)==0;
         private TraversalBody NewBody(int id,int surface,SpatialPoint position,bool player)=>
             new TraversalBody(id,district.Map,world,surface,position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),
-                (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick),
+                (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick)&&GuardAllows(id,from,to),
                 player?(Func<SpatialPoint,SpatialPoint,bool>)ClearOfScene:null,
                 player?(Func<SpatialPoint,SpatialPoint,bool>)((from,to)=>ClearPath(id,from,to)):null);
         // Off the ground nothing in the crowd stops a body; on it only a player
@@ -396,6 +396,8 @@ namespace Maskyr.Rules
                         body.Route=new VerticalCivilianRoute(district,spawn.Position,ordinal,body.Keeper||scene.Surface>0,body.Trade);
                     }
                 }
+                foreach(var post in district.Roster.Doormen)
+                    if(body.Slot==0&&canonicalRoster&&post.Ordinal==ordinal){doormen[post.Door]=body.Id;body.Keeper=body.Immovable=true;}
                 bodies.Add(body.Id,body);
                 if(body.Slot==0)civilianBodies.Add(body);
                 if(body.Slot>0){players.Add(body.Slot,body);inputs.Add(body.Slot,new Input());}
@@ -750,6 +752,7 @@ namespace Maskyr.Rules
             world.SetVisible(b.Id,true);
             b.Motion=NewBody(b.Id,at.Surface,at.Position,b.Slot>0);
             if(b.Slot>0)palaces.Revoke(b.Id);
+            ForgetGrants(b.Id);
             b.Visible=true;b.Passing=0;b.PlungeVictim=0;b.YieldUntil=b.PushUntil=0;b.FacingX=b.SpawnFx;b.FacingZ=b.SpawnFz;b.Speed=0;b.Heist=null;b.Route?.Reset();b.Rounds?.Reset();b.Errand?.Reset();b.Bearer?.Reset();combat.RemoveBody(b.Id);
         }
         private void StepTrainingBots()
@@ -777,7 +780,7 @@ namespace Maskyr.Rules
             {
                 combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
-                doors.Reset();shutting.Clear();hatchPasses.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                doors.Reset();shutting.Clear();hatchPasses.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
                 if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
@@ -902,7 +905,7 @@ namespace Maskyr.Rules
                             // Whatever else is within reach answers first; a seat comes last.
                             if(!(!carrying&&TryPulley(b))&&
                                !windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
-                               !TryDoorToggle(b)&&!TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                               !TryDoorToggle(b)&&!TryAskGuard(b)&&!TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick)))&&!carrying)TrySit(b);
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
@@ -999,7 +1002,7 @@ namespace Maskyr.Rules
                 }
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
-            DoorStep();
+            DoorStep();GuardStep();
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
             UpdateRadar();
         }
@@ -1211,7 +1214,7 @@ namespace Maskyr.Rules
             var b=players[slot];int target=match.TargetOf(slot);
             return new VerticalPrivateBody(b.Id,inputs[slot].Ack,match.ScoreOf(slot),combat.IncomingUntil(b.Id),combat.StunnedUntil(b.Id),
                 target==0?-1:players[target].Appearance,match.Round,b.Motion.Position,Live(b),match.IsHunter(slot),social.Contains(b.Id),
-                Live(b)?palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id),
+                Live(b)?doormen.Count>0?GuardHint(b):palaces.Hint(b.Id,b.Motion.SurfaceId,b.Motion.Position,Tick,PalaceStaff(b)):PalaceHint.None,combat.ProtectedUntil(b.Id),
                 Live(b)&&radar.TryGetValue(slot,out var fix)&&fix.Quarry==Quarry(slot)?fix.Reading:(VerticalRadar?)null);
         }
         private const int RadarTicks=15,RadarDriftTicks=90;

@@ -516,7 +516,9 @@ void AMaskyrPracticeHUD::DrawHUD()
         }
         if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick)
         {
-            if(F->HouseholdHint==1)Hint=Local(TEXT("X   Ask the steward for an invitation"),TEXT("X   Chiedi un invito al maggiordomo"));
+            if(View->BeforeGuardedPortal()&&F->HouseholdHint==1)Hint=Local(TEXT("X   Ask the guard to let you in"),TEXT("X   Chiedi alla guardia di passare"));
+            else if(View->BeforeGuardedPortal()&&F->HouseholdHint==2)Hint=Local(TEXT("The guard lets you pass"),TEXT("La guardia ti lascia passare"));
+            else if(F->HouseholdHint==1)Hint=Local(TEXT("X   Ask the steward for an invitation"),TEXT("X   Chiedi un invito al maggiordomo"));
             else if(F->HouseholdHint==2)Hint=Local(TEXT("Invitation granted"),TEXT("Invito concesso"));
             else if(F->HouseholdHint==3&&Hint.IsEmpty())Hint=Local(TEXT("Private rooms   |   Ask the steward"),TEXT("Stanze private   |   Chiedi al maggiordomo"));
         }

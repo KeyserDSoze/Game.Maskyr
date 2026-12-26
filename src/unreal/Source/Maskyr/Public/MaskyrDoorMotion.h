@@ -11,7 +11,7 @@ namespace MaskyrDoorMotion
     {
         int Id = 0;
         float X = 0, Y = 0, Floor = 0, Width = 0, Height = 0, NX = 0, NY = 0;
-        bool Home = false, StandsOpen = false, Night = false, Hatch = false;
+        bool Home = false, StandsOpen = false, Night = false, Hatch = false, Guarded = false;
         float Depth = .16f;
     };
     // A flat leaf: hinged along an edge of the opening, running from the hinge toward the direction given.

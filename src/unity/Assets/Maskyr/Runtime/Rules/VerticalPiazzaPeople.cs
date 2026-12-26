@@ -34,6 +34,7 @@ namespace Maskyr.Rules
         private readonly List<int[]> groups=new();
         private readonly List<int> sociable=new();
         private readonly List<VerticalThief> thieves=new();
+        private readonly List<VerticalDoorman> doormen=new();
         private PiazzaPeople(PiazzaPlan plan,List<SpatialBox> boxes,List<WalkSurface> surfaces)
         {this.plan=plan;this.boxes=boxes;this.surfaces=surfaces;}
 
@@ -47,7 +48,7 @@ namespace Maskyr.Rules
                 .Select(p=>town.Free(1,p.Item1,p.Item2)).ToArray();
             return new VerticalRoster(spawns,town.people.ToArray(),town.groups.ToArray(),patrol,town.keepers.ToArray(),
                 town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray(),
-                scenes:town.Scenes(),sociable:town.sociable.ToArray(),thieves:town.thieves.ToArray());
+                scenes:town.Scenes(),sociable:town.sociable.ToArray(),thieves:town.thieves.ToArray(),doormen:town.doormen.ToArray());
         }
 
         private float Height(int surface)=>surfaces.First(s=>s.Id==surface).Height;
@@ -302,7 +303,8 @@ namespace Maskyr.Rules
         // Everything the quarter can do during a match and where it can do it. A match draws from these.
         private VerticalCityScene[] Scenes()
         {
-            var guards=looks.Where(l=>l.Look==VerticalAvatarCatalog.GuardLook).Select(l=>l.Ordinal).ToArray();
+            var guards=looks.Where(l=>l.Look==VerticalAvatarCatalog.GuardLook&&doormen.All(d=>d.Ordinal!=l.Ordinal))
+                .Select(l=>l.Ordinal).ToArray();
             var walkers=rounds.Select(r=>r.Ordinal).Where(o=>!guards.Contains(o)&&thieves.All(t=>t.Ordinal!=o)).ToArray();
             // Those in the streets and on the ground floors, nearest to a place first.
             int[] Near(SpatialPoint at)=>walkers.Where(o=>levels[o]==1)
@@ -477,8 +479,16 @@ namespace Maskyr.Rules
             float lx=PiazzaAtlas.LoggiaX-PiazzaAtlas.Width/2,lz=PiazzaAtlas.Depth/2-PiazzaAtlas.LoggiaY;
             int crier=Stander(Free(1,lx,lz-3.6f,true),0,-1);
             looks.Add(new VerticalRoleLook(crier,VerticalAvatarCatalog.PreacherLook));
-            foreach(var (dx,dz) in new[]{(-2.2f,-5.8f),(-.6f,-6.4f),(1.2f,-5.9f),(-1.5f,-7.5f),(.6f,-7.6f)})
+            foreach(var (dx,dz) in new[]{(-2.2f,-5.8f),(-.6f,-6.4f),(1.2f,-5.9f)})
                 Stander(Free(1,lx+dx,lz+dz,true),0,1);
+            // A guard beside each open palace portal, on the side nearer the middle of the piazza.
+            foreach(var door in plan.Doors.Where(d=>d.Kind==DoorKind.Guarded))
+            {
+                var post=door.At(door.Along(new SpatialPoint(0,0,0))>0?door.Width/2+.6f:-door.Width/2-.6f,.8f);
+                int guard=Stander(Free(1,post.X,post.Z,true),door.NormalX,door.NormalZ);
+                looks.Add(new VerticalRoleLook(guard,VerticalAvatarCatalog.GuardLook));
+                doormen.Add(new VerticalDoorman(guard,door.Id));
+            }
             // Four guards on their beats and four neighbours in the alleys.
             var beats=new[]
             {

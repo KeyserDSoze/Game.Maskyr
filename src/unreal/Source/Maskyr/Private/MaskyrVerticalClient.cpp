@@ -417,6 +417,7 @@ bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
         D.Id=static_cast<int32>(Id);D.X=float(X);D.Y=float(Z);D.Floor=float(Floor);D.Width=float(Width);D.Height=float(Height);
         D.NX=float(NX);D.NY=float(NY);
         D.Home=Kind==TEXT("home");D.StandsOpen=Kind==TEXT("shop")||Kind==TEXT("guarded");D.Night=bNight;
+        D.Guarded=Kind==TEXT("guarded");
         D.Hatch=Kind==TEXT("hatch");D.Depth=float(Depth);
         Visual.Opening=D.StandsOpen?1.f:0.f;
         DoorVisuals.Add(MoveTemp(Visual));
@@ -861,7 +862,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
-    NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=false;
+    NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=bNearGuard=false;
     NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
     UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
     if(Focused)
@@ -966,6 +967,10 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Best=Distance;NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);
             }
         }
+        for(const auto& V:DoorVisuals)
+            bNearGuard|=V.Door.Guarded&&FMath::Abs(float(Own->Position.Z)-V.Door.Floor)<.5f&&
+                MaskyrDoorMotion::Outward(V.Door,float(Own->Position.X),float(Own->Position.Y))>0.f&&
+                FVector2D::Distance(FVector2D(Own->Position.X,Own->Position.Y),FVector2D(V.Door.X,V.Door.Y))<4.5;
         // A hatch is also worked from the stair below it.
         if(Own->Motion==TEXT("grounded")||Own->Motion==TEXT("traversing"))
         {

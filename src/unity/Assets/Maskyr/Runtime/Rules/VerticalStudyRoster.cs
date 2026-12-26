@@ -55,6 +55,12 @@ namespace Maskyr.Rules
         public readonly int Ordinal,Look;
         public VerticalRoleLook(int ordinal,int look){Ordinal=ordinal;Look=look;}
     }
+    // A guard who keeps the open portal of a palace and is asked for the way in.
+    public readonly struct VerticalDoorman
+    {
+        public readonly int Ordinal,Door;
+        public VerticalDoorman(int ordinal,int door){Ordinal=ordinal;Door=door;}
+    }
     // Spawn, crowd and patrol data travel with the district so a new map never inherits another map's coordinates.
     public sealed class VerticalRoster
     {
@@ -74,8 +80,10 @@ namespace Maskyr.Rules
         // Those on rounds in the streets who stop for company when they meet.
         public int[] Sociable{get;}
         public VerticalThief[] Thieves{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null,VerticalThief[]? thieves=null)
+        public VerticalDoorman[] Doormen{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null,VerticalThief[]? thieves=null,VerticalDoorman[]? doormen=null)
         {
+            Doormen=doormen??Array.Empty<VerticalDoorman>();
             Thieves=thieves??Array.Empty<VerticalThief>();
             Sociable=sociable??Array.Empty<int>();
             Scenes=scenes??Array.Empty<VerticalCityScene>();

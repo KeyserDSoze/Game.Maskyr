@@ -128,6 +128,7 @@ namespace Maskyr.Rules
         private void TryPass(Body b)
         {
             if(DoorAtHand(b) is not {} door){TryHatch(b,true);return;}
+            if(door.Kind==DoorKind.Guarded)TryAskGuard(b);
             doors.Set(door.Id,true);
             float side=door.Outward(b.Motion.Position)>0?1:-1,half=door.Width/2-.45f;
             b.Passing=door.Id;b.PassUntil=Tick+PassLimit;

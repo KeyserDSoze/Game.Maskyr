@@ -82,6 +82,8 @@ public:
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
     // 0 no door to work at hand, 1 a shut one, 2 an open one, 3 and 4 the same of a roof hatch.
     int32 DoorHint() const{return NearbyDoor>0?(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
+    // Before a palace portal that a guard keeps.
+    bool BeforeGuardedPortal() const{return bNearGuard;}
     bool AtWindowHang() const{return bWindowHang;}
     bool HasNearbyClimb() const{return NearbyClimbLink>0;}
     bool HasNearbyDrop() const{return NearbyDropLink>0;}
@@ -306,7 +308,7 @@ private:
     };
     TArray<FDoorVisual> DoorVisuals;
     int32 NearbyDoor=0;
-    bool bNearbyDoorOpen=false,bNearbyHatch=false;
+    bool bNearbyDoorOpen=false,bNearbyHatch=false,bNearGuard=false;
     bool ReadDoors(const TSharedPtr<FJsonObject>& Piazza);
     void BuildDoors();
     void UpdateDoors(float DeltaSeconds);
