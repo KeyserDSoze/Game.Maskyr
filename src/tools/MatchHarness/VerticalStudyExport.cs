@@ -7,6 +7,9 @@ namespace Game.Maskyr.MatchHarness;
 internal static class VerticalStudyExport
 {
     private static float[] Point(SpatialPoint p)=>new[]{p.X,p.Z,p.Height};
+    internal static object Move(int entity,EdgeMoveKind kind,SpatialPoint from,SpatialPoint to,int tick,int ticks)=>
+        new{entityId=entity,kind=kind.ToString().ToLowerInvariant(),from=new{x=from.X,z=from.Z,height=from.Height},
+            to=new{x=to.X,z=to.Z,height=to.Height},tick,ticks};
     internal static byte[] Layout()=>Layout(VerticalDistrict.Create());
     internal static byte[] LayoutV3()=>Layout(VerticalDistrict.CreateV3());
     internal static byte[] LayoutV3Baseline()=>Layout(VerticalDistrict.CreateV3(false));
@@ -144,6 +147,8 @@ internal static class VerticalStudyExport
         if(loose.Length>0)
             frame["movables"]=loose.Select(m=>new{id=m.Id,kind=m.Kind.ToString().ToLowerInvariant(),state=m.State.ToString().ToLowerInvariant(),
                 x=m.Position.X,z=m.Position.Z,height=m.Position.Height,holder=m.Holder}).ToArray();
+        var moves=arena.PublicMoves();
+        if(moves.Length>0)frame["moves"]=moves.Select(m=>Move(m.EntityId,m.Kind,m.From,m.To,m.Tick,m.Ticks)).ToArray();
         var openWindows=arena.OpenWindows();
         if(openWindows.Length>0)frame["openWindows"]=openWindows;
         var openDoors=arena.OpenDoors();

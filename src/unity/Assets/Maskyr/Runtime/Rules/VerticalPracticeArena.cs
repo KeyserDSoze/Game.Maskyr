@@ -36,6 +36,15 @@ namespace Maskyr.Rules
         public VerticalPublicBody(int id,int appearance,SpatialPoint p,float x,float z,float speed,bool visible,TraversalState motion,bool windup,bool staggered)
         {EntityId=id;Appearance=appearance;Position=p;FacingX=x;FacingZ=z;Speed=speed;Visible=visible;Motion=motion;Windup=windup;Staggered=staggered;}
     }
+    // Who is on the move on a wall, and from where to where.
+    public readonly struct VerticalPublicMove
+    {
+        public readonly int EntityId;
+        public readonly EdgeMoveKind Kind;
+        public readonly SpatialPoint From,To;
+        public readonly int Tick,Ticks;
+        public VerticalPublicMove(int id,EdgeMove move){EntityId=id;Kind=move.Kind;From=move.From;To=move.To;Tick=move.Tick;Ticks=move.Ticks;}
+    }
     // A deliberately vague fix on the target: one of twelve directions (none
     // when very close) and how near they are, from 0 far to 3 at hand.
     public readonly struct VerticalRadar
@@ -1193,7 +1202,11 @@ namespace Maskyr.Rules
                 if(top<=maxHeight+.001f&&Math.Abs(x-c.X)<=s.X/2&&Math.Abs(z-c.Z)<=s.Z/2&&(float.IsNaN(best)||top>best))best=top;
             }
             return best;
-        }        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
+        }
+        // Told only of bodies that are seen; it says no more than watching them would.
+        public VerticalPublicMove[] PublicMoves()=>bodies.Values.Where(b=>b.Visible&&b.Motion.Moving!=null&&Posture(b)==TraversalState.Hanging)
+            .OrderBy(b=>b.Id).Select(b=>new VerticalPublicMove(b.Id,b.Motion.Moving!.Value)).ToArray();
+        public VerticalPublicBody[] PublicSnapshot()=>bodies.Values.OrderBy(b=>b.Id).Select(b=>
             new VerticalPublicBody(b.Id,b.Appearance,b.Motion.Position,b.FacingX,b.FacingZ,b.Speed,b.Visible,
                 Posture(b),combat.IsWindingUp(b.Id),combat.IsStunned(b.Id))).ToArray();
         private IEnumerable<(int id,int surface,SpatialPoint position)> PalaceStaff(Body visitor)

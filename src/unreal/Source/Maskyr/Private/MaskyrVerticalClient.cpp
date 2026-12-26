@@ -758,7 +758,17 @@ void AMaskyrPracticeView::ShowVerticalFrame(FMaskyrVerticalObservation&& Frame)
                 V.Strike.Land(Frame.Tick);
             V.Strike.Observe(Frame.Tick,B.bWindup,Frame.State==TEXT("running")&&B.bVisible&&!B.bStaggered&&
                 B.Motion==TEXT("grounded")&&(B.bWindup||B.Speed<=.25f));
+            if(Snap)V.WallMove=MaskyrPresentationMath::BodyMotion::Travel::None;
         }
+        FrameGap=FMath::Clamp(Gap,1,6);
+        for(const auto& M:Frame.Moves)
+            if(auto* V=Visuals.Find(M.Id))
+            {
+                const int32 Began=Frame.Tick-M.Tick;
+                if(V->WallMove!=MaskyrPresentationMath::BodyMotion::Travel::None&&V->MoveStart==Began&&V->MoveTo==M.To)continue;
+                V->WallMove=MaskyrPresentationMath::BodyMotion::TravelFor(TCHAR_TO_ANSI(*M.Kind));
+                V->MoveFrom=M.From;V->MoveTo=M.To;V->MoveStart=Began;V->MoveTicks=M.Ticks;V->MoveReaches=-2;
+            }
         bTerminal=Frame.State==TEXT("finished");
         Status=FString::Printf(TEXT("%s %d:%02d | %s %d"),*(bRoomMatch?LocalV(TEXT("With friends"),TEXT("Con amici")):
             bSoloTraining?LocalV(TEXT("Solo training"),TEXT("Allenamento in solitaria")):LocalV(TEXT("Vertical study"),TEXT("Studio verticale"))),
@@ -774,6 +784,23 @@ void AMaskyrPracticeView::ShowVerticalFrame(FMaskyrVerticalObservation&& Frame)
                 FVector(VerticalLatest->CityAt.X*100.,VerticalLatest->CityAt.Y*100.,0),MaskyrLanguage::Italian());
     if(bNativeGame&&VerticalLatest->State==TEXT("finished"))RequestTrainingResult();
 }
+// The ledge a body with its feet here hangs from, whichever way the wall looks, or -1.
+int32 AMaskyrPracticeView::LedgeHeldAt(const FVector& Feet,const FVector2D& Facing) const
+{
+    namespace Move=MaskyrPresentationMath::BodyMotion;
+    const Move::Vec Spot{Feet.X,Feet.Y,Feet.Z};
+    int32 Best=-1;double Least=.6;
+    for(const double Turn:{1.,-1.})
+    {
+        const int32 Found=Move::FindLedge(Ledges.GetData(),Ledges.Num(),Spot,{Facing.X*Turn,Facing.Y*Turn,0},-1);
+        Move::LedgeSample Sample;
+        if(Found<0||!Move::Measure(Ledges[Found],Spot,Sample))continue;
+        const double Off=FMath::Abs(Sample.Below-Move::HangDrop)+FMath::Abs(Sample.Out-Move::HangOut);
+        if(Off<Least){Least=Off;Best=Found;}
+    }
+    return Best;
+}
+
 // The hoists are drawn from the layout; rider and counterweight follow public positions only.
 void AMaskyrPracticeView::RenderPulleys(double Now)
 {
@@ -1489,6 +1516,35 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 Shift=-FVector(Out.X,Out.Y,0)*Wanted.IntoWall*100.;
                 MantlePhase=static_cast<float>(Move::LedgePhase(Edge,At));
             }
+            // A spring, a leap or a catch is drawn whole, from the hold left to the one reached (#342).
+            bool bTravelling=false;
+            if(V->WallMove!=Move::Travel::None)
+            {
+                const double Drawn=VerticalLatest->Tick-FrameGap*(1.-(V->Duration>0.f?V->Elapsed/V->Duration:1.f));
+                const double Phase=(Drawn-V->MoveStart)/V->MoveTicks;
+                if(V->MoveReaches==-2)
+                {
+                    V->MoveReaches=LedgeHeldAt(V->MoveTo,B.Facing);
+                    V->MoveLeaves=V->WallMove==Move::Travel::Reach||V->WallMove==Move::Travel::Catch?-1:LedgeHeldAt(V->MoveFrom,B.Facing);
+                }
+                // It ends once the body has settled under the new hold, or has gone on from it.
+                const bool bOver=Phase>=1.&&(Drawn>V->MoveStart+V->MoveTicks+4||FVector::DistSquared(Stood,V->MoveTo)>.0036);
+                if(!Running||B.Motion!=TEXT("hanging")||B.bStaggered||bOver||!Ledges.IsValidIndex(V->MoveReaches))
+                    V->WallMove=Move::Travel::None;
+                else
+                {
+                    const Move::Ledge& Edge=Ledges[V->MoveReaches];
+                    const Move::Travelling Leaping=Move::TravelPose(V->WallMove,At,
+                        {V->MoveFrom.X,V->MoveFrom.Y,V->MoveFrom.Z},{V->MoveTo.X,V->MoveTo.Y,V->MoveTo.Z},
+                        Ledges.IsValidIndex(V->MoveLeaves)?&Ledges[V->MoveLeaves]:nullptr,Edge,Phase);
+                    BodyRotation=V->WallFacing.Update(BodyRotation,FVector2D(Edge.Outward.X,Edge.Outward.Y),Dt);
+                    bFacingWall=bTravelling=true;
+                    Wanted=Leaping.Body;
+                    Shift=FVector(Leaping.Offset.X,Leaping.Offset.Y,Leaping.Offset.Z)*100.;
+                    V->WallShift=Shift;V->Ledge=V->MoveReaches;
+                    MantlePhase=-1.f;
+                }
+            }
             // A body dropping on someone leads with the blade.
             const bool bPlunging=Running&&B.Motion==TEXT("airborne")&&B.bWindup;
             if(bPlunging)Wanted=Move::PlungePose(At,{Ahead.X,Ahead.Y,0});
@@ -1545,12 +1601,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 {
                     const FVector Wanting=FVector(Goal.X,Goal.Y,Goal.Z)*100.;
                     // On a wall hands and feet travel to a new hold rather than appear on it.
-                    if(bOnLedge&&V->LimbWeights[I]>.05f)
+                    // A whole movement already says where they are at each moment.
+                    if(bOnLedge&&!bTravelling&&V->LimbWeights[I]>.05f)
                         V->LimbGoals[I]=FMath::Lerp(V->LimbGoals[I],Wanting,MaskyrPresentationMath::DampingAlpha(22.,Dt));
                     else V->LimbGoals[I]=Wanting;
                     V->LimbOffsets[I]=V->LimbGoals[I]-V->Position;
                 }
-                V->LimbWeights[I]=FMath::Lerp(V->LimbWeights[I],Weight,LimbAlpha);
+                V->LimbWeights[I]=bTravelling?Weight:FMath::Lerp(V->LimbWeights[I],Weight,LimbAlpha);
                 Limbs.Target[I]=V->Position+V->LimbOffsets[I];
                 Limbs.Weight[I]=V->LimbWeights[I];
             }
@@ -1599,11 +1656,13 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             // the observed authored path, including descending flights.
             const FTransform BodyTransform(BodyRotation,Lunged);
             const FString Motion=bPlunging?FString(TEXT("plunge")):V->bRouteJump?FString(TEXT("airborne")):(V->bStairWalk||V->bDoorWalk||RunUp)?FString(TEXT("grounded")):
-                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge||bOnRope))?FString(TEXT("wall")):
+                MantlePhase>=0.f?FString(TEXT("mantle")):(bFacingWall&&(Climb.Where==Move::Stage::Wall||bOnSill||bOnLedge||bOnRope||bTravelling))?FString(TEXT("wall")):
                 B.Motion==TEXT("traversing")&&V->FallSpeed<-150.f?FString(TEXT("descending")):B.Motion;
             if(Stage->HasSkinned())
             {
-                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Seated?V->bTalking:Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
+                if(!Stage->AddSkinnedBody(B.Id,B.Appearance,Motion,(B.Motion==TEXT("grounded")||V->bDoorWalk||V->bStairWalk||RunUp)?V->Gait.Speed:B.Speed,B.bWindup&&!bPlunging,B.bStaggered,Running,BodyTransform,Seated?V->bTalking:Social&&V->SocialBlend>.55f,Strike,false,V->HeadYaw,HandGesture,Lean,Hands,
+                    // Through a leap the trunk is held still; hands and feet are placed one by one.
+                    bTravelling?0.f:MaskyrPresentationMath::ClimbRate(FMath::Max(0.f,V->FallSpeed)*.01f,V->RenderedSpeed),
                     Busy?V->Activity:MaskyrActivity::Kind::None,Busy?MaskyrActivity::Phase(V->Activity,Held):0.f,Limbs,MantlePhase)){Fail();return;}
             }
             else Stage->AddBody(B.Appearance,Pose,V->bDetailed,FTransform(BodyRotation*Lean,Lunged));

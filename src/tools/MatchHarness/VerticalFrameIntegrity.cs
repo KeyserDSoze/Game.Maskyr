@@ -16,13 +16,13 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         if(frame.Tick!=tick+1||frame.Tick>14400||frame.Frames.Length!=4)
             throw new InvalidDataException("Invalid vertical frame sequence.");
         int[] nextIds=[],nextAppearances=[],nextOwners=new int[4],nextAcks=new int[4];
-        string? common=null,commonCues=null,commonMovables=null,commonWindows=null,commonDoors=null,commonCity=null;
+        string? common=null,commonCues=null,commonMovables=null,commonWindows=null,commonDoors=null,commonCity=null,commonMoves=null;
         for(int slot=0;slot<4;slot++)
         {
             if(frame.Frames[slot].Length is <1 or >131072)throw new InvalidDataException("Invalid frame size.");
             using var doc=JsonDocument.Parse(frame.Frames[slot],new JsonDocumentOptions{MaxDepth=8});
             var root=doc.RootElement;
-            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)+(root.TryGetProperty("openWindows",out var openWindows)?1:0)+(root.TryGetProperty("openDoors",out var openDoors)?1:0)+(root.TryGetProperty("city",out var city)?1:0)||root.GetProperty("version").GetInt32()!=2||
+            if(root.EnumerateObject().Count()!=8+(root.TryGetProperty("stairCues",out var cues)?1:0)+(root.TryGetProperty("movables",out var movables)?1:0)+(root.TryGetProperty("openWindows",out var openWindows)?1:0)+(root.TryGetProperty("openDoors",out var openDoors)?1:0)+(root.TryGetProperty("city",out var city)?1:0)+(root.TryGetProperty("moves",out var moves)?1:0)||root.GetProperty("version").GetInt32()!=2||
                 root.GetProperty("map").GetString()!=VerticalDistrict.IdPiazza||root.GetProperty("mode").GetString()!=mode||
                 root.GetProperty("tick").GetInt32()!=frame.Tick||root.GetProperty("remainingMs").GetInt64()!=480000L-frame.Tick*1000L/30||
                 root.GetProperty("state").GetString()!=(frame.Tick==14400?"finished":"running"))
@@ -82,6 +82,10 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
                 }
             }
             else if(common!=entities.GetRawText())throw new InvalidDataException("Public projection differs by recipient.");
+            string moveText=moves.ValueKind==JsonValueKind.Undefined?"":moves.GetRawText();
+            if(slot==0)commonMoves=moveText;
+            else if(commonMoves!=moveText)throw new InvalidDataException("Moves differ by recipient.");
+            if(moves.ValueKind!=JsonValueKind.Undefined&&!MovesValid(moves,nextIds))throw new InvalidDataException("Invalid moves.");
             if(cues.ValueKind!=JsonValueKind.Undefined)
             {
                 if(cues.ValueKind!=JsonValueKind.Array||cues.GetArrayLength()>304*4)throw new InvalidDataException("Invalid stair cues.");
@@ -166,6 +170,29 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
         return VerticalCityProgram.Known(kind)&&since>=0&&since<=tick&&line>=-1&&line<VerticalCityProgram.LineCount(kind!)&&
             x>=Bounds.MinX&&x<=Bounds.MaxX&&z>=Bounds.MinZ&&z<=Bounds.MaxZ;
     }
+    // Movements on walls: a known kind by a body of the roster, between two places on the map.
+    internal static bool MovesValid(JsonElement moves,int[] ids)
+    {
+        if(moves.ValueKind!=JsonValueKind.Array||moves.GetArrayLength()>ids.Length)return false;
+        int last=0;
+        foreach(var move in moves.EnumerateArray())
+        {
+            if(move.ValueKind!=JsonValueKind.Object||move.EnumerateObject().Count()!=6)return false;
+            int id=move.GetProperty("entityId").GetInt32(),tick=move.GetProperty("tick").GetInt32(),ticks=move.GetProperty("ticks").GetInt32();
+            if(id<=last||Array.IndexOf(ids,id)<0||ticks is <1 or >MoveTicks||tick<0||tick>=ticks||
+               !MoveKinds.Contains(move.GetProperty("kind").GetString()))return false;
+            foreach(string end in new[]{"from","to"})
+            {
+                var point=move.GetProperty(end);
+                if(point.EnumerateObject().Count()!=3||!Inside(point))return false;
+            }
+            last=id;
+        }
+        return true;
+    }
+    // The longest is a slow shuffle round a corner.
+    private const int MoveTicks=120;
+    private static readonly string?[] MoveKinds=Enum.GetNames<EdgeMoveKind>().Select(n=>n.ToLowerInvariant()).ToArray();
     private static bool Inside(JsonElement item)
     {
         float x=item.GetProperty("x").GetSingle(),z=item.GetProperty("z").GetSingle(),h=item.GetProperty("height").GetSingle();

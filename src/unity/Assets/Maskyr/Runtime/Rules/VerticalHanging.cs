@@ -4,6 +4,16 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
+    public enum EdgeMoveKind { Reach, Leap, Shimmy, Pull, Lower, Catch, Return, Out, In }
+    // A movement on a wall as anyone watching sees it, so it can be drawn from push to catch.
+    public readonly struct EdgeMove
+    {
+        public readonly EdgeMoveKind Kind;
+        public readonly SpatialPoint From,To;
+        public readonly int Tick,Ticks;
+        public EdgeMove(EdgeMoveKind kind,SpatialPoint from,SpatialPoint to,int tick,int ticks)
+        {Kind=kind;From=from;To=to;Tick=tick;Ticks=ticks;}
+    }
     // Hanging from edges: climbing down onto one, catching one in the air, moving
     // along it and round its corners, leaping from hold to hold, pulling up and letting go.
     // Every participant follows the same rules through the same world sweeps.
@@ -25,6 +35,7 @@ namespace Maskyr.Rules
         private SpatialPoint[] edgeMove=Array.Empty<SpatialPoint>();
         private int edgeTick,edgeTicks;
         private bool arrivesOnTop;
+        private EdgeMoveKind moveKind;
         // Where the current movement started, to back out if someone steps into the way.
         private HangEdge returnEdge;
         private float returnAt;
@@ -38,6 +49,8 @@ namespace Maskyr.Rules
         public bool Freehand {get;set;}
         // Settled on an edge, rather than moving onto, off or around it.
         public bool Hanging=>State==TraversalState.Hanging&&edgeMove.Length==0;
+        public EdgeMove? Moving=>State==TraversalState.Hanging&&edgeMove.Length>1?
+            new EdgeMove(moveKind,edgeMove[0],edgeMove[edgeMove.Length-1],edgeTick,edgeTicks):(EdgeMove?)null;
         public HangEdge? Edge=>State==TraversalState.Hanging?edge:(HangEdge?)null;
         public (float X,float Z) EdgeFacing=>State==TraversalState.Hanging?(-edge.OutwardX,-edge.OutwardZ):(0f,0f);
 
@@ -68,7 +81,7 @@ namespace Maskyr.Rules
             var over=new SpatialPoint(hang.X,hang.Z,Position.Height);
             if(clear!=null&&(!clear(Position,over)||!clear(over,hang)))return false;
             lastSurface=SurfaceId;ForgetEdge();
-            MoveOnEdge(best,bestAt,ClimbDownTicks,false,over,hang);
+            MoveOnEdge(EdgeMoveKind.Lower,best,bestAt,ClimbDownTicks,false,over,hang);
             return true;
         }
         // Out of a window: up onto the sill, over it and down to hang from the course below (#343).
@@ -80,7 +93,7 @@ namespace Maskyr.Rules
             var over=new SpatialPoint(hang.X,hang.Z,height);
             if(clear!=null&&(!clear(Position,inside)||!clear(inside,up)||!clear(up,over)||!clear(over,hang)))return false;
             lastSurface=SurfaceId;ForgetEdge();
-            MoveOnEdge(sill,at,WindowTicks,false,inside,up,over,hang);
+            MoveOnEdge(EdgeMoveKind.Out,sill,at,WindowTicks,false,inside,up,over,hang);
             return true;
         }
         // And back in: from the course below up onto the sill and down to the floor of the room.
@@ -92,7 +105,7 @@ namespace Maskyr.Rules
             var over=new SpatialPoint(floor.X,floor.Z,height);
             if(!map.Contains(surface,floor)||!world.HasSupport(entity,floor)||
                clear!=null&&(!clear(Position,up)||!clear(up,before)||!clear(before,over)||!clear(over,floor)))return false;
-            MoveOnEdge(edge,edgeAt,WindowTicks,true,up,before,over,floor);
+            MoveOnEdge(EdgeMoveKind.In,edge,edgeAt,WindowTicks,true,up,before,over,floor);
             topSurface=surface;
             return true;
         }
@@ -122,8 +135,8 @@ namespace Maskyr.Rules
             float onward=Math.Max(0,Math.Min(best.Length,bestAt+carried*CatchCarry));
             var first=best.HangAt(bestAt);var then=best.HangAt(onward);
             if(Math.Abs(onward-bestAt)>.05f&&(clear==null||clear(first,then)))
-                MoveOnEdge(best,onward,CatchHangTicks+3,false,first,then);
-            else MoveOnEdge(best,bestAt,CatchHangTicks,false,first);
+                MoveOnEdge(EdgeMoveKind.Catch,best,onward,CatchHangTicks+3,false,first,then);
+            else MoveOnEdge(EdgeMoveKind.Catch,best,bestAt,CatchHangTicks,false,first);
             return true;
         }
         // One tick on the edge: finish the current movement, or slide with the input.
@@ -188,7 +201,8 @@ namespace Maskyr.Rules
                 }
             }
             if(best.Id==0)return false;
-            MoveOnEdge(best,bestAt,MoveTicks(route,speed,8,speed>ShimmySpeed?HopMaximumTicks:int.MaxValue),false,route);
+            bool thrown=speed>ShimmySpeed;
+            MoveOnEdge(thrown?EdgeMoveKind.Leap:EdgeMoveKind.Shimmy,best,bestAt,MoveTicks(route,speed,8,thrown?HopMaximumTicks:int.MaxValue),false,route);
             return true;
         }
         private int MoveTicks(SpatialPoint[] route,float speed,int least,int most)
@@ -223,7 +237,7 @@ namespace Maskyr.Rules
             }
             if(best.Id==0)return false;
             lastSurface=SurfaceId;ForgetEdge();
-            MoveOnEdge(best,bestAt,ReachUpTicks,false,route);
+            MoveOnEdge(EdgeMoveKind.Reach,best,bestAt,ReachUpTicks,false,route);
             return true;
         }
         // A leap from a hold: to the next one the stick points at, up onto the floor above, or
@@ -272,7 +286,7 @@ namespace Maskyr.Rules
                 best=other;bestAt=at;bestScore=score;route=way;
             }
             if(best.Id==0)return false;
-            MoveOnEdge(best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks),false,route);
+            MoveOnEdge(EdgeMoveKind.Leap,best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks),false,route);
             return true;
         }
         // Backwards onto a hold on the wall behind, where the way between two houses is narrow.
@@ -294,7 +308,7 @@ namespace Maskyr.Rules
                 best=other;bestAt=at;nearest=behind;route=way;
             }
             if(best.Id==0)return false;
-            MoveOnEdge(best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks+6),false,route);
+            MoveOnEdge(EdgeMoveKind.Leap,best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks+6),false,route);
             return true;
         }
         // Out from the wall and up a little on the way, or straight if only that is open; round a
@@ -318,7 +332,7 @@ namespace Maskyr.Rules
                 var top=edge.TopAt(edgeAt,depth);
                 if(!map.Contains(edge.Surface,top)||!world.HasSupport(entity,top)||
                    clear!=null&&(!clear(Position,up)||!clear(up,top)))continue;
-                MoveOnEdge(edge,edgeAt,PullUpTicks,true,up,top);
+                MoveOnEdge(EdgeMoveKind.Pull,edge,edgeAt,PullUpTicks,true,up,top);
                 return true;
             }
             return false;
@@ -347,9 +361,9 @@ namespace Maskyr.Rules
         }
         // Ticks before the hands arrive wherever they are going.
         public int HoldTicksLeft=>State==TraversalState.Hanging&&edgeMove.Length>0?edgeTicks-edgeTick:0;
-        private void MoveOnEdge(HangEdge target,float at,int ticks,bool onTop,params SpatialPoint[] points)
+        private void MoveOnEdge(EdgeMoveKind kind,HangEdge target,float at,int ticks,bool onTop,params SpatialPoint[] points)
         {
-            upHeld=downHeld=0;
+            moveKind=kind;upHeld=downHeld=0;
             // A catch starts in mid-air and has nowhere to go back to.
             canReturn=State==TraversalState.Grounded||State==TraversalState.Hanging;
             returnsToTop=State==TraversalState.Grounded;returnEdge=returnsToTop?target:edge;returnAt=edgeAt;
@@ -362,7 +376,7 @@ namespace Maskyr.Rules
             if(!canReturn){DropFromEdge();return;}
             var way=new List<SpatialPoint>{Position};
             for(int i=passed;i>=0;i--)way.Add(edgeMove[i]);
-            edgeMove=way.ToArray();edgeTicks=Math.Max(8,edgeTick);edgeTick=passed=0;canReturn=false;
+            edgeMove=way.ToArray();edgeTicks=Math.Max(8,edgeTick);edgeTick=passed=0;canReturn=false;moveKind=EdgeMoveKind.Return;
             edge=returnEdge;arrivalAt=returnAt;arrivesOnTop=returnsToTop;topSurface=lastSurface;
         }
         private void StepEdgeMove()

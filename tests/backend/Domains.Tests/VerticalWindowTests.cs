@@ -34,6 +34,8 @@ public sealed class VerticalWindowTests
         public float Above=>Position.Height-Window.Floor;
         public bool Open=>arena.OpenWindows().Contains(Window.Id);
         public int Tick=>arena.Tick;
+        public int Id=>arena.PrivateFor(1).EntityId;
+        public VerticalPublicMove[] Moves=>arena.PublicMoves();
         public TraversalState State=>arena.PublicSnapshot().Single(b=>b.EntityId==arena.PrivateFor(1).EntityId).Motion;
         // Toward 1 pushes toward the street, -1 into the room.
         public void Step(int toward=0,VerticalAction action=VerticalAction.None)
@@ -85,6 +87,19 @@ public sealed class VerticalWindowTests
             if(!visit.Stands||visit.Open)failed.Add("in "+visit);
         }
         Assert.True(failed.Count==0,failed.Count+": "+string.Join("; ",failed.Take(8)));
+    }
+    [Fact]
+    public void WhoeverMovesOnAWallIsToldUntilTheMovementEnds()
+    {
+        var visit=new Visit(Windows[0]);
+        visit.Face();
+        Assert.Empty(visit.Moves);
+        visit.Step(0,VerticalAction.Pass);
+        var move=Assert.Single(visit.Moves);
+        Assert.Equal((visit.Id,EdgeMoveKind.Out),(move.EntityId,move.Kind));
+        Assert.InRange(move.Tick,0,move.Ticks-1);
+        visit.Wait();
+        Assert.Empty(visit.Moves);
     }
     [Fact]
     public void AShutWindowHoldsTheBodyAndAnOpenOneIsJumpedThroughAndLeftOpen()

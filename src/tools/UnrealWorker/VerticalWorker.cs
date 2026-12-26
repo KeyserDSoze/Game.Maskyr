@@ -26,7 +26,7 @@ internal static class VerticalWorker
             district.Seats(seed),district.Roster.Civilians,movingCrowd:true,selectedAppearances:selected,appearanceLimit:appearanceLimit,catalogSize:catalogSize);
         var options=new JsonSerializerOptions{IncludeFields=true,IgnoreReadOnlyProperties=true};
         void Snapshot()=>Send(JsonSerializer.SerializeToUtf8Bytes(new {version=1,tick=arena.Tick,remainingMs=arena.RemainingMs,
-            entities=arena.PublicSnapshot(),cues=arena.PublicStairCues(),movables=arena.PublicMovables(),doors=arena.OpenDoors(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray(),
+            entities=arena.PublicSnapshot(),cues=arena.PublicStairCues(),movables=arena.PublicMovables(),doors=arena.OpenDoors(),moves=arena.PublicMoves(),own=Enumerable.Range(1,4).Select(arena.PrivateFor).ToArray(),
             city=arena.PublicCityEvent() is { } city?new{kind=city.Kind,since=city.Since,line=city.Line,x=city.At.X,z=city.At.Z}:null},options));
         Snapshot();
         var detached=new HashSet<int>();

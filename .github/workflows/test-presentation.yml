@@ -89,6 +89,8 @@ jobs:
           MASKYR_EXPORTED_DISTRICT=TestResults/Unreal/vertical/district.json python3 scripts/test-pulley-clearance.py
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-native-spatial-bounds.cpp -o "${RUNNER_TEMP}/maskyr-spatial-bounds"
           "${RUNNER_TEMP}/maskyr-spatial-bounds"
+          g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-edge-moves.cpp -o "${RUNNER_TEMP}/maskyr-edge-moves"
+          "${RUNNER_TEMP}/maskyr-edge-moves"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-camera-rig.cpp -o "${RUNNER_TEMP}/maskyr-camera-rig"
           "${RUNNER_TEMP}/maskyr-camera-rig"
           g++ -std=c++17 -Wall -Wextra -Werror -Isrc/unreal/Source/Maskyr/Public scripts/test-daylight.cpp -o "${RUNNER_TEMP}/maskyr-daylight"

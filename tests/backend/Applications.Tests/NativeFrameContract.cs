@@ -15,7 +15,7 @@ internal sealed class NativeFrameContract
         using var document=JsonDocument.Parse(frame);
         var root=document.RootElement;
         bool Has(string name)=>root.TryGetProperty(name,out _);
-        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0)+(Has("openDoors")?1:0)+(Has("city")?1:0))return "root fields";
+        if(root.EnumerateObject().Count()!=8+(Has("movables")?1:0)+(Has("stairCues")?1:0)+(Has("openWindows")?1:0)+(Has("openDoors")?1:0)+(Has("city")?1:0)+(Has("moves")?1:0))return "root fields";
         int tick=root.GetProperty("tick").GetInt32();
         if(tick is <0 or >14400||tick<lastTick)return "tick";
         if(root.GetProperty("remainingMs").GetInt32()!=480000-tick*1000/30)return "remaining time";
@@ -88,6 +88,21 @@ internal sealed class NativeFrameContract
             {
                 if(window.GetInt32()<=previous||window.GetInt32()>256)return "open windows";
                 previous=window.GetInt32();
+            }
+        }
+        if(Has("moves"))
+        {
+            int previous=0;
+            foreach(var move in root.GetProperty("moves").EnumerateArray())
+            {
+                if(move.EnumerateObject().Count()!=6)return "move fields";
+                int mover=move.GetProperty("entityId").GetInt32(),done=move.GetProperty("tick").GetInt32(),
+                    length=move.GetProperty("ticks").GetInt32();
+                if(mover<=previous||!ids.Contains(mover)||length is <1 or >120||done<0||done>=length)return "move";
+                previous=mover;
+                if(move.GetProperty("kind").GetString() is not
+                   ("reach" or "leap" or "shimmy" or "pull" or "lower" or "catch" or "return" or "out" or "in"))return "move kind";
+                if(!InBounds(move.GetProperty("from"))||!InBounds(move.GetProperty("to")))return "move ends";
             }
         }
         if(Has("openDoors"))

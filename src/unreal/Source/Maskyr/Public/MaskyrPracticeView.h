@@ -12,6 +12,7 @@
 #include "MaskyrPresentationMath.h"
 #include "MaskyrFramePacer.h"
 #include "MaskyrBodyMotion.h"
+#include "MaskyrEdgeMoves.h"
 #include "MaskyrHandContact.h"
 #include "MaskyrPiazzaLife.h"
 #include "MaskyrClientOptions.h"
@@ -154,6 +155,11 @@ private:
         float Speed=0,RenderedSpeed=0,MotionSampleSpeed=0,MotionAge=0,SocialBlend=0,GestureBlend=0;
         // The exported edge this body hangs from, held while it still fits.
         int32 Ledge=-1;
+        // The movement on a wall being drawn: its ends in metres, the ticks it takes and the ledges at
+        // either end, looked up when first drawn (-2).
+        MaskyrPresentationMath::BodyMotion::Travel WallMove=MaskyrPresentationMath::BodyMotion::Travel::None;
+        FVector MoveFrom=FVector::ZeroVector,MoveTo=FVector::ZeroVector;
+        int32 MoveStart=0,MoveTicks=1,MoveLeaves=-1,MoveReaches=-2;
         double NextTalk=0;
         bool bDetailed=false,bConversing=false,bWorking=false,bSwingPending=false,bPeakShaken=false,bDoorWalk=false,bStairWalk=false,bRouteJump=false;
         // Cosmetic only: a body that just vanished lies down for a moment where it fell.
@@ -338,6 +344,9 @@ private:
     void UpdatePalaceDoors(float DeltaSeconds);
     TArray<MaskyrPresentationMath::HandContact::Hold> ClimbHolds;
     TArray<MaskyrPresentationMath::BodyMotion::Ledge> Ledges;
+    // Ticks between the last two frames: how far behind the latest one the bodies are drawn.
+    int32 FrameGap=1;
+    int32 LedgeHeldAt(const FVector& Feet,const FVector2D& Facing) const;
     // Stall posts declared by the layout; a still body on one is drawn as a merchant at work without any role flag on the wire.
     TArray<FVector2D> KeeperPosts;
     struct FActivitySpot

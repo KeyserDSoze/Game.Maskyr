@@ -77,6 +77,34 @@ public sealed class VerticalFrameIntegrityTests
     }
 
     [Fact]
+    public void MovesOnAWallMustBeKnownBoundedAndIdenticalForEveryRecipient()
+    {
+        using var sim=new ReferenceVerticalSimulation("deathmatch",17);
+        var roots=sim.Initial.Frames.Select(b=>System.Text.Json.Nodes.JsonNode.Parse(b)!).ToArray();
+        int id=roots[0]["entities"]![0]!["entityId"]!.GetValue<int>();
+        static System.Text.Json.Nodes.JsonObject At(double x,double z,double height)=>new(){["x"]=x,["z"]=z,["height"]=height};
+        System.Text.Json.Nodes.JsonObject Move()=>new()
+        {["entityId"]=id,["kind"]="leap",["from"]=At(0,0,3),["to"]=At(1,0,4),["tick"]=2,["ticks"]=10};
+        void Accept(Action<System.Text.Json.Nodes.JsonObject>? alter=null,bool onlyOne=false)
+        {
+            for(int i=0;i<roots.Length;i++)
+            {
+                var move=Move();
+                if(!onlyOne||i==1)alter?.Invoke(move);
+                roots[i]["moves"]=new System.Text.Json.Nodes.JsonArray(move);
+            }
+            new VerticalFrameIntegrity("deathmatch").Accept(new VerticalRoomFrame(0,
+                roots.Select(r=>System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(r)).ToArray()));
+        }
+        Accept();
+        foreach(Action<System.Text.Json.Nodes.JsonObject> wrong in new Action<System.Text.Json.Nodes.JsonObject>[]
+        {
+            m=>m["kind"]="teleport",m=>m["entityId"]=999999,m=>m["tick"]=10,m=>m["ticks"]=0,m=>m["ticks"]=500,
+            m=>m["to"]=At(900,0,4),m=>m["role"]="player",m=>m["from"]!.AsObject().Remove("height")
+        })Assert.ThrowsAny<Exception>(()=>Accept(wrong));
+        Assert.Throws<System.IO.InvalidDataException>(()=>Accept(m=>m["tick"]=3,true));
+    }
+    [Fact]
     public async Task RadarFixIsPrivateOptionalAndBounded()
     {
         using var sim=new ReferenceVerticalSimulation("deathmatch",17);

@@ -78,6 +78,14 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
                 if(TestTrue(TEXT("Open doors"),FMaskyrVerticalWire::Decode(DoorFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
                     TestEqual(TEXT("Open door count"),Invalid.OpenDoors.Num(),2);
                 TestFalse(TEXT("Unordered doors"),FMaskyrVerticalWire::Decode(DoorFrame.Replace(TEXT("[2,30]"),TEXT("[30,2]")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                const FString Move=FString::Printf(TEXT("{\"entityId\":%d,\"kind\":\"leap\",\"from\":{\"x\":1,\"z\":2,\"height\":3},")
+                    TEXT("\"to\":{\"x\":2,\"z\":2,\"height\":4},\"tick\":2,\"ticks\":10}"),Next.Bodies[0].Id);
+                const FString MoveFrame=Clean.LeftChop(1)+TEXT(",\"moves\":[")+Move+TEXT("]}");
+                if(TestTrue(TEXT("Movement on a wall"),FMaskyrVerticalWire::Decode(MoveFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid))&&
+                   Invalid.Moves.Num()==1)
+                    TestEqual(TEXT("Where it goes"),Invalid.Moves[0].To,FVector(2,2,4));
+                TestFalse(TEXT("Unknown movement"),FMaskyrVerticalWire::Decode(MoveFrame.Replace(TEXT("leap"),TEXT("teleport")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
+                TestFalse(TEXT("Movement past its end"),FMaskyrVerticalWire::Decode(MoveFrame.Replace(TEXT("\"tick\":2,"),TEXT("\"tick\":10,")),Mode,nullptr,static_cast<int32>(Sent),Invalid));
                 const FString CityFrame=Clean.LeftChop(1)+TEXT(",\"city\":{\"kind\":\"crier\",\"since\":0,\"line\":2,\"x\":1.5,\"z\":-3}}");
                 if(TestTrue(TEXT("City event"),FMaskyrVerticalWire::Decode(CityFrame,Mode,nullptr,static_cast<int32>(Sent),Invalid)))
                 {

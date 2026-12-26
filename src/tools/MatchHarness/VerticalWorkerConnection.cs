@@ -127,6 +127,11 @@ internal sealed class VerticalWorkerConnection:IDisposable
         var doors=root.GetProperty("doors").EnumerateArray().Select(d=>d.GetInt32()).ToArray();
         if(doors.Length>64||doors.Any(d=>d is <1 or >64)||!doors.SequenceEqual(doors.Distinct().OrderBy(d=>d)))
             throw new InvalidDataException("Invalid door state.");
+        var moving=root.GetProperty("moves");
+        if(moving.GetArrayLength()>ids.Length||moving.EnumerateArray().Any(m=>!ids.Contains(m.GetProperty("EntityId").GetInt32())||
+           !Enum.IsDefined((EdgeMoveKind)m.GetProperty("Kind").GetInt32())||m.GetProperty("Ticks").GetInt32() is <1 or >120||
+           m.GetProperty("Tick").GetInt32()<0||m.GetProperty("Tick").GetInt32()>=m.GetProperty("Ticks").GetInt32()))
+            throw new InvalidDataException("Invalid moves.");
         var city=root.GetProperty("city");
         if(city.ValueKind!=JsonValueKind.Null&&!VerticalFrameIntegrity.CityValid(city,expected))
             throw new InvalidDataException("Invalid city event.");
@@ -153,6 +158,8 @@ internal sealed class VerticalWorkerConnection:IDisposable
         catch{Dispose();throw;}
         finally{gate.Release();}
     }
+    private static SpatialPoint Spot(JsonElement p)=>
+        new(p.GetProperty("X").GetSingle(),p.GetProperty("Z").GetSingle(),p.GetProperty("Height").GetSingle());
     internal VerticalRoomFrame Project(string mode)
     {
         if(frame.ValueKind!=JsonValueKind.Object)throw new InvalidOperationException("Missing worker frame.");
@@ -181,6 +188,9 @@ internal sealed class VerticalWorkerConnection:IDisposable
                 x=p.GetProperty("X").GetSingle(),z=p.GetProperty("Z").GetSingle(),height=p.GetProperty("Height").GetSingle(),
                 holder=m.GetProperty("Holder").GetInt32()};
         }).ToArray();
+        var moves=frame.GetProperty("moves").EnumerateArray().Select(m=>VerticalStudyExport.Move(m.GetProperty("EntityId").GetInt32(),
+            (EdgeMoveKind)m.GetProperty("Kind").GetInt32(),Spot(m.GetProperty("From")),Spot(m.GetProperty("To")),
+            m.GetProperty("Tick").GetInt32(),m.GetProperty("Ticks").GetInt32())).ToArray();
         var frames=frame.GetProperty("own").EnumerateArray().Select(e=>
         {
             var p=e.GetProperty("Position");
@@ -210,6 +220,7 @@ internal sealed class VerticalWorkerConnection:IDisposable
             if(cues.Length>0)result["stairCues"]=cues;
             if(movables.Length>0)result["movables"]=movables;
             if(frame.GetProperty("doors").GetArrayLength()>0)result["openDoors"]=frame.GetProperty("doors");
+            if(moves.Length>0)result["moves"]=moves;
             if(frame.GetProperty("city") is {ValueKind:JsonValueKind.Object} city)
                 result["city"]=city;
             return JsonSerializer.SerializeToUtf8Bytes(result);

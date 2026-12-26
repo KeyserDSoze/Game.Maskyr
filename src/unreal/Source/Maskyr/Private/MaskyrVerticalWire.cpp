@@ -3,6 +3,7 @@
 #include "MaskyrLooks.h"
 #include "MaskyrSpatialBounds.h"
 #include "MaskyrCityLines.h"
+#include "Algo/AnyOf.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonWriter.h"
@@ -27,6 +28,8 @@ namespace
         V=FVector(X,Y,Z);return true;
     }
     const TCHAR* const MotionNames[]={TEXT("grounded"),TEXT("traversing"),TEXT("interrupted"),TEXT("airborne"),TEXT("hanging")};
+    const TCHAR* const MoveNames[]={TEXT("reach"),TEXT("leap"),TEXT("shimmy"),TEXT("pull"),TEXT("lower"),TEXT("catch"),TEXT("return"),
+        TEXT("out"),TEXT("in")};
     // What a body may look like at all, whether it came whole or as a move.
     bool Consistent(const FMaskyrVerticalBody& B)
     {
@@ -81,7 +84,7 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
 {
     if((CatalogSize!=4&&CatalogSize!=8)||Json.IsEmpty()||Json.Len()>131072||HighestSent<0||!FMaskyrPracticeWire::Mode(ExpectedMode))return false;
     FObject O;FMaskyrVerticalObservation F;FString Map;int32 Version=0;
-    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))+int32(O->HasField(TEXT("openDoors")))+int32(O->HasField(TEXT("city")))||
+    if(!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json),O)||!O.IsValid()||O->Values.Num()!=8+int32(O->HasField(TEXT("movables")))+int32(O->HasField(TEXT("stairCues")))+int32(O->HasField(TEXT("openWindows")))+int32(O->HasField(TEXT("openDoors")))+int32(O->HasField(TEXT("city")))+int32(O->HasField(TEXT("moves")))||
        (O->HasField(TEXT("movables"))&&!Type(O,TEXT("movables"),EJson::Array))||
        (O->HasField(TEXT("stairCues"))&&!Type(O,TEXT("stairCues"),EJson::Array))||!Int(O,TEXT("version"),2,2,Version)||!Str(O,TEXT("map"),Map)||
        (Map!=TEXT("hollow-district-v2-study")&&Map!=TEXT("hollow-district-v3")&&Map!=TEXT("piazza-del-pavone-v1"))||
@@ -159,6 +162,24 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
         }
     }
     if(!bOwn)return false;
+    if(O->HasField(TEXT("moves")))
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Moving=nullptr;
+        if(!O->TryGetArrayField(TEXT("moves"),Moving)||!Moving||Moving->Num()>F.Bodies.Num())return false;
+        int32 Mover=0;
+        for(const auto& Item:*Moving)
+        {
+            FMaskyrEdgeMove M;
+            const FObject E=Item.IsValid()&&Item->Type==EJson::Object?Item->AsObject():FObject();
+            const FObject* From=nullptr;const FObject* To=nullptr;
+            if(!E.IsValid()||E->Values.Num()!=6||!Int(E,TEXT("entityId"),Mover+1,MAX_int32,M.Id)||!Ids.Contains(M.Id)||
+               !Str(E,TEXT("kind"),M.Kind)||!Algo::AnyOf(MoveNames,[&M](const TCHAR* Name){return M.Kind==Name;})||
+               !Int(E,TEXT("ticks"),1,120,M.Ticks)||!Int(E,TEXT("tick"),0,M.Ticks-1,M.Tick)||
+               !E->TryGetObjectField(TEXT("from"),From)||!From||!From->IsValid()||(*From)->Values.Num()!=3||!Pos(*From,M.From)||
+               !E->TryGetObjectField(TEXT("to"),To)||!To||!To->IsValid()||(*To)->Values.Num()!=3||!Pos(*To,M.To))return false;
+            Mover=M.Id;F.Moves.Add(MoveTemp(M));
+        }
+    }
     if(O->HasField(TEXT("city")))
     {
         const FObject* City=nullptr;double X=0,Z=0;

@@ -104,6 +104,66 @@ public sealed class VerticalHangingTests
         public bool HasSupport(int entity,SpatialPoint point)=>true;
     }
     [Fact]
+    public void AMovementOnAWallSaysWhatItIsAndWhereItGoes()
+    {
+        var body=OnRoof(Map(edges:South));
+        var top=body.Position;
+        Assert.Null(body.Moving);
+        Assert.True(body.TryHangDown(0,0,0,-1));
+        var move=body.Moving!.Value;
+        Assert.Equal((EdgeMoveKind.Lower,0),(move.Kind,move.Tick));
+        Near(top,move.From);
+        Near(new SpatialPoint(3,-HangEdge.Out,5-HangEdge.Drop),move.To);
+        Assert.InRange(move.Ticks,1,120);
+        body.Step();
+        Assert.Equal(1,body.Moving!.Value.Tick);
+        Settle(body);
+        Assert.Null(body.Moving);
+        Assert.True(body.TryClimbUp());
+        Assert.Equal(EdgeMoveKind.Pull,body.Moving!.Value.Kind);
+    }
+    [Fact]
+    public void ALeapToAHoldIsToldFromTheHoldItLeavesToTheOneItReaches()
+    {
+        var higher=new HangEdge(3,0,new(0,0,7),new(6,0,7),0,-1,true);
+        var body=Hang(Map(edges:new[]{South,higher}));
+        var from=body.Position;
+        Assert.True(body.TryHop(0,1));
+        var move=body.Moving!.Value;
+        Assert.Equal(EdgeMoveKind.Leap,move.Kind);
+        Near(from,move.From);
+        Near(higher.HangAt(3),move.To);
+    }
+    [Fact]
+    public void SpringingUpCatchingAndGoingRoundACornerAreToldApart()
+    {
+        var low=new HangEdge(1,0,new(0,0,2.8f),new(6,0,2.8f),0,-1,true);
+        var spring=new TraversalBody(7,Map(5,low),new World(),1,new SpatialPoint(3,-.9f,0));
+        Assert.True(spring.TryReachUp(0,1));
+        Assert.Equal(EdgeMoveKind.Reach,spring.Moving!.Value.Kind);
+
+        var edge=new HangEdge(1,2,new(0,0,3),new(6,0,3),0,-1,true);
+        var jumper=new TraversalBody(7,Map(3,edge),new World(),1,new SpatialPoint(3,-.9f,0));
+        Assert.True(jumper.TryJump(0,1,false));
+        for(int i=0;i<30&&jumper.State==TraversalState.Airborne;i++)jumper.StepAirborne(0,1,false);
+        Assert.Equal(EdgeMoveKind.Catch,jumper.Moving!.Value.Kind);
+
+        var walker=Hang(Map(edges:new[]{South,East}),5);
+        for(int i=0;i<200&&walker.Edge!.Value.Id==1;i++)walker.StepHanging(1,0,false);
+        Assert.Equal(EdgeMoveKind.Shimmy,walker.Moving!.Value.Kind);
+    }
+    [Fact]
+    public void BackingOutOfAMovementIsAMovementOfItsOwn()
+    {
+        var crowd=new Crowd();
+        var body=new TraversalBody(7,Map(edges:South),crowd,2,new SpatialPoint(3,.6f,5));
+        Assert.True(body.TryHangDown(0,0,0,-1));
+        crowd.Blocked=to=>to.Height<4.5f;
+        for(int i=0;i<30&&body.Moving is {Kind:EdgeMoveKind.Lower};i++)body.Step();
+        Assert.Equal(EdgeMoveKind.Return,body.Moving!.Value.Kind);
+        Near(new SpatialPoint(3,.6f,5),body.Moving!.Value.To);
+    }
+    [Fact]
     public void LettingGoWaitsUntilTheBodyIsSettledOnTheEdge()
     {
         // Half way down the body is still over the roof, where it could neither stand nor fall.

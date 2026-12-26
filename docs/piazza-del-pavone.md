@@ -46,7 +46,8 @@ the lowest hold; keep holding toward the wall to go up hold by hold and over the
 rim, away to come down. Jump with a direction leaps that way, to the side or
 round the corner; jump with none goes up. C lets go, and at the edge of a roof
 climbs down to hang. The holds are the stone courses under and over the windows
-([ADR 0159](../adr/0159-hold-to-hold.md)).
+([ADR 0159](../adr/0159-hold-to-hold.md)), and every spring, leap and catch is
+drawn from push to grip ([ADR 0163](../adr/0163-wall-movements-drawn-whole.md)).
 
 ## Windows and balconies
 

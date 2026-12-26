@@ -22,6 +22,13 @@ struct FMaskyrStairCue
     int32 Id=0,Side=1,Until=0;
     FString Kind;
 };
+// Somebody moving on a wall: from where to where, and how far along in ticks.
+struct FMaskyrEdgeMove
+{
+    int32 Id=0,Tick=0,Ticks=1;
+    FString Kind;
+    FVector From=FVector::ZeroVector,To=FVector::ZeroVector; // metres, as bodies
+};
 struct FMaskyrVerticalObservation
 {
     FString Mode,State;
@@ -34,6 +41,7 @@ struct FMaskyrVerticalObservation
     TArray<FMaskyrStairCue> StairCues;
     TArray<int32> OpenWindows;
     TArray<int32> OpenDoors;
+    TArray<FMaskyrEdgeMove> Moves;
     // What the city is doing and since which tick; empty on an ordinary minute.
     FString City;
     int32 CitySince=0;
