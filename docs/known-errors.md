@@ -47,6 +47,10 @@ Mistakes already made in this repository, with the cause and the rule that preve
   `LoadObject` of one against the scripts that map runs. `-RebuildGraphics`
   deletes `Generated/Materials`, so a leftover asset hides the dependency until
   then. The log line `Maskyr map refused at ...` names the part that failed.
+- The same again (#347): the piazza's windows and doors became things the client
+  draws, with materials only the district makes. Ask for a moving fixture's
+  material through `FixtureMaterial`, which knows both maps and has a plain one
+  to fall back to; `scripts/test-native-client-materials.py` checks it.
 - C4458 is an error: a local named `Owner`, `Skeleton` or similar shadows a member. Pick a different name.
 - `C2872: 'Projection': ambiguous symbol` in `MaskyrWorldABI.cpp`: `Projection` exists in several scopes after `using namespace`. Qualify it as `MaskyrSpatial::SurfaceSupport::Projection`.
 - Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.

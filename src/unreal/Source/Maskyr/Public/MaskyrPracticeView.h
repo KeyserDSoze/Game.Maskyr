@@ -31,6 +31,7 @@ class FJsonObject;
 class IWebSocket;
 class UCameraComponent;
 class UStaticMeshComponent;
+class UMaterialInterface;
 class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
@@ -297,6 +298,7 @@ private:
     int32 NearbyWindow=0;
     bool bNearbyWindowOpen=false,bNearbyWindowLocked=false,bWindowHang=false,bFacadeWindows=false;
     void UpdateWindowVisuals(float DeltaSeconds);
+    UMaterialInterface* FixtureMaterial(const TCHAR* District,const TCHAR* Piazza,const FLinearColor& Plain,float Roughness,float Metallic);
     struct FPalaceDoorLeaf
     {
         FVector Hinge=FVector::ZeroVector;

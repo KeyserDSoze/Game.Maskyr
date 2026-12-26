@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "MaskyrPresentationMath.h"
 #include "MaskyrSocialGesture.h"
 #include "MaskyrStudyStage.h"
@@ -309,18 +310,17 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     WindowVisuals.Reset();
     const TArray<TSharedPtr<FJsonValue>>* Windows=nullptr;
     Report.Part=TEXT("windows");
-    // A map without windows, such as the piazza, needs none of their materials.
     if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows&&!Windows->IsEmpty())
     {
         if(Windows->Num()>256)return false;
         auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
-        auto* Glass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowGlass.MI_Dress_WindowGlass"));
-        if(!Cube||!Glass)return false;
-        // A stage dressed before these materials existed still shows its windows.
-        auto* Daylight=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowDaylight.MI_Dress_WindowDaylight"));
-        auto* Timber=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
+        auto* Glass=FixtureMaterial(TEXT("WindowGlass"),TEXT("Glass"),FLinearColor(.045f,.06f,.055f),.1f,0.f);
+        auto* Timber=FixtureMaterial(TEXT("Timber"),TEXT("Walnut"),FLinearColor(.13f,.068f,.032f),.8f,0.f);
+        if(!Cube||!Glass||!Timber)return false;
+        // The district's casement glows with daylight from the room; the piazza's is plain glass both ways.
+        auto* Daylight=bFacadeWindows?nullptr:
+            LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowDaylight.MI_Dress_WindowDaylight"));
         if(!Daylight)Daylight=Glass;
-        if(!Timber)Timber=Glass;
         TSet<int32> WindowIds;
         for(const auto& Item:*Windows)
         {
@@ -440,14 +440,30 @@ bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
     return true;
 }
 
+// A fixture the match moves, such as a casement or a door leaf, takes the material the current map
+// has for it: the district's, the piazza's, or else a plain one that is always there.
+UMaterialInterface* AMaskyrPracticeView::FixtureMaterial(const TCHAR* District,const TCHAR* Piazza,const FLinearColor& Plain,float Roughness,float Metallic)
+{
+    const FString Path=bFacadeWindows?
+        FString::Printf(TEXT("/Game/Generated/Piazza/MI_Pavone_%s_1.MI_Pavone_%s_1"),Piazza,Piazza):
+        FString::Printf(TEXT("/Game/Generated/Materials/MI_Dress_%s.MI_Dress_%s"),District,District);
+    if(auto* Found=LoadObject<UMaterialInterface>(nullptr,*Path,nullptr,LOAD_NoWarn|LOAD_Quiet))return Found;
+    auto* Base=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/M_MaskyrStudy.M_MaskyrStudy"));
+    if(!Base)return nullptr;
+    auto* Painted=UMaterialInstanceDynamic::Create(Base,this);
+    Painted->SetVectorParameterValue(TEXT("Color"),Plain);
+    Painted->SetScalarParameterValue(TEXT("Roughness"),Roughness);
+    Painted->SetScalarParameterValue(TEXT("Metallic"),Metallic);
+    return Painted;
+}
+
 // Each leaf is a walnut board with three iron straps and a ring on either face.
 void AMaskyrPracticeView::BuildDoors()
 {
     UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if(!Cube)return;
-    UMaterialInterface* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Walnut.MI_Dress_Walnut"));
-    if(!Wood)Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
-    UMaterialInterface* Iron=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Iron.MI_Dress_Iron"));
+    UMaterialInterface* Wood=FixtureMaterial(TEXT("Walnut"),TEXT("Walnut"),FLinearColor(.13f,.068f,.032f),.8f,0.f);
+    UMaterialInterface* Iron=FixtureMaterial(TEXT("Iron"),TEXT("Iron"),FLinearColor(.045f,.045f,.05f),.4f,.85f);
     for(auto& Visual:DoorVisuals)
     {
         const int32 Leaves=Visual.Door.Home?1:2;
@@ -544,8 +560,8 @@ void AMaskyrPracticeView::BuildPalaceDoors()
     PalaceDoors.Reset();
     UStaticMesh* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
     if(!Cube)return;
-    UMaterialInterface* Wood=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Timber.MI_Dress_Timber"));
-    UMaterialInterface* Iron=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_Iron.MI_Dress_Iron"));
+    UMaterialInterface* Wood=FixtureMaterial(TEXT("Timber"),TEXT("Walnut"),FLinearColor(.13f,.068f,.032f),.8f,0.f);
+    UMaterialInterface* Iron=FixtureMaterial(TEXT("Iron"),TEXT("Iron"),FLinearColor(.045f,.045f,.05f),.4f,.85f);
     for(const auto& Link:VerticalLinks)
     {
         // Only the two exterior palace portals, once per reverse link pair.
