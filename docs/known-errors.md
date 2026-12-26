@@ -14,6 +14,7 @@ Mistakes already made in this repository, with the cause and the rule that preve
 | Vertical geometry rejects the authoritative v3 layout | The Unreal Python generator capped canonical boxes at 700, while v3 can contain 806 boxes. | Use one versioned bounded limit (currently 2048 boxes and 2048 links) for both accepted arrays. |
 | Vertical launchers reject generated v3 evidence | `play-training -editor` and `unreal-local.py` used fixed 33-box / 16-link v2 checks. | Validate v3 by positive bounded counts and the layout SHA/map identity; use `play-vertical -Mode deathmatch` for the v3 district. |
 | Vertical client rejects authoritative v3 link IDs | The C++ loader capped link IDs at 5000, while v3 reserves IDs through 10000. | Accept the versioned 16-bit link-ID range 1–65535 and retain duplicate-ID rejection. |
+| `'NoneType' object has no attribute 'set_lods'` during `-RebuildGraphics` (#352) | Under `-run=pythonscript` a module that loads late (here the mesh editor) has no editor subsystem instance. The stand-in editor handed one out for every request. | Allow `get_editor_subsystem` to return `None` for anything but the level, actor and asset subsystems, and make the stand-in do the same. |
 | Decorative loft floors or ceilings cover part of a stairwell | The visual opening retained the old narrow width or used a single full ceiling plane. | Derive openings from the authored paths and dress only the actual slab undersides. |
 
 ## Reading Unreal logs

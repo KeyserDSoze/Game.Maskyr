@@ -119,8 +119,8 @@ class PlacementTests(unittest.TestCase):
 class EditorRunTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        path=STAGE["layout"]()
-        ready={name:{role:Path(name+role) for role in ("fbx","Color","Normal","Surface")} for name in LOCK}
+        path=cls.path=STAGE["layout"]()
+        ready=cls.ready={name:{role:Path(name+role) for role in ("fbx","Color","Normal","Surface")} for name in LOCK}
         cls.record,cls.report=STAGE["dress"](path,{},ready)
         cls.plain,cls.plain_report=STAGE["dress"](path,{})
         cls.plan=DRESS["plan"](json.loads(path.read_bytes()),SIZES)
@@ -134,6 +134,21 @@ class EditorRunTests(unittest.TestCase):
         self.assertEqual(self.report["models"],len(self.plan["models"]))
         for mesh,material,_ in self.batches():
             self.assertEqual(material.path.replace("MI_","SM_"),mesh.path.rsplit("/",1)[-1])
+
+    def test_every_placed_model_gets_its_levels_of_detail(self):
+        self.assertEqual(set(self.record.lods),{mesh.path for mesh,_,_ in self.batches()})
+        for settings in self.record.lods.values():
+            self.assertEqual([s.percent_triangles for s in settings],[1.,.35,.12])
+        self.assertEqual(self.record.warnings,[])
+
+    def test_an_editor_that_cannot_simplify_still_dresses_the_piazza_and_says_so(self):
+        def refuse(unreal):
+            def new_object(cls):raise TypeError("cannot create it")
+            unreal.new_object=new_object
+        record,report=STAGE["dress"](self.path,{},self.ready,refuse)
+        self.assertEqual(report["models"],len(self.plan["models"]))
+        self.assertEqual(len(record.warnings),len({q["model"] for q in self.plan["models"]}))
+        for warning in record.warnings:self.assertIn("MASKYR_PIAZZA_LODS_MISSING",warning)
 
     def test_a_centred_mesh_lands_on_its_planned_centre_at_its_planned_size(self):
         found=sorted((round(t.location.x),round(t.location.y),round(t.location.z),

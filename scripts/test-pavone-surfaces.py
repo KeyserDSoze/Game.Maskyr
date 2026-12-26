@@ -95,7 +95,7 @@ def editor(data):
     module=STAND_IN["editor"](data)
     record=type("Record",(),{})()
     record.expressions,record.links,record.outputs,record.parents,record.materials=[],[],[],{},[]
-    record.batches=[]
+    record.batches,record.lods,record.warnings=[],{},[]
     class Expression(Fake):pass
     class Library:
         @staticmethod
@@ -134,6 +134,16 @@ def editor(data):
         actor.configure=configure
         return actor
     module.get_editor_subsystem(None).spawn_actor_from_class=spawn_with_batches
+    subsystem=module.get_editor_subsystem
+    # As under -run=pythonscript: the mesh editor's module loads after the editor made its subsystems,
+    # so there is no instance to give (#352).
+    module.get_editor_subsystem=lambda cls:None if getattr(cls,"__name__","")=="StaticMeshEditorSubsystem" else subsystem(cls)
+    class MeshEditor:
+        def set_lods(self,mesh,options):
+            record.lods[mesh.path]=options.props["reduction_settings"]
+            return len(record.lods[mesh.path])
+    module.new_object=lambda cls:MeshEditor()
+    module.log_warning=record.warnings.append
     load=module.load_asset
     def load_asset(path):
         asset=load(path)
@@ -154,10 +164,13 @@ def editor(data):
     return module
 
 
-def dress(path,surfaces,ready={}):
-    """Run dress_piazza.py with these photographic maps and prepared 3D models ({} for none)."""
+def dress(path,surfaces,ready={},change=None):
+    """Run dress_piazza.py with these photographic maps and prepared 3D models ({} for none).
+
+    change(unreal) may alter the stand-in editor first."""
     raw=path.read_bytes();data=json.loads(raw)
     unreal=editor(data)
+    if change:change(unreal)
     real=runpy.run_path
     def run_path(script,*args,**values):
         loaded=real(script,*args,**values)

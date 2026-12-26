@@ -10,7 +10,6 @@ LODS=((1.,1.),(.35,.2),(.12,.07))
 def ensure(ready,lock,prefix,folder):
     """{name: (mesh, material, size in cm, bounding box centre in cm)} from pavone-models' `prepared`."""
     assets=unreal.get_editor_subsystem(unreal.EditorAssetSubsystem)
-    meshes=unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     tools=unreal.AssetToolsHelpers.get_asset_tools()
     edit=unreal.MaterialEditingLibrary
     compression=unreal.TextureCompressionSettings
@@ -66,6 +65,21 @@ def ensure(ready,lock,prefix,folder):
         if not assets.save_loaded_asset(material,only_if_is_dirty=False):raise RuntimeError("Material save failed")
         return material
 
+    def simplify(name,mesh):
+        options=unreal.StaticMeshReductionOptions()
+        options.set_editor_property("auto_compute_lod_screen_size",False)
+        options.set_editor_property("reduction_settings",[unreal.StaticMeshReductionSettings(
+            percent_triangles=share,screen_size=screen) for share,screen in LODS])
+        try:
+            # -run=pythonscript loads the mesh editor's module after the editor made its subsystems, so
+            # there may be no instance (#352). Its functions keep no state: one made here does the same.
+            meshes=(unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+                    or unreal.new_object(unreal.StaticMeshEditorSubsystem))
+            if meshes.set_lods(mesh,options)!=len(LODS):raise RuntimeError("the levels were not made")
+        except Exception as error:
+            # They only save work far away: not worth losing the whole rebuild for.
+            unreal.log_warning("MASKYR_PIAZZA_LODS_MISSING %s keeps full detail at every distance: %s"%(name,error))
+
     def import_mesh(name,file):
         asset="SM_"+prefix+name
         options=unreal.FbxImportUI()
@@ -94,11 +108,7 @@ def ensure(ready,lock,prefix,folder):
             edit.set_material_instance_texture_parameter_value(material,role,texture)
         edit.set_material_instance_scalar_parameter_value(material,"Metalness",1. if lock[name]["packed"] else 0.)
         mesh.set_editor_property("static_materials",[unreal.StaticMaterial(material_interface=material,material_slot_name="Surface")])
-        options=unreal.StaticMeshReductionOptions()
-        options.set_editor_property("auto_compute_lod_screen_size",False)
-        options.set_editor_property("reduction_settings",[unreal.StaticMeshReductionSettings(
-            percent_triangles=share,screen_size=screen) for share,screen in LODS])
-        meshes.set_lods(mesh,options)
+        simplify(name,mesh)
         for asset in (material,mesh):
             if not assets.save_loaded_asset(asset,only_if_is_dirty=False):raise RuntimeError("Model save failed: "+name)
         box=mesh.get_bounding_box()

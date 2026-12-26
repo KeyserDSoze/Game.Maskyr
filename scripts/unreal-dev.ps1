@@ -292,6 +292,9 @@ switch($Action){
                 if((Test-Path $log) -and (Select-String -Path $log -Pattern 'M_(Photo|Prop).*Failed to compile|Failed to compile.*M_(Photo|Prop)' -Quiet)){
                     throw "A new piazza material did not compile, see $log. To play meanwhile set `$env:MASKYR_PIAZZA_SURFACES='baseline' and `$env:MASKYR_PIAZZA_MODELS='baseline', then rebuild graphics."
                 }
+                if((Test-Path $log) -and (Select-String -Path $log -Pattern 'MASKYR_PIAZZA_LODS_MISSING' -Quiet)){
+                    Write-Warning "Some 3D models have no lighter versions for far away, so the piazza is heavier to draw. See $log"
+                }
                 if(!(Test-Path $result)){throw 'Dressing evidence missing'}
                 $e=Get-Content $result -Raw | ConvertFrom-Json
                 $district=Get-Content $exported -Raw | ConvertFrom-Json
