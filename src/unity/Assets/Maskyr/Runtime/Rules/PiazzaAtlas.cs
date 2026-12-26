@@ -67,7 +67,7 @@ namespace Maskyr.Rules
         public const float Width=160,Depth=128,DoorWidth=1.6f,DoorHeight=2.6f,PortalWidth=2.4f;
         // Between two homes, and between one room of a home and the next, with how deep the rooms
         // at its two ends are. The sala between them takes what is left.
-        public const float PartyWall=.2f,Screen=.16f,InnerDoor=1.4f,WorkroomDepth=2.8f,CameraDepth=3f;
+        public const float PartyWall=.2f,Screen=.16f,InnerDoor=1.4f,WorkroomDepth=2.8f,CameraDepth=3.3f;
 
         private static readonly (int,int)[] Ring={(0,1),(1,2),(2,5),(5,8),(8,7),(7,6),(6,3),(3,0)};
         private static (int,int)[] With(params (int,int)[] more)

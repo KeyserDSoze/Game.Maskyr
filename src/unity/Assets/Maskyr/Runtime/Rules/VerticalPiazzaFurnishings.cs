@@ -9,7 +9,7 @@ namespace Maskyr.Rules
     // doors, stairs and every other way in or out are kept free.
     internal sealed partial class PiazzaBuilder
     {
-        private const float Walk=.75f,DoorClear=1.35f,FrontClear=1f,InnerClear=.75f,Reach=.56f,Berth=SpatialBlockoutWorld.Radius+.15f;
+        private const float Walk=.75f,DoorClear=1.35f,FrontClear=1f,InnerClear=.75f,WindowClear=1.15f,Reach=.56f,Berth=SpatialBlockoutWorld.Radius+.15f;
         private static readonly Dictionary<string,(float W,float D,float H)> Sizes=new()
         {
             {"hearth",(2.2f,.7f,2.2f)},{"preparation_table",(1.8f,.8f,.9f)},{"kitchen_table",(2f,1f,.85f)},
@@ -113,7 +113,7 @@ namespace Maskyr.Rules
         {
             HomeTrade.Baker=>("bread_rack,peels,madia,sacks,firewood,stool,sacks",
                 "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
-                "bed,cassone,prie_dieu,chest,shelves,sacks"),
+                "bed,cassone,prie_dieu,chest,shelves,sacks,stool"),
             HomeTrade.Weaver=>("loom,wool_basket,skeins,shelves,wool_basket,chest,stool",
                 "cooking_hearth,desco,stool,stool,acquaio,shelves,barrel",
                 "bed,cassone,chest,skeins,wool_basket,stool"),
@@ -140,7 +140,7 @@ namespace Maskyr.Rules
                 "cot,safe,loot_heap,chest,cassone,disguises"),
             HomeTrade.Burglar=>("rope_coils,loot_heap,crate,planks,rope_coils,chest,stool",
                 "loot_table,stool,stool,cooking_hearth,barrel,shelves,acquaio",
-                "cot,safe,loot_heap,chest,crate,rope_coils"),
+                "cot,safe,loot_heap,chest,crate,rope_coils,stool"),
             _=>("","","")
         };
         internal static VerticalActivity? Use(string kind)=>kind switch
@@ -203,7 +203,9 @@ namespace Maskyr.Rules
         {
             foreach(var o in plan.Openings)
             {
-                float half=o.Width/2+.15f,clear=o.Kind=="inner"?InnerClear:o.Kind=="front"?FrontClear:DoorClear;
+                // Nothing stands in a window's light; beside a doorway a little more is left.
+                float half=o.Width/2+(o.Kind=="window"?0:.15f),
+                    clear=o.Kind=="inner"?InnerClear:o.Kind=="front"?FrontClear:o.Kind=="window"?WindowClear:DoorClear;
                 int surface=Surface(o.Building,o.Floor);
                 if(o.AlongX)Keep(surface,o.X-half,o.X+half,o.Z-clear,o.Z+clear);
                 else Keep(surface,o.X-clear,o.X+clear,o.Z-half,o.Z+half);
@@ -543,8 +545,7 @@ namespace Maskyr.Rules
         {
             var room=plan.Rooms[index];
             var (work,sala,camera)=HomeKit(room.Trade);
-            // In the camera the bed goes across one end, away from the doorway, so both long walls
-            // stay free; the screens' doorways alternate sides (see Partitions).
+            // In the camera the bed goes along the wall away from the doorways (see Partitions).
             bool doorEast=plan.Openings.Any(o=>o.Kind=="inner"&&o.Building==room.Building&&o.Floor==room.Floor&&
                 o.X>room.CentreX&&o.X<room.MaxX&&o.Z>room.MinZ-.3f&&o.Z<room.MaxZ+.3f);
             int turn=room.Use==RoomUse.Chamber?doorEast?2:3:(int)room.Trade%4;
@@ -562,6 +563,9 @@ namespace Maskyr.Rules
             }
         }
 
+        private bool Windowed(PiazzaRoom room)=>plan.Windows.Any(w=>w.Surface==room.Surface&&
+            w.X>room.MinX-.6f&&w.X<room.MaxX+.6f&&w.Z>room.MinZ-.6f&&w.Z<room.MaxZ+.6f);
+
         private void Furnish()
         {
             // Homes and their narrow corridor have no room for broad ways across: only doorways are kept.
@@ -575,13 +579,16 @@ namespace Maskyr.Rules
                 var (walls,middle)=Kit(room.Use);
                 int turn=(room.Building+room.Floor+room.Cell)%4,quarter=(room.Building+room.Cell)%4;
                 var centre=middle.Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
+                var line=walls.Split(',');
+                // Where a window takes part of a wall, somewhere to sleep is settled before anything else.
+                int beds=line[0] is "bed" or "cot"&&Windowed(room)&&AgainstWall(i,line[0],turn)?1:0;
+                turn+=beds;
                 // Every quarter of a room gets something to walk around.
                 for(int n=0;n<(centre.Length==0?0:Math.Max(4,centre.Length));n++)
                     if(InQuarter(i,centre[n%centre.Length],quarter))quarter++;
-                var line=walls.Split(',');
                 // The bigger the room the longer its walls: repeat all but the one-of-a-kind pieces.
                 int wanted=(int)((room.MaxX-room.MinX+room.MaxZ-room.MinZ)*.7f);
-                for(int n=0,placed=0;n<line.Length*3&&placed<wanted;n++)
+                for(int n=0,placed=beds;n<line.Length*3&&placed<wanted;n++)
                 {
                     var kind=line[n%line.Length];
                     if(n>=line.Length&&kind is "hearth" or "throne" or "kiln" or "mirror" or "prie_dieu" or "desk")continue;

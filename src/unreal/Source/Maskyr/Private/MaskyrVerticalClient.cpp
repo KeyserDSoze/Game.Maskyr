@@ -103,6 +103,8 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>MaxX||FMath::Abs(Y)>MaxZ)return false;
         PiazzaLife.Square({X,Y},true);
     }
+    // The piazza's windows are climbed through; elsewhere they are only opened and shut.
+    bFacadeWindows=Piazza&&Piazza->IsValid();
     Report.Part=TEXT("doors");
     if(!ReadDoors(Piazza&&Piazza->IsValid()?*Piazza:nullptr))return false;
     KeeperPosts.Reset();
@@ -310,7 +312,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
     // A map without windows, such as the piazza, needs none of their materials.
     if(Root->TryGetArrayField(TEXT("windows"),Windows)&&Windows&&!Windows->IsEmpty())
     {
-        if(Windows->Num()>64)return false;
+        if(Windows->Num()>256)return false;
         auto* Cube=LoadObject<UStaticMesh>(nullptr,TEXT("/Engine/BasicShapes/Cube.Cube"));
         auto* Glass=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Generated/Materials/MI_Dress_WindowGlass.MI_Dress_WindowGlass"));
         if(!Cube||!Glass)return false;
@@ -326,7 +328,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             const auto O=Item->AsObject();
             double Id=0,X=0,Z=0,Floor=0;
             const TArray<TSharedPtr<FJsonValue>>* Normal=nullptr;
-            if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>64||Id!=static_cast<int32>(Id)||WindowIds.Contains(static_cast<int32>(Id))||
+            if(!O->TryGetNumberField(TEXT("id"),Id)||Id<1||Id>256||Id!=static_cast<int32>(Id)||WindowIds.Contains(static_cast<int32>(Id))||
                !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
                !FMath::IsFinite(X)||!FMath::IsFinite(Z)||!FMath::IsFinite(Floor)||FMath::Abs(X)>MaxX||FMath::Abs(Z)>MaxZ||Floor<0||Floor>MaxHeight||
                !O->TryGetArrayField(TEXT("normal"),Normal)||!Normal||Normal->Num()!=2||
@@ -360,6 +362,7 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
             FWindowVisual Visual;Visual.Id=static_cast<int32>(Id);
             Visual.Origin=FVector(X*100,Z*100,Floor*100);
             Visual.Normal=FVector(NX,NY,0);Visual.Leaf=Leaf;
+            O->TryGetBoolField(TEXT("night"),Visual.bNight);
             WindowVisuals.Add(Visual);
         }
         UpdateWindowVisuals(0);
@@ -375,9 +378,13 @@ void AMaskyrPracticeView::UpdateWindowVisuals(float DeltaSeconds)
     {
         auto* Leaf=W.Leaf.Get();if(!Leaf)continue;
         const bool Open=VerticalLatest.IsSet()&&VerticalLatest->OpenWindows.Contains(W.Id);
-        W.Opening=FMath::FInterpConstantTo(W.Opening,Open?1.f:0.f,DeltaSeconds,3.5f);
+        const float Opening=FMath::FInterpConstantTo(W.Opening,Open?1.f:0.f,DeltaSeconds,3.5f);
+        // Most windows stand still: only a moving leaf is put somewhere else.
+        if(W.bPlaced&&Opening==W.Opening)continue;
+        W.Opening=Opening;W.bPlaced=true;
         const FVector Tangent(-W.Normal.Y,W.Normal.X,0);
-        const FVector Hinge=W.Origin+W.Normal*3.-Tangent*75.+FVector(0,0,185);
+        // A facade's casement hangs inside the wall, where a shut one stops bodies.
+        const FVector Hinge=W.Origin+W.Normal*(bFacadeWindows?-20.:3.)-Tangent*75.+FVector(0,0,185);
         const FQuat Swing(FVector::UpVector,FMath::DegreesToRadians(-100.f*W.Opening));
         const FVector Direction=Swing.RotateVector(Tangent);
         Leaf->SetWorldLocationAndRotation(Hinge+Direction*75.,Direction.Rotation().Quaternion());
@@ -406,7 +413,7 @@ bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
         if(!Item.IsValid()||Item->Type!=EJson::Object)return false;
         const auto O=Item->AsObject();
         if(!O->TryGetNumberField(TEXT("id"),Id)||Id!=DoorVisuals.Num()+1||!O->TryGetStringField(TEXT("kind"),Kind)||
-           !(Kind==TEXT("house")||Kind==TEXT("shop")||Kind==TEXT("guarded")||Kind==TEXT("home")||Kind==TEXT("hatch"))||
+           !(Kind==TEXT("house")||Kind==TEXT("shop")||Kind==TEXT("guarded")||Kind==TEXT("home")||Kind==TEXT("hatch")||Kind==TEXT("balcony"))||
            !O->TryGetNumberField(TEXT("x"),X)||!O->TryGetNumberField(TEXT("z"),Z)||!O->TryGetNumberField(TEXT("floor"),Floor)||
            !O->TryGetNumberField(TEXT("width"),Width)||!O->TryGetNumberField(TEXT("height"),Height)||
            !O->TryGetNumberField(TEXT("depth"),Depth)||
@@ -422,7 +429,8 @@ bool AMaskyrPracticeView::ReadDoors(const TSharedPtr<FJsonObject>& Piazza)
         auto& D=Visual.Door;
         D.Id=static_cast<int32>(Id);D.X=float(X);D.Y=float(Z);D.Floor=float(Floor);D.Width=float(Width);D.Height=float(Height);
         D.NX=float(NX);D.NY=float(NY);
-        D.Home=Kind==TEXT("home");D.StandsOpen=Kind==TEXT("shop")||Kind==TEXT("guarded");D.Night=bNight;
+        // A home's front door and its balcony's have a single leaf.
+        D.Home=Kind==TEXT("home")||Kind==TEXT("balcony");D.StandsOpen=Kind==TEXT("shop")||Kind==TEXT("guarded");D.Night=bNight;
         D.Guarded=Kind==TEXT("guarded");
         D.Hatch=Kind==TEXT("hatch");D.Depth=float(Depth);
         Visual.Opening=D.StandsOpen?1.f:0.f;
@@ -867,7 +875,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const auto* Own=VerticalLatest.IsSet()?VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;}):nullptr;
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
-    NearbyWindow=0;bNearbyWindowOpen=false;bWindowHang=false;
+    NearbyWindow=0;bNearbyWindowOpen=false;bNearbyWindowLocked=false;bWindowHang=false;
     NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=bNearbyDoorLocked=bNearGuard=false;
     NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
     UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
@@ -960,6 +968,18 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 const double Side=FVector::DotProduct(P,FVector(-W.Normal.Y,W.Normal.X,0));
                 if(Out>30&&Out<120&&FMath::Abs(Side)<70&&P.Z> -100&&P.Z< -45)bWindowHang=true;
             }
+        // A facade's window is also worked while hanging below its sill.
+        if(bFacadeWindows&&Own->Motion==TEXT("hanging"))
+            for(const auto& W:WindowVisuals)
+            {
+                const FVector P=Own->Position*100.-W.Origin;
+                const double Out=FVector::DotProduct(P,W.Normal);
+                const double Side=FVector::DotProduct(P,FVector(-W.Normal.Y,W.Normal.X,0));
+                if(Out<30||Out>70||FMath::Abs(Side)>90||P.Z<-150||P.Z>-110)continue;
+                NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);bWindowHang=true;
+                bNearbyWindowLocked=!bNearbyWindowOpen&&W.bNight&&VerticalLatest->Tick>=EveningTick;
+                break;
+            }
         if(Own->Motion==TEXT("grounded"))
         {
             double Best=220.;
@@ -968,6 +988,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 const FVector Delta=W.Origin-Own->Position*100.;
                 const double Distance=FVector2D(Delta.X,Delta.Y).Size();
                 if(FMath::Abs(Delta.Z)>50||Distance<1||Distance>Best)continue;
+                // From the room only, close enough to reach.
+                if(bFacadeWindows)
+                {
+                    const double Out=-FVector::DotProduct(Delta,W.Normal);
+                    if(Out>-40||Out<-150||FMath::Abs(FVector::DotProduct(Delta,FVector(-W.Normal.Y,W.Normal.X,0)))>90)continue;
+                }
                 const FVector2D Direction=FVector2D(Delta.X,Delta.Y)/Distance;
                 if(FVector2D::DotProduct(Direction,Own->Facing)<.55)continue;
                 Best=Distance;NearbyWindow=W.Id;bNearbyWindowOpen=VerticalLatest->OpenWindows.Contains(W.Id);
@@ -1020,7 +1046,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
-                else if(NearbyDoor>0&&PC->WasInputKeyJustPressed(EKeys::V)){VerticalAction=TEXT("pass");VerticalActionTarget=VerticalActionLink=0;}
+                else if((NearbyDoor>0||(bFacadeWindows&&NearbyWindow>0))&&PC->WasInputKeyJustPressed(EKeys::V)){VerticalAction=TEXT("pass");VerticalActionTarget=VerticalActionLink=0;}
                 else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0||NearbyDoor>0||SeatState>0))||
                         (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
                     {VerticalAction=TEXT("interact");VerticalActionTarget=VerticalActionLink=0;}

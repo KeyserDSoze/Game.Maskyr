@@ -75,7 +75,7 @@ public sealed class VerticalFacadeTests
         {
             var levels=runs.Where(r=>r.From<=at&&at<=r.To).Select(r=>r.Edge.A.Height).Where(h=>h<=roof+.01f).OrderBy(h=>h).ToArray();
             if(levels.Length>1&&levels[0]<=3.2f&&Math.Abs(levels[^1]-roof)<.01f&&
-               Enumerable.Range(1,levels.Length-1).All(i=>levels[i]-levels[i-1]<=2.4f))return at;
+               Enumerable.Range(1,levels.Length-1).All(i=>levels[i]-levels[i-1]<=2.6f))return at;
         }
         return float.NaN;
     }

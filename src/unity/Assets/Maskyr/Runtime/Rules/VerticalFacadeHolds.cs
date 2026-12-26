@@ -5,11 +5,12 @@ using System.Linq;
 namespace Maskyr.Rules
 {
     // Holds on the outside of the piazza's houses (#342): the moulding over the portals and
-    // the sill and lintel courses of every upper floor, up to the rim of the roof. Hands
+    // the courses under and over the windows of every upper floor, up to the rim of the roof. Hands
     // only: there is no floor to pull up onto, so a body goes from one to the next.
     internal static class VerticalFacadeHolds
     {
-        private const float Step=.2f,Inset=.15f,MinimumLength=.6f,GroundCourse=3f,SillCourse=1f,LintelCourse=2.6f,RoofMargin=.8f;
+        private const float Step=.2f,Inset=.15f,MinimumLength=.6f,GroundCourse=3f,RoofMargin=.45f;
+        public const float SillCourse=.65f,HoodCourse=3f;
 
         public static IEnumerable<float> Levels(AtlasBuilding b)
         {
@@ -18,7 +19,7 @@ namespace Maskyr.Rules
             for(int f=1;f<b.Floors.Length;f++)
             {
                 float floor=PiazzaBuilder.Height(b,f);
-                levels.Add(floor+SillCourse);levels.Add(floor+LintelCourse);
+                levels.Add(floor+SillCourse);levels.Add(floor+HoodCourse);
             }
             return levels.Where(h=>h<=roof-RoofMargin);
         }
@@ -70,7 +71,8 @@ namespace Maskyr.Rules
         // Masonry under the fingers, and room for the body hanging below them.
         private static bool Holds(VerticalDistrict district,SpatialPoint edge,float nx,float nz)
         {
-            float x=edge.X-nx*.05f,z=edge.Z-nz*.05f,under=edge.Height-.1f;
+            // Just under the fingers: the course over the windows sits on their lintels.
+            float x=edge.X-nx*.05f,z=edge.Z-nz*.05f,under=edge.Height-.05f;
             bool masonry=false;
             foreach(var box in district.Index.Around(x-.1f,x+.1f,z-.1f,z+.1f))
             {

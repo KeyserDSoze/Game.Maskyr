@@ -35,10 +35,10 @@ internal sealed class VerticalFrameIntegrity(string mode,int catalogSize=4,int a
             else if(commonWindows!=windowText)throw new InvalidDataException("Windows differ by recipient.");
             if(openWindows.ValueKind!=JsonValueKind.Undefined)
             {
-                if(openWindows.ValueKind!=JsonValueKind.Array||openWindows.GetArrayLength()>64)throw new InvalidDataException("Invalid window state.");
+                if(openWindows.ValueKind!=JsonValueKind.Array||openWindows.GetArrayLength()>256)throw new InvalidDataException("Invalid window state.");
                 int last=0;
                 foreach(var item in openWindows.EnumerateArray())
-                {int id=item.GetInt32();if(id<=last||id>64)throw new InvalidDataException("Invalid window id.");last=id;}
+                {int id=item.GetInt32();if(id<=last||id>256)throw new InvalidDataException("Invalid window id.");last=id;}
             }
             string doorText=openDoors.ValueKind==JsonValueKind.Undefined?"":openDoors.GetRawText();
             if(slot==0)commonDoors=doorText;

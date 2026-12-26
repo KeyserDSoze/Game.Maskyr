@@ -537,6 +537,11 @@ void AMaskyrPracticeHUD::DrawHUD()
             else if(View->DoorHint()==5)Hint=Local(TEXT("Locked for the night   |   Find another way in"),TEXT("Chiuso per la notte   |   Cerca un altro ingresso"));
             if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
             else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
+            else if(View->WindowHint()==3)Hint=Local(TEXT("X   Open window  |  V   Climb out and shut it"),TEXT("X   Apri la finestra  |  V   Esci e richiudi"));
+            else if(View->WindowHint()==4)Hint=Local(TEXT("SPACE  Out  |  V  Out and shut  |  X  Shut"),TEXT("SPAZIO  Esci  |  V  Esci e chiudi  |  X  Chiudi"));
+            else if(View->WindowHint()==5)Hint=Local(TEXT("X   Open window  |  V   Climb in and shut it"),TEXT("X   Apri la finestra  |  V   Entra e richiudi"));
+            else if(View->WindowHint()==6)Hint=Local(TEXT("SPACE  In  |  V  In and shut  |  X  Shut"),TEXT("SPAZIO  Entra  |  V  Entra e chiudi  |  X  Chiudi"));
+            else if(View->WindowHint()==7)Hint=Local(TEXT("Locked for the night   |   Find another way in"),TEXT("Chiuso per la notte   |   Cerca un altro ingresso"));
             else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));
         }
         if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick&&View->LooseHint()!=2)

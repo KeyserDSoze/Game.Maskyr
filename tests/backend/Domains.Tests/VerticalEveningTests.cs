@@ -143,9 +143,11 @@ public sealed class VerticalEveningTests
                 {
                     var door=District.Doors[id-1];
                     if(door.IsHatch||!door.LocksAtNight)continue;
-                    var near=arena.PublicSnapshot().Where(b=>b.Visible&&Math.Abs(b.Position.Height-door.Floor)<1)
-                        .OrderBy(b=>b.Position.Distance(new SpatialPoint(door.X,door.Z,door.Floor))).First();
-                    if(door.Outward(near.Position)>0)forced.Add($"{id}@{arena.Tick} from {door.Outward(near.Position):0.00}");
+                    // Somebody within reach on the inside opened it, however close another waits outside.
+                    var near=arena.PublicSnapshot().Where(b=>b.Visible&&Math.Abs(b.Position.Height-door.Floor)<1&&
+                        b.Position.Distance(new SpatialPoint(door.X,door.Z,door.Floor))<2).ToArray();
+                    if(!near.Any(b=>door.Outward(b.Position)<0))
+                        forced.Add($"{id}@{arena.Tick} from {near.Select(b=>door.Outward(b.Position)).DefaultIfEmpty(9).Max():0.00}");
                 }
             open=now;
         }

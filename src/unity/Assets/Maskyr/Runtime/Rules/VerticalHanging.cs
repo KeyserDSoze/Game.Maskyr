@@ -11,9 +11,9 @@ namespace Maskyr.Rules
     {
         private const float ShimmySpeed=1.1f,ShimmyRunSpeed=1.8f,CatchMinimumRise=1.2f,CatchMaximumRise=2.45f,
             CatchDistance=.9f,CornerReach=1.7f,LeapLaunch=3.5f;
-        private const int CatchHangTicks=6,ClimbDownTicks=18,PullUpTicks=21;
+        private const int CatchHangTicks=6,ClimbDownTicks=18,PullUpTicks=21,WindowTicks=24;
         // Leaping between holds: how far the arms and legs carry, and how fast.
-        private const float HopSide=1.6f,HopUp=2.4f,HopDown=2.6f,HopAcross=2.5f,HopAlignment=.75f,HopSpeed=5f,
+        private const float HopSide=1.6f,HopUp=2.6f,HopDown=2.6f,HopAcross=2.5f,HopAlignment=.75f,HopSpeed=5f,
             HopCornerReach=2.2f,LeapBackReach=3.6f,CatchCarry=.12f;
         private const int HopMinimumTicks=8,HopMaximumTicks=14,ReachUpTicks=10;
         // How long the stick is held before the body goes on by itself.
@@ -69,6 +69,31 @@ namespace Maskyr.Rules
             if(clear!=null&&(!clear(Position,over)||!clear(over,hang)))return false;
             lastSurface=SurfaceId;ForgetEdge();
             MoveOnEdge(best,bestAt,ClimbDownTicks,false,over,hang);
+            return true;
+        }
+        // Out of a window: up onto the sill, over it and down to hang from the course below (#343).
+        internal bool TryClimbOut(SpatialPoint inside,HangEdge sill,float at,float height)
+        {
+            if(State!=TraversalState.Grounded||!world.HasSupport(entity,Position))return false;
+            var hang=sill.HangAt(at);
+            var up=new SpatialPoint(inside.X,inside.Z,height);
+            var over=new SpatialPoint(hang.X,hang.Z,height);
+            if(clear!=null&&(!clear(Position,inside)||!clear(inside,up)||!clear(up,over)||!clear(over,hang)))return false;
+            lastSurface=SurfaceId;ForgetEdge();
+            MoveOnEdge(sill,at,WindowTicks,false,inside,up,over,hang);
+            return true;
+        }
+        // And back in: from the course below up onto the sill and down to the floor of the room.
+        internal bool TryClimbIn(SpatialPoint outside,SpatialPoint floor,int surface,float height)
+        {
+            if(!Hanging||allowSurface!=null&&!allowSurface(lastSurface,surface))return false;
+            var up=new SpatialPoint(Position.X,Position.Z,height);
+            var before=new SpatialPoint(outside.X,outside.Z,height);
+            var over=new SpatialPoint(floor.X,floor.Z,height);
+            if(!map.Contains(surface,floor)||!world.HasSupport(entity,floor)||
+               clear!=null&&(!clear(Position,up)||!clear(up,before)||!clear(before,over)||!clear(over,floor)))return false;
+            MoveOnEdge(edge,edgeAt,WindowTicks,true,up,before,over,floor);
+            topSurface=surface;
             return true;
         }
         // Reaching for an edge while jumping or falling toward its wall.
@@ -216,6 +241,7 @@ namespace Maskyr.Rules
             // Nothing that way: only a press toward the top pulls the body onto the floor there.
             return up>.7f&&TryClimbUp();
         }
+        private static bool Jutting(HangEdge e)=>e.Surface>0&&!e.Wall;
         // The hold on this face of the wall nearest to where the stick points.
         private bool TryReachHold(float side,float up)
         {
@@ -227,8 +253,10 @@ namespace Maskyr.Rules
             foreach(var other in map.Edges)
             {
                 float rise=other.A.Height-edge.A.Height;
+                // A balcony reaches well past the wall: onto its edge from below, and back from it.
+                float further=HangEdge.Out-other.OutFrom(Position);
                 if(rise>HopUp||rise<-HopDown||other.OutwardX*edge.OutwardX+other.OutwardZ*edge.OutwardZ<.9f||
-                   Math.Abs(other.OutFrom(Position)-HangEdge.Out)>.4f)continue;
+                   further>(Jutting(other)?1.6f:.4f)||further<(Jutting(edge)?-1.6f:-.4f))continue;
                 float at=Math.Max(0,Math.Min(other.Length,other.Project(aim)));
                 var hang=other.HangAt(at);
                 float aside=(hang.X-Position.X)*tx+(hang.Z-Position.Z)*tz,height=hang.Height-Position.Height;
@@ -269,13 +297,17 @@ namespace Maskyr.Rules
             MoveOnEdge(best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks+6),false,route);
             return true;
         }
-        // Out from the wall and up a little on the way, or straight if only that is open.
+        // Out from the wall and up a little on the way, or straight if only that is open; round a
+        // balcony's slab, out before up and down before in.
         private SpatialPoint[] Arc(SpatialPoint to)
         {
             var middle=new SpatialPoint((Position.X+to.X)/2+edge.OutwardX*.2f,(Position.Z+to.Z)/2+edge.OutwardZ*.2f,
                 (Position.Height+to.Height)/2+.15f);
             if(clear==null||clear(Position,middle)&&clear(middle,to))return new[]{middle,to};
-            return clear(Position,to)?new[]{to}:Array.Empty<SpatialPoint>();
+            if(clear(Position,to))return new[]{to};
+            var corner=to.Height>Position.Height?new SpatialPoint(to.X,to.Z,Position.Height):
+                new SpatialPoint(Position.X,Position.Z,to.Height);
+            return clear(Position,corner)&&clear(corner,to)?new[]{corner,to}:Array.Empty<SpatialPoint>();
         }
         public bool TryClimbUp()
         {

@@ -113,6 +113,7 @@ def surfaces(data):
         elif kind=="parapet":tone="Travertine"
         elif kind=="bridge":tone="Bridge"
         elif kind=="bridgeroof":tone="TileA"
+        elif kind=="balcony":tone="Travertine"
         elif kind=="scaffold":tone="Oak"
         elif kind=="stallpost":tone="Walnut"
         elif kind=="loggetta":tone="TileC"
@@ -187,6 +188,32 @@ def balustrades(data,canvas):
             t=-length/2+.05+k*(length-.1)/(count-1)
             thick=.09 if k in (0,count-1) else .055
             canvas.add("Cylinder",(x+t if along_x else x,y if along_x else y+t,foot+h/2),(thick,thick,h-.12),"Walnut",feature="rail")
+
+
+def balconies(data,canvas):
+    """An iron rail round every kitchen's balcony and two stone brackets under its slab. The rail
+    is only drawn: a climber vaults it from the edge of the slab."""
+    for door in data["piazza"]["doors"]:
+        if door["kind"]!="balcony":continue
+        nx,ny=door["normal"]
+        # The door hangs in the middle of the wall; the slab starts at its face and reaches 1.4 m out.
+        fx,fy,z=door["x"]+nx*.2,door["z"]+ny*.2,door["floor"]
+
+        def at(t,out,up):
+            return fx-ny*t+nx*out,fy+nx*t+ny*out,z+up
+
+        def size(along,deep,high):
+            return (deep,along,high) if nx else (along,deep,high)
+
+        for a,b in (((-.96,1.36),(.96,1.36)),((-.96,.04),(-.96,1.36)),((.96,.04),(.96,1.36))):
+            canvas.rod(at(*a,1.),at(*b,1.),.06,"Iron",feature="rail")
+            count=max(2,int(math.hypot(b[0]-a[0],b[1]-a[1])/.24)+1)
+            for k in range(count):
+                t,out=a[0]+(b[0]-a[0])*k/(count-1),a[1]+(b[1]-a[1])*k/(count-1)
+                canvas.add("Cylinder",at(t,out,.5),(.03,.03,1.),"Iron",feature="rail")
+        for t in (-.7,.7):
+            canvas.box(at(t,.45,-.29),size(.16,.9,.18),"PietraSerena",feature="rail")
+            canvas.box(at(t,.22,-.47),size(.16,.44,.18),"PietraSerena",feature="rail")
 
 
 class Side:
@@ -288,6 +315,23 @@ def holds(data,canvas):
                        "PietraSerena",shadow=thick>.1,feature="hold")
 
 
+def stair_slits(data,canvas,building,side,floor):
+    """A stairwell's narrow light, plainly nothing to climb through."""
+    heights=building["heights"]
+    base=heights[floor]
+    across={"S":2,"N":3,"W":0,"E":1}[side.name]
+    for cell in building["stairs"]:
+        bounds=building["cells"][cell]
+        if abs(bounds[across]-side.line)>.05:continue
+        low,high=(bounds[0],bounds[1]) if side.along_x else (bounds[2],bounds[3])
+        t=(low+high)/2
+        if blocked(data,side.point(t,base+2.1,.4)):continue
+        side.box(canvas,t,base+2.1,.012,.3,.024,1.,"Glass",False,"window")
+        for edge in (-1,1):side.box(canvas,t+edge*.2,base+2.1,.035,.1,.07,1.02,"PietraSerena",True,"window")
+        side.box(canvas,t,base+1.55,.05,.5,.1,.1,"PietraSerena",True,"window")
+        side.box(canvas,t,base+2.65,.045,.5,.09,.1,"PietraSerena",True,"window")
+
+
 def facade_window(canvas,side,t,sill,height,house,seed,room_for_lamp):
     style=house["window"]
     width=1.0 if style!="garden" else 1.15
@@ -375,21 +419,34 @@ def facades(data,canvas):
             middle=(side.start+side.end)/2
             for floor in range(len(heights)-1):
                 base,ceiling=heights[floor],heights[floor+1]-.2
-                # Upstairs the sill and the lintel sit on the courses a climber holds, a metre
-                # and two metres sixty above the floor; downstairs the whole window stays below them.
-                sill=base+(1.2 if floor==0 else 1.0)
-                height=min(1.46 if floor else 1.1,ceiling-sill-(.7 if house["window"] in ARCHED else .5))
-                if height<.7:continue
-                places=list(window_positions(data,index,side,floor))
-                for k,t in places:
-                    if blocked(data,side.point(t,sill+height/2,.4)):continue
-                    lamp=all(t+1.6<low or t+1.0>high for low,high,_ in side.openings(data,index,floor))
-                    facade_window(canvas,side,t,sill,height,house,chance(letter,name,floor,k),lamp)
-                    x,y,_=side.point(t,0,-.9)
-                    room=room_at(data,index,floor,x,y)
-                    if room and room["use"]!="Void":
-                        inner_window(canvas,side,t,sill,height)
+                if floor==0:
+                    # Downstairs the whole window stays below the courses a climber holds.
+                    sill=base+1.2
+                    height=min(1.1,ceiling-sill-(.7 if house["window"] in ARCHED else .5))
+                    if height<.7:continue
+                    places=list(window_positions(data,index,side,floor))
+                    for k,t in places:
+                        if blocked(data,side.point(t,sill+height/2,.4)):continue
+                        lamp=all(t+1.6<low or t+1.0>high for low,high,_ in side.openings(data,index,floor))
+                        facade_window(canvas,side,t,sill,height,house,chance(letter,name,floor,k),lamp)
+                        x,y,_=side.point(t,0,-.9)
+                        room=room_at(data,index,floor,x,y)
+                        if room and room["use"]!="Void":
+                            inner_window(canvas,side,t,sill,height)
+                            inside.setdefault((index,floor,name,round(side.line,1)),[]).append((t-.98,t+.98))
+                else:
+                    # Upstairs every window is a real one, framed with the other openings; the game
+                    # hangs its leaf. Only the stairwells have painted slits.
+                    sill=base+.8
+                    real=sorted((low+high)/2 for low,high,o in side.openings(data,index,floor) if o["kind"]=="window")
+                    places=list(enumerate(real))
+                    for k,t in places:
                         inside.setdefault((index,floor,name,round(side.line,1)),[]).append((t-.98,t+.98))
+                        if house["window"]=="lantern" and chance(letter,name,floor,k)%3==0:
+                            side.box(canvas,t+1.2,sill+.9,.12,.2,.16,.3,"Lantern",False,"lantern")
+                            side.box(canvas,t+1.2,sill+1.09,.12,.26,.2,.07,"Iron",True,"lantern")
+                            side.box(canvas,t+1.2,sill+.9,.04,.05,.1,.05,"Iron",False,"lantern")
+                    stair_slits(data,canvas,building,side,floor)
                 if floor==1 and letter in ("A","B","F"):
                     gaps=side.openings(data,index,floor)+side.openings(data,index,floor+1)
                     for (_,first),(_,second) in zip(places,places[1:]):
@@ -424,8 +481,12 @@ def facades(data,canvas):
                 if opening["kind"]!="entrance":continue
                 t,wide=(low+high)/2,high-low
                 # The leaves themselves swing with the match: the game draws them.
-                side.arch(canvas,t,opening["top"]+.1,wide/2+.14,.17,.075,"PietraSerena",fill=house["accent"])
-                side.disc(canvas,t,opening["top"]+.45,.065,.34,.014,"Gold")
+                # Under a balcony the portal takes a flat lintel: an arch would rise through its floor.
+                if any(o["kind"]=="balcony" and a<high+.5 and b>low-.5 for a,b,o in side.openings(data,index,1)):
+                    side.box(canvas,t,opening["top"]+.12,.075,wide+.5,.15,.24,"PietraSerena")
+                else:
+                    side.arch(canvas,t,opening["top"]+.1,wide/2+.14,.17,.075,"PietraSerena",fill=house["accent"])
+                    side.disc(canvas,t,opening["top"]+.45,.065,.34,.014,"Gold")
                 doors=side.openings(data,index,0)
                 def free(*places):
                     return next((at for at in places if side.start+.4<at<side.end-.4 and
@@ -838,6 +899,16 @@ def street_frames(data,canvas):
             at+=8
 
 
+def beside_windows(data,axis,faces,across,low,high):
+    """`across`, moved along where a line made fast there would cross a window or a balcony; None where it cannot."""
+    other=1-axis
+    taken=[(o["x" if other==0 else "z"],o["width"]/2+(.6 if o["kind"]=="balcony" else .3)) for o in data["piazza"]["openings"]
+           if o["kind"] in ("window","balcony") and o["alongX"]==(axis==1) and
+           any(abs(o["x" if axis==0 else "z"]-face)<.35 for face in faces)]
+    return next((at for at in (across+shift for shift in (0.,1.3,-1.3,2.2,-2.2))
+                 if low+.3<at<high-.3 and all(abs(at-t)>half for t,half in taken)),None)
+
+
 def crosses(rect,a,b):
     """Whether the flat segment a-b passes over a rectangle."""
     (x0,y0,x1,y1)=rect
@@ -860,7 +931,8 @@ def festoons(data,canvas):
                 low,high=max(first[other],second[other]),min(first[other+2],second[other+2])
                 if not 4<=gap<=62 or high-low<5:continue
                 for share in (.3,.72):
-                    across=low+(high-low)*share
+                    across=beside_windows(data,axis,(first[axis+2],second[axis]),low+(high-low)*share,low,high)
+                    if across is None:continue
                     a=[0,0];b=[0,0]
                     a[axis],b[axis]=first[axis+2],second[axis]
                     a[other]=b[other]=across
@@ -993,6 +1065,8 @@ def laundry(data,canvas):
                     gap=abs(far-near)
                     if not 3<=gap<=12 or high-low<4 or (far-near)*(1 if near==house[axis+2] else -1)<=0:continue
                     across=low+(high-low)*(.3+.4*(number%2))
+                    across=beside_windows(data,axis,(near,far),across,low,high)
+                    if across is None:continue
                     a=[0,0];b=[0,0]
                     a[axis],b[axis]=near,far
                     a[other]=b[other]=across
@@ -1138,14 +1212,25 @@ def ivy(data,canvas):
             if chance(letter,name,"ivy")%5>1:continue
             foot=side.start+2+(chance(letter,name)%1000)/1000*(side.end-side.start-4)
             doors=side.openings(data,index,0)
-            if any(low-1.2<foot<high+1.2 for low,high,_ in doors) or blocked(data,side.point(foot,1,.4)):continue
+            # Nothing grows across a window or a balcony.
+            holes=[]
+            for floor in range(1,len(building["heights"])-1):
+                base=building["heights"][floor]
+                for low,high,o in side.openings(data,index,floor):
+                    if o["kind"] not in ("window","balcony"):continue
+                    wider=.7 if o["kind"]=="balcony" else .25
+                    holes.append((low-wider,high+wider,base+o["bottom"]-.25,base+o["top"]+.25))
+            foot=next((at for at in (foot+shift for shift in (0.,1.4,-1.4,2.4,-2.4))
+                       if side.start+2<at<side.end-2 and not any(a<at+.1<b for a,b,_,_ in holes)
+                       and not any(low-1.2<at<high+1.2 for low,high,_ in doors) and not blocked(data,side.point(at,1,.4))),None)
+            if foot is None:continue
             reach=building["heights"][-1]*(.55+(chance(name,letter)%40)/100)
             canvas.rod(side.point(foot,0,.05),side.point(foot+.2,reach*.6,.05),.09,"Walnut",feature="ivy")
             for k in range(int(reach*26)):
                 z=(chance(letter,name,k,"z")%1000)/1000*reach
                 spread=.35+1.5*(z/reach)
                 t=foot+((chance(letter,name,k,"t")%1000)/500-1)*spread
-                if not side.start+.2<t<side.end-.2:continue
+                if not side.start+.2<t<side.end-.2 or any(a<t<b and c<z+.2<d for a,b,c,d in holes):continue
                 side.box(canvas,t,z+.2,.045+(k%3)*.012,.3,.05,.24,("Leaf","Moss","Leaf","Olive")[k%4],False,"ivy")
 
 
@@ -1207,6 +1292,7 @@ def plan(data,sizes=None):
     fountain(data,canvas)
     awnings(data,canvas)
     balustrades(data,canvas)
+    balconies(data,canvas)
     windows=facades(data,canvas)
     doorways(data,canvas)
     floors(data,canvas)

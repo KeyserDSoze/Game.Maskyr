@@ -79,7 +79,10 @@ public:
     const FMaskyrRoomState* FriendsRoom() const{return Room.GetPtrOrNull();}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
     int32 NearbyTraversal() const{return NearbyLink;}
-    int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
+    // 0 none, 1 a shut window, 2 an open one. On a facade's window 3 and 4 the same from the room,
+    // 5 and 6 from its sill outside, and 7 one locked for the night.
+    int32 WindowHint() const{return NearbyWindow>0?bNearbyWindowLocked?7:
+        (bFacadeWindows?(bWindowHang?5:3):1)+(bNearbyWindowOpen?1:0):0;}
     // 0 no door to work at hand, 1 a shut one, 2 an open one, 3 and 4 the same of a roof hatch.
     // 5 is a door locked for the night, seen from the street.
     int32 DoorHint() const{return NearbyDoor>0?bNearbyDoorLocked?5:(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
@@ -287,10 +290,12 @@ private:
         FVector Origin=FVector::ZeroVector,Normal=FVector::ZeroVector;
         TWeakObjectPtr<USceneComponent> Leaf;
         float Opening=0;
+        // Locked from outside in the evening; placed once the leaf has been put where it hangs.
+        bool bNight=false,bPlaced=false;
     };
     TArray<FWindowVisual> WindowVisuals;
     int32 NearbyWindow=0;
-    bool bNearbyWindowOpen=false,bWindowHang=false;
+    bool bNearbyWindowOpen=false,bNearbyWindowLocked=false,bWindowHang=false,bFacadeWindows=false;
     void UpdateWindowVisuals(float DeltaSeconds);
     struct FPalaceDoorLeaf
     {

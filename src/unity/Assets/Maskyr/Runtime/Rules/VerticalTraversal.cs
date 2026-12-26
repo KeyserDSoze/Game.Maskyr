@@ -336,7 +336,7 @@ namespace Maskyr.Rules
             CrossWalkway();return true;
         }
         // The surface changes just past the middle, so turning back there does not flicker between both.
-        private void CrossWalkway()
+        internal void CrossWalkway()
         {
             foreach(var way in map.WalkwaysFrom(SurfaceId))
             {

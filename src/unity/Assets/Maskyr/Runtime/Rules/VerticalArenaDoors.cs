@@ -27,6 +27,7 @@ namespace Maskyr.Rules
         private void CloseForTheNight()
         {
             foreach(var door in doors.All)if(door.LocksAtNight)closing.Add(door.Id);
+            ShutWindowsForTheNight();
         }
         // Doors somebody of the town has used, and when they were last in the way.
         private readonly Dictionary<int,int> shutting=new();
@@ -159,8 +160,8 @@ namespace Maskyr.Rules
             var p=b.Motion.Position;
             float across=door.Along(b.PassTo),past=door.Outward(b.PassTo);
             // Line up with the opening before going through it, clear of the jambs.
-            var goal=Math.Abs(door.Along(p)-across)>.05f&&door.Outward(p)*past<0&&Math.Abs(door.Outward(p))>.55f?
-                door.At(across,-Math.Sign(past)*.55f):b.PassTo;
+            var goal=Math.Abs(door.Along(p)-across)>.05f&&door.Outward(p)*past<0&&Math.Abs(door.Outward(p))>.7f?
+                door.At(across,-Math.Sign(past)*.7f):b.PassTo;
             float dx=goal.X-p.X,dz=goal.Z-p.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
             if(length<=.05f)
             {
@@ -169,7 +170,7 @@ namespace Maskyr.Rules
             }
             float step=(input.Run?TraversalBody.RunSpeed:TraversalBody.WalkSpeed)*b.Motion.SpeedScale/AuthoritativeArena.TickRate;
             float scale=Math.Min(1,length/step)/length;
-            b.Motion.TryWalk(dx*scale,dz*scale,input.Run);
+            if(b.Motion.TryWalk(dx*scale,dz*scale,input.Run))b.Motion.CrossWalkway();
             return true;
         }
     }

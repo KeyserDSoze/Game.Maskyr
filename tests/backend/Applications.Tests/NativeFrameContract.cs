@@ -86,7 +86,7 @@ internal sealed class NativeFrameContract
             int previous=0;
             foreach(var window in root.GetProperty("openWindows").EnumerateArray())
             {
-                if(window.GetInt32()<=previous||window.GetInt32()>64)return "open windows";
+                if(window.GetInt32()<=previous||window.GetInt32()>256)return "open windows";
                 previous=window.GetInt32();
             }
         }

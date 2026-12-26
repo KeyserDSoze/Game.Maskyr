@@ -14,8 +14,10 @@ public sealed class VerticalDoorTests
     private static float Outward(VerticalDoor door,SpatialPoint p)=>(p.X-door.X)*door.NormalX+(p.Z-door.Z)*door.NormalZ;
     private static SpatialPoint At(VerticalDoor door,float along,float outward)=>
         new(door.X-door.NormalZ*along+door.NormalX*outward,door.Z+door.NormalX*along+door.NormalZ*outward,door.Floor);
-    private static int Surface(VerticalDoor door)=>door.Floor<.01f?1:District.Surfaces.Single(s=>
-        Math.Abs(s.Height-door.Floor)<.01f&&door.X>s.MinX&&door.X<s.MaxX&&door.Z>s.MinZ&&door.Z<s.MaxZ).Id;
+    private static int Surface(VerticalDoor door,float along,float outward)=>door.Floor<.01f?1:
+        District.Surfaces.Single(s=>s.Contains(At(door,along,outward))).Id;
+    // How far before a door somebody stands: a balcony reaches less far than a room or a street.
+    private static float Before(VerticalDoor door,float metres)=>door.Kind==DoorKind.Balcony?Math.Min(metres,1f):metres;
     private static VerticalDoor Home=>District.Doors.First(d=>d.Kind==DoorKind.Home);
     private static VerticalDoor House=>District.Doors.First(d=>d.Kind==DoorKind.House);
 
@@ -27,9 +29,9 @@ public sealed class VerticalDoorTests
         private readonly int[] sequence=new int[2];
         public Visit(VerticalDoor door,float out_=1.6f,float? other=null,float along=0)
         {
-            Door=door;int surface=Surface(door);
-            var spawns=new[]{new SpatialSpawn(1,At(door,along,out_),surface),
-                other is {} o?new SpatialSpawn(2,At(door,0,o),surface):new SpatialSpawn(2,District.Roster.Spawns[2].Position),
+            Door=door;
+            var spawns=new[]{new SpatialSpawn(1,At(door,along,out_),Surface(door,along,out_)),
+                other is {} o?new SpatialSpawn(2,At(door,0,o),Surface(door,0,o)):new SpatialSpawn(2,District.Roster.Spawns[2].Position),
                 new SpatialSpawn(3,District.Roster.Spawns[4].Position),new SpatialSpawn(4,District.Roster.Spawns[6].Position)};
             arena=new VerticalPracticeArena(District,new SpatialBlockoutWorld(District),PracticeModeCatalog.Deathmatch,3,spawns,Array.Empty<SpatialPoint>());
         }
@@ -52,16 +54,17 @@ public sealed class VerticalDoorTests
     [Fact]
     public void EveryStreetPortalAndEveryHomeHasADoor()
     {
-        var openings=District.Piazza!.Openings.Where(o=>o.Kind is "entrance" or "front").ToArray();
+        var openings=District.Piazza!.Openings.Where(o=>o.Kind is "entrance" or "front" or "balcony").ToArray();
         var upright=District.Doors.Where(d=>!d.IsHatch).ToArray();
         Assert.Equal(openings.Length,upright.Length);
         Assert.Equal(10,District.Doors.Count(d=>d.Kind==DoorKind.Home));
+        Assert.Equal(10,District.Doors.Count(d=>d.Kind==DoorKind.Balcony));
         foreach(var door in upright)
         {
             var opening=openings.Single(o=>Math.Abs(o.X-door.X)<.01f&&Math.Abs(o.Z-door.Z)<.21f&&Math.Abs(o.Height-door.Floor)<.01f||
                 Math.Abs(o.X-door.X)<.21f&&Math.Abs(o.Z-door.Z)<.01f&&Math.Abs(o.Height-door.Floor)<.01f);
             Assert.Equal(opening.Width,door.Width,3);
-            if(door.Kind!=DoorKind.Home)Assert.True(door.Width>=2.4f,$"portal {door.Id} is {door.Width}");
+            if(door.Kind is not (DoorKind.Home or DoorKind.Balcony))Assert.True(door.Width>=2.4f,$"portal {door.Id} is {door.Width}");
         }
         Assert.Equal(2,District.Doors.Count(d=>d.Kind==DoorKind.Guarded));
         Assert.Contains(District.Doors,d=>d.Kind==DoorKind.Shop);
@@ -76,7 +79,7 @@ public sealed class VerticalDoorTests
     {
         foreach(var door in District.Doors.Where(d=>!d.StandsOpen&&!d.IsHatch))
         {
-            var visit=new Visit(door);
+            var visit=new Visit(door,Before(door,1.6f));
             visit.Walk(40);
             Assert.True(visit.Outside()>.4f,$"door {door.Id} {door.Kind} walked through to {visit.Outside():0.00}");
             Assert.False(visit.Open);
@@ -106,7 +109,7 @@ public sealed class VerticalDoorTests
     {
         foreach(var door in District.Doors.Where(d=>!d.StandsOpen&&!d.IsHatch))
         {
-            var visit=new Visit(door,1.3f,along:along);
+            var visit=new Visit(door,Before(door,1.3f),along:along);
             visit.Walk(2);
             visit.Step(0,VerticalAction.Pass);
             for(int tick=0;tick<90;tick++)visit.Step();

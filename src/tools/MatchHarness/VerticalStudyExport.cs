@@ -59,8 +59,11 @@ internal static class VerticalStudyExport
             writer.WriteStartObject();
             foreach(var property in doc.RootElement.EnumerateObject())property.WriteTo(writer);
             writer.WritePropertyName("windows");
-            JsonSerializer.Serialize(writer,d.Windows.Select(w=>new{id=w.Id,block=w.Block,surface=w.Surface,
-                balcony=w.BalconySurface,offset=w.BalconyOffset,x=w.X,z=w.Z,floor=w.Floor,normal=new[]{w.NormalX,w.NormalZ}}));
+            // Only a facade's windows are ever locked, so only they say so.
+            JsonSerializer.Serialize(writer,d.Windows.Select(w=>w.Facade?(object)new{id=w.Id,block=w.Block,surface=w.Surface,
+                    balcony=w.BalconySurface,offset=w.BalconyOffset,x=w.X,z=w.Z,floor=w.Floor,normal=new[]{w.NormalX,w.NormalZ},night=w.LocksAtNight}:
+                new{id=w.Id,block=w.Block,surface=w.Surface,
+                    balcony=w.BalconySurface,offset=w.BalconyOffset,x=w.X,z=w.Z,floor=w.Floor,normal=new[]{w.NormalX,w.NormalZ}}));
             if(d.Palazzo is { } house)
             {
                 (float x0,float x1,float z0,float z1) lower=house.LowerStairwell,upper=house.UpperStairwell;

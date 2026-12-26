@@ -5,13 +5,22 @@ using System.Linq;
 
 namespace Maskyr.Rules
 {
-    // A window belongs to a room and opens onto a supported exterior balcony.
+    // A window belongs to a room and opens onto a supported exterior balcony, or, on the
+    // piazza, onto the holds of the facade (#343). X and Z lie on the outer face.
     public readonly struct VerticalWindow
     {
+        // The opening of a facade window: its width and, above the floor, its sill and head.
+        public const float Width=1.5f,Sill=.8f,Head=2.9f;
         public readonly int Id,Block,Surface,BalconySurface;
         public readonly float X,Z,Floor,NormalX,NormalZ,BalconyOffset;
-        public VerticalWindow(int id,int block,int surface,int balcony,float x,float z,float floor,float nx,float nz,float balconyOffset=0)
-        {Id=id;Block=block;Surface=surface;BalconySurface=balcony;X=x;Z=z;Floor=floor;NormalX=nx;NormalZ=nz;BalconyOffset=balconyOffset;}
+        public readonly bool Facade,LocksAtNight;
+        public VerticalWindow(int id,int block,int surface,int balcony,float x,float z,float floor,float nx,float nz,float balconyOffset=0,
+            bool facade=false,bool locksAtNight=false)
+        {Id=id;Block=block;Surface=surface;BalconySurface=balcony;X=x;Z=z;Floor=floor;NormalX=nx;NormalZ=nz;BalconyOffset=balconyOffset;
+            Facade=facade;LocksAtNight=locksAtNight;}
+        // Positive outside, negative inside.
+        public float Outward(SpatialPoint p)=>(p.X-X)*NormalX+(p.Z-Z)*NormalZ;
+        public float Along(SpatialPoint p)=>(p.Z-Z)*NormalX-(p.X-X)*NormalZ;
         public SpatialPoint At(float tangent,float outward,float height)=>
             new SpatialPoint(X-NormalZ*tangent+NormalX*outward,Z+NormalX*tangent+NormalZ*outward,Floor+height);
         public SpatialBox Box(float a,float b,float c,float d,float low,float high)
@@ -171,15 +180,41 @@ namespace Maskyr.Rules
     public sealed class VerticalWindowState
     {
         private readonly IReadOnlyList<VerticalWindow> windows;
+        private readonly VerticalWindow[] facades;
         private readonly HashSet<int> open=new HashSet<int>();
-        public VerticalWindowState(IReadOnlyList<VerticalWindow> windows){this.windows=windows;}
+        public VerticalWindowState(IReadOnlyList<VerticalWindow> windows)
+        {this.windows=windows;facades=windows.Where(w=>w.Facade).ToArray();}
         public int[] OpenIds()=>open.OrderBy(id=>id).ToArray();
+        public bool IsOpen(int id)=>open.Contains(id);
+        internal void Set(int id,bool value){if(value)open.Add(id);else open.Remove(id);}
+        internal void ShutFacades(){foreach(var w in facades)open.Remove(w.Id);}
+        // Whether shut shutters on a facade stand in the way of a body, or with no size of a look.
+        internal bool Shuttered(SpatialPoint from,SpatialPoint to,float radius,float height)
+        {
+            const float thickness=.16f,set=.2f;
+            float reach=VerticalWindow.Width+radius;
+            foreach(var w in facades)
+            {
+                if(Math.Min(from.Height,to.Height)>w.Floor+VerticalWindow.Head||
+                   Math.Max(from.Height,to.Height)+height<w.Floor+VerticalWindow.Sill||
+                   Math.Min(from.X,to.X)>w.X+reach||Math.Max(from.X,to.X)<w.X-reach||
+                   Math.Min(from.Z,to.Z)>w.Z+reach||Math.Max(from.Z,to.Z)<w.Z-reach||open.Contains(w.Id))continue;
+                var leaf=w.Box(-VerticalWindow.Width/2,VerticalWindow.Width/2,-set-thickness/2,-set+thickness/2,VerticalWindow.Sill,VerticalWindow.Head);
+                if(!SpatialBlockoutWorld.Segment(from,to,leaf,radius,height))continue;
+                // A body already against them may always step back.
+                if(radius>0&&SpatialBlockoutWorld.Segment(from,from,leaf,radius,height)&&
+                   Math.Abs(w.Outward(to)+set)>=Math.Abs(w.Outward(from)+set))continue;
+                return true;
+            }
+            return false;
+        }
         public bool Allows(TraversalLink link)=>link.WindowId==0||open.Contains(link.WindowId);
         public bool AllowsMove(SpatialPoint a,SpatialPoint b)
         {
             foreach(var w in windows)
             {
-                if(open.Contains(w.Id))continue;
+                // A facade's window is shut by its own leaves, in a wall that is there anyway.
+                if(w.Facade||open.Contains(w.Id))continue;
                 float da=(a.X-w.X)*w.NormalX+(a.Z-w.Z)*w.NormalZ;
                 float db=(b.X-w.X)*w.NormalX+(b.Z-w.Z)*w.NormalZ;
                 // Permit retreat from the edge of a closed frame.
@@ -197,7 +232,7 @@ namespace Maskyr.Rules
             VerticalWindow? best=null;float distance=2.2f;
             foreach(var w in windows)
             {
-                if(Math.Abs(p.Height-w.Floor)>.5f)continue;
+                if(w.Facade||Math.Abs(p.Height-w.Floor)>.5f)continue;
                 float dx=w.X-p.X,dz=w.Z-p.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(d>distance||d<.01f||(dx*fx+dz*fz)/d<.55f)continue;
                 best=w;distance=d;

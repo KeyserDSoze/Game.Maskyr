@@ -40,8 +40,19 @@ Every outer face can be climbed. Run at a wall, or face it and jump, to catch
 the lowest hold; keep holding toward the wall to go up hold by hold and over the
 rim, away to come down. Jump with a direction leaps that way, to the side or
 round the corner; jump with none goes up. C lets go, and at the edge of a roof
-climbs down to hang. The holds are the stone courses under the windows
+climbs down to hang. The holds are the stone courses under and over the windows
 ([ADR 0159](../adr/0159-hold-to-hold.md)).
+
+## Windows and balconies
+
+Every window drawn on the upper floors can be used. Face it from the room: X
+opens or shuts it, V climbs out to hang below the sill and shuts it behind,
+Space goes out of an open one and leaves it open. Hanging under it the same keys
+work from outside, and Space with no direction climbs in. In the evening the
+windows of the Palazzo dei Velluti, Villa degli Aironi and Casa della Lanterna
+open only from inside. Each tenement kitchen has a balcony off a glazed door:
+walk out on it, climb up to it from the street, or press C at its edge to hang
+from it ([ADR 0161](../adr/0161-windows-and-balconies.md)).
 
 ## Doors
 
@@ -84,10 +95,10 @@ Guards keep to their beat.
 
 The first floor of the Corte dei Tintori is a tenement: ten small homes off a
 narrow common corridor, five on each side. Each has its own front door and three
-rooms one behind the other, parted by boards: the room of the trade, the sala with
-the hearth and the table, and the camera with the bed by the window. The sala and
-camera follow the houses of the time; the separate room for the trade is a choice
-of the game.
+rooms one behind the other, parted by boards: the room of the trade, the camera
+with the bed, and on the front the sala with the hearth, the table and the
+balcony. The sala and camera follow the houses of the time; the separate room for
+the trade and their order are choices of the game.
 
 | Home | What gives it away |
 | --- | --- |

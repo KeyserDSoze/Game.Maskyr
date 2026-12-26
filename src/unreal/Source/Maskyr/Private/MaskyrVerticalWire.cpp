@@ -172,13 +172,13 @@ bool FMaskyrVerticalWire::Decode(const FString& Json,const FString& ExpectedMode
     if(O->HasField(TEXT("openWindows")))
     {
         const TArray<TSharedPtr<FJsonValue>>* WindowItems=nullptr;
-        if(!O->TryGetArrayField(TEXT("openWindows"),WindowItems)||!WindowItems||WindowItems->Num()>64)return false;
+        if(!O->TryGetArrayField(TEXT("openWindows"),WindowItems)||!WindowItems||WindowItems->Num()>256)return false;
         int32 Last=0;
         for(const auto& Item:*WindowItems)
         {
             if(!Item.IsValid()||Item->Type!=EJson::Number)return false;
             const double Number=Item->AsNumber();
-            if(Number<=Last||Number>64||!FMath::IsFinite(Number)||Number!=static_cast<int32>(Number))return false;
+            if(Number<=Last||Number>256||!FMath::IsFinite(Number)||Number!=static_cast<int32>(Number))return false;
             Last=static_cast<int32>(Number);F.OpenWindows.Add(Last);
         }
     }

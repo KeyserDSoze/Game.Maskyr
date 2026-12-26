@@ -83,7 +83,8 @@ public sealed class VerticalPiazzaTests
         Assert.Equal(128,District.Map.Bounds.MaxZ-District.Map.Bounds.MinZ);
         Assert.Equal(8,District.Buildings.Count);
         output.WriteLine($"boxes {District.Boxes.Count} surfaces {District.Surfaces.Count} links {District.Links.Count} edges {District.HangEdges.Count} furniture {Plan.Furniture.Count} spots {District.Activities.Count} movables {District.Movables.Count}");
-        Assert.True(District.Boxes.Count<6000,"boxes "+District.Boxes.Count);
+        // Well within the native world's budget, which also carries the bodies.
+        Assert.True(District.Boxes.Count<6500,"boxes "+District.Boxes.Count);
     }
     [Fact]
     public void EveryRoomOfEveryFloorIsReachedThroughItsDoorsAndStairs()
@@ -592,12 +593,15 @@ public sealed class VerticalPiazzaTests
             Assert.Equal(new[]{RoomUse.Dwelling,RoomUse.Chamber,RoomUse.Workroom},rooms.Select(r=>r.Use));
             Assert.All(rooms,r=>Assert.Equal((Tintori,1),(r.Building,r.Floor)));
             Assert.All(rooms,r=>Assert.InRange((r.MaxX-r.MinX)*(r.MaxZ-r.MinZ),10f,32f));
-            // One behind the other: the front door gives on the room of the trade, that on the sala, that on the camera.
+            // One behind the other: the front door gives on the room of the trade, that on the camera, that on
+            // the sala, where the household cooks by its balcony.
             int[] Through(PiazzaRoom r)=>Enumerable.Range(0,doors.Length).Where(i=>Within(r,doors[i].X,doors[i].Z,.25f)).ToArray();
             var sala=Through(rooms[0]);var camera=Through(rooms[1]);var work=Through(rooms[2]);
-            Assert.True(work.Length==2&&sala.Length==2&&camera.Length==1,$"{trade}: {work.Length}, {sala.Length}, {camera.Length} doorways");
-            Assert.Contains(camera[0],sala);
-            int between=sala.Single(i=>i!=camera[0]);
+            Assert.True(work.Length==2&&sala.Length==2&&camera.Length==2,$"{trade}: {work.Length}, {sala.Length}, {camera.Length} doorways");
+            var balcony=sala.Single(i=>doors[i].Kind=="balcony");
+            int last=sala.Single(i=>i!=balcony);
+            Assert.Contains(last,camera);
+            int between=camera.Single(i=>i!=last);
             Assert.Contains(between,work);
             var front=doors[work.Single(i=>i!=between)];
             // Out of the front door is the common corridor.

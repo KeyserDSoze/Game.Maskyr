@@ -418,7 +418,7 @@ void AMaskyrPracticeView::ResetMatchState()
     VerticalLatest.Reset();VerticalArriving.Reset();VerticalPacer.Clear();Latest.Reset();Visuals.Empty();LooseVisuals.Reset();LastStairSpeech.Empty();Feedback.Reset();
     HighestSent=PendingAbility=LockedId=NearbyLink=NearbyClimbLink=NearbyDropLink=SocialCandidate=NearbyWindow=0;
     VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;NextInput=0;
-    bPendingStrike=bStrikeHint=bLooseNearby=bCarryingLoose=bNearbyWindowOpen=bWindowHang=false;
+    bPendingStrike=bStrikeHint=bLooseNearby=bCarryingLoose=bNearbyWindowOpen=bNearbyWindowLocked=bWindowHang=false;
     bTerminal=bFailed=bResumePending=bResuming=bResumeAttempted=false;
     Controls.bMenu=false;CameraMotion.Reset();CameraShake.Reset();ScorePulse.Reset();TargetNotice.Reset();NearbyPulley=0;bLockInSight=false;LockSeenAt=0;IncomingCue.Reset();Dust.Reset();bCameraOriginReady=false;
     if(IsValid(Stage))Stage->ResetMatchBodies();

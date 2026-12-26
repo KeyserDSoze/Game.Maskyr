@@ -59,6 +59,7 @@ namespace Maskyr.Rules
         public readonly List<VerticalHandhold> Handholds=new();
         public readonly List<VerticalActivitySpot> Spots=new();
         public readonly List<VerticalMovableSpawn> Movables=new();
+        public readonly List<VerticalWindow> Windows=new();
         // A few places in every room and on every roof that can certainly be walked to.
         internal readonly List<(int Surface,SpatialPoint Point)> Walkable=new();
         internal readonly List<VerticalPulley> Pulleys=new();
@@ -72,7 +73,8 @@ namespace Maskyr.Rules
 
         internal static VerticalDistrict FromPiazza(SpatialBounds bounds,List<SpatialBox> boxes,List<WalkSurface> surfaces,
             List<TraversalLink> links,List<VerticalBuilding> buildings,VerticalRoster roster,List<VerticalProp> props,PiazzaPlan plan)=>
-            new VerticalDistrict(IdPiazza,bounds,boxes,surfaces,links,roster,buildings,props,movables:plan.Movables,piazza:plan);
+            new VerticalDistrict(IdPiazza,bounds,boxes,surfaces,links,roster,buildings,props,movables:plan.Movables,windows:plan.Windows,
+                piazza:plan);
     }
 
     internal sealed partial class PiazzaBuilder
@@ -87,7 +89,11 @@ namespace Maskyr.Rules
         private readonly List<TraversalLink> links=new();
         private readonly PiazzaPlan plan=new();
         private readonly List<VerticalProp> props=new();
-        private int wallLink=1000,stairLink=2000,walkLink=3000,jumpLink=3500,propLink=4000,propSurface=500,platformSurface=400,bridgeSurface=300;
+        private int wallLink=1000,stairLink=2000,walkLink=3000,jumpLink=3500,propLink=4000,propSurface=500,platformSurface=400,bridgeSurface=300,balconySurface=700;
+        // A balcony off a tenement kitchen: half its width, how far it reaches out and its door.
+        public const float BalconyHalf=1f,BalconyDepth=1.4f,BalconyDoorWidth=1.1f,BalconyDoorHeight=2.4f;
+        // How far apart the windows of a face stand, at least.
+        private const float WindowSpacing=4f;
 
         public VerticalDistrict Build()
         {
@@ -187,6 +193,7 @@ namespace Maskyr.Rules
             float x0=WX(b.X),x1=WX(b.X+b.Width),z0=WZ(b.Y+b.Depth),z1=WZ(b.Y);
             int floors=b.Floors.Length;
             string Role(string what)=>what+":"+b.Id;
+            var lit=new HashSet<(int Floor,int Cell)>();
             for(int f=0;f<floors;f++)
             {
                 var floor=b.Floors[f];float y0=Height(b,f),y1=Height(b,f+1)-Slab;
@@ -222,7 +229,42 @@ namespace Maskyr.Rules
                             foreach(var leap in Leaps)
                                 if(leap.Building==b.Id&&leap.Side==side&&leap.Cell==cell)gaps.Add(new Gap("leap",middle,leap.Width,1f,Math.Min(3.4f,y1-y0)));
                         }
+                        // The homes whose kitchen reaches this face each get a balcony before it.
+                        var balconies=new List<float>();
+                        if((side=='N'&&cell/3==0||side=='S'&&cell/3==2)&&floor.Homes.FirstOrDefault(h=>h.Cell==cell).Trades is {} trades)
+                            foreach(var (s0,s1) in Spans(b,cell,trades.Length))
+                            {
+                                balconies.Add(BalconyAt(b,side,cell,s0,s1));
+                                gaps.Add(new Gap("balcony",balconies[^1],BalconyDoorWidth,0,Math.Min(BalconyDoorHeight,y1-y0)));
+                            }
+                        // No window looks down on the roof of a covered bridge, or behind the stones of a fixed route up.
+                        var taken=gaps.ToList();
+                        if((side,cell) is ('N',1) or ('S',7) or ('W',3) or ('E',5))
+                            taken.Add(new Gap("climb",alongX?cx0+(cx1-cx0)*.22f:cz0+(cz1-cz0)*.22f,.6f,0,0));
+                        if(f==2)
+                            foreach(var bridge in PiazzaAtlas.Bridges)
+                                if(bridge.To==b.Id&&side=='N'&&bridge.ToCell==cell||bridge.From==b.Id&&side=='S'&&bridge.FromCell==cell)
+                                    taken.Add(new Gap("bridge",WX(bridge.X0),bridge.Width+.4f,0,0));
+                        // Nor behind the braces of a walkway between roofs.
+                        if(f==b.Floors.Length-1)
+                            foreach(var link in PiazzaAtlas.RoofLinks)
+                                if(side=='E'&&link.From==b.Id||side=='W'&&link.To==b.Id)
+                                    taken.Add(new Gap("walkway",WZ(link.Y0),link.Width+.2f,0,0));
+                        // A room to sleep in has one window: its other walls are for the beds.
+                        bool sleeping=floor.Rooms[cell] is RoomUse.Bedroom or RoomUse.GuestRoom or RoomUse.ServantRoom or
+                            RoomUse.PrivateRoom or RoomUse.Dormitory;
+                        if(f>0&&y1-y0>VerticalWindow.Head&&!(sleeping&&lit.Contains((f,cell))))
+                            foreach(float centre in WindowsAlong(b,f,cell,alongX,from,to,taken).Take(sleeping?1:int.MaxValue).ToArray())
+                            {
+                                gaps.Add(new Gap("window",centre,VerticalWindow.Width,VerticalWindow.Sill,VerticalWindow.Head));
+                                var (wx,wz)=Face(b,side,centre);var (nx,nz)=Normal(side);
+                                plan.Windows.Add(new VerticalWindow(plan.Windows.Count+1,index,Surface(index,f),0,wx,wz,y0,nx,nz,0,true,
+                                    b.Id is 'A' or 'B' or 'D'));
+                                lit.Add((f,cell));
+                            }
                         Wall(index,f,Role("wall"),alongX,line0,line0+Outer,from,to,y0,y1,gaps);
+                        foreach(float centre in balconies)
+                            Balcony(index,f,centre,side=='N'?z1:z0,side=='N'?1:-1,y0,Math.Min(BalconyDoorHeight,y1-y0));
                     }
                 }
                 // Inner walls along the grid lines.
@@ -297,6 +339,60 @@ namespace Maskyr.Rules
                 }
         }
 
+        // Where a face of an upper room takes its windows: evenly along it, clear of every other opening.
+        private static IEnumerable<float> WindowsAlong(AtlasBuilding b,int floor,int cell,bool alongX,float from,float to,List<Gap> gaps)
+        {
+            var storey=b.Floors[floor];
+            if(storey.Rooms[cell]==RoomUse.Void||b.Stairs.Contains(cell))yield break;
+            if(Shared(storey,cell))
+            {
+                // The homes' front faces have their balconies; to the side, the window is where the household cooks.
+                if(alongX)yield break;
+                var sala=Divided(b,floor,cell).Sala;
+                from=Math.Max(from,sala.Z0);to=Math.Min(to,sala.Z1);
+            }
+            int count=Math.Max(1,(int)((to-from)/WindowSpacing));
+            float half=VerticalWindow.Width/2+.2f,last=float.NegativeInfinity;
+            for(int i=0;i<count;i++)
+                // A little to one side where something is in the way.
+                foreach(float shift in new[]{0f,.7f,-.7f,1.3f,-1.3f})
+                {
+                    float centre=from+(to-from)*(i+.5f)/count+shift;
+                    if(centre-half<from||centre+half>to||centre-last<2*half||gaps.Any(g=>Math.Abs(g.Centre-centre)<g.Width/2+half))continue;
+                    last=centre;yield return centre;break;
+                }
+        }
+
+        // In the middle of the home, clear of the fixed route up the face and of a hoist's rope.
+        private static float BalconyAt(AtlasBuilding b,char side,int cell,float from,float to)
+        {
+            var (x0,x1,_,_)=Cell(b,cell);
+            var taken=new List<float>();
+            if(side=='N'&&cell==1||side=='S'&&cell==7)taken.Add(x0+(x1-x0)*.22f);
+            if(side=='N')foreach(var p in PiazzaAtlas.Pulleys)
+                if(p.Building==b.Id&&p.Y<=b.Y)taken.Add(WX(p.Id=="C3"?p.X+3.5f:p.X));
+            float middle=(from+to)/2;
+            foreach(float shift in new[]{0f,.5f,-.5f,1f,-1f,1.5f,-1.5f})
+            {
+                float at=middle+shift;
+                if(at-BalconyHalf>=from&&at+BalconyHalf<=to&&taken.All(t=>Math.Abs(t-at)>=BalconyHalf+SpatialBlockoutWorld.Radius+.05f))
+                    return at;
+            }
+            return middle;
+        }
+        private void Balcony(int building,int floor,float x,float face,int way,float y,float height)
+        {
+            var b=PiazzaAtlas.Buildings[building];
+            float far=face+way*BalconyDepth,line=face-way*Outer/2;
+            Box("balcony:"+b.Id,x-BalconyHalf,x+BalconyHalf,Math.Min(face,far),Math.Max(face,far),y-Slab,y);
+            int surface=balconySurface++;
+            // A body stands where the slab carries the whole of its footprint.
+            float stand=BalconyHalf-SpatialBlockoutWorld.Radius,edge=far-way*SpatialBlockoutWorld.Radius;
+            surfaces.Add(new WalkSurface(surface,x-stand,x+stand,Math.Min(face+way*.1f,edge),Math.Max(face+way*.1f,edge),y));
+            Walkway(Surface(building,floor),surface,new SpatialPoint(x,face-way*.9f,y),new SpatialPoint(x,face+way*.6f,y));
+            plan.Doors.Add(new VerticalDoor(plan.Doors.Count+1,DoorKind.Balcony,x,line,y,BalconyDoorWidth,height,0,way,false));
+        }
+
         private static bool Shared(AtlasFloor floor,int cell)=>floor.Homes.Any(h=>h.Cell==cell);
         // The width of each home in a shared cell, between the party walls.
         private static (float X0,float X1)[] Spans(AtlasBuilding b,int cell,int homes)
@@ -320,7 +416,8 @@ namespace Maskyr.Rules
             // Rows run north to south: the cell above lies beyond the greater z.
             return (Shared(b.Floors[floor],cell+3)?corridor.Z0:z0,Shared(b.Floors[floor],cell-3)?corridor.Z1:z1);
         }
-        // Front to back from the corridor: the room of the trade, the sala and the camera by the outer wall.
+        // Front to back from the corridor: the room of the trade, the camera and, on the facade with its
+        // balcony, the sala where the household cooks.
         private static ((float Z0,float Z1) Work,(float Z0,float Z1) Sala,(float Z0,float Z1) Camera) Divided(AtlasBuilding b,int floor,int cell)
         {
             var (_,_,z0,z1)=Inside(b,cell);
@@ -328,10 +425,10 @@ namespace Maskyr.Rules
             float way=cell/3==0?1:-1,front=(way>0?corridor.Z1:corridor.Z0)+way*Inner,back=way>0?z1:z0;
             float At(float depth)=>front+way*depth;
             (float,float) Between(float near,float far)=>(Math.Min(At(near),At(far)),Math.Max(At(near),At(far)));
-            float total=Math.Abs(back-front),camera=total-PiazzaAtlas.CameraDepth;
+            float total=Math.Abs(back-front),sala=PiazzaAtlas.WorkroomDepth+PiazzaAtlas.CameraDepth+2*PiazzaAtlas.Screen;
             return (Between(0,PiazzaAtlas.WorkroomDepth),
-                Between(PiazzaAtlas.WorkroomDepth+PiazzaAtlas.Screen,camera-PiazzaAtlas.Screen),
-                Between(camera,total));
+                Between(sala,total),
+                Between(PiazzaAtlas.WorkroomDepth+PiazzaAtlas.Screen,sala-PiazzaAtlas.Screen));
         }
         // The corridor wall with its front doors, the walls between households and, in each home,
         // two screens with a doorway from one room to the next.
@@ -344,7 +441,7 @@ namespace Maskyr.Rules
                 var depths=Divided(b,floor,cell);
                 var (cx0,cx1,_,_)=Cell(b,cell);
                 bool north=cell/3==0;
-                float back=north?depths.Camera.Z1:depths.Camera.Z0,front=north?depths.Work.Z0:depths.Work.Z1;
+                float back=north?depths.Sala.Z1:depths.Sala.Z0,front=north?depths.Work.Z0:depths.Work.Z1;
                 Wall(building,floor,"wall:"+b.Id,true,north?front-Inner:front,north?front:front+Inner,
                     Math.Max(cx0-Inner/2,WX(b.X)+Inner/2),Math.Min(cx1+Inner/2,WX(b.X+b.Width)-Inner/2),y0,y1,
                     spans.Select(s=>new Gap("front",(s.X0+s.X1)/2,PiazzaAtlas.DoorWidth,0,door)).ToList());
@@ -356,13 +453,12 @@ namespace Maskyr.Rules
                 {
                     var (x0,x1)=spans[k];
                     if(k>0)Wall(building,floor,"wall:"+b.Id,false,x0-PiazzaAtlas.PartyWall,x0,Math.Min(front,back),Math.Max(front,back),y0,y1,new List<Gap>());
-                    // The doorways stand beside one wall and then the other, so no two are in line and
-                    // the longer stretch of each screen takes furniture.
-                    float west=x0+PiazzaAtlas.InnerDoor/2+.25f,east=x1-PiazzaAtlas.InnerDoor/2-.25f;
-                    float toSala=k%2==0?west:east,toCamera=k%2==0?east:west;
-                    foreach(var (line,centre) in new[]{(north?depths.Work.Z1:depths.Sala.Z1,toSala),(north?depths.Sala.Z1:depths.Camera.Z1,toCamera)})
+                    // The doorways of a home stand in line beside one wall, so the camera is walked through
+                    // along that side and the bed takes the other; from home to home they change sides.
+                    float beside=k%2==0?x0+PiazzaAtlas.InnerDoor/2+.25f:x1-PiazzaAtlas.InnerDoor/2-.25f;
+                    foreach(float line in new[]{north?depths.Work.Z1:depths.Camera.Z1,north?depths.Camera.Z1:depths.Sala.Z1})
                         Wall(building,floor,"screen:"+b.Id,true,line,line+PiazzaAtlas.Screen,x0,x1,y0,y1,
-                            new List<Gap>{new Gap("inner",centre,PiazzaAtlas.InnerDoor,0,door)});
+                            new List<Gap>{new Gap("inner",beside,PiazzaAtlas.InnerDoor,0,door)});
                 }
             }
         }

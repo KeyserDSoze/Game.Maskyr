@@ -208,7 +208,8 @@ namespace Maskyr.Rules
             return true;
         }
         private bool ClearOfScene(SpatialPoint from,SpatialPoint to)=>district.ClearForBody(from,to)&&
-            doors.Blocking(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)==0;
+            doors.Blocking(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)==0&&
+            !windows.Shuttered(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height);
         private TraversalBody NewBody(int id,int surface,SpatialPoint position,bool player)=>
             new TraversalBody(id,district.Map,world,surface,position,l=>windows.Allows(l)&&palaces.CanTraverse(id,l,Tick),
                 (from,to)=>palaces.CanLand(id,from,to,Tick),(from,to)=>windows.AllowsMove(from,to)&&palaces.CanMove(id,from,to,Tick)&&GuardAllows(id,from,to),
@@ -309,6 +310,7 @@ namespace Maskyr.Rules
             canonicalRoster=crowd.SequenceEqual(district.Roster.Civilians);
             palaces=new VerticalPalaceHouseholds(district,movingCrowd&&canonicalRoster);
             windows=new VerticalWindowState(district.Windows);
+            leaves.Shuttered=windows.Shuttered;FindSills();
             if(!roster.Select(s=>s.Slot).SequenceEqual(new[]{1,2,3,4})||crowd.Length>300||
                 seconds<30||seconds>1800)throw new ArgumentException("Invalid vertical study roster.");
             match=new MatchSession(PracticeModeCatalog.Create(mode),new[]{1,2,3,4},seconds*1000L,seed,true);
@@ -788,7 +790,8 @@ namespace Maskyr.Rules
             {
                 combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
-                doors.Reset();shutting.Clear();closing.Clear();hatchPasses.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                doors.Reset();shutting.Clear();closing.Clear();hatchPasses.Clear();
+                windows.ShutFacades();windowPasses.Clear();shuttingWindows.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
                 if(Evening)CloseForTheNight();
                 if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
@@ -901,8 +904,9 @@ namespace Maskyr.Rules
                         }
                         else if(input.Action==VerticalAction.Jump)
                         {
-                            // A hold overhead comes before an authored route, which comes before a plain jump.
-                            if(carrying||!(b.Motion.Freehand&&b.Motion.TryReachUp(input.X,input.Z)||b.Motion.TryGrab(input.X,input.Z,input.Run)))
+                            // An open window, then a hold overhead, an authored route and a plain jump.
+                            if(!carrying&&TryWindowJump(b)){}
+                            else if(carrying||!(b.Motion.Freehand&&b.Motion.TryReachUp(input.X,input.Z)||b.Motion.TryGrab(input.X,input.Z,input.Run)))
                                 b.Motion.TryJump(input.X,input.Z,input.Run);
                         }
                         else if(input.Action==VerticalAction.Traverse)
@@ -915,14 +919,15 @@ namespace Maskyr.Rules
                             // Whatever else is within reach answers first; a seat comes last.
                             if(!(!carrying&&TryPulley(b))&&
                                !windows.TryToggle(b.Motion.Position,b.FacingX,b.FacingZ,bodies.Values.Where(Live).Select(v=>v.Motion.Position))&&
-                               !TryDoorToggle(b)&&!TryAskGuard(b)&&!TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
+                               !TryWindowToggle(b)&&!TryDoorToggle(b)&&!TryAskGuard(b)&&!TryPalaceInvite(b)&&!(movables!=null&&(carrying?movables.Drop(b.Id,b.Motion.Position,b.FacingX,b.FacingZ):
                                 movables.TryPickUp(b.Id,b.Motion.Position,b.FacingX,b.FacingZ,Tick)))&&!carrying)TrySit(b);
                             input.Action=VerticalAction.None;
                             b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
                         else if(input.Action==VerticalAction.Pass)
                         {
-                            TryPass(b);input.Action=VerticalAction.None;
+                            if(carrying||!TryWindowPass(b))TryPass(b);
+                            input.Action=VerticalAction.None;
                             if(b.Passing==0)b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
                         else if(input.Action==VerticalAction.Release)
@@ -1012,7 +1017,7 @@ namespace Maskyr.Rules
                 }
                 input.Action=VerticalAction.None;input.Target=input.Link=0;
             }
-            DoorStep();GuardStep();
+            DoorStep();WindowStep();GuardStep();
             movables?.Step(Tick,id=>bodies.TryGetValue(id,out var holder)&&Live(holder)?(holder.Motion.Position,holder.FacingX,holder.FacingZ):null);
             UpdateRadar();
         }
@@ -1071,6 +1076,7 @@ namespace Maskyr.Rules
             if(Tick-input.Received>8)input.Clear();
             bool fresh=Tick-input.ActionReceived<=8;
             if(fresh&&input.Action==VerticalAction.Release&&b.Motion.TryReleaseGrip())return;
+            if(b.Motion.Hanging&&movables?.Carrying(b.Id)!=true&&TryWindowFromSill(b,input,fresh))return;
             // Jump leaps where the stick points; pressed while the hands are still on their way, it waits.
             bool jump=fresh&&input.Action==VerticalAction.Jump;
             if(jump&&!b.Motion.Hanging)input.BufferedJumpUntil=Tick+b.Motion.HoldTicksLeft+2;

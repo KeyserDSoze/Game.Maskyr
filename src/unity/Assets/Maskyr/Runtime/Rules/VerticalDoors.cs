@@ -6,7 +6,7 @@ using System.Linq;
 namespace Maskyr.Rules
 {
     // Shops stand open by day and a guard keeps a palace's main portal; the others are kept shut.
-    public enum DoorKind {House,Shop,Guarded,Home,Hatch}
+    public enum DoorKind {House,Shop,Guarded,Home,Hatch,Balcony}
     // A street portal or a home's front door, in the middle of its wall, or a hatch lying over a stair's
     // opening in a roof. The normal points out of the building or home, and across a hatch.
     public readonly struct VerticalDoor
@@ -103,6 +103,8 @@ namespace Maskyr.Rules
         private readonly VerticalDoorState doors;
         // Someone walked into a shut leaf.
         public Action<int,int>? Pushed;
+        // The shut shutters of the facades' windows.
+        public Func<SpatialPoint,SpatialPoint,float,float,bool>? Shuttered;
         public VerticalDoorWorld(ISpatialArenaWorld inner,VerticalDoorState doors){this.inner=inner;this.doors=doors;}
         public bool Register(int entity,SpatialPoint position)=>inner.Register(entity,position);
         public bool TryPlace(int entity,SpatialPoint position)=>
@@ -112,12 +114,12 @@ namespace Maskyr.Rules
         public bool Leans(int entity,SpatialPoint point)=>!inner.HasSupport(entity,point)&&doors.Carries(point);
         public void SetVisible(int entity,bool visible)=>inner.SetVisible(entity,visible);
         public bool ClearLine(int actor,int candidate,SpatialPoint from,SpatialPoint to)=>
-            doors.Blocking(from,to,0,0)==0&&inner.ClearLine(actor,candidate,from,to);
+            doors.Blocking(from,to,0,0)==0&&Shuttered?.Invoke(from,to,0,0)!=true&&inner.ClearLine(actor,candidate,from,to);
         public bool TrySweep(int entity,SpatialPoint from,SpatialPoint to)
         {
             int door=doors.Blocking(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height);
             if(door!=0){Pushed?.Invoke(entity,door);return false;}
-            return inner.TrySweep(entity,from,to);
+            return Shuttered?.Invoke(from,to,SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height)!=true&&inner.TrySweep(entity,from,to);
         }
     }
 }
