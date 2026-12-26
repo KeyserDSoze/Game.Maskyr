@@ -864,6 +864,8 @@ namespace Maskyr.Rules
                             input.BufferedJumpUntil=-1;
                         }
                         bool carrying=movables?.Carrying(b.Id)==true;
+                        // People climb facades by their holds; computer opponents keep to the fixed routes.
+                        b.Motion.Freehand=!trainingBots.ContainsKey(b.Slot);
                         b.Motion.SpeedScale=(movables?.SpeedScale(b.Id)??1f)*(b.PushUntil>Tick||b.SqueezeUntil>Tick?.7f:1f);
                         input.Hold();
                         if(b.Seat!=null||b.Rise!=null)
@@ -871,7 +873,12 @@ namespace Maskyr.Rules
                             if(StepSeat(b,input,carrying)){}
                             else b.Motion.TryDrive(input.X,input.Z,input.Run);
                         }
-                        else if(input.Action==VerticalAction.Jump){if(carrying||!b.Motion.TryGrab(input.X,input.Z,input.Run))b.Motion.TryJump(input.X,input.Z,input.Run);}
+                        else if(input.Action==VerticalAction.Jump)
+                        {
+                            // A hold overhead comes before an authored route, which comes before a plain jump.
+                            if(carrying||!(b.Motion.Freehand&&b.Motion.TryReachUp(input.X,input.Z)||b.Motion.TryGrab(input.X,input.Z,input.Run)))
+                                b.Motion.TryJump(input.X,input.Z,input.Run);
+                        }
                         else if(input.Action==VerticalAction.Traverse)
                         {
                             // A heavy load never goes up a wall.
@@ -893,7 +900,8 @@ namespace Maskyr.Rules
                         }
                         // Opponents never drift onto a flight they would have to walk off.
                         else if(!trainingBots.ContainsKey(b.Slot)&&b.Motion.TryDriveStair(input.X,input.Z,input.Run)){}
-                        else if(!(!carrying&&input.Steady>=5&&b.Motion.TryAutoClimb(input.X,input.Z,input.Run))&&
+                        else if(!(!carrying&&input.Steady>=5&&(input.Run&&b.Motion.Freehand&&b.Motion.TryReachUp(input.X,input.Z)||
+                                b.Motion.TryAutoClimb(input.X,input.Z,input.Run)))&&
                             !b.Motion.TryStepDown(input.X,input.Z)&&!b.Motion.TryAutoDoor(input.X,input.Z))b.Motion.TryDrive(input.X,input.Z,input.Run);
                     }
                     else b.Motion.TryDrive(0,0,false);
@@ -1031,8 +1039,10 @@ namespace Maskyr.Rules
             if(Tick-input.Received>8)input.Clear();
             bool fresh=Tick-input.ActionReceived<=8;
             if(fresh&&input.Action==VerticalAction.Release&&b.Motion.TryReleaseGrip())return;
-            // Jump leaps away when pushing off the wall, and pulls up otherwise.
-            if(fresh&&input.Action==VerticalAction.Jump&&!b.Motion.TryLeapFromEdge(input.X,input.Z))b.Motion.TryClimbUp();
+            // Jump leaps where the stick points; pressed while the hands are still on their way, it waits.
+            bool jump=fresh&&input.Action==VerticalAction.Jump;
+            if(jump&&!b.Motion.Hanging)input.BufferedJumpUntil=Tick+b.Motion.HoldTicksLeft+2;
+            if(b.Motion.Hanging&&(jump||input.BufferedJumpUntil>=Tick)){input.BufferedJumpUntil=-1;b.Motion.TryHop(input.X,input.Z);}
             b.Motion.StepHanging(input.X,input.Z,input.Run);
             CarryOn(b,input);
         }

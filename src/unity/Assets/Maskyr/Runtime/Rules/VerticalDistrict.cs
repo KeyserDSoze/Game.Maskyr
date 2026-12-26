@@ -84,7 +84,14 @@ namespace Maskyr.Rules
             Map=new TraversalMap(id,bounds,surfaces,links);
             Boxes=boxes.AsReadOnly();Surfaces=surfaces.AsReadOnly();Links=links.AsReadOnly();
             Index=new BoxIndex(Boxes);
-            Map.Edges=VerticalHangEdges.Build(Boxes,Index,Surfaces,Map);HangEdges=Array.AsReadOnly(Map.Edges);
+            Map.Edges=VerticalHangEdges.Build(Boxes,Index,Surfaces,Map);
+            if(piazza!=null)
+            {
+                var holds=VerticalFacadeHolds.Build(this,Map.Edges.Length+1);
+                VerticalFacadeHolds.Claim(Links,holds);
+                Map.Edges=Map.Edges.Concat(holds).ToArray();
+            }
+            HangEdges=Array.AsReadOnly(Map.Edges);
             Activities=VerticalActivities.Build(this).AsReadOnly();
             Pulleys=(id==IdV3?VerticalPulleys.Build(Surfaces):piazza?.Pulleys??new List<VerticalPulley>()).AsReadOnly();
         }

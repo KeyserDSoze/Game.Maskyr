@@ -59,6 +59,17 @@ namespace Maskyr.Rules
             Street("shrine",WX(PiazzaAtlas.ShrineX),WZ(PiazzaAtlas.ShrineY),.6f,1.2f,2.6f,-1,0);
             foreach(var (ax,ay) in PiazzaAtlas.Carts)Street("cart",WX(ax),WZ(ay),2.4f,1.3f,1.1f,1,0);
             // Along the walls every street gets its own clutter, never the same twice in a row.
+            IEnumerable<float> Partitions(AtlasBuilding b,char side)
+            {
+                var pairs=side=='N'?new[]{(0,1),(1,2)}:side=='S'?new[]{(6,7),(7,8)}:
+                    side=='W'?new[]{(0,3),(3,6)}:new[]{(2,5),(5,8)};
+                foreach(var (a,c) in pairs)
+                {
+                    if(b.Floors[0].Open.Any(o=>o.A==a&&o.B==c||o.A==c&&o.B==a))continue;
+                    var (x0,x1,z0,_)=Cell(b,a);
+                    yield return side=='N'||side=='S'?x1:z0;
+                }
+            }
             var clutter=new[]{("bench",2f,.5f,.45f),("barrel",.8f,.8f,1f),("planter",1f,.8f,.6f),("crate",1f,1f,.9f),
                 ("sacks",1.2f,.8f,.8f),("hay",1.4f,1f,1.1f),("barrel",.8f,.8f,1f),("cart",2.2f,1.2f,1.1f)};
             int n=0;
@@ -70,6 +81,8 @@ namespace Maskyr.Rules
                     foreach(float share in new[]{.1f,.34f,.62f,.9f})
                     {
                         var (kind,w,d,h)=clutter[n++*3%clutter.Length];
+                        // The street stays clear where a partition meets the face, between one bay and the next.
+                        if(Partitions(b,side).Any(line=>Math.Abs(from+length*share-line)<w/2+Inner/2))continue;
                         var face=Face(b,side,from+length*share);
                         float x=face.X+nx*(d/2+.05f),z=face.Z+nz*(d/2+.05f);
                         Street(kind,x,z,nx!=0?d:w,nx!=0?w:d,h,nx,nz);

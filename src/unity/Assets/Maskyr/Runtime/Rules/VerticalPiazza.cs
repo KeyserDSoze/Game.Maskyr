@@ -244,7 +244,9 @@ namespace Maskyr.Rules
                     var gaps=new List<Gap>();
                     if(floor.Doors.Any(d=>d.A==a&&d.B==c||d.A==c&&d.B==a))
                         gaps.Add(new Gap("door",(from+to)/2,PiazzaAtlas.DoorWidth,0,door));
-                    Wall(index,f,Role("wall"),alongX,line-Inner/2,line+Inner/2,from,to,y0,y1,gaps);
+                    // Walls run into the outer ones and never out of the face, which would break the holds on it.
+                    Wall(index,f,Role("wall"),alongX,line-Inner/2,line+Inner/2,Math.Max(from,(alongX?x0:z0)+Inner/2),
+                        Math.Min(to,(alongX?x1:z1)-Inner/2),y0,y1,gaps);
                 }
                 Partitions(index,f,y0,y1,door);
             }
@@ -334,7 +336,8 @@ namespace Maskyr.Rules
                 var (cx0,cx1,_,_)=Cell(b,cell);
                 bool north=cell/3==0;
                 float back=north?depths.Camera.Z1:depths.Camera.Z0,front=north?depths.Work.Z0:depths.Work.Z1;
-                Wall(building,floor,"wall:"+b.Id,true,north?front-Inner:front,north?front:front+Inner,cx0-Inner/2,cx1+Inner/2,y0,y1,
+                Wall(building,floor,"wall:"+b.Id,true,north?front-Inner:front,north?front:front+Inner,
+                    Math.Max(cx0-Inner/2,WX(b.X)+Inner/2),Math.Min(cx1+Inner/2,WX(b.X+b.Width)-Inner/2),y0,y1,
                     spans.Select(s=>new Gap("front",(s.X0+s.X1)/2,PiazzaAtlas.DoorWidth,0,door)).ToList());
                 for(int k=0;k<spans.Length;k++)
                 {

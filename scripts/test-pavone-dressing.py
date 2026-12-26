@@ -150,6 +150,39 @@ class PavoneDressingTests(unittest.TestCase):
             # The slab a flight stands on is 0.2 m thick.
             if flight["bottom"][2]>1:self.assertGreaterEqual(lowest,flight["bottom"][2]-.21,f"flight {flight['link']}")
 
+    def hanging_room(self,edge,low,high,near,far):
+        """The space in front of a face below a top edge, shrunk a little at its ends."""
+        (ax,ay,z),(bx,by,_)=edge["a"],edge["b"]
+        nx,ny=edge["outward"]
+        out=sorted((near,far),key=lambda o:(nx or ny)*o)
+        if nx:return [tuple(ax+nx*o for o in out),(min(ay,by)+.1,max(ay,by)-.1),(z+low,z+high)]
+        return [(min(ax,bx)+.1,max(ax,bx)-.1),tuple(ay+ny*o for o in out),(z+low,z+high)]
+
+    def test_every_hold_is_a_moulding_under_the_hands(self):
+        mouldings=[bounds(p) for p in self.parts if p["feature"]=="hold"]
+        holds=[e for e in self.data["hangEdges"] if e.get("hold")]
+        self.assertGreater(len(holds),100)
+        for edge in holds:
+            (ax,ay,z),(bx,by,_)=edge["a"],edge["b"]
+            nx,ny=edge["outward"]
+            length=math.hypot(bx-ax,by-ay)
+            for k in range(int(length/.3)+1):
+                t=min(1.,k*.3/length)
+                point=(ax+(bx-ax)*t+nx*.05,ay+(by-ay)*t+ny*.05,z-.05)
+                self.assertTrue(any(all(m[i][0]-.001<=point[i]<=m[i][1]+.001 for i in range(3)) for m in mouldings),
+                                f"no moulding at {point}")
+
+    def test_nothing_hangs_out_where_a_climber_hangs(self):
+        # A washing line two centimetres thick is no obstacle.
+        in_the_way=[(p,bounds(p)) for p in self.parts
+                    if p["feature"] in ("sign","lantern","flowers","laundry","eaves") and max(p["size"][:2])>.03]
+        found=collections.Counter()
+        for edge in self.data["hangEdges"]:
+            room=self.hanging_room(edge,-1.6,-.08,.24,.6)
+            for part,box in in_the_way:
+                if overlaps(room,box):found[part["feature"]]+=1
+        self.assertFalse(found)
+
     def test_peacocks_keep_their_ground_around_the_fountain(self):
         header=(ROOT/"src/unreal/Source/Maskyr/Public/MaskyrPiazzaBirds.h").read_text()
         block=header.split("PeacockOffsets{{",1)[1].split("}}",1)[0]

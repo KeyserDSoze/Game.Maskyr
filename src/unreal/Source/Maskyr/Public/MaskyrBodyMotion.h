@@ -218,7 +218,8 @@ namespace MaskyrPresentationMath::BodyMotion
     }
 
     // A top edge a body hangs from, exported with the layout. Outward points into open air.
-    struct Ledge{Vec A,B,Outward;bool Wall=true;};
+    // A hold takes only the hands: there is no floor behind it to clamber onto.
+    struct Ledge{Vec A,B,Outward;bool Wall=true,Hold=false;};
     // As HangEdge in the rules: the feet hang this far below the edge and out from its face.
     constexpr double HangDrop=1.95,HangOut=.5;
     constexpr double HangDrawn=.3,ShimmyStride=.4,HandApart=.2,ClamberBelow=1.1;
@@ -242,20 +243,32 @@ namespace MaskyrPresentationMath::BodyMotion
         const auto Misfit=[&](int Index)
         {
             LedgeSample S;
-            if(!Measure(Ledges[Index],Feet,S)||Dot(Toward,Flat(Ledges[Index].Outward))<.9||S.Below< -.15||S.Below>2.6||
+            const bool Hold=Ledges[Index].Hold;
+            if(!Measure(Ledges[Index],Feet,S)||Dot(Toward,Flat(Ledges[Index].Outward))<.9||
+               S.Below<(Hold?.7: -.15)||S.Below>(Hold?3.2:2.6)||
                S.Out< -1.2||S.Out>1.||S.Along< -.6||S.Along>S.Length+.6)return Never;
-            // Either hanging below the edge or standing on it, about to climb down.
-            return std::min(std::abs(S.Below-HangDrop),std::abs(S.Below))+.5*std::abs(S.Out-HangOut)+
-                std::max({0.,-S.Along,S.Along-S.Length});
+            // Either hanging below the edge or standing on it, about to climb down. A hold is only hung from.
+            return (Hold?std::abs(S.Below-HangDrop):std::min(std::abs(S.Below-HangDrop),std::abs(S.Below)))+
+                .5*std::abs(S.Out-HangOut)+std::max({0.,-S.Along,S.Along-S.Length});
         };
-        if(Held>=0&&Held<Count&&Misfit(Held)<Never)return Held;
         int Best=-1;double Least=Never;
         for(int I=0;I<Count;++I)
         {
             const double Now=Misfit(I);
             if(Now<Least){Least=Now;Best=I;}
         }
-        return Best;
+        if(Held<0||Held>=Count)return Best;
+        const double Kept=Misfit(Held);
+        if(Kept>=Never)return Best;
+        // Between holds the hands go on as soon as the next one clearly fits better. A floor edge
+        // is kept through the climb onto it, unless the body is leaping away to a hold.
+        if(Best>=0&&(Ledges[Best].Hold||Ledges[Held].Hold))
+        {
+            LedgeSample S;Measure(Ledges[Held],Feet,S);
+            const double Hung=std::abs(S.Below-HangDrop)+.5*std::abs(S.Out-HangOut);
+            if(Least+.25<Hung)return Best;
+        }
+        return Held;
     }
     // Hands hold the edge and take turns moving along it; feet brace on the wall if there is one.
     inline Limbs HangPose(Vec Feet,const Ledge& Edge,bool Moving)
@@ -291,14 +304,14 @@ namespace MaskyrPresentationMath::BodyMotion
     inline double LedgePhase(const Ledge& Edge,Vec Feet)
     {
         LedgeSample S;
-        if(!Measure(Edge,Feet,S)||S.Below>ClamberBelow+1e-9)return -1.;
+        if(Edge.Hold||!Measure(Edge,Feet,S)||S.Below>ClamberBelow+1e-9)return -1.;
         return S.Below>.02?.5*std::max(0.,1.-S.Below/ClamberBelow):.5+.5*std::clamp((HangOut-S.Out)/1.2,0.,1.);
     }
     // Standing close to a rim and turned outward, where the body can climb down and hang.
     inline bool AtRim(const Ledge& Edge,Vec Feet,Vec Facing)
     {
         LedgeSample S;
-        return Measure(Edge,Feet,S)&&std::abs(S.Below)<=.02&&S.Along>=-.2&&S.Along<=S.Length+.2&&
+        return !Edge.Hold&&Measure(Edge,Feet,S)&&std::abs(S.Below)<=.02&&S.Along>=-.2&&S.Along<=S.Length+.2&&
             S.Out<=.1&&S.Out>=-1.3&&Dot(Flat(Facing),Flat(Edge.Outward))>=.5;
     }
     // Close enough to the server's choice of a drop attack to hint at it; the server decides.

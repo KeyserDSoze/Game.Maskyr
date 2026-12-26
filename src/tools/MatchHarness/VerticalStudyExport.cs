@@ -35,7 +35,9 @@ internal static class VerticalStudyExport
             pulleys=d.Pulleys.Select(p=>new{id=p.Id,x=p.Ride.Entry.X,z=p.Ride.Entry.Z,height=p.Ride.Exit.Height,
                 outward=new[]{p.OutwardX,p.OutwardZ}}),
             handholds=d.Handholds.Select(h=>new{x=h.X,z=h.Z,height=h.Height,normal=new[]{h.NormalX,h.NormalZ}}),
-            hangEdges=d.HangEdges.Select(e=>new{a=Point(e.A),b=Point(e.B),outward=new[]{e.OutwardX,e.OutwardZ},wall=e.Wall}),
+            // Only holds say so: the other maps' layouts, and their committed fixtures, are unchanged.
+            hangEdges=d.HangEdges.Select(e=>e.Surface==0?(object)new{a=Point(e.A),b=Point(e.B),outward=new[]{e.OutwardX,e.OutwardZ},wall=e.Wall,hold=true}:
+                new{a=Point(e.A),b=Point(e.B),outward=new[]{e.OutwardX,e.OutwardZ},wall=e.Wall}),
             lofts=d.Lofts.Select(l=>new{block=l.Block,surface=l.Surface,kind=l.Kind,min=new[]{l.MinX,l.MinZ},max=new[]{l.MaxX,l.MaxZ},floor=l.Floor,ceiling=l.Ceiling,
                 stairFrom=new[]{l.StairX0,l.StairZ0},stairTo=new[]{l.StairX1,l.StairZ1},normal=new[]{l.NormalX,l.NormalZ}}),
             storeys=d.Storeys.Select(s=>new{block=s.Block,surface=s.Surface,min=new[]{s.MinX,s.MinZ},max=new[]{s.MaxX,s.MaxZ},

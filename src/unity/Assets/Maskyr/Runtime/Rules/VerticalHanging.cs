@@ -5,13 +5,21 @@ using System.Linq;
 namespace Maskyr.Rules
 {
     // Hanging from edges: climbing down onto one, catching one in the air, moving
-    // along it and round its corners, pulling up, letting go and leaping away.
+    // along it and round its corners, leaping from hold to hold, pulling up and letting go.
     // Every participant follows the same rules through the same world sweeps.
     public sealed partial class TraversalBody
     {
         private const float ShimmySpeed=1.1f,ShimmyRunSpeed=1.8f,CatchMinimumRise=1.2f,CatchMaximumRise=2.45f,
             CatchDistance=.9f,CornerReach=1.7f,LeapLaunch=3.5f;
         private const int CatchHangTicks=6,ClimbDownTicks=18,PullUpTicks=21;
+        // Leaping between holds: how far the arms and legs carry, and how fast.
+        private const float HopSide=1.6f,HopUp=2.4f,HopDown=2.6f,HopAcross=2.5f,HopAlignment=.75f,HopSpeed=5f,
+            HopCornerReach=2.2f,LeapBackReach=3.6f,CatchCarry=.12f;
+        private const int HopMinimumTicks=8,HopMaximumTicks=14,ReachUpTicks=10;
+        // How long the stick is held before the body goes on by itself.
+        private const int ClimbHoldTicks=3,DescendHoldTicks=9,MantleHoldTicks=12;
+        private const float ReachUpMinimum=2f,ReachUpMaximum=3.6f,ReachUpDistance=1.1f;
+        private int upHeld,downHeld;
         private HangEdge edge;
         private float edgeAt,arrivalAt;
         private SpatialPoint[] edgeMove=Array.Empty<SpatialPoint>();
@@ -26,6 +34,8 @@ namespace Maskyr.Rules
         private int skippedEdge;
         private float catchCeiling=float.PositiveInfinity;
 
+        // A body with free hands takes a facade's own holds rather than the fixed route up it.
+        public bool Freehand {get;set;}
         // Settled on an edge, rather than moving onto, off or around it.
         public bool Hanging=>State==TraversalState.Hanging&&edgeMove.Length==0;
         public HangEdge? Edge=>State==TraversalState.Hanging?edge:(HangEdge?)null;
@@ -33,6 +43,9 @@ namespace Maskyr.Rules
 
         private static bool ValidInput(float x,float z)=>x>=-1&&x<=1&&z>=-1&&z<=1;
         private static float Magnitude(float x,float z)=>(float)Math.Sqrt(x*x+z*z);
+        // The stick as the hanging body feels it: along the hold, and toward the wall, which is up.
+        private (float Side,float Up) OnWall(float x,float z)=>
+            (x*edge.DirectionX+z*edge.DirectionZ,-(x*edge.OutwardX+z*edge.OutwardZ));
         private void ForgetEdge(){skippedEdge=0;catchCeiling=float.PositiveInfinity;}
 
         // At the rim of a roof or balcony, heading outward, the body climbs down to hang.
@@ -44,7 +57,7 @@ namespace Maskyr.Rules
             HangEdge best=default;float bestAt=0,nearest=1.3f;
             foreach(var candidate in map.Edges)
             {
-                if(Math.Abs(candidate.A.Height-Position.Height)>.01f)continue;
+                if(candidate.Surface==0||Math.Abs(candidate.A.Height-Position.Height)>.01f)continue;
                 float at=candidate.Project(Position),inward=-candidate.OutFrom(Position);
                 if(at<-.2f||at>candidate.Length+.2f||inward<-.1f||inward>nearest||
                    headingX*candidate.OutwardX+headingZ*candidate.OutwardZ<.5f)continue;
@@ -79,7 +92,13 @@ namespace Maskyr.Rules
                 best=candidate;bestAt=at;nearest=distance;
             }
             if(best.Id==0)return false;
-            MoveOnEdge(best,bestAt,CatchHangTicks,false,best.HangAt(bestAt));
+            // A running catch carries on along the hold before the hands check it.
+            float carried=falling?0:jumpVelocityX*best.DirectionX+jumpVelocityZ*best.DirectionZ;
+            float onward=Math.Max(0,Math.Min(best.Length,bestAt+carried*CatchCarry));
+            var first=best.HangAt(bestAt);var then=best.HangAt(onward);
+            if(Math.Abs(onward-bestAt)>.05f&&(clear==null||clear(first,then)))
+                MoveOnEdge(best,onward,CatchHangTicks+3,false,first,then);
+            else MoveOnEdge(best,bestAt,CatchHangTicks,false,first);
             return true;
         }
         // One tick on the edge: finish the current movement, or slide with the input.
@@ -87,8 +106,17 @@ namespace Maskyr.Rules
         {
             if(State!=TraversalState.Hanging)return;
             if(edgeMove.Length>0){StepEdgeMove();return;}
-            if(!ValidInput(x,z))return;
-            float along=x*edge.DirectionX+z*edge.DirectionZ;
+            if(!ValidInput(x,z)){upHeld=downHeld=0;return;}
+            var (along,up)=OnWall(x,z);
+            // Holding toward the wall climbs hold by hold and then over the top; away, down.
+            upHeld=up>.7f?upHeld+1:0;downHeld=up<-.7f?downHeld+1:0;
+            if(upHeld>=ClimbHoldTicks)
+            {
+                float input=Magnitude(along,up);
+                if(Math.Abs(along)>.35f&&TryReachHold(along/input,up/input)||TryReachHold(0,1)||
+                   upHeld>=MantleHoldTicks&&TryClimbUp())return;
+            }
+            if(downHeld>=DescendHoldTicks&&TryReachHold(0,-1))return;
             // Pushing into the wall or away from it keeps the hands still.
             if(Math.Abs(along)<.25f)return;
             float speed=(running?ShimmyRunSpeed:ShimmySpeed)*speedScale;
@@ -101,24 +129,26 @@ namespace Maskyr.Rules
             var next=edge.HangAt(target);
             if(Sweep(Position,next)){Position=next;edgeAt=target;}
         }
-        // From the end of an edge onto the one that carries on from it at the same height.
-        private void TryTurnCorner(int sign)
+        // From the end of an edge onto the one that carries on from it, at the same height
+        // when shuffling along and a leap higher or lower when thrown round.
+        private bool TryTurnCorner(int sign,float reach=CornerReach,float rise=0,float speed=ShimmySpeed)
         {
             float travelX=edge.DirectionX*sign,travelZ=edge.DirectionZ*sign;
             var end=edge.HangAt(sign>0?edge.Length:0);
             var corner=new SpatialPoint(end.X+travelX*HangEdge.Out,end.Z+travelZ*HangEdge.Out,end.Height);
-            HangEdge best=default;float bestAt=0,nearest=CornerReach;
+            HangEdge best=default;float bestAt=0,nearest=reach;
             SpatialPoint[] route=Array.Empty<SpatialPoint>();
             foreach(var other in map.Edges)
             {
-                if(other.Id==edge.Id||Math.Abs(other.A.Height-edge.A.Height)>.01f)continue;
+                if(other.Id==edge.Id||Math.Abs(other.A.Height-edge.A.Height)>rise+.01f)continue;
                 float turn=other.OutwardX*travelX+other.OutwardZ*travelZ;
-                bool outer=turn>.9f,onward=other.OutwardX*edge.OutwardX+other.OutwardZ*edge.OutwardZ>.9f;
+                // A leap along the same face is chosen by where the stick points, not as a corner.
+                bool outer=turn>.9f,onward=rise<=0&&other.OutwardX*edge.OutwardX+other.OutwardZ*edge.OutwardZ>.9f;
                 if(!outer&&turn>-.9f&&!onward)continue;
                 foreach(float at in new[]{0f,other.Length})
                 {
                     var hang=other.HangAt(at);
-                    float dx=hang.X-end.X,dz=hang.Z-end.Z,distance=Magnitude(dx,dz);
+                    float dx=hang.X-end.X,dz=hang.Z-end.Z,distance=Magnitude(dx,dz)+Math.Abs(hang.Height-end.Height);
                     if(distance>nearest||onward&&(dx*travelX+dz*travelZ<-.05f||
                        Math.Abs(dx*edge.OutwardX+dz*edge.OutwardZ)>.1f))continue;
                     var points=outer?new[]{corner,hang}:new[]{hang};
@@ -132,14 +162,124 @@ namespace Maskyr.Rules
                     best=other;bestAt=at;nearest=distance;route=points;
                 }
             }
-            if(best.Id==0)return;
+            if(best.Id==0)return false;
+            MoveOnEdge(best,bestAt,MoveTicks(route,speed,8,speed>ShimmySpeed?HopMaximumTicks:int.MaxValue),false,route);
+            return true;
+        }
+        private int MoveTicks(SpatialPoint[] route,float speed,int least,int most)
+        {
             float length=Position.Distance(route[0]);
             for(int i=1;i<route.Length;i++)length+=route[i-1].Distance(route[i]);
-            MoveOnEdge(best,bestAt,Math.Max(8,(int)Math.Ceiling(length/ShimmySpeed*AuthoritativeArena.TickRate)),false,route);
+            return Math.Max(least,Math.Min(most,(int)Math.Ceiling(length/speed*AuthoritativeArena.TickRate)));
+        }
+        // From the ground, up to the lowest hold overhead on the wall being run or jumped at.
+        public bool TryReachUp(float x,float z)
+        {
+            if(State!=TraversalState.Grounded||!ValidInput(x,z)||!world.HasSupport(entity,Position))return false;
+            float input=Magnitude(x,z);
+            if(input<.5f)return false;
+            HangEdge best=default;float bestAt=0,lowest=float.MaxValue,nearest=float.MaxValue;
+            SpatialPoint[] route=Array.Empty<SpatialPoint>();
+            foreach(var candidate in map.Edges)
+            {
+                float rise=candidate.A.Height-Position.Height,away=candidate.OutFrom(Position);
+                if(candidate.Surface!=0||rise<ReachUpMinimum||rise>ReachUpMaximum||rise>lowest+.01f||away<.2f||
+                   away>HangEdge.Out+ReachUpDistance||-(x*candidate.OutwardX+z*candidate.OutwardZ)/input<.7f)continue;
+                float at=Math.Max(0,Math.Min(candidate.Length,candidate.Project(Position)));
+                var hang=candidate.HangAt(at);
+                float distance=Magnitude(hang.X-Position.X,hang.Z-Position.Z);
+                if(distance>ReachUpDistance||rise>lowest-.01f&&distance>=nearest)continue;
+                // A spring straight up, then in under the hands.
+                var spring=new SpatialPoint(Position.X,Position.Z,hang.Height+.3f);
+                var way=clear==null||clear(Position,spring)&&clear(spring,hang)?new[]{spring,hang}:
+                    clear(Position,hang)?new[]{hang}:Array.Empty<SpatialPoint>();
+                if(way.Length==0)continue;
+                best=candidate;bestAt=at;lowest=rise;nearest=distance;route=way;
+            }
+            if(best.Id==0)return false;
+            lastSurface=SurfaceId;ForgetEdge();
+            MoveOnEdge(best,bestAt,ReachUpTicks,false,route);
+            return true;
+        }
+        // A leap from a hold: to the next one the stick points at, up onto the floor above, or
+        // off the wall. With no stick it goes up.
+        public bool TryHop(float x,float z)
+        {
+            if(!Hanging||!ValidInput(x,z))return false;
+            var (side,up)=OnWall(x,z);
+            float input=Magnitude(side,up);
+            if(input<.35f)return TryClimbUp()||TryReachHold(0,1);
+            side/=input;up/=input;
+            if(up<=-.5f)return TryLeapAcross()||TryLeapFromEdge(x,z);
+            if(TryReachHold(side,up))return true;
+            if(Math.Abs(side)>.7f&&TryTurnCorner(Math.Sign(side),HopCornerReach,HopUp,HopSpeed))return true;
+            // Nothing that way: only a press toward the top pulls the body onto the floor there.
+            return up>.7f&&TryClimbUp();
+        }
+        // The hold on this face of the wall nearest to where the stick points.
+        private bool TryReachHold(float side,float up)
+        {
+            bool sideways=Math.Abs(up)<.35f;
+            float tx=edge.DirectionX,tz=edge.DirectionZ,stride=Math.Abs(side)>.3f?Math.Sign(side)*HopSide:0;
+            var aim=new SpatialPoint(Position.X+tx*stride,Position.Z+tz*stride,Position.Height);
+            HangEdge best=default;float bestAt=0,bestScore=float.MaxValue;
+            SpatialPoint[] route=Array.Empty<SpatialPoint>();
+            foreach(var other in map.Edges)
+            {
+                float rise=other.A.Height-edge.A.Height;
+                if(rise>HopUp||rise<-HopDown||other.OutwardX*edge.OutwardX+other.OutwardZ*edge.OutwardZ<.9f||
+                   Math.Abs(other.OutFrom(Position)-HangEdge.Out)>.4f)continue;
+                float at=Math.Max(0,Math.Min(other.Length,other.Project(aim)));
+                var hang=other.HangAt(at);
+                float aside=(hang.X-Position.X)*tx+(hang.Z-Position.Z)*tz,height=hang.Height-Position.Height;
+                float length=Magnitude(aside,height);
+                if(length<.4f||Math.Abs(aside)>HopAcross)continue;
+                float aligned=(aside*side+height*up)/length;
+                if(sideways?aside*side<.4f||Math.Abs(height)>.8f:aligned<HopAlignment)continue;
+                // Sideways a full stride is wanted; up and down, the closest hold that way.
+                float score=sideways?Math.Abs(aside-stride)+Math.Abs(height)*1.5f:length*(2-aligned);
+                if(score>=bestScore)continue;
+                var way=Arc(hang);
+                if(way.Length==0)continue;
+                best=other;bestAt=at;bestScore=score;route=way;
+            }
+            if(best.Id==0)return false;
+            MoveOnEdge(best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks),false,route);
+            return true;
+        }
+        // Backwards onto a hold on the wall behind, where the way between two houses is narrow.
+        private bool TryLeapAcross()
+        {
+            HangEdge best=default;float bestAt=0,nearest=LeapBackReach;
+            SpatialPoint[] route=Array.Empty<SpatialPoint>();
+            foreach(var other in map.Edges)
+            {
+                float rise=other.A.Height-edge.A.Height;
+                if(rise>.6f||rise<-1.6f||other.OutwardX*edge.OutwardX+other.OutwardZ*edge.OutwardZ>-.9f)continue;
+                float at=Math.Max(0,Math.Min(other.Length,other.Project(Position)));
+                var hang=other.HangAt(at);
+                float behind=(hang.X-Position.X)*edge.OutwardX+(hang.Z-Position.Z)*edge.OutwardZ;
+                float aside=Math.Abs((hang.X-Position.X)*edge.DirectionX+(hang.Z-Position.Z)*edge.DirectionZ);
+                if(behind<.3f||behind>=nearest||aside>1.2f)continue;
+                var way=Arc(hang);
+                if(way.Length==0)continue;
+                best=other;bestAt=at;nearest=behind;route=way;
+            }
+            if(best.Id==0)return false;
+            MoveOnEdge(best,bestAt,MoveTicks(route,HopSpeed,HopMinimumTicks,HopMaximumTicks+6),false,route);
+            return true;
+        }
+        // Out from the wall and up a little on the way, or straight if only that is open.
+        private SpatialPoint[] Arc(SpatialPoint to)
+        {
+            var middle=new SpatialPoint((Position.X+to.X)/2+edge.OutwardX*.2f,(Position.Z+to.Z)/2+edge.OutwardZ*.2f,
+                (Position.Height+to.Height)/2+.15f);
+            if(clear==null||clear(Position,middle)&&clear(middle,to))return new[]{middle,to};
+            return clear(Position,to)?new[]{to}:Array.Empty<SpatialPoint>();
         }
         public bool TryClimbUp()
         {
-            if(!Hanging||allowSurface!=null&&!allowSurface(lastSurface,edge.Surface))return false;
+            if(!Hanging||edge.Surface==0||allowSurface!=null&&!allowSurface(lastSurface,edge.Surface))return false;
             var up=new SpatialPoint(Position.X,Position.Z,edge.A.Height);
             foreach(float depth in HangEdge.Depths)
             {
@@ -173,8 +313,11 @@ namespace Maskyr.Rules
         {
             edgeMove=Array.Empty<SpatialPoint>();State=TraversalState.Interrupted;SurfaceId=0;fallVelocity=0;Halt();
         }
+        // Ticks before the hands arrive wherever they are going.
+        public int HoldTicksLeft=>State==TraversalState.Hanging&&edgeMove.Length>0?edgeTicks-edgeTick:0;
         private void MoveOnEdge(HangEdge target,float at,int ticks,bool onTop,params SpatialPoint[] points)
         {
+            upHeld=downHeld=0;
             // A catch starts in mid-air and has nowhere to go back to.
             canReturn=State==TraversalState.Grounded||State==TraversalState.Hanging;
             returnsToTop=State==TraversalState.Grounded;returnEdge=returnsToTop?target:edge;returnAt=edgeAt;

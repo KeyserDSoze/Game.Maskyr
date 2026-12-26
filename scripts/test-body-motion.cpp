@@ -237,6 +237,20 @@ static void Ledges()
     for(double Y=HangOut;Y>=-.8;Y-=.05){const double Now=LedgePhase(Wall,{0,Y,6});assert(Now>=Last-1e-9&&Now-Last<.1);Last=Now;}
     assert(Last>.95&&LedgePhase(Wall,Hung)<0);
 
+    // Holds take only the hands. There is no clamber over one, and mid leap the hands go on to the next.
+    const Ledge Low{{-2,0,3},{2,0,3},{0,1,0},true,true},High{{-2,0,4.6},{2,0,4.6},{0,1,0},true,true};
+    const Ledge Courses[]={Low,High};
+    assert(FindLedge(Courses,2,{0,HangOut,3-HangDrop},Facing,-1)==0);
+    assert(FindLedge(Courses,2,{0,HangOut,3-HangDrop+.4},Facing,0)==0);
+    assert(FindLedge(Courses,2,{0,HangOut,3-HangDrop+1.2},Facing,0)==1);
+    assert(FindLedge(Courses,2,{0,HangOut,4.6-HangDrop-1.2},Facing,1)==0);
+    // Between the last hold and the roof rim above it.
+    const Ledge Both[]={High,{{-2,0,6.2},{2,0,6.2},{0,1,0},true}};
+    assert(FindLedge(Both,2,{0,HangOut,4.6-HangDrop+1.2},Facing,0)==1);
+    assert(FindLedge(Both,2,{0,HangOut,6.2-HangDrop-1.2},Facing,1)==0);
+    assert(LedgePhase(Low,{0,HangOut,3-.5})<0);
+    assert(!AtRim(Low,{0,-.6,3},{0,1,0}));
+
     // The rim hint needs the body turned outward, close to the edge of the same floor.
     assert(AtRim(Wall,{0,-.6,6},{0,1,0}));
     assert(!AtRim(Wall,{0,-.6,6},{0,-1,0})&&!AtRim(Wall,{0,-2,6},{0,1,0})&&!AtRim(Wall,{0,-.6,3},{0,1,0})&&!AtRim(Wall,{4,-.6,6},{0,1,0}));

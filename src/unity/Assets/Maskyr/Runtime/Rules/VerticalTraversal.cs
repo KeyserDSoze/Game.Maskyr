@@ -56,6 +56,8 @@ namespace Maskyr.Rules
         public readonly TraversalKind Kind;
         public readonly SpatialPoint Entry,Exit;
         public bool IsStair {get;internal set;}
+        // A wall climb whose face also has holds to go up by.
+        internal bool HasHolds {get;set;}
         public int WindowId {get;internal set;}
         public bool WindowExit {get;internal set;}
         public SpatialPoint? WindowHang {get;internal set;}
@@ -452,6 +454,7 @@ namespace Maskyr.Rules
             foreach(var link in map.LinksFrom(SurfaceId))
             {
                 if(link.IsStair||link.Kind!=TraversalKind.Climb||link.WindowId!=0||link.WindowExit||link.Outward==(0f,0f)||
+                   Freehand&&link.HasHolds||
                    link.Exit.Height-link.Entry.Height<LowClimbRise||Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
                 var (ox,oz)=link.Outward;
                 float dx=Position.X-link.Entry.X,dz=Position.Z-link.Entry.Z;
@@ -491,7 +494,7 @@ namespace Maskyr.Rules
             foreach(var link in map.Catchable)
             {
                 float rise=link.Exit.Height-Position.Height;
-                if(rise<.3f||rise>CatchRise)continue;
+                if(rise<.3f||rise>CatchRise||Freehand&&link.HasHolds)continue;
                 var rim=link.Rim!.Value;
                 float dx=rim.X-Position.X,dz=rim.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(d>CatchReach||d>=nearest||-(link.Outward.X*x+link.Outward.Z*z)/input<.8f||
@@ -671,7 +674,7 @@ namespace Maskyr.Rules
             foreach(var link in map.LinksFrom(SurfaceId))
             {
                 if(link.IsStair||link.Kind!=TraversalKind.Climb||link.Exit.Height-link.Entry.Height<.25f||
-                   Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
+                   Freehand&&link.HasHolds||Math.Abs(link.Entry.Height-Position.Height)>.6f)continue;
                 float dx=link.Entry.X-Position.X,dz=link.Entry.Z-Position.Z,d=(float)Math.Sqrt(dx*dx+dz*dz);
                 if(d>reach||d>standingReach)continue;
                 bool low=link.Exit.Height-link.Entry.Height<LowClimbRise;

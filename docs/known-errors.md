@@ -360,3 +360,11 @@ presentation checks after editing `TraversalBody` or `MaskyrDaylight.h`.
   box, so only that was drawn. Art made from collision boxes alone misses every
   walked path: draw it from the exported flights, and check that something is
   underfoot all the way (`test-pavone-dressing.py`). See #340.
+
+## A change to walls reshuffles the whole town
+
+- Stopping the piazza's interior walls at the facades moved a doorway by 7 cm and
+  let eight more carts and crates into the street: every piece of furniture and
+  townsperson was placed differently and two crowd tests failed. Before blaming
+  the behaviour, export the layout before and after and compare `openings` and
+  `furniture`; only what you meant to change should differ. See #342.

@@ -34,6 +34,15 @@ neighbours) and the order of its six lines, one every seven seconds. To add one:
 a place and formation in `Scenes()`, its name in `VerticalCityProgram.Kinds`,
 its words in `MaskyrCityLines.h`, then `python3 scripts/city-voices.py`.
 
+## Climbing
+
+Every outer face can be climbed. Run at a wall, or face it and jump, to catch
+the lowest hold; keep holding toward the wall to go up hold by hold and over the
+rim, away to come down. Jump with a direction leaps that way, to the side or
+round the corner; jump with none goes up. C lets go, and at the edge of a roof
+climbs down to hang. The holds are the stone courses under the windows
+([ADR 0159](../adr/0159-hold-to-hold.md)).
+
 ## Sitting and talking
 
 Settles, benches and the throne can be sat on. Stand by a free place and press

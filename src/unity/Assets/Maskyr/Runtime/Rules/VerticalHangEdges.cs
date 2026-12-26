@@ -12,6 +12,7 @@ namespace Maskyr.Rules
         public const float Drop=1.95f,Out=.5f;
         // Depths tried, inward from the edge, for the floor the body pulls itself onto.
         internal static readonly float[] Depths={.45f,.6f,.75f,.9f,1.05f};
+        // The floor to pull up onto, or zero for a hold that only takes the hands.
         public readonly int Id,Surface;
         public readonly SpatialPoint A,B;
         public readonly float OutwardX,OutwardZ;
@@ -19,7 +20,7 @@ namespace Maskyr.Rules
         public readonly bool Wall;
         public HangEdge(int id,int surface,SpatialPoint a,SpatialPoint b,float outwardX,float outwardZ,bool wall)
         {
-            if(id<=0||surface<=0||!a.Finite||!b.Finite||a.Height!=b.Height||!(a.Distance(b)>.05f)||
+            if(id<=0||surface<0||!a.Finite||!b.Finite||a.Height!=b.Height||!(a.Distance(b)>.05f)||
                Math.Abs(Math.Abs(outwardX)+Math.Abs(outwardZ)-1)>.001f||
                Math.Abs((b.X-a.X)*outwardX+(b.Z-a.Z)*outwardZ)>.001f)throw new ArgumentException("Invalid hang edge.");
             Id=id;Surface=surface;A=a;B=b;OutwardX=outwardX;OutwardZ=outwardZ;Wall=wall;

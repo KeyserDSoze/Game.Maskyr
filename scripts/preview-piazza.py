@@ -6,7 +6,7 @@ Geometry, tones, photographs and model placements come from the same plan the ed
 the light and the materials are only an approximation of Unreal's. Views: square; a room use such
 as DiningRoom, Bedroom or Library (the first such room of the layout); a tenement home by trade,
 as Baker (its sala) or Baker:Chamber, with :1 to :3 for another corner; Stairs or Stairs:n for a
-flight of steps; or Tenement, that floor seen from above with its ceiling off.
+flight of steps; Front:AS and the like for a facade; or Tenement, that floor seen from above with its ceiling off.
 """
 import json
 import math
@@ -113,6 +113,16 @@ def viewpoint(data,view):
         (x0,y0),(x1,y1)=(-22.,-14.),(2.,4.)
         return Vector((x0,y0,EYE)),Vector((x1,y1,2.2)),24
     name,_,rest=view.partition(":")
+    if name=="Front":
+        # A facade from across the street, Front:AS for the south face of building A.
+        building=next(b for b in data["piazza"]["buildings"] if b["id"]==rest[0])
+        (x0,y0),(x1,y1)=building["min"][:2],building["max"][:2]
+        middle=Vector(((x0+x1)/2,(y0+y1)/2,5.2))
+        side=rest[1]
+        face=Vector((middle.x,y1 if side=="N" else y0,5.2)) if side in "NS" else Vector((x1 if side=="E" else x0,middle.y,5.2))
+        out=Vector((0,1 if side=="N" else -1,0)) if side in "NS" else Vector((1 if side=="E" else -1,0,0))
+        along=Vector((1,0,0)) if side in "NS" else Vector((0,1,0))
+        return face+out*9+along*6+Vector((0,0,-2.4)),face-along*2+Vector((0,0,.2)),22
     if name=="Stairs":
         # A flight seen whole from the room side, Stairs:3 for the fourth of the layout.
         flight=data["piazza"]["flights"][int(rest or 0)]
@@ -149,7 +159,7 @@ def render(data,plan,models,maps,lock,view,out):
         low,high,floor,cut=cutaway(data)
         eye=Vector(((low[0]+high[0])/2,(low[1]+high[1])/2,floor+40));look=eye-Vector((0,0,1));lens=18
     else:eye,look,lens=viewpoint(data,view)
-    reach=55 if view=="square" else 14
+    reach=55 if view=="square" else 45 if view.startswith("Front") else 14
     def near(center,size):
         if above:
             return all(low[i]-size[i]/2<center[i]<high[i]+size[i]/2 for i in (0,1)) and floor-.3<center[2]<cut

@@ -124,6 +124,8 @@ private:
         FMaskyrWallFacing WallFacing;
         // Last limb targets relative to the body, so a released grip fades instead of snapping.
         FVector LimbOffsets[4]={FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector};
+        // Where each hand and foot is on its way in the world, so a new hold is reached for.
+        FVector LimbGoals[4]={FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector,FVector::ZeroVector};
         float LimbWeights[4]={0.f,0.f,0.f,0.f};
         // Drawn displacement toward a wall; the simulated body does not move.
         FVector WallShift=FVector::ZeroVector;

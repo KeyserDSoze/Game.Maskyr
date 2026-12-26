@@ -171,14 +171,15 @@ bool AMaskyrPracticeView::LoadVerticalLayout()
         };
         for(const auto& Item:*Edges)
         {
-            double A[3],B[3],N[2];bool bWall=false;
+            double A[3],B[3],N[2];bool bWall=false,bHold=false;
             if(!Item.IsValid()||Item->Type!=EJson::Object||!Numbers(Item->AsObject(),TEXT("a"),3,A)||
                !Numbers(Item->AsObject(),TEXT("b"),3,B)||!Numbers(Item->AsObject(),TEXT("outward"),2,N)||
                !Item->AsObject()->TryGetBoolField(TEXT("wall"),bWall)||
                FMath::Abs(A[0])>MaxX||FMath::Abs(A[1])>MaxZ||A[2]< -2||A[2]>MaxHeight||
                FMath::Abs(B[0])>MaxX||FMath::Abs(B[1])>MaxZ||B[2]!=A[2]||
                FMath::Abs(FMath::Abs(N[0])+FMath::Abs(N[1])-1.)>.001)return false;
-            Ledges.Add({{A[0],A[1],A[2]},{B[0],B[1],B[2]},{N[0],N[1],0},bWall});
+            Item->AsObject()->TryGetBoolField(TEXT("hold"),bHold);
+            Ledges.Add({{A[0],A[1],A[2]},{B[0],B[1],B[2]},{N[0],N[1],0},bWall,bHold});
         }
     }
     Report.Part=TEXT("keepers");
@@ -1329,7 +1330,15 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             {
                 const Move::Vec& Goal=I<2?Wanted.Hand[I]:Wanted.Foot[I-2];
                 const float Weight=static_cast<float>(I<2?Wanted.HandWeight[I]:Wanted.FootWeight[I-2]);
-                if(Weight>0.f)V->LimbOffsets[I]=FVector(Goal.X,Goal.Y,Goal.Z)*100.-V->Position;
+                if(Weight>0.f)
+                {
+                    const FVector Wanting=FVector(Goal.X,Goal.Y,Goal.Z)*100.;
+                    // On a wall hands and feet travel to a new hold rather than appear on it.
+                    if(bOnLedge&&V->LimbWeights[I]>.05f)
+                        V->LimbGoals[I]=FMath::Lerp(V->LimbGoals[I],Wanting,MaskyrPresentationMath::DampingAlpha(22.,Dt));
+                    else V->LimbGoals[I]=Wanting;
+                    V->LimbOffsets[I]=V->LimbGoals[I]-V->Position;
+                }
                 V->LimbWeights[I]=FMath::Lerp(V->LimbWeights[I],Weight,LimbAlpha);
                 Limbs.Target[I]=V->Position+V->LimbOffsets[I];
                 Limbs.Weight[I]=V->LimbWeights[I];

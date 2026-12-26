@@ -276,6 +276,18 @@ def window_positions(data,index,side,floor):
         if all(t+1.15<low or t-1.15>high for low,high,_ in gaps):yield k,t
 
 
+def holds(data,canvas):
+    """The sill and lintel courses a climber hangs from, exactly where the layout puts the hands."""
+    for edge in data["hangEdges"]:
+        if not edge.get("hold"):continue
+        (ax,ay,z),(bx,by,_)=edge["a"],edge["b"]
+        nx,ny=edge["outward"]
+        x,y,length=(ax+bx)/2,(ay+by)/2,math.hypot(bx-ax,by-ay)+.1
+        for out,proud,below,thick in ((.07,.14,.06,.12),(.045,.09,.15,.06)):
+            canvas.box((x+nx*out,y+ny*out,z-below),(proud,length,thick) if nx else (length,proud,thick),
+                       "PietraSerena",shadow=thick>.1,feature="hold")
+
+
 def facade_window(canvas,side,t,sill,height,house,seed,room_for_lamp):
     style=house["window"]
     width=1.0 if style!="garden" else 1.15
@@ -302,27 +314,28 @@ def facade_window(canvas,side,t,sill,height,house,seed,room_for_lamp):
         side.box(canvas,at,mid,.075 if closed else .035,width/2-.02,.055,height-.04,house["shutter"],True,"shutter")
         for level in (.22,.5,.78):
             side.box(canvas,at,sill+height*level,.108 if closed else .068,width/2-.1,.012,.05,"Walnut",False,"shutter")
+    # Nothing may reach far out from the face: a climber hangs right in front of it.
     extra=chance(seed,"extra")%6
     if style=="garden" or extra==0:
-        side.box(canvas,t,sill+.08,.22,width+.1,.2,.18,"Terracotta",True,"flowers")
+        side.box(canvas,t,sill-.34,.11,width+.1,.18,.16,"Terracotta",True,"flowers")
         for k in range(7):
             at=t-width/2+.07+k*width/6.4
-            canvas.add("Sphere",side.point(at,sill+.22+(k%2)*.05,.22),(.22,.22,.2),"Leaf",feature="flowers")
-            canvas.add("Sphere",side.point(at+.05,sill+.3+(k%3)*.03,.27),(.08,.08,.08),
+            canvas.add("Sphere",side.point(at,sill-.23+(k%2)*.04,.12),(.16,.16,.14),"Leaf",feature="flowers")
+            canvas.add("Sphere",side.point(at+.05,sill-.19+(k%3)*.02,.17),(.06,.06,.06),
                        pick(("Blossom","Saffron","Linen","Crimson"),seed,k),feature="flowers")
     elif style in ("dyer","weaver") or extra==1:
         tone=pick(house["cloth"],seed,"cloth")
         side.box(canvas,t,sill-.02,.2,width*.7,.1,.06,tone,False,"cloth")
         side.box(canvas,t+.05,sill-.55,.19,width*.66,.025,1.05,tone,True,"cloth")
     elif extra==2:
-        canvas.rod(side.point(t-.7,sill+.1,.45),side.point(t+.7,sill+.1,.45),.02,"Iron",feature="laundry")
+        canvas.rod(side.point(t-.7,sill-.14,.19),side.point(t+.7,sill-.14,.19),.02,"Iron",feature="laundry")
         for k in range(3):
-            side.box(canvas,t-.45+k*.45,sill-.2-(k%2)*.08,.45,.34,.02,.55+(k%2)*.16,
+            side.box(canvas,t-.45+k*.45,sill-.44-(k%2)*.08,.19,.34,.02,.55+(k%2)*.16,
                      pick(("Linen","Wool",house["accent"]),seed,k),True,"laundry")
     if style=="lantern" and room_for_lamp:
         at=t+width*1.3
-        side.box(canvas,at,sill+.6,.17,.2,.2,.3,"Lantern",False,"lantern")
-        side.box(canvas,at,sill+.79,.17,.26,.26,.07,"Iron",True,"lantern")
+        side.box(canvas,at,sill+.6,.12,.2,.16,.3,"Lantern",False,"lantern")
+        side.box(canvas,at,sill+.79,.12,.26,.2,.07,"Iron",True,"lantern")
         side.box(canvas,at,sill+.6,.04,.05,.1,.05,"Iron",False,"lantern")
 
 
@@ -362,8 +375,10 @@ def facades(data,canvas):
             middle=(side.start+side.end)/2
             for floor in range(len(heights)-1):
                 base,ceiling=heights[floor],heights[floor+1]-.2
-                sill=base+(1.45 if floor==0 else 1.1)
-                height=min(1.55 if floor else 1.25,ceiling-sill-(.7 if house["window"] in ARCHED else .5))
+                # Upstairs the sill and the lintel sit on the courses a climber holds, a metre
+                # and two metres sixty above the floor; downstairs the whole window stays below them.
+                sill=base+(1.2 if floor==0 else 1.0)
+                height=min(1.46 if floor else 1.1,ceiling-sill-(.7 if house["window"] in ARCHED else .5))
                 if height<.7:continue
                 places=list(window_positions(data,index,side,floor))
                 for k,t in places:
@@ -381,18 +396,18 @@ def facades(data,canvas):
                         t=(first+second)/2
                         if second-first<3.05 or any(low-.6<t<high+.6 for low,high,_ in gaps) or \
                            blocked(data,side.point(t,base+1.5,.4)):continue
-                        side.box(canvas,t,base+1.55,.075,.62,.035,2.5,house["accent"],True,"banner")
-                        side.box(canvas,t,base+1.55,.098,.34,.012,2.1,"Gold",False,"banner")
-                        side.box(canvas,t,base+1.55,.108,.22,.012,1.95,house["accent"],False,"banner")
-                        canvas.rod(side.point(t-.45,base+2.85,.11),side.point(t+.45,base+2.85,.11),.05,"Brass",feature="banner")
+                        side.box(canvas,t,base+1.55,.165,.62,.035,2.5,house["accent"],True,"banner")
+                        side.box(canvas,t,base+1.55,.188,.34,.012,2.1,"Gold",False,"banner")
+                        side.box(canvas,t,base+1.55,.198,.22,.012,1.95,house["accent"],False,"banner")
+                        canvas.rod(side.point(t-.45,base+2.85,.19),side.point(t+.45,base+2.85,.19),.05,"Brass",feature="banner")
             for level in heights[1:]:
                 side.box(canvas,middle,level-.13,.065,length+.26,.13,.17,"Travertine",True,"cornice")
                 side.box(canvas,middle,level-.25,.035,length+.14,.07,.07,"PietraSerena",False,"cornice")
             count=int(length/.6)
             for k in range(count):
                 t=side.start+.3+k*(length-.6)/max(1,count-1)
-                side.box(canvas,t,top-.34,.14,.11,.28,.16,"Walnut",True,"eaves")
-            side.box(canvas,middle,top-.19,.19,length+.7,.38,.1,"RoofTrim",True,"eaves")
+                side.box(canvas,t,top-.34,.11,.11,.22,.16,"Walnut",True,"eaves")
+            side.box(canvas,middle,top-.19,.115,length+.7,.23,.1,"RoofTrim",True,"eaves")
             if letter=="A":
                 gaps=side.openings(data,index,0)
                 for k in range(1,7):
@@ -420,16 +435,17 @@ def facades(data,canvas):
                                  all(at+.35<a or at-.35>b for a,b,_ in doors)),None)
                 lamp=free(t+wide+.55,t-wide-.55)
                 if lamp is not None:
-                    side.box(canvas,lamp,3.02,.2,.24,.24,.36,"Lantern",False,"lantern")
-                    side.box(canvas,lamp,3.25,.2,.32,.32,.08,"Iron",True,"lantern")
-                    side.box(canvas,lamp,3.05,.04,.06,.1,.06,"Iron",False,"lantern")
-                    canvas.light(side.point(lamp,3.0,.55),(255,156,60),900,850,"street")
+                    side.box(canvas,lamp,2.3,.13,.24,.18,.36,"Lantern",False,"lantern")
+                    side.box(canvas,lamp,2.53,.12,.3,.22,.08,"Iron",True,"lantern")
+                    side.box(canvas,lamp,2.33,.03,.06,.06,.06,"Iron",False,"lantern")
+                    canvas.light(side.point(lamp,2.3,.55),(255,156,60),900,850,"street")
                 sign=free(t-wide-.6,t+wide+1.3)
                 if sign is None or sign==lamp:continue
-                canvas.rod(side.point(sign,3.55,0),side.point(sign,3.55,.85),.04,"Iron",feature="sign")
-                side.box(canvas,sign,3.12,.48,.05,.66,.62,house["sign"],True,"sign")
-                side.box(canvas,sign,3.12,.48,.07,.46,.42,"Parchment",False,"sign")
-                side.box(canvas,sign,3.12,.48,.09,.24,.22,house["accent"],False,"sign")
+                # A painted board flat on the wall, under an iron rail.
+                canvas.rod(side.point(sign-.42,2.62,.06),side.point(sign+.42,2.62,.06),.04,"Iron",feature="sign")
+                side.box(canvas,sign,2.26,.035,.66,.05,.62,house["sign"],True,"sign")
+                side.box(canvas,sign,2.26,.065,.46,.014,.42,"Parchment",False,"sign")
+                side.box(canvas,sign,2.26,.076,.24,.012,.22,house["accent"],False,"sign")
     return inside
 
 
@@ -985,7 +1001,8 @@ def laundry(data,canvas):
                     a[other]=b[other]=across
                     number+=1
                     canvas.rod((a[0],a[1],5.6),(b[0],b[1],5.6),.02,"Straw",False,"laundry")
-                    for k in range(1,int(gap/.8)):
+                    # None close to the house, where a climber hangs.
+                    for k in range(2,int(gap/.8)):
                         t=k*.8/gap
                         px,py=a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t
                         drop=.55+(chance(number,k)%4)*.16
@@ -1197,6 +1214,7 @@ def plan(data,sizes=None):
     doorways(data,canvas)
     floors(data,canvas)
     stairs(data,canvas)
+    holds(data,canvas)
     roofs_and_beams(data,canvas)
     walls(data,canvas,windows)
     furnishings_of_rooms(data,canvas)
