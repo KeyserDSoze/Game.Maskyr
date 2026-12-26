@@ -161,7 +161,16 @@ namespace Maskyr.Rules
                             var at=post?.Stand??Free(room.Surface,room.CentreX,room.CentreZ,true);
                             if(post!=null)taken.Add(at);
                             // With their back to their work, toward whoever comes in.
-                            Keeper(at,room.Surface,post==null?0:-post.Value.FaceX,post==null?-1:-post.Value.FaceZ);
+                            float faceX=post==null?0:-post.Value.FaceX,faceZ=post==null?-1:-post.Value.FaceZ;
+                            // At street level that is toward the door.
+                            var ways=plan.Openings.Where(o=>level==0&&o.Building==building&&o.Floor==0&&o.Kind=="entrance").ToArray();
+                            if(ways.Length>0)
+                            {
+                                var way=ways.OrderBy(o=>(o.X-at.X)*(o.X-at.X)+(o.Z-at.Z)*(o.Z-at.Z)).First();
+                                float dx=way.X-at.X,dz=way.Z-at.Z,length=(float)Math.Sqrt(dx*dx+dz*dz);
+                                faceX=dx/length;faceZ=dz/length;
+                            }
+                            Keeper(at,room.Surface,faceX,faceZ);
                             continue;
                         }
                         // Somebody in each room that has a seat free sits down on the widest one.

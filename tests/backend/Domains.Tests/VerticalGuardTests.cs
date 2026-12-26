@@ -53,6 +53,26 @@ public sealed class VerticalGuardTests
         }
     }
     [Fact]
+    public void EveryShopOnTheStreetHasAKeeperFacingItsDoor()
+    {
+        var roster=District.Roster;var arena=Match(3);
+        var shops=District.Piazza!.Rooms.Where(r=>r.Height<.05f&&r.Use is RoomUse.MoneyChanger or RoomUse.FabricShop or RoomUse.TavernCounter or
+            RoomUse.Bakery or RoomUse.Apothecary or RoomUse.Goldsmith or RoomUse.Barber or RoomUse.Bookshop or RoomUse.Cobbler or
+            RoomUse.Shop or RoomUse.Tailor).ToArray();
+        Assert.NotEmpty(shops);
+        foreach(var room in shops)
+        {
+            var keeper=roster.Keepers.First(k=>{var p=roster.Civilians[k.Ordinal];return p.Height<.05f&&p.X>room.MinX&&p.X<room.MaxX&&p.Z>room.MinZ&&p.Z<room.MaxZ;});
+            var post=roster.Civilians[keeper.Ordinal];
+            var way=District.Piazza!.Openings.Where(o=>o.Building==room.Building&&o.Floor==0&&o.Kind=="entrance")
+                .OrderBy(o=>(o.X-post.X)*(o.X-post.X)+(o.Z-post.Z)*(o.Z-post.Z)).First();
+            float dx=way.X-post.X,dz=way.Z-post.Z;
+            Assert.True((keeper.FacingX*dx+keeper.FacingZ*dz)/MathF.Sqrt(dx*dx+dz*dz)>.99f,$"the {room.Use} keeper looks away from the door");
+            var body=arena.PublicSnapshot().Single(b=>b.Position.Distance(post)<.01f);
+            Assert.True(body.FacingX*keeper.FacingX+body.FacingZ*keeper.FacingZ>.99f);
+        }
+    }
+    [Fact]
     public void NoCityEventCallsAGuardFromHisPost()
     {
         var guards=District.Roster.Doormen.Select(d=>d.Ordinal).ToHashSet();
