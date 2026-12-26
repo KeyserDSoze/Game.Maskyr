@@ -24,6 +24,7 @@
 #include "MaskyrPrivateFeedback.h"
 #include "MaskyrDoorMotion.h"
 #include "MaskyrDaylight.h"
+#include "MaskyrFocus.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
@@ -46,6 +47,16 @@ class SMaskyrFriends;
 // The request about a room that is on its way.
 enum class EMaskyrRoomCall:uint8 {None,Create,Join,View,Settings,Start};
 
+// What the keys do, hung on the thing or the person they do it to (#355).
+struct FMaskyrPrompt
+{
+    FVector Anchor=FVector::ZeroVector;
+    MaskyrFocus::Option Rows[3];
+    int32 Count=0;
+    // A blow coming: how much of the time to parry it is left.
+    float Urgency=0.f;
+};
+
 // Development-only native practice client. Never supplies authority or collision.
 UCLASS()
 class MASKYR_API AMaskyrPracticeView:public AActor
@@ -64,6 +75,7 @@ public:
     bool IsOptionsOpen() const{return bOptionsOpen;}
     const FMaskyrClientOptions& ClientOptions() const{return Options;}
     float IncomingFraction() const{return VerticalLatest.IsSet()?IncomingCue.Fraction(VerticalLatest->Tick):0.f;}
+    const TArray<FMaskyrPrompt>& Prompts() const{return PromptList;}
     bool IsTrainingBusy() const{return TrainingRequest.IsValid();}
     int32 TrainingPaletteValue() const{return TrainingPalette;}
     const FString& TrainingCharacter() const{return VerticalCharacter;}
@@ -72,8 +84,6 @@ public:
     int32 TrainingModeValue() const{return TrainingMode;}
     double CameraYaw() const{return Controls.Yaw;}
     const FMaskyrTargetNotice& TargetNoticeCue() const{return TargetNotice;}
-    // 0 none, 1 a pulley ready to kick, 2 one still hauling its weight back.
-    int32 PulleyHint() const{return NearbyPulley>0?(bPulleyReady?1:2):0;}
     const FMaskyrTrainingResult* TrainingResult() const{return SoloResult.IsSet()?&SoloResult.GetValue():nullptr;}
     bool IsTrainingResultBusy() const{return TrainingResultRequest.IsValid();}
     bool CanRetryTrainingResult() const{return !ResultKey.IsEmpty()&&ResultAttempts<3&&!TrainingResultRequest.IsValid()&&!SoloResult.IsSet();}
@@ -83,28 +93,10 @@ public:
     bool IsRoomMatch() const{return bRoomMatch;}
     const FMaskyrRoomState* FriendsRoom() const{return Room.GetPtrOrNull();}
     const FMaskyrVerticalObservation* VerticalFrame() const{return !bFailed&&VerticalLatest.IsSet()?&VerticalLatest.GetValue():nullptr;}
-    int32 NearbyTraversal() const{return NearbyLink;}
-    // 0 none, 1 a shut window, 2 an open one. On a facade's window 3 and 4 the same from the room,
-    // 5 and 6 from its sill outside, and 7 one locked for the night.
-    int32 WindowHint() const{return NearbyWindow>0?bNearbyWindowLocked?7:
-        (bFacadeWindows?(bWindowHang?5:3):1)+(bNearbyWindowOpen?1:0):0;}
-    // 0 no door to work at hand, 1 a shut one, 2 an open one, 3 and 4 the same of a roof hatch.
-    // 5 is a door locked for the night, seen from the street.
-    int32 DoorHint() const{return NearbyDoor>0?bNearbyDoorLocked?5:(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
     // When the shops and some palaces shut; never on a map without them.
     int32 ClosingTick() const{return EveningTick;}
     // Before a palace portal that a guard keeps.
     bool BeforeGuardedPortal() const{return bNearGuard;}
-    bool AtWindowHang() const{return bWindowHang;}
-    bool HasNearbyClimb() const{return NearbyClimbLink>0;}
-    bool HasNearbyDrop() const{return NearbyDropLink>0;}
-    // 0 none, 1 hanging from an edge, 2 standing on a rim that can be climbed down.
-    int32 EdgeHint() const{return EdgeHintState;}
-    bool HasDropStrikeHint() const{return bDropStrikeHint;}
-    // 0 none, 1 an object is within reach, 2 the player is carrying one.
-    int32 LooseHint() const{return bCarryingLoose?2:bLooseNearby?1:0;}
-    // A place to rest: 0 none within reach, 1 a free seat, 2 sitting, 3 a free bed, 4 lying.
-    int32 SeatHint() const{return SeatState;}
     // What is being said within earshot, whether it is the player saying it, and whether they may answer.
     const FString& ChatLine() const{return Chat.Line;}
     bool IsChatMine() const{return Chat.bMine;}
@@ -126,7 +118,6 @@ public:
     bool ShowDiagnostics() const{return Controls.bDiagnostics;}
     bool LockedScreenAnchor(FVector& World) const;
     bool HasTargetLock() const{return LockedId>0;}
-    bool HasSocialCandidate() const{return SocialCandidate>0;}
     const FMaskyrScorePulse& ScoreFeedback() const{return ScorePulse;}
     bool HasStrikeHint() const{return bStrikeHint;}
     FString Diagnostics() const;
@@ -332,7 +323,7 @@ private:
     };
     TArray<FDoorVisual> DoorVisuals;
     int32 NearbyDoor=0;
-    bool bNearbyDoorOpen=false,bNearbyHatch=false,bNearbyDoorLocked=false,bNearGuard=false;
+    bool bNearbyDoorOpen=false,bNearbyHatch=false,bNearGuard=false;
     int32 EveningTick=MAX_int32;
     bool ReadDoors(const TSharedPtr<FJsonObject>& Piazza);
     void BuildDoors();
@@ -360,6 +351,7 @@ private:
     struct FSeat{FVector Stand=FVector::ZeroVector;FVector2D Face=FVector2D::ZeroVector;int32 Piece=0;uint32 Words=0;};
     TArray<FSeat> Seats;
     TArray<FActivitySpot> Beds;
+    // A place to rest: 0 none within reach, 1 a free seat, 2 sitting, 3 a free bed, 4 lying.
     int32 SeatState=0;
     struct FChat
     {
@@ -379,14 +371,23 @@ private:
     TArray<const FMaskyrVerticalBody*> KnotNear(const FMaskyrVerticalBody& Own) const;
     void UpdateChat(const FMaskyrVerticalBody* Own,double Now,APlayerController* PC,bool bListening);
     int32 NearbyLink=0,NearbyClimbLink=0,NearbyDropLink=0,SocialCandidate=0;
+    // 0 none, 1 hanging from an edge, 2 standing on a rim that can be climbed down.
     int32 EdgeHintState=0;
     bool bDropStrikeHint=false;
+    int32 DropStrikeId=0;
+    // What is looked at, what its keys do, and the prompts on screen (#354, #355).
+    MaskyrFocus::Spot Looked;
+    MaskyrFocus::Option FocusRows[3];
+    int32 FocusCount=0;
+    FVector SeatAt=FVector::ZeroVector;
+    TArray<FMaskyrPrompt> PromptList;
+    void ClearPrompts();
+    void UpdatePrompts(const FMaskyrVerticalBody& Own,double Now);
     FString VerticalAction=TEXT("none");
     int32 VerticalActionTarget=0,VerticalActionLink=0;
     struct FPulley{int32 Id=0;FVector Foot=FVector::ZeroVector;FVector2D Outward=FVector2D::ZeroVector;double Top=0,RiderHeight=-1,RiddenAt=-100;};
     TArray<FPulley> Pulleys; // metres
     int32 NearbyPulley=0;
-    bool bPulleyReady=false;
     void RenderPulleys(double Now);
     // A mark holds a moment out of sight, with the camera on where it was last seen.
     double LockSeenAt=0;

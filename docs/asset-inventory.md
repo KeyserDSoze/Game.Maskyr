@@ -47,3 +47,5 @@ For every future imported asset record source URL, author, license/version, redi
 | Sculpted fountain, fabric awnings and window arches | `scripts/district-meshes.py`, `scripts/export-district-meshes.py` | Original project-authored geometry, exported with Blender; no external source art | Six generated FBX meshes, local Unreal import; native visual review pending |
 | District lantern glass | `src/unreal/Editor/lantern_material.py`, `scripts/district-lighting.py` | Original emissive material and light presets | Generated locally; native lighting review pending |
 | Window planting | `scripts/district-meshes.py` | Original procedural stems, leaves and petals | Two additional generated FBX meshes; native review pending |
+| Cinzel Bold, the title face of the interface (`src/unreal/Content/Maskyr/Fonts/Cinzel-Bold.ttf`) | https://github.com/NDISCOVER/Cinzel (`fonts/ttf`), by Natanael Gama and The Cinzel Project Authors | SIL Open Font License 1.1, redistributable with the game; licence kept beside the file as `OFL.txt`; unmodified | In use |
+| Interface icons and rounded corners | `MaskyrUiRaster.h`, drawn at run time | Original project code | In use |

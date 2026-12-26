@@ -919,8 +919,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     NearbyLink=NearbyClimbLink=NearbyDropLink=0;SocialCandidate=0;bStrikeHint=false;
     EdgeHintState=0;bDropStrikeHint=false;
     NearbyWindow=0;bNearbyWindowOpen=false;bNearbyWindowLocked=false;bWindowHang=false;
-    NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=bNearbyDoorLocked=bNearGuard=false;
-    NearbyPulley=0;bPulleyReady=false;bLockInSight=false;
+    NearbyDoor=0;bNearbyDoorOpen=bNearbyHatch=bNearGuard=false;
+    NearbyPulley=0;bLockInSight=false;
     UpdateChat(Own,Now,PC,Focused&&!Controls.bMenu);
     if(Focused)
     {
@@ -992,7 +992,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             for(const auto& B:VerticalLatest->Bodies)
                 if((!LockedId||B.Id==LockedId)&&B.Motion==TEXT("grounded")&&
                     Move::DropTarget(OwnFeet,Ahead,{B.Position.X,B.Position.Y,B.Position.Z},LockedId!=0)&&Line(B))
-                {bDropStrikeHint=true;break;}
+                {bDropStrikeHint=true;DropStrikeId=B.Id;break;}
         }
         if(Own->Motion==TEXT("grounded")&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
@@ -1060,13 +1060,12 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
                 if(Away>Best||(V.Door.Hatch&&NearbyDoor>0)||!MaskyrDoorMotion::AtHand(V.Door,Px,Py,float(Own->Position.Z),
                     float(Own->Facing.X),float(Own->Facing.Y)))continue;
                 Best=Away;NearbyDoor=V.Door.Id;bNearbyHatch=V.Door.Hatch;bNearbyDoorOpen=VerticalLatest->OpenDoors.Contains(V.Door.Id);
-                bNearbyDoorLocked=bShutForNight&&!bNearbyDoorOpen&&MaskyrDoorMotion::Outward(V.Door,Px,Py)>0.f;
             }
         }
         if(Own->Motion==TEXT("grounded"))
             for(const auto& Pulley:Pulleys)
                 if(FVector::Dist(Own->Position,Pulley.Foot)<=1.2)
-                {NearbyPulley=Pulley.Id;bPulleyReady=Now-Pulley.RiddenAt>=MaskyrPursuit::RecoverySeconds;break;}
+                {NearbyPulley=Pulley.Id;break;}
         double Nearest=TNumericLimits<double>::Max(),NearestClimb=TNumericLimits<double>::Max(),NearestDrop=TNumericLimits<double>::Max();
         if(Own->Motion==TEXT("grounded"))
             for(const auto& L:VerticalLinks)
@@ -1082,13 +1081,40 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
         if(Own->Motion==TEXT("hanging"))EdgeHintState=1;
         else if(Own->Motion==TEXT("grounded")&&!NearbyDropLink&&Ledges.ContainsByPredicate(
             [&](const Move::Ledge& Edge){return Move::AtRim(Edge,OwnFeet,OwnFacing);}))EdgeHintState=2;
+        UpdatePrompts(*Own,Now);
         if(Focused&&VerticalLatest->bAlive&&VerticalLatest->StunnedUntil<=VerticalLatest->Tick)
         {
+            // A key shown on the thing looked at names it to the server, which walks the body there.
+            const auto Use=[this](MaskyrFocus::Press Key)
+            {
+                for(int32 I=0;I<FocusCount;++I)
+                    if(FocusRows[I].Key==Key&&FocusRows[I].Send!=MaskyrFocus::Use::None)
+                    {
+                        VerticalAction=TEXT("use");VerticalActionTarget=Looked.Id;VerticalActionLink=static_cast<int32>(FocusRows[I].Send);
+                        return true;
+                    }
+                return false;
+            };
+            // A leap or a climb shares the jump key: running, or pushing away from it, still just jumps.
+            const auto Leaping=[this,PC]
+            {
+                if(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift))return false;
+                const FVector2D Push=Controls.Axes(int32(PC->IsInputKeyDown(EKeys::W))-int32(PC->IsInputKeyDown(EKeys::S)),
+                    int32(PC->IsInputKeyDown(EKeys::D))-int32(PC->IsInputKeyDown(EKeys::A)),true,true);
+                const auto* Self=VerticalLatest->Bodies.FindByPredicate([this](const FMaskyrVerticalBody& B){return B.Id==VerticalLatest->OwnId;});
+                const FVector2D Toward=Self?FVector2D(Looked.Anchor.X-Self->Position.X,Looked.Anchor.Y-Self->Position.Y).GetSafeNormal():FVector2D::ZeroVector;
+                return Push.IsNearlyZero()||FVector2D::DotProduct(Push.GetSafeNormal(),Toward)>.5;
+            };
             if(PC->WasInputKeyJustPressed(EKeys::F)){VerticalAction=TEXT("parry");VerticalActionTarget=VerticalActionLink=0;}
             else if(VerticalAction==TEXT("none"))
             {
                 if(PC->WasInputKeyJustPressed(EKeys::E)){VerticalAction=TEXT("strike");VerticalActionTarget=LockedId;}
                 else if(PC->WasInputKeyJustPressed(EKeys::G)){VerticalAction=TEXT("social");VerticalActionTarget=VerticalLatest->bSocial?0:SocialCandidate;}
+                else if(PC->WasInputKeyJustPressed(EKeys::X)&&Use(MaskyrFocus::Press::Take)){}
+                else if(PC->WasInputKeyJustPressed(EKeys::V)&&Use(MaskyrFocus::Press::Pass)){}
+                else if(Looked.What==MaskyrFocus::Kind::Window&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)&&Use(MaskyrFocus::Press::Take)){}
+                else if(!NearbyDropLink&&PC->WasInputKeyJustPressed(EKeys::C)&&Use(MaskyrFocus::Press::Hang)){}
+                else if(PC->WasInputKeyJustPressed(EKeys::SpaceBar)&&Leaping()&&Use(MaskyrFocus::Press::Jump)){}
                 else if((NearbyDoor>0||(bFacadeWindows&&NearbyWindow>0))&&PC->WasInputKeyJustPressed(EKeys::V)){VerticalAction=TEXT("pass");VerticalActionTarget=VerticalActionLink=0;}
                 else if((PC->WasInputKeyJustPressed(EKeys::X)&&(bLooseNearby||bCarryingLoose||VerticalLatest->HouseholdHint==1||NearbyWindow>0||NearbyPulley>0||NearbyDoor>0||SeatState>0))||
                         (NearbyWindow>0&&PC->WasInputKeyJustPressed(EKeys::LeftMouseButton)))
@@ -1108,7 +1134,7 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             }
         }
     }
-    else{LockedId=0;VerticalAction=TEXT("none");}
+    else{LockedId=0;VerticalAction=TEXT("none");ClearPrompts();}
     bool bTraversalActionNearby=true;
     if(VerticalAction==TEXT("traverse"))
     {
@@ -1711,7 +1737,8 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
     const bool Run=bReviewTraining?VerticalLatest->Tick>=90&&VerticalLatest->Tick<180:
         Active&&(PC->IsInputKeyDown(EKeys::LeftShift)||PC->IsInputKeyDown(EKeys::RightShift));
     if(FMaskyrVerticalWire::Input(HighestSent,VerticalLatest->Ack,Axes.X,Axes.Y,Run,Action,
-        (Action==TEXT("strike")||Action==TEXT("social"))?VerticalActionTarget:0,Action==TEXT("traverse")?VerticalActionLink:0,Message))
+        (Action==TEXT("strike")||Action==TEXT("social")||Action==TEXT("use"))?VerticalActionTarget:0,
+        (Action==TEXT("traverse")||Action==TEXT("use"))?VerticalActionLink:0,Message))
     {Socket->Send(Message);VerticalAction=TEXT("none");VerticalActionTarget=VerticalActionLink=0;}
 }
 

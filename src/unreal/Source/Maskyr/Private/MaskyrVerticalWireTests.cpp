@@ -125,6 +125,10 @@ bool FMaskyrVerticalWireTest::RunTest(const FString& Parameters)
     TestTrue(TEXT("Interact intent"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),0,0,Intent));
     TestFalse(TEXT("Interact cannot target"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("interact"),42,0,Intent));
     TestFalse(TEXT("Social cannot claim traversal link"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("social"),42,1,Intent));
+    TestTrue(TEXT("Use a thing looked at"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("use"),42,3,Intent));
+    TestFalse(TEXT("Use must name a thing"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("use"),0,3,Intent));
+    TestFalse(TEXT("Use must say what to do"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("use"),42,0,Intent));
+    TestFalse(TEXT("Use knows its actions"),FMaskyrVerticalWire::Input(Seq,0,0,0,false,TEXT("use"),42,10,Intent));
     return true;
 }
 

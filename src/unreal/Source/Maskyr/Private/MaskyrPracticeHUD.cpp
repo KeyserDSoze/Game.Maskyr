@@ -10,6 +10,7 @@
 #include "InputCoreTypes.h"
 #include "MaskyrLanguage.h"
 #include "MaskyrCityLines.h"
+#include "MaskyrUi.h"
 
 namespace
 {
@@ -27,6 +28,133 @@ namespace
         return FString::Printf(TEXT("%s %d"),*Outcome,R.Score);
     }
     const int32 Duration[]={15000,10000,20000,16000,20000,18000,18000,18000};
+    FString KeyName(MaskyrFocus::Press Key)
+    {
+        using MaskyrFocus::Press;
+        switch(Key)
+        {
+            case Press::Take:return TEXT("X");
+            case Press::Pass:return TEXT("V");
+            case Press::Jump:return Local(TEXT("SPACE"),TEXT("SPAZIO"));
+            case Press::Hang:return TEXT("C");
+            case Press::Route:return TEXT("R");
+            case Press::Strike:return TEXT("E");
+            case Press::Social:return TEXT("G");
+            case Press::Parry:return TEXT("F");
+            default:return FString();
+        }
+    }
+    FString PromptWords(MaskyrFocus::Say Words)
+    {
+        using MaskyrFocus::Say;
+        switch(Words)
+        {
+            case Say::OpenDoor:return Local(TEXT("Open the door"),TEXT("Apri la porta"));
+            case Say::ShutDoor:return Local(TEXT("Shut the door"),TEXT("Chiudi la porta"));
+            case Say::GoThrough:return Local(TEXT("Go through and shut"),TEXT("Passa e richiudi"));
+            case Say::OpenHatch:return Local(TEXT("Open the hatch"),TEXT("Apri la botola"));
+            case Say::ShutHatch:return Local(TEXT("Shut the hatch"),TEXT("Chiudi la botola"));
+            case Say::LockedNight:return Local(TEXT("Locked for the night"),TEXT("Chiuso per la notte"));
+            case Say::OpenWindow:return Local(TEXT("Open the window"),TEXT("Apri la finestra"));
+            case Say::ShutWindow:return Local(TEXT("Shut the window"),TEXT("Chiudi la finestra"));
+            case Say::ClimbOut:return Local(TEXT("Climb out and shut"),TEXT("Esci e richiudi"));
+            case Say::LeapOut:return Local(TEXT("Jump out"),TEXT("Salta fuori"));
+            case Say::ClimbIn:return Local(TEXT("Climb in"),TEXT("Entra"));
+            case Say::ClimbInShut:return Local(TEXT("Climb in and shut"),TEXT("Entra e richiudi"));
+            case Say::HangDown:return Local(TEXT("Hang from the edge"),TEXT("Appenditi al bordo"));
+            case Say::ClimbUp:return Local(TEXT("Climb"),TEXT("Arrampicati"));
+            case Say::LetGo:return Local(TEXT("Let go"),TEXT("Lascia la presa"));
+            case Say::KickPulley:return Local(TEXT("Kick the pulley"),TEXT("Calcia la carrucola"));
+            case Say::PulleyReturning:return Local(TEXT("The counterweight is coming back"),TEXT("Il contrappeso sta tornando"));
+            case Say::PickUp:return Local(TEXT("Pick up"),TEXT("Raccogli"));
+            case Say::Drop:return Local(TEXT("Put down"),TEXT("Posa"));
+            case Say::Throw:return Local(TEXT("Throw"),TEXT("Lancia"));
+            case Say::Sit:return Local(TEXT("Sit down"),TEXT("Siediti"));
+            case Say::Lie:return Local(TEXT("Lie down"),TEXT("Stenditi"));
+            case Say::GetUp:return Local(TEXT("Get up"),TEXT("Alzati"));
+            case Say::AskGuard:return Local(TEXT("Ask to be let in"),TEXT("Chiedi di passare"));
+            case Say::AskSteward:return Local(TEXT("Ask for an invitation"),TEXT("Chiedi un invito"));
+            case Say::Descend:return Local(TEXT("Drop down"),TEXT("Scendi"));
+            case Say::Traverse:return Local(TEXT("Cross"),TEXT("Attraversa"));
+            case Say::Strike:return Local(TEXT("Strike"),TEXT("Colpisci"));
+            case Say::StrikeAbove:return Local(TEXT("Strike from above"),TEXT("Colpisci dall'alto"));
+            case Say::Talk:return Local(TEXT("Walk and talk"),TEXT("Cammina e parla"));
+            case Say::Leave:return Local(TEXT("Leave their company"),TEXT("Lascia la compagnia"));
+            case Say::Parry:return Local(TEXT("PARRY NOW"),TEXT("PARA ORA"));
+            default:return FString();
+        }
+    }
+    // The text of the HUD by its size: headings in the title face, the rest sans.
+    MaskyrUi::Face FaceFor(float Scale)
+    {return Scale>=1.35f?MaskyrUi::Face::Title:Scale>=1.1f?MaskyrUi::Face::Bold:MaskyrUi::Face::Regular;}
+    FSlateFontInfo HudFont(float Scale,float U,int32 Tracking=0){return MaskyrUi::Font(FaceFor(Scale),11.f*Scale*U,Tracking);}
+    FVector2D Extent(const FString& Value,float Scale,float U,int32 Tracking=0)
+    {return MaskyrUi::Measure(Value,HudFont(Scale,U,Tracking));}
+}
+void AMaskyrPracticeHUD::WriteText(const FString& Value,float X,float Y,float Scale,float U,const FLinearColor& Color,int32 Tracking)
+{
+    MaskyrUi::Painter(*Canvas,UiMasks).Text(Value,X,Y,HudFont(Scale,U,Tracking),Color);
+}
+// What the keys do, hung beside the thing or the person they do it to (#355).
+void AMaskyrPracticeHUD::DrawPrompts(const AMaskyrPracticeView& View,float W,float H)
+{
+    const auto Sizes=FMaskyrPresentation::Layout(W,H);
+    const float U=Sizes.Scale,M=Sizes.Margin;
+    MaskyrUi::Painter Paint(*Canvas,UiMasks);
+    const double Now=FPlatformTime::Seconds();
+    int32 Place=0;
+    for(const FMaskyrPrompt& Prompt:View.Prompts())
+    {
+        if(Place>=PromptPlaces)break;
+        const int32 Slot=Place++;
+        FVector2D At;
+        if(!PlayerOwner->ProjectWorldLocationToScreen(Prompt.Anchor,At))continue;
+        // A new one fades in.
+        FString Signature;
+        for(int32 I=0;I<Prompt.Count;++I)Signature+=FString::Printf(TEXT("%d."),static_cast<int32>(Prompt.Rows[I].Words));
+        if(Signature!=ShownPrompt[Slot]){ShownPrompt[Slot]=Signature;ShownSince[Slot]=Now;}
+        const float Fade=FMath::Clamp(static_cast<float>((Now-ShownSince[Slot])/.12),0.f,1.f);
+        const float Row=29*U,Cap=22*U,Picture=19*U,Gap=8*U,Pad=8*U;
+        float Keys=0,Longest=0;
+        for(int32 I=0;I<Prompt.Count;++I)
+        {
+            const FString Key=KeyName(Prompt.Rows[I].Key);
+            if(!Key.IsEmpty())Keys=FMath::Max(Keys,Paint.KeyWidth(Key,Cap));
+            Longest=FMath::Max(Longest,static_cast<float>(Extent(PromptWords(Prompt.Rows[I].Words),I?.95f:1.1f,U).X));
+        }
+        const bool bUrgent=Prompt.Urgency>0;
+        const float Lead=Keys>0?Keys+Gap:0;
+        const float Width=Pad+Lead+Picture+Gap+Longest+Pad*1.75f,Height=Pad*2+Row*(Prompt.Count-1)+Cap+(bUrgent?7*U:0);
+        // Beside what it belongs to, on the other side when there is no room.
+        const float SpotX=static_cast<float>(At.X),SpotY=static_cast<float>(At.Y);
+        float X=SpotX+24*U,Y=SpotY-Height*.5f;
+        if(X+Width>W-M)X=SpotX-24*U-Width;
+        X=FMath::Clamp(X,M,FMath::Max(M,W-M-Width));
+        Y=FMath::Clamp(Y,M,FMath::Max(M,H-M-Height));
+        if(SpotX>M&&SpotX<W-M&&SpotY>M&&SpotY<H-M)
+        {
+            // The thing itself is marked, and joined to its prompt.
+            const float Edge=X>SpotX?X:X+Width,Dot=10*U;
+            Paint.Rect(FMath::Min(SpotX,Edge),SpotY,FMath::Abs(Edge-SpotX),FMath::Max(1.f,U),FLinearColor(.91f,.88f,.80f,.45f*Fade));
+            Paint.Panel(SpotX-Dot*.5f,SpotY-Dot*.5f,Dot,Dot,Dot*.5f,FLinearColor(.91f,.88f,.80f,.95f*Fade),FLinearColor(0,0,0,.6f*Fade));
+        }
+        const FLinearColor Alarm(1.f,.30f,.12f,1.f);
+        Paint.Panel(X,Y,Width,Height,10*U,FLinearColor(.006f,.008f,.012f,.82f*Fade),
+            bUrgent?Alarm.CopyWithNewOpacity(.9f*Fade):MaskyrUi::Gold.CopyWithNewOpacity(.40f*Fade));
+        for(int32 I=0;I<Prompt.Count;++I)
+        {
+            const float Top=Y+Pad+I*Row,Middle=Top+Cap*.5f;
+            const FString Key=KeyName(Prompt.Rows[I].Key),Words=PromptWords(Prompt.Rows[I].Words);
+            if(!Key.IsEmpty())Paint.Key(Key,X+Pad+(Keys-Paint.KeyWidth(Key,Cap))*.5f,Top,Cap,Fade);
+            const FLinearColor Tint=bUrgent?Alarm:I==0?MaskyrUi::Gold:MaskyrUi::Ivory;
+            Paint.Symbol(Prompt.Rows[I].Shows,X+Pad+Lead,Middle-Picture*.5f,Picture,Tint.CopyWithNewOpacity((I?.65f:1.f)*Fade));
+            const float Scale=I?.95f:1.1f;
+            WriteText(Words,X+Pad+Lead+Picture+Gap,Middle-static_cast<float>(Extent(Words,Scale,U).Y)*.5f,Scale,U,
+                (bUrgent?Alarm:MaskyrUi::Ivory).CopyWithNewOpacity((I?.82f:1.f)*Fade));
+        }
+        if(bUrgent)Paint.Rect(X+Pad,Y+Height-7*U,(Width-2*Pad)*FMath::Clamp(Prompt.Urgency,0.f,1.f),3*U,Alarm);
+    }
+    for(;Place<PromptPlaces;++Place)ShownPrompt[Place].Reset();
 }
 UTexture2D* AMaskyrPracticeHUD::Portrait(int32 Appearance)
 {
@@ -67,24 +195,14 @@ namespace
         return R.Outcome==TEXT("Draw")?Local(TEXT("Draw"),TEXT("Pareggio")):FString(TEXT("-"));
     }
 }
-// Ink-and-gold plate: soft shadow, warm vertical gradient, gold top bar, hairline frame and corner studs.
+// A rounded dark panel with a soft shadow, a hairline and a short gold accent.
 void AMaskyrPracticeHUD::DrawCard(float X,float Y,float Width,float Height,float U)
 {
-    const FLinearColor Gold(.78f,.59f,.31f,1),Line(.78f,.59f,.31f,.55f);
-    DrawRect(FLinearColor(0,0,0,.38f),X+3*U,Y+5*U,Width,Height);
-    const int32 Bands=10;
-    for(int32 I=0;I<Bands;++I)
-    {
-        const float T=static_cast<float>(I)/(Bands-1);
-        const FLinearColor Tone(FMath::Lerp(.085f,.035f,T),FMath::Lerp(.065f,.028f,T),FMath::Lerp(.048f,.024f,T),.93f);
-        DrawRect(Tone,X,Y+Height*I/Bands,Width,Height/Bands+1.f);
-    }
-    DrawRect(Line,X,Y+Height-U,Width,FMath::Max(1.f,U));
-    DrawRect(Line,X,Y,FMath::Max(1.f,U),Height);
-    DrawRect(Line,X+Width-FMath::Max(1.f,U),Y,FMath::Max(1.f,U),Height);
-    DrawRect(Gold,X,Y,Width,2.5f*U);
-    for(const float CornerX:{X-2*U,X+Width-3*U})for(const float CornerY:{Y-2*U,Y+Height-3*U})
-        DrawRect(Gold,CornerX,CornerY,5*U,5*U);
+    MaskyrUi::Painter Paint(*Canvas,UiMasks);
+    for(int32 I=3;I>0;--I)
+        Paint.Panel(X-I*2*U,Y-I*2*U+5*U,Width+I*4*U,Height+I*4*U,(12+I*2)*U,FLinearColor(0,0,0,.09f));
+    Paint.Panel(X,Y,Width,Height,12*U,MaskyrUi::Night,MaskyrUi::Hairline);
+    Paint.Rect(X+18*U,Y,40*U,FMath::Max(2.f,2.5f*U),MaskyrUi::Gold);
 }
 void AMaskyrPracticeHUD::DrawHomeTabs(const AMaskyrPracticeView& View,float W,float H)
 {
@@ -97,9 +215,10 @@ void AMaskyrPracticeHUD::DrawHomeTabs(const AMaskyrPracticeView& View,float W,fl
     {
         const auto& R=Tabs.Rect[I];
         const bool bHere=Tabs.Tab[I]==View.HomeTab(),bHover=Over==I;
-        DrawRect(bHere?FLinearColor(.24f,.18f,.095f,.98f):bHover?FLinearColor(.11f,.125f,.13f,1):FLinearColor(.045f,.055f,.062f,.96f),
-            R.X,R.Y,R.Width,R.Height);
-        DrawRect(bHere||bHover?Ivory:Gold,R.X,R.Y+R.Height-2.5f*U,R.Width,bHere?2.5f*U:FMath::Max(1.f,U));
+        MaskyrUi::Painter Paint(*Canvas,UiMasks);
+        Paint.Panel(R.X,R.Y,R.Width,R.Height,9*U,bHere?MaskyrUi::Warm:bHover?MaskyrUi::Hover:MaskyrUi::Night,
+            bHover?MaskyrUi::Gold:MaskyrUi::Hairline);
+        if(bHere)Paint.Rect(R.X+R.Width*.32f,R.Y+R.Height-3*U,R.Width*.36f,3*U,MaskyrUi::Gold);
         FString Caption;
         switch(Tabs.Tab[I])
         {
@@ -110,8 +229,9 @@ void AMaskyrPracticeHUD::DrawHomeTabs(const AMaskyrPracticeView& View,float W,fl
             case EMaskyrHomeTab::Settings:Caption=Local(TEXT("SETTINGS"),TEXT("IMPOSTAZIONI"));break;
             case EMaskyrHomeTab::Account:Caption=View.IsGuest()?Local(TEXT("SIGN IN"),TEXT("ACCEDI")):Local(TEXT("SIGN OUT"),TEXT("DISCONNETTI"));break;
         }
-        float TW=0,TH=0;GetTextSize(Caption,TW,TH,nullptr,.82f*U);
-        DrawText(Caption,bHere||bHover?Ivory:Gold,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,nullptr,.82f*U,false);
+        const float Scale=Extent(Caption,.82f,U,60).X>R.Width-10*U?.66f:.82f;
+        const FVector2D T=Extent(Caption,Scale,U,60);
+        WriteText(Caption,R.X+(R.Width-T.X)*.5f,R.Y+(R.Height-T.Y)*.5f,Scale,U,bHere||bHover?Ivory:Gold,60);
     }
 }
 void AMaskyrPracticeHUD::DrawRecords(const AMaskyrPracticeView& View,float W,float H)
@@ -124,7 +244,7 @@ void AMaskyrPracticeHUD::DrawRecords(const AMaskyrPracticeView& View,float W,flo
     DrawCard(Panel.X,Panel.Y,Panel.Width,Panel.Height,U);
     float Y=Panel.Y+18*U;
     const auto Write=[&](const FString& Value,float Left,float Scale,const FLinearColor& Tone)
-    {DrawText(Value,Tone,Left,Y,nullptr,Scale*U,false);};
+    {WriteText(Value,Left,Y,Scale,U,Tone);};
     if(View.HomeTab()==EMaskyrHomeTab::Profile)
     {
         Write(M.User,X,1.8f,Gold);Y+=44*U;
@@ -134,8 +254,10 @@ void AMaskyrPracticeHUD::DrawRecords(const AMaskyrPracticeView& View,float W,flo
         const bool bMaximum=!M.NextXp.IsSet();
         const float Filled=bMaximum?1.f:FMath::Clamp(static_cast<float>(M.Xp-M.LevelXp)/
             static_cast<float>(FMath::Max<int64>(1,M.NextXp.GetValue()-M.LevelXp)),0.f,1.f);
-        DrawRect(FLinearColor(.12f,.11f,.09f,1),X,Y,Bar,10*U);
-        DrawRect(Gold,X,Y,Bar*Filled,10*U);Y+=16*U;
+        MaskyrUi::Painter Paint(*Canvas,UiMasks);
+        Paint.Panel(X,Y,Bar,10*U,5*U,MaskyrUi::Raised);
+        if(Filled>0)Paint.Panel(X,Y,FMath::Max(10*U,Bar*Filled),10*U,5*U,MaskyrUi::Gold);
+        Y+=16*U;
         Write(bMaximum?FString::Printf(TEXT("XP %lld | %s"),static_cast<long long>(M.Xp),*Local(TEXT("highest level"),TEXT("livello massimo"))):
             FString::Printf(TEXT("XP %lld / %lld"),static_cast<long long>(M.Xp),static_cast<long long>(M.NextXp.GetValue())),X,.85f,Muted);
         Y+=34*U;
@@ -240,25 +362,40 @@ void AMaskyrPracticeHUD::DrawHUD()
     {
         const auto L=FMaskyrPresentation::Layout(W,H);const float U=L.Scale,M=L.Margin,P=L.PanelWidth;
         const FLinearColor Ivory(.93f,.89f,.81f),Muted(.65f,.68f,.65f);
+        MaskyrUi::Painter Paint(*Canvas,UiMasks);
         auto Text=[&](const FString& T,float X,float Y,float Scale,FLinearColor C)
-        {DrawText(T,C,X,Y,nullptr,Scale*U,false);};
+        {WriteText(T,X,Y,Scale,U,C);};
         auto Center=[&](const FString& T,float Y,float Scale,FLinearColor C)
-        {float TW=0,TH=0;GetTextSize(T,TW,TH,nullptr,Scale*U);Text(T,(W-TW)*.5f,Y,Scale,C);};
+        {Text(T,(W-static_cast<float>(Extent(T,Scale,U).X))*.5f,Y,Scale,C);};
         auto Card=[&](float X,float Y,float Width,float Height){DrawCard(X,Y,Width,Height,U);};
+        // A line of news on a plate of its own, so it reads against a sunlit wall.
+        auto Plate=[&](const FString& T,float Y,float Scale,FLinearColor C)
+        {
+            const FVector2D Room=Extent(T,Scale,U);
+            Paint.Panel((W-Room.X)*.5f-14*U,Y-6*U,Room.X+28*U,Room.Y+12*U,9*U,MaskyrUi::Night.CopyWithNewOpacity(.80f*C.A),
+                MaskyrUi::Hairline.CopyWithNewOpacity(.28f*C.A));
+            Center(T,Y,Scale,C);
+        };
         const auto GameMenu=FMaskyrPresentation::GameMenu(W,H);
         float MouseX=0,MouseY=0;
         const bool bMouse=PlayerOwner->GetMousePosition(MouseX,MouseY);
         const auto HoverAction=bMouse?(View->IsOptionsOpen()?GameMenu.OptionsActionAt(MouseX,MouseY):GameMenu.MainActionAt(MouseX,MouseY)):
             EMaskyrGameMenuAction::None;
-        auto Button=[&](const FMaskyrMenuRect& R,EMaskyrGameMenuAction Action,const FString& Label,float Scale=1.f,bool bPrimary=false)
+        // A button with the key that also presses it, small, at its end.
+        auto Button=[&](const FMaskyrMenuRect& R,EMaskyrGameMenuAction Action,const FString& Label,float Scale=1.f,bool bPrimary=false,
+            const FString& Shortcut=FString())
         {
             const bool bHover=HoverAction==Action;
-            const auto Base=bPrimary?FLinearColor(.24f,.18f,.095f,.98f):FLinearColor(.045f,.055f,.062f,.96f);
-            const auto Hover=bPrimary?FLinearColor(.42f,.31f,.15f,1):FLinearColor(.11f,.125f,.13f,1);
-            DrawRect(bHover?Hover:Base,R.X,R.Y,R.Width,R.Height);
-            DrawRect(bHover?Ivory:Gold,R.X,R.Y,R.Width,FMath::Max(1.f,U));
-            float TW=0,TH=0;GetTextSize(Label,TW,TH,nullptr,Scale*U);
-            Text(Label,R.X+(R.Width-TW)*.5f,R.Y+(R.Height-TH)*.5f,Scale,bHover?Ivory:Gold);
+            Paint.Panel(R.X,R.Y,R.Width,R.Height,8*U,bPrimary?(bHover?MaskyrUi::WarmHover:MaskyrUi::Warm):
+                (bHover?MaskyrUi::Hover:MaskyrUi::Raised),bHover?MaskyrUi::Gold:MaskyrUi::Hairline);
+            const float Cap=FMath::Min(20*U,R.Height-8*U);
+            const float Taken=Shortcut.IsEmpty()?0.f:Paint.KeyWidth(Shortcut,Cap)+8*U;
+            // Long captions shrink to what the button holds.
+            const float Fit=FMath::Min(1.f,(R.Width-2*FMath::Max(Taken,6*U))/FMath::Max(1.f,static_cast<float>(Extent(Label,Scale,U).X)));
+            const float Used=Scale*FMath::Max(.6f,Fit);
+            const FVector2D T=Extent(Label,Used,U);
+            Text(Label,R.X+(R.Width-T.X)*.5f,R.Y+(R.Height-T.Y)*.5f,Used,bHover||bPrimary?Ivory:Gold);
+            if(Taken>0)Paint.Key(Shortcut,R.X+R.Width-Taken,R.Y+(R.Height-Cap)*.5f-1,Cap,bHover?1.f:.72f);
         };
         if(bHome)DrawHomeTabs(*View,W,H);
         if((View->IsGameMenu()||bHome)&&View->IsOptionsOpen())
@@ -266,25 +403,25 @@ void AMaskyrPracticeHUD::DrawHUD()
             const auto& O=View->ClientOptions();
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.OptionsWidth;
             Card(X,Y,Width,GameMenu.OptionsHeight);
-            Text(Local(TEXT("OPTIONS"),TEXT("IMPOSTAZIONI")),X+20*U,Y+18*U,1.8f,Gold);
+            Text(Local(TEXT("OPTIONS"),TEXT("IMPOSTAZIONI")),X+20*U,Y+18*U,1.6f,Gold);
             const TCHAR* EnQuality[]={TEXT("Low"),TEXT("Medium"),TEXT("High"),TEXT("Epic")};
             const TCHAR* ItQuality[]={TEXT("Bassa"),TEXT("Media"),TEXT("Alta"),TEXT("Epica")};
             const TCHAR* EnMouse[]={TEXT("Low"),TEXT("Normal"),TEXT("High")};
             const TCHAR* ItMouse[]={TEXT("Bassa"),TEXT("Normale"),TEXT("Alta")};
             Button(GameMenu.Quality,EMaskyrGameMenuAction::Quality,
-                FString::Printf(TEXT("1 - 4  %s: %s"),*Local(TEXT("Quality"),TEXT("Qualita")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),.82f);
+                FString::Printf(TEXT("%s: %s"),*Local(TEXT("Quality"),TEXT("Qualit\u00E0")),*Local(EnQuality[O.Quality],ItQuality[O.Quality])),.9f,false,TEXT("1-4"));
             Button(GameMenu.FrameLimit,EMaskyrGameMenuAction::FrameLimit,
-                FString::Printf(TEXT("F  |  FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),.9f);
+                FString::Printf(TEXT("FPS: %s"),*(O.FrameLimit?FString::FromInt(O.FrameLimit):Local(TEXT("Unlimited"),TEXT("Illimitati")))),.9f,false,TEXT("F"));
             Button(GameMenu.VSync,EMaskyrGameMenuAction::VSync,
-                FString::Printf(TEXT("V  |  VSync: %s"),O.bVSync?TEXT("ON"):TEXT("OFF")),.9f);
+                FString::Printf(TEXT("VSync: %s"),O.bVSync?TEXT("ON"):TEXT("OFF")),.9f,false,TEXT("V"));
             Button(GameMenu.Sensitivity,EMaskyrGameMenuAction::Sensitivity,
-                FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilita mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),.82f);
+                FString::Printf(TEXT("%s: %s"),*Local(TEXT("Mouse sensitivity"),TEXT("Sensibilit\u00E0 mouse")),*Local(EnMouse[O.Sensitivity],ItMouse[O.Sensitivity])),.9f,false,TEXT("M"));
             Button(GameMenu.Hints,EMaskyrGameMenuAction::Hints,
-                FString::Printf(TEXT("H  |  %s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),.82f);
+                FString::Printf(TEXT("%s: %s"),*Local(TEXT("Control legend"),TEXT("Legenda comandi")),O.bHints?TEXT("ON"):TEXT("OFF")),.9f,false,TEXT("H"));
             Button(GameMenu.Language,EMaskyrGameMenuAction::Language,
-                FString::Printf(TEXT("L  |  %s"),*Local(TEXT("Language: English"),TEXT("Lingua: Italiano"))),.9f);
+                Local(TEXT("Language: English"),TEXT("Lingua: Italiano")),.9f,false,TEXT("L"));
             Button(GameMenu.CloseOptions,EMaskyrGameMenuAction::CloseOptions,
-                Local(TEXT("CLICK / ESC  BACK"),TEXT("CLIC / ESC  INDIETRO")),.9f,true);
+                Local(TEXT("BACK"),TEXT("INDIETRO")),.95f,true,TEXT("ESC"));
             Text(Local(TEXT("Changes saved automatically"),TEXT("Modifiche salvate automaticamente")),X+20*U,Y+338*U,.72f,Muted);
             return;
         }
@@ -293,50 +430,44 @@ void AMaskyrPracticeHUD::DrawHUD()
         {
             const float X=GameMenu.PanelX,Y=GameMenu.PanelY,Width=GameMenu.PanelWidth;
             Card(X,Y,Width,GameMenu.PanelHeight);
-            Text(TEXT("M A S K Y R"),X+20*U,Y+25*U,2.4f,Gold);
-            Text(TEXT("PIAZZA DEL PAVONE"),X+20*U,Y+78*U,.9f,Muted);
+            WriteText(TEXT("MASKYR"),X+20*U,Y+20*U,2.7f,U,Gold,180);
+            WriteText(TEXT("PIAZZA DEL PAVONE"),X+21*U,Y+76*U,.8f,U,Muted,260);
             if(bHome)Text(View->IsGuest()?Local(TEXT("Guest: results are not saved"),TEXT("Ospite: i risultati non vengono salvati")):
                 FString::Printf(TEXT("%s | %s %d"),*View->MenuView().User,*Local(TEXT("Level"),TEXT("Livello")),View->MenuView().Level),
                 X+20*U,Y+100*U,.72f,Gold);
             const FMaskyrRoomState* Room=View->FriendsRoom();
             const FString ModeId=MaskyrTrainingModeId(View->TrainingModeValue());
             Text(View->InRoom()?Local(TEXT("WITH FRIENDS"),TEXT("CON AMICI")):Local(TEXT("TRAINING"),TEXT("ALLENAMENTO")),
-                X+20*U,Y+122*U,1.45f,Ivory);
+                X+20*U,Y+122*U,1.4f,Ivory);
             Text(View->InRoom()&&!(Room&&Room->bHost)?
                 Local(TEXT("The host chooses mode and difficulty"),TEXT("Modalita e difficolta: decide il capo stanza")):
                 HomeModeSummary(ModeId),X+20*U,Y+155*U,.9f,Muted);
-            Text(Local(TEXT("CLICK ARROWS OR USE LEFT / RIGHT"),TEXT("FRECCE CLICCABILI O SINISTRA / DESTRA")),X+20*U,Y+188*U,.7f,Muted);
+            Text(Local(TEXT("Choose your character"),TEXT("Scegli il personaggio")),X+20*U,Y+186*U,.72f,Muted);
             Button(GameMenu.PreviousCharacter,EMaskyrGameMenuAction::PreviousCharacter,TEXT("<"),1.2f);
             Button(GameMenu.NextCharacter,EMaskyrGameMenuAction::NextCharacter,TEXT(">"),1.2f);
-            float NameWidth=0,NameHeight=0;const FString Name=LookName(View->TrainingChoiceValue());
-            GetTextSize(Name,NameWidth,NameHeight,nullptr,1.35f*U);
-            Text(Name,X+(Width-NameWidth)*.5f,Y+212*U,1.35f,Ivory);
+            const FString Name=LookName(View->TrainingChoiceValue());
+            Text(Name,X+(Width-static_cast<float>(Extent(Name,1.35f,U).X))*.5f,Y+212*U,1.35f,Ivory);
             Button(GameMenu.Palette,EMaskyrGameMenuAction::Palette,
-                FString::Printf(TEXT("P  |  %s %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),.88f);
+                FString::Printf(TEXT("%s: %d"),*Local(TEXT("Looks"),TEXT("Aspetti")),View->TrainingPaletteValue()),.88f,false,TEXT("P"));
             const TCHAR* EnDifficulty[]={TEXT("Beginner"),TEXT("Standard"),TEXT("Expert")};
             const TCHAR* ItDifficulty[]={TEXT("Principiante"),TEXT("Normale"),TEXT("Esperto")};
             const int32 Difficulty=View->TrainingDifficultyValue();
             Button(GameMenu.Difficulty,EMaskyrGameMenuAction::Difficulty,
-                FString::Printf(TEXT("D  |  %s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolta")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),.88f);
+                FString::Printf(TEXT("%s: %s"),*Local(TEXT("Difficulty"),TEXT("Difficolt\u00E0")),*Local(EnDifficulty[Difficulty],ItDifficulty[Difficulty])),.88f,false,TEXT("D"));
             Button(GameMenu.Mode,EMaskyrGameMenuAction::Mode,
-                FString::Printf(TEXT("M  |  %s: %s"),*Local(TEXT("Mode"),TEXT("Modalita")),*ModeName(ModeId)),.88f);
+                FString::Printf(TEXT("%s: %s"),*Local(TEXT("Mode"),TEXT("Modalit\u00E0")),*ModeName(ModeId)),.88f,false,TEXT("M"));
             FString StartCaption=View->IsTrainingBusy()?Local(TEXT("CONNECTING..."),TEXT("CONNESSIONE...")):
-                Local(TEXT("CLICK / ENTER  START TRAINING"),TEXT("CLIC / INVIO  INIZIA ALLENAMENTO"));
+                Local(TEXT("START TRAINING"),TEXT("INIZIA ALLENAMENTO"));
             if(View->InRoom())
                 StartCaption=Room&&Room->bPlaying?Local(TEXT("MATCH UNDER WAY"),TEXT("PARTITA IN CORSO")):
-                    Room&&Room->bHost?Local(TEXT("CLICK / ENTER  START WITH FRIENDS"),TEXT("CLIC / INVIO  INIZIA CON GLI AMICI")):
+                    Room&&Room->bHost?Local(TEXT("START WITH FRIENDS"),TEXT("INIZIA CON GLI AMICI")):
                     Local(TEXT("WAITING FOR THE HOST"),TEXT("IN ATTESA DEL CAPO STANZA"));
-            Button(GameMenu.Start,EMaskyrGameMenuAction::StartTraining,StartCaption,1.f,true);
-            Button(GameMenu.Options,EMaskyrGameMenuAction::Options,Local(TEXT("OPTIONS  O"),TEXT("IMPOSTAZIONI  O")),.78f);
+            Button(GameMenu.Start,EMaskyrGameMenuAction::StartTraining,StartCaption,1.1f,true,Local(TEXT("ENTER"),TEXT("INVIO")));
+            Button(GameMenu.Options,EMaskyrGameMenuAction::Options,Local(TEXT("Options"),TEXT("Impostazioni")),.85f,false,TEXT("O"));
             Button(GameMenu.Exit,EMaskyrGameMenuAction::Exit,
-                bHome?Local(TEXT("QUIT GAME"),TEXT("ESCI DAL GIOCO")):Local(TEXT("EXIT  ESC"),TEXT("ESCI  ESC")),.78f);
+                bHome?Local(TEXT("Quit game"),TEXT("Esci dal gioco")):Local(TEXT("Exit"),TEXT("Esci")),.85f,false,bHome?FString():FString(TEXT("ESC")));
             // This line says why a match did not start; bare, it is lost against the sunlit square.
-            if(const FString Notice=View->DisplayStatus();!Notice.IsEmpty())
-            {
-                float TW=0,TH=0;GetTextSize(Notice,TW,TH,nullptr,.9f*U);
-                DrawRect(Ink,(W-TW)*.5f-12*U,H-M-23*U,TW+24*U,TH+10*U);
-                Center(Notice,H-M-18*U,.9f,Ivory);
-            }
+            if(const FString Notice=View->DisplayStatus();!Notice.IsEmpty())Plate(Notice,H-M-22*U,.9f,Ivory);
             return;
         }
         const auto* F=View->VerticalFrame();
@@ -391,7 +522,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             Rows(Fix,12*U,Glow);
             Glow.A=1;
             const TCHAR* EnBand[]={TEXT("Far"),TEXT("Somewhere near"),TEXT("Close"),TEXT("Right here!")};
-            const TCHAR* ItBand[]={TEXT("Lontano"),TEXT("Nei paraggi"),TEXT("Vicino"),TEXT("E' qui!")};
+            const TCHAR* ItBand[]={TEXT("Lontano"),TEXT("Nei paraggi"),TEXT("Vicino"),TEXT("\u00C8 qui!")};
             Center(Local(EnBand[F->RadarBand],ItBand[F->RadarBand]),CY+Radius+8*U,.8f,
                 F->RadarBand==0?Muted:Glow);
         }
@@ -411,17 +542,13 @@ void AMaskyrPracticeHUD::DrawHUD()
                 FVector2D::Distance(FVector2D(Own->Position.X,Own->Position.Y),F->CityAt)<=MaskyrCity::Earshot)
             {
                 const FString Said=FString::Printf(TEXT("%s: \u00AB%s\u00BB"),*Say(Happening->Speaker),*Say(Happening->Lines[F->CityLine]));
-                float TW=0,TH=0;GetTextSize(Said,TW,TH,nullptr,.95f*U);
-                DrawRect(Ink,(W-TW)*.5f-10*U,H*.25f-4*U,TW+20*U,TH+8*U);
-                Center(Said,H*.25f,.95f,Gold);
+                Plate(Said,H*.25f,.95f,Gold);
             }
         }
         // What those sitting together say, and what the player may say to them.
         if(const FString& Said=View->ChatLine();!Said.IsEmpty()&&F->State==TEXT("running"))
         {
-            float TW=0,TH=0;GetTextSize(Said,TW,TH,nullptr,.95f*U);
-            DrawRect(Ink,(W-TW)*.5f-10*U,H*.66f-4*U,TW+20*U,TH+8*U);
-            Center(Said,H*.66f,.95f,View->IsChatMine()?Ivory:Gold);
+            Plate(Said,H*.66f,.95f,View->IsChatMine()?Ivory:Gold);
         }
         if(View->HasChatChoices()&&F->State==TEXT("running"))
             Center(Local(TEXT("1  Ask    2  Have your say    3  Another subject"),TEXT("1  Chiedi    2  Di' la tua    3  Cambia discorso")),
@@ -457,8 +584,7 @@ void AMaskyrPracticeHUD::DrawHUD()
                     {
                         const auto& R=Result->Rows[I];const float RowY=Y+(87+41*I)*U;
                         const bool bOwn=R.Slot==Result->You;
-                        DrawRect(bOwn?FLinearColor(.20f,.17f,.09f,.95f):FLinearColor(.07f,.08f,.09f,.95f),
-                            X+12*U,RowY,Width-24*U,36*U);
+                        Paint.Panel(X+12*U,RowY,Width-24*U,36*U,7*U,bOwn?MaskyrUi::Warm:MaskyrUi::Raised);
                         const FLinearColor C=R.bWinner?Gold:Ivory;
                         Text(FString::FromInt(R.Rank),X+22*U,RowY+8*U,1.f,C);
                         // The computer's seats are numbered in seat order.
@@ -468,9 +594,8 @@ void AMaskyrPracticeHUD::DrawHUD()
                             R.bBot?FString::Printf(TEXT("%s %d"),*Local(TEXT("AI"),TEXT("IA")),Machine):
                             R.Name.IsEmpty()?Local(TEXT("Friend"),TEXT("Amico")):R.Name;
                         Text(Participant+TEXT("  |  ")+LookName(R.Appearance),X+58*U,RowY+8*U,.95f,C);
-                        const FString Points=FString::FromInt(R.Score);float TW=0,TH=0;
-                        GetTextSize(Points,TW,TH,nullptr,1.05f*U);
-                        Text(Points,X+Width-23*U-TW,RowY+8*U,1.05f,C);
+                        const FString Points=FString::FromInt(R.Score);
+                        Text(Points,X+Width-23*U-static_cast<float>(Extent(Points,1.05f,U).X),RowY+8*U,1.05f,C);
                     }
                     if(F->Mode==TEXT("manhunt"))
                     {
@@ -502,68 +627,23 @@ void AMaskyrPracticeHUD::DrawHUD()
             }
             return;
         }
-        FString Hint;FLinearColor HintColor=Gold;using HintKind=EMaskyrContextHint;
-        const HintKind Kind=FMaskyrPresentation::Hint(*F,View->HasSocialCandidate(),View->NearbyTraversal()>0,View->HasStrikeHint());
-        switch(Kind)
+        DrawPrompts(*View,W,H);
+        FString Hint;
+        if(!F->bAlive)Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citt\u00E0..."));
+        else if(F->StunnedUntil>F->Tick)Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));
+        else if(F->IncomingUntil<=F->Tick)
         {
-            case HintKind::Respawn:Hint=Local(TEXT("Returning to the city..."),TEXT("Rientro in citta..."));break;
-            case HintKind::Stunned:Hint=Local(TEXT("STUNNED"),TEXT("STORDITO"));break;
-            case HintKind::Parry:Hint=Local(TEXT("F   PARRY NOW"),TEXT("F   PARA ORA"));HintColor=FLinearColor(1,.46f,.28f);break;
-            case HintKind::Leave:Hint=Local(TEXT("G   Leave conversation"),TEXT("G   Lascia conversazione"));break;
-            case HintKind::Traverse:Hint=View->HasNearbyClimb()?
-                Local(TEXT("SPACE   JUMP / GRAB  |  R   TRAVERSE"),TEXT("SPAZIO   SALTA / AFFERRA  |  R   ATTRAVERSA")):View->HasNearbyDrop()?
-                    Local(TEXT("C   Drop"),TEXT("C   Scendi")):Local(TEXT("R   Traverse"),TEXT("R   Attraversa"));break;
-            case HintKind::Strike:Hint=Local(TEXT("E   Strike"),TEXT("E   Colpisci"));break;
-            case HintKind::Social:Hint=Local(TEXT("G   Walk & talk"),TEXT("G   Cammina e parla"));break;
-            default:break;
-        }
-        if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick)
-        {
-            if(View->BeforeGuardedPortal()&&F->HouseholdHint==1)Hint=Local(TEXT("X   Ask the guard to let you in"),TEXT("X   Chiedi alla guardia di passare"));
-            else if(View->BeforeGuardedPortal()&&F->HouseholdHint==2)Hint=Local(TEXT("The guard lets you pass"),TEXT("La guardia ti lascia passare"));
-            else if(F->HouseholdHint==1)Hint=Local(TEXT("X   Ask the steward for an invitation"),TEXT("X   Chiedi un invito al maggiordomo"));
-            else if(F->HouseholdHint==2)Hint=Local(TEXT("Invitation granted"),TEXT("Invito concesso"));
-            else if(F->HouseholdHint==3&&Hint.IsEmpty())Hint=Local(TEXT("Private rooms   |   Ask the steward"),TEXT("Stanze private   |   Chiedi al maggiordomo"));
-        }
-        if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick)
-        {
-            if(View->HasDropStrikeHint())Hint=Local(TEXT("E   Strike from above"),TEXT("E   Colpisci dall'alto"));
-            else if(View->EdgeHint()==1)Hint=Local(TEXT("SPACE  Climb up / leap back  |  C  Let go"),TEXT("SPAZIO  Sali / salta via  |  C  Lascia"));
-            else if(View->EdgeHint()==2&&Hint.IsEmpty())Hint=Local(TEXT("C   Hang from the edge"),TEXT("C   Appenditi al bordo"));
-            if(View->DoorHint()==1)Hint=Local(TEXT("X   Open the door  |  V   Go in and shut it"),TEXT("X   Apri la porta  |  V   Passa e richiudi"));
-            else if(View->DoorHint()==2)Hint=Local(TEXT("X   Shut the door  |  V   Go through and shut it"),TEXT("X   Chiudi la porta  |  V   Passa e richiudi"));
-            else if(View->DoorHint()==3)Hint=Local(TEXT("X   Open the hatch  |  V   Go through and shut it"),TEXT("X   Apri la botola  |  V   Passa e richiudi"));
-            else if(View->DoorHint()==4)Hint=Local(TEXT("X   Shut the hatch"),TEXT("X   Chiudi la botola"));
-            else if(View->DoorHint()==5)Hint=Local(TEXT("Locked for the night   |   Find another way in"),TEXT("Chiuso per la notte   |   Cerca un altro ingresso"));
-            if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
-            else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
-            else if(View->WindowHint()==3)Hint=Local(TEXT("X   Open window  |  V   Climb out and shut it"),TEXT("X   Apri la finestra  |  V   Esci e richiudi"));
-            else if(View->WindowHint()==4)Hint=Local(TEXT("SPACE  Out  |  V  Out and shut  |  X  Shut"),TEXT("SPAZIO  Esci  |  V  Esci e chiudi  |  X  Chiudi"));
-            else if(View->WindowHint()==5)Hint=Local(TEXT("X   Open window  |  V   Climb in and shut it"),TEXT("X   Apri la finestra  |  V   Entra e richiudi"));
-            else if(View->WindowHint()==6)Hint=Local(TEXT("SPACE  In  |  V  In and shut  |  X  Shut"),TEXT("SPAZIO  Entra  |  V  Entra e chiudi  |  X  Chiudi"));
-            else if(View->WindowHint()==7)Hint=Local(TEXT("Locked for the night   |   Find another way in"),TEXT("Chiuso per la notte   |   Cerca un altro ingresso"));
-            else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));
-        }
-        if(F->bAlive&&F->StunnedUntil<=F->Tick&&F->IncomingUntil<=F->Tick&&View->LooseHint()!=2)
-        {
-            if(View->PulleyHint()==1)Hint=Local(TEXT("X   Kick the pulley"),TEXT("X   Calcia la carrucola"));
-            else if(View->PulleyHint()==2)Hint=Local(TEXT("The counterweight is coming back..."),TEXT("Il contrappeso sta tornando su..."));
+            if(F->HouseholdHint==2)Hint=View->BeforeGuardedPortal()?
+                Local(TEXT("The guard lets you pass"),TEXT("La guardia ti lascia passare")):Local(TEXT("Invitation granted"),TEXT("Invito concesso"));
+            else if(F->HouseholdHint==3)Hint=Local(TEXT("Private rooms   |   Ask the steward"),TEXT("Stanze private   |   Chiedi al maggiordomo"));
         }
         const int32 StairHint=View->StairCueHint();
         if(StairHint==1)Hint=Local(TEXT("Excuse me! Hold Left Ctrl to make room"),TEXT("Permesso! Tieni Ctrl sinistro per spostarti"));
         if(StairHint==2)Hint=Local(TEXT("Hey, watch where you're going!"),TEXT("Ehi, fai attenzione!"));
-        if(Hint.IsEmpty()&&View->LooseHint()==1)Hint=Local(TEXT("X   Pick up"),TEXT("X   Raccogli"));
-        else if(Hint.IsEmpty()&&View->LooseHint()==2)Hint=Local(TEXT("X   Drop   |   E   Throw"),TEXT("X   Posa   |   E   Lancia"));
-        // A seat matters more than company within earshot, never more than a fight or a way through.
-        if(View->SeatHint()&&F->IncomingUntil<=F->Tick&&(Hint.IsEmpty()||Kind==HintKind::Social||Kind==HintKind::Leave))
-            Hint=View->SeatHint()==2||View->SeatHint()==4?Local(TEXT("X   Get up"),TEXT("X   Alzati")):
-                View->SeatHint()==3?Local(TEXT("X   Lie down"),TEXT("X   Stenditi")):Local(TEXT("X   Sit down"),TEXT("X   Siediti"));
         if(!Hint.IsEmpty())
         {
-            const float Width=FMath::Min(W-2*M,340*U),Y=H*.77f;
-            Card((W-Width)*.5f,Y,Width,42*U);Center(Hint,Y+9*U,1.12f,HintColor);
-            if(F->IncomingUntil>F->Tick&&F->bAlive&&F->StunnedUntil<=F->Tick)
-                DrawRect(HintColor,(W-Width)*.5f,Y+39*U,Width*View->IncomingFraction(),3*U);
+            const float Y=H*.80f;
+            Plate(Hint,Y,1.f,Gold);
         }
         FVector Anchor;FVector2D Screen;
         if(View->LockedScreenAnchor(Anchor)&&PlayerOwner->ProjectWorldLocationToScreen(Anchor,Screen)&&
@@ -578,12 +658,10 @@ void AMaskyrPracticeHUD::DrawHUD()
                 DrawRect(Mark,PX,PY+(DY>0?-K:0),T,K);
             }
         }
-        DrawRect(Ivory,W*.5f-3*U,H*.5f-1*U,6*U,2*U);
-        DrawRect(Ivory,W*.5f-1*U,H*.5f-3*U,2*U,6*U);
+        Paint.Panel(W*.5f-2.5f*U,H*.5f-2.5f*U,5*U,5*U,2.5f*U,Ivory.CopyWithNewOpacity(.75f),FLinearColor(0,0,0,.5f));
         if(View->ClientOptions().bHints&&PlayerOwner->IsInputKeyDown(EKeys::F1))
         {
-        for(int32 I=0;I<6;++I)
-            DrawRect(FLinearColor(.02f,.016f,.012f,.12f+.1f*I),M,H-M-45*U+I*7.5f*U,W-2*M,7.5f*U+1.f);
+        Paint.Panel(M,H-M-48*U,W-2*M,48*U,10*U,MaskyrUi::Night,MaskyrUi::Hairline);
         Center(Local(TEXT("WASD  Walk  |  Shift  Run  |  Q  Lock  |  E  Strike  |  F  Parry  |  X  Take / Door / Pulley  |  V  Pass a door"),TEXT("WASD  Cammina  |  Shift  Corri  |  Q  Aggancia  |  E  Colpisci  |  F  Para  |  X  Prendi / Porta / Carrucola  |  V  Varca la porta")),H-M-39*U,.82f,Ivory);
         Center(Local(TEXT("Mouse  Camera  |  Right Mouse  Look back  |  Space  Jump / Grab  |  C  Hang / Let go / Drop  |  G  Social  |  ESC  Menu"),TEXT("Mouse  Camera  |  Tasto destro  Guarda dietro  |  Spazio  Salta / Afferra  |  C  Appenditi / Lascia / Scendi  |  G  Sociale  |  ESC  Menu")),H-M-20*U,.78f,Muted);
         }

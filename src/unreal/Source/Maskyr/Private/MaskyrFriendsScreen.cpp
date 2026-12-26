@@ -2,6 +2,7 @@
 #include "MaskyrAccountForm.h"
 #include "MaskyrClientOptions.h"
 #include "MaskyrLanguage.h"
+#include "MaskyrSlateStyle.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "Styling/CoreStyle.h"
@@ -14,8 +15,8 @@
 
 namespace
 {
-    const FLinearColor FriendsGold(.78f,.59f,.31f),FriendsPaper(.03f,.025f,.02f,.94f),FriendsIvory(.93f,.89f,.81f),
-        FriendsMuted(.65f,.68f,.65f),FriendsPlain(.16f,.18f,.2f);
+    const FLinearColor FriendsGold=MaskyrUi::Gold,FriendsIvory=MaskyrUi::Ivory,FriendsMuted=MaskyrUi::Muted,
+        FriendsPlain(.040f,.046f,.060f);
     FSlateFontInfo FriendsFont(const TCHAR* Face,int32 Size){return FCoreStyle::GetDefaultFontStyle(FName(Face),Size);}
     // Read again every frame, so changing language updates the panel at once.
     auto FriendsText(const TCHAR* En,const TCHAR* It)
@@ -24,6 +25,7 @@ namespace
     TSharedRef<SWidget> FriendsButton(TFunction<FText()> Caption,TFunction<void()> Click,const FLinearColor& Tone)
     {
         return SNew(SButton)
+            .ButtonStyle(MaskyrUi::ButtonStyle())
             .IsFocusable(false)
             .HAlign(HAlign_Center)
             .ContentPadding(FMargin(12.f,8.f))
@@ -64,15 +66,14 @@ void SMaskyrFriends::Construct(const FArguments& InArgs)
             SNew(SBox).WidthOverride(340.f)
             [
                 SNew(SBorder)
-                .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                .BorderBackgroundColor(FriendsPaper)
+                .BorderImage(MaskyrUi::PlateBrush())
                 .Padding(FMargin(20.f,18.f))
                 [
                     SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,12.f)
                     [
                         SNew(STextBlock).Text_Lambda(FriendsText(TEXT("PLAY WITH FRIENDS"),TEXT("GIOCA CON AMICI")))
-                        .Font(FriendsFont(TEXT("Bold"),18)).ColorAndOpacity(FriendsGold)
+                        .Font(MaskyrUi::Font(MaskyrUi::Face::Title,18,40)).ColorAndOpacity(FriendsGold)
                     ]
                     +SVerticalBox::Slot().AutoHeight()
                     [
@@ -87,6 +88,7 @@ void SMaskyrFriends::Construct(const FArguments& InArgs)
                             +SHorizontalBox::Slot().FillWidth(1.f).Padding(0.f,0.f,6.f,0.f)
                             [
                                 SAssignNew(CodeField,SEditableTextBox)
+                                .Style(MaskyrUi::FieldStyle())
                                 .Font(FriendsFont(TEXT("Bold"),16))
                                 .HintText_Lambda(FriendsText(TEXT("Code"),TEXT("Codice")))
                                 .OnTextCommitted_Lambda([this](const FText&,ETextCommit::Type How){if(How==ETextCommit::OnEnter)Join();})

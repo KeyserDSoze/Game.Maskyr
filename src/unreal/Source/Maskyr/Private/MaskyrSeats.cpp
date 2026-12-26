@@ -115,7 +115,7 @@ void AMaskyrPracticeView::UpdateChat(const FMaskyrVerticalBody* Own,double Now,A
             if(FMath::Abs(Own->Position.Z-Stand.Z)>=.2||Distance>Reach)return;
             if(VerticalLatest->Bodies.ContainsByPredicate([Own,&Stand](const FMaskyrVerticalBody& B)
                 {return B.Id!=Own->Id&&B.bVisible&&FVector::Dist(B.Position,Stand)<.8;}))return;
-            Reach=Distance;SeatState=State;
+            Reach=Distance;SeatState=State;SeatAt=Stand;
         };
         for(const auto& Seat:Seats)Offer(Seat.Stand,1);
         for(const auto& Bed:Beds)Offer(Bed.Stand,3);

@@ -3,6 +3,7 @@
 #include "MaskyrLooks.h"
 #include "MaskyrSpatialBounds.h"
 #include "MaskyrCityLines.h"
+#include "MaskyrFocus.h"
 #include "Algo/AnyOf.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonReader.h"
@@ -313,8 +314,10 @@ bool FMaskyrVerticalWire::Input(int32& HighestSent,int32 Ack,float X,float Z,boo
 {
     if(Ack<0||HighestSent<Ack||static_cast<int64>(HighestSent)-Ack>=1024||HighestSent==MAX_int32||
        !FMath::IsFinite(X)||!FMath::IsFinite(Z)||FMath::Abs(X)>1||FMath::Abs(Z)>1||
-       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact")||Action==TEXT("yield")||Action==TEXT("release")||Action==TEXT("pass"))||
-       ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0))return false;
+       !(Action==TEXT("none")||Action==TEXT("jump")||Action==TEXT("traverse")||Action==TEXT("strike")||Action==TEXT("parry")||Action==TEXT("social")||Action==TEXT("interact")||Action==TEXT("yield")||Action==TEXT("release")||Action==TEXT("pass")||Action==TEXT("use"))||
+       // "use" names a thing and, in "link", what is done with it.
+       (Action==TEXT("use")?Target<=0||Link<1||Link>static_cast<int32>(MaskyrFocus::Use::Hold):
+       ((Action==TEXT("strike")||Action==TEXT("social"))?Target<0:Target!=0)||(Action==TEXT("traverse")?Link<=0:Link!=0)))return false;
     auto O=MakeShared<FJsonObject>();O->SetNumberField(TEXT("version"),2);O->SetNumberField(TEXT("sequence"),HighestSent+1);
     O->SetNumberField(TEXT("x"),X);O->SetNumberField(TEXT("z"),Z);O->SetBoolField(TEXT("run"),bRun);
     O->SetStringField(TEXT("action"),Action);O->SetNumberField(TEXT("target"),Target);O->SetNumberField(TEXT("link"),Link);

@@ -8,7 +8,10 @@ def read(path):return (ROOT/path).read_text()
 class ContextualHudTests(unittest.TestCase):
     def test_empty_hint_does_not_draw_a_card(self):
         hud=read('src/unreal/Source/Maskyr/Private/MaskyrPracticeHUD.cpp')
-        self.assertIn('if(!Hint.IsEmpty())\n        {\n            const float Width=',hud)
+        self.assertIn('if(!Hint.IsEmpty())\n        {\n            const float Y=',hud)
+        # What the keys do hangs on the thing itself; no card of keys at the foot.
+        self.assertIn('DrawPrompts(*View,W,H);',hud)
+        self.assertNotIn('X   Open the door',hud)
         self.assertNotIn('S / C   DROP',hud)
         self.assertIn('if(View->ClientOptions().bHints&&PlayerOwner->IsInputKeyDown(EKeys::F1))',hud)
 

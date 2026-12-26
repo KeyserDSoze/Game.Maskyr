@@ -1,5 +1,6 @@
 #include "MaskyrSignInScreen.h"
 #include "MaskyrLanguage.h"
+#include "MaskyrSlateStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -10,8 +11,8 @@
 
 namespace
 {
-    const FLinearColor SignInGold(.78f,.59f,.31f),SignInInk(.03f,.025f,.02f,.94f),SignInIvory(.93f,.89f,.81f),
-        SignInMuted(.65f,.68f,.65f),SignInPlain(.16f,.18f,.2f);
+    const FLinearColor SignInGold=MaskyrUi::Gold,SignInInk(.008f,.010f,.014f,1),SignInIvory=MaskyrUi::Ivory,
+        SignInMuted=MaskyrUi::Muted,SignInPlain(.040f,.046f,.060f);
     FSlateFontInfo SignInFont(const TCHAR* Face,int32 Size){return FCoreStyle::GetDefaultFontStyle(FName(Face),Size);}
     // Read again every frame, so changing language updates the screen at once.
     auto SignInText(const TCHAR* En,const TCHAR* It)
@@ -19,6 +20,7 @@ namespace
     TSharedRef<SWidget> SignInButton(TFunction<FText()> Caption,TFunction<void()> Click)
     {
         return SNew(SButton)
+            .ButtonStyle(MaskyrUi::ButtonStyle())
             .HAlign(HAlign_Center)
             .ContentPadding(FMargin(12.f,8.f))
             .ButtonColorAndOpacity(SignInPlain)
@@ -38,6 +40,7 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
     const auto Field=[this](TSharedPtr<SEditableTextBox>& Out,TFunction<FText()> Hint,bool bSecret)->TSharedRef<SWidget>
     {
         return SAssignNew(Out,SEditableTextBox)
+            .Style(MaskyrUi::FieldStyle())
             .Font(SignInFont(TEXT("Regular"),16))
             .IsPassword(bSecret)
             .HintText_Lambda([Hint]{return Hint();})
@@ -46,6 +49,7 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
     const auto ModeButton=[this](TFunction<FText()> Caption,bool bForCreation)->TSharedRef<SWidget>
     {
         return SNew(SButton)
+            .ButtonStyle(MaskyrUi::ButtonStyle())
             .HAlign(HAlign_Center)
             .ContentPadding(FMargin(8.f,8.f))
             .ButtonColorAndOpacity_Lambda([this,bForCreation]{return FSlateColor(bCreating==bForCreation?SignInGold:SignInPlain);})
@@ -64,14 +68,13 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
             SNew(SBox).WidthOverride(430.f)
             [
                 SNew(SBorder)
-                .BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-                .BorderBackgroundColor(SignInInk)
+                .BorderImage(MaskyrUi::PlateBrush())
                 .Padding(FMargin(28.f,24.f))
                 [
                     SNew(SVerticalBox)
                     +SVerticalBox::Slot().AutoHeight()
                     [
-                        SNew(STextBlock).Text(FText::FromString(TEXT("M A S K Y R"))).Font(SignInFont(TEXT("Bold"),34)).ColorAndOpacity(SignInGold)
+                        SNew(STextBlock).Text(FText::FromString(TEXT("MASKYR"))).Font(MaskyrUi::Font(MaskyrUi::Face::Title,36,180)).ColorAndOpacity(SignInGold)
                     ]
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,18.f)
                     [
@@ -107,6 +110,7 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
                     +SVerticalBox::Slot().AutoHeight().Padding(0.f,0.f,0.f,18.f)
                     [
                         SNew(SButton)
+                        .ButtonStyle(MaskyrUi::ButtonStyle())
                         .HAlign(HAlign_Center)
                         .ContentPadding(FMargin(12.f,11.f))
                         .ButtonColorAndOpacity(SignInGold)
@@ -146,6 +150,7 @@ void SMaskyrSignIn::Construct(const FArguments& InArgs)
                         +SVerticalBox::Slot().AutoHeight()
                         [
                             SAssignNew(ServerField,SEditableTextBox)
+                            .Style(MaskyrUi::FieldStyle())
                             .Font(SignInFont(TEXT("Regular"),14))
                             .Text(FText::FromString(Actions.Server))
                         ]

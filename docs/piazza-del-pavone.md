@@ -49,6 +49,15 @@ climbs down to hang. The holds are the stone courses under and over the windows
 ([ADR 0159](../adr/0159-hold-to-hold.md)), and every spring, leap and catch is
 drawn from push to grip ([ADR 0163](../adr/0163-wall-movements-drawn-whole.md)).
 
+## What you look at
+
+In the Unreal game the actions hang on the thing itself: look at a door, window,
+edge, hold, pulley, loose object or seat within about three metres and a prompt
+shows its keys beside it. Press one and the character walks there, turns and does
+it; pushing elsewhere takes control back. Space jumps out of a window or up to a
+hold only from about two metres and not while running, so ordinary jumps stay
+jumps ([ADR 0164](../adr/0164-walking-to-what-is-looked-at.md)).
+
 ## Windows and balconies
 
 Every window drawn on the upper floors can be used. Face it from the room: X
