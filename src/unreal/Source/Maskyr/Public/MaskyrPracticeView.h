@@ -22,6 +22,7 @@
 #include "MaskyrRoomState.h"
 #include "MaskyrPrivateFeedback.h"
 #include "MaskyrDoorMotion.h"
+#include "MaskyrDaylight.h"
 #include "Interfaces/IHttpRequest.h"
 #include "Interfaces/IHttpResponse.h"
 #include "MaskyrPracticeView.generated.h"
@@ -32,6 +33,8 @@ class IWebSocket;
 class UCameraComponent;
 class UStaticMeshComponent;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UExponentialHeightFogComponent;
 class AMaskyrStudyStage;
 class APointLight;
 class APostProcessVolume;
@@ -194,8 +197,13 @@ private:
     void UpdateIndoorGrade(float DeltaSeconds);
     TWeakObjectPtr<ADirectionalLight> SunLight;
     TWeakObjectPtr<ASkyLight> SkyFill;
-    float DuskShown=0.f;
-    void UpdateDusk();
+    // The sky of the moment (#350), and what it is painted on.
+    MaskyrDaylight::Sky SkyNow=MaskyrDaylight::At(MaskyrDaylight::GoldenTick);
+    int32 SkyStep=-1;
+    TWeakObjectPtr<UExponentialHeightFogComponent> Haze;
+    TWeakObjectPtr<UMaterialInstanceDynamic> SkyPaint;
+    AActor* SpawnSkyDome();
+    void UpdateSky();
     struct FLooseVisual
     {
         FString State;

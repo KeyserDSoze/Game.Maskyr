@@ -171,7 +171,7 @@ namespace MaskyrCity
             {"Call the officers of the Eight!","Chiamate i famigli degli Otto!"},
             {"I saw him on the roofs, running that way.","L'ho visto sui tetti, correva di là."},
             {"Lock your strongboxes tonight, all of you.","Stanotte chiudete bene le casseforti, tutti."}}},
-        {"dusk",{"Dusk falls on the square","Cala la sera sulla piazza"},{"",""},{}}};
+        {"dusk",{"Night has fallen on the square","È notte sulla piazza"},{"",""},{}}};
     // Ticks at thirty to the second, and metres.
     constexpr int NoticeTicks=240,LineTicks=210,SaidTicks=180;
     constexpr float Earshot=22.f;

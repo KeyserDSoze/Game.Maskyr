@@ -23,7 +23,12 @@ Eight minutes at 30 ticks a second. Walls never move; people and light do.
 
 No two matches need be alike. From 0:15-0:30 one thing happens at a time, for
 35-50 seconds, with 3-10 seconds between; that is about eight in a match, out of
-22, none twice in a match. The last minute (from 7:00) is always dusk.
+22, none twice in a match. The last minute (from 7:00) is always the call of the
+night.
+
+The match is also a day ([ADR 0162](../adr/0162-a-day-in-a-match.md)): morning
+at the start, noon at 2:00, a golden afternoon at 4:00, sunset from 5:00 when
+the shops shut and moonlight from 6:10. Lift the mouse to look at the sky.
 
 Crier, preacher, charlatan, auction, edict, musicians, jugglers, unveiling,
 storyteller, astrologer, quarrel, dice, tavern, alms, patrol, procession,

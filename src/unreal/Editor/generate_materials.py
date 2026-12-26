@@ -49,6 +49,12 @@ ensure_material("M_MaskyrSmoke", True)
 runpy.run_path(str(Path(__file__).with_name("generate_surface_detail.py")))
 runpy.run_path(str(Path(__file__).with_name("generate_art_surfaces.py")))
 runpy.run_path(str(Path(__file__).with_name("generate_portraits.py")))
+# Clouds, stars and moon are a finish: without them the game keeps the plain sky.
+try:
+    runpy.run_path(str(Path(__file__).with_name("sky_material.py")))["ensure"]()
+except Exception as error:
+    unreal.log_warning("MASKYR_SKY_FAILED " + str(error))
+    unreal.get_editor_subsystem(unreal.EditorAssetSubsystem).delete_asset(DIRECTORY + "/M_MaskyrSky")
 
 def enable_actor_usages():
     """Skinned and instanced actors silently fall back to the engine grid material without these flags."""

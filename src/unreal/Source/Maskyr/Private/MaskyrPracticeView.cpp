@@ -612,7 +612,7 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
                 Directional->SetLightSourceAngle(2.5f);
             }
             Lights.Add(Sun);
-            if(bScene){SunLight=Sun;DuskShown=0.f;}
+            if(bScene){SunLight=Sun;SkyStep=-1;SkyNow=MaskyrDaylight::At(MaskyrDaylight::GoldenTick);}
         }
         auto* Sky=GetWorld()->SpawnActor<ASkyLight>();
         if(Sky)
@@ -620,20 +620,26 @@ bool AMaskyrPracticeView::BuildMap(const FString& Map)
             auto* Light=Sky->GetLightComponent();
             Light->SetMobility(EComponentMobility::Movable);Light->SetIntensity(bScene?MaskyrDaylight::SkyIntensity:1.0f);
             // Keep the sky capture from washing shadows and interiors in blue.
-            if(bScene)Light->SetLightColor(FLinearColor(MaskyrDaylight::SkyRed,MaskyrDaylight::SkyGreen,MaskyrDaylight::SkyBlue));
+            if(bScene)
+            {
+                Light->SetLightColor(FLinearColor(MaskyrDaylight::SkyRed,MaskyrDaylight::SkyGreen,MaskyrDaylight::SkyBlue));
+                // The sky changes through the match, so its light is captured as it goes.
+                Light->bRealTimeCapture=true;Light->MarkRenderStateDirty();
+            }
             Lights.Add(Sky);
             if(bScene)SkyFill=Sky;
         }
         if(auto* Atmosphere=GetWorld()->SpawnActor<ASkyAtmosphere>())Lights.Add(Atmosphere);
         if(bScene)
         {
+            if(AActor* Dome=SpawnSkyDome())Lights.Add(Dome);
             if(auto* Fog=GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0,0,-80),FRotator::ZeroRotator))
             {
                 auto* C=Fog->GetComponent();
                 C->SetFogDensity(.0025f);C->SetFogHeightFalloff(.18f);
                 C->SetFogInscatteringColor(FLinearColor(.72f,.58f,.46f));
                 C->SetStartDistance(900.f);C->SetVolumetricFog(false);C->SetVolumetricFogScatteringDistribution(.35f);
-                Lights.Add(Fog);
+                Lights.Add(Fog);Haze=C;
             }
             if(auto* Grade=GetWorld()->SpawnActor<APostProcessVolume>())
             {
@@ -830,35 +836,19 @@ void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
     IndoorCover=FMaskyrIndoorGrade::Step(IndoorCover,FMaskyrIndoorGrade::Covered(bHit,bHit?Hit.Distance:0.f),DeltaSeconds);
     auto& S=GradeVolume->Settings;
     S.bOverride_AutoExposureBias=true;S.AutoExposureBias=FMath::Lerp(MaskyrDaylight::ExposureBias,CVarIndoorBias.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(MaskyrDaylight::ExposureMin,CVarIndoorMin.GetValueOnGameThread(),IndoorCover);
-    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(MaskyrDaylight::ExposureMax,CVarIndoorMax.GetValueOnGameThread(),IndoorCover);
+    // After dark the eye opens wider, out of doors and in.
+    const float Dim=FMath::Lerp(1.f,.45f,SkyNow.Night);
+    S.bOverride_AutoExposureMinBrightness=true;S.AutoExposureMinBrightness=FMath::Lerp(SkyNow.MinExposure,CVarIndoorMin.GetValueOnGameThread()*Dim,IndoorCover);
+    S.bOverride_AutoExposureMaxBrightness=true;S.AutoExposureMaxBrightness=FMath::Lerp(SkyNow.MaxExposure,CVarIndoorMax.GetValueOnGameThread()*Dim,IndoorCover);
     S.bOverride_ColorGain=true;
     S.ColorGain=FVector4(1.0,FMath::Lerp(1.0,static_cast<double>(CVarIndoorGreen.GetValueOnGameThread()),IndoorCover),
         FMath::Lerp(1.0,static_cast<double>(CVarIndoorBlue.GetValueOnGameThread()),IndoorCover),1.0);
 }
-// The server says when evening falls; a new match starts again in the afternoon.
-void AMaskyrPracticeView::UpdateDusk()
-{
-    if(!SunLight.IsValid()||!SkyFill.IsValid())return;
-    const float Target=bVertical&&!bInMenu&&VerticalLatest.IsSet()?
-        MaskyrDaylight::Evening(VerticalLatest->Tick,EveningTick,VerticalLatest->City==TEXT("dusk"),VerticalLatest->CitySince):0.f;
-    // Moving the sun redraws every shadow, so it moves in small steps rather than every frame.
-    const bool bArrived=(Target==0.f||Target==1.f)&&Target!=DuskShown;
-    if(!bArrived&&FMath::Abs(Target-DuskShown)<.01f)return;
-    DuskShown=Target;
-    using namespace MaskyrDaylight;
-    auto* Sun=SunLight->GetLightComponent();
-    Sun->SetIntensity(Between(SunIntensity,DuskSunIntensity,Target));
-    Sun->SetLightColor(FLinearColor(Between(SunRed,DuskSunRed,Target),Between(SunGreen,DuskSunGreen,Target),
-        Between(SunBlue,DuskSunBlue,Target)));
-    SunLight->SetActorRotation(FRotator(Between(SunPitch,DuskSunPitch,Target),-48,0));
-    SkyFill->GetLightComponent()->SetIntensity(Between(SkyIntensity,DuskSkyIntensity,Target));
-}
 void AMaskyrPracticeView::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
+    UpdateSky();
     UpdateIndoorGrade(DeltaSeconds);
-    UpdateDusk();
     const double Now=FPlatformTime::Seconds();
     if(Now>=FeedbackUntil)Feedback.Reset();
     if(bMenuMode){UpdateStartScreen();if(UpdateFriends(Now))return;}

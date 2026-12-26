@@ -153,6 +153,12 @@ switch($Action){
         $script=Join-Path $root 'src/unreal/Editor/generate_materials.py'
         Invoke-Checked $cmd @($project,'-unattended','-nop4','-AllowCommandletRendering','-run=pythonscript',"-script=$script")
         if(!(Test-Path (Join-Path $root 'src/unreal/Content/Generated/Materials/M_MaskyrStudy.uasset'))){throw 'Material not generated'}
+        # A sky that did not compile would be drawn with the engine's grid over the whole city.
+        $log=Join-Path $root 'src/unreal/Saved/Logs/Maskyr.log'
+        if((Test-Path $log) -and (Select-String -Path $log -Pattern 'MASKYR_SKY_FAILED|M_MaskyrSky.*Failed to compile|Failed to compile.*M_MaskyrSky' -Quiet)){
+            Remove-Item (Join-Path $root 'src/unreal/Content/Generated/Materials/M_MaskyrSky.uasset') -ErrorAction SilentlyContinue
+            Write-Warning "The sky material was not built, so the game keeps the plain sky. See $log"
+        }
     }
     'generate-review' {
         Build-Target 'MaskyrEditor'
