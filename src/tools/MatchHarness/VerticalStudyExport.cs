@@ -115,6 +115,7 @@ internal static class VerticalStudyExport
         fountain=Place(PiazzaAtlas.FountainX,PiazzaAtlas.FountainY),loggetta=Place(PiazzaAtlas.LoggiaX,PiazzaAtlas.LoggiaY),
         well=Place(PiazzaAtlas.WellX,PiazzaAtlas.WellY),shrine=Place(PiazzaAtlas.ShrineX,PiazzaAtlas.ShrineY),
         stalls=PiazzaAtlas.Stalls.Select(s=>Place(s.X,s.Y)),carts=PiazzaAtlas.Carts.Select(c=>Place(c.X,c.Y)),
+        spawns=PiazzaAtlas.Spawns.Take(8).Select(s=>Place(s.X,s.Y)),
         roles=plan.Roles
     };
     internal static byte[] Snapshot(VerticalPracticeArena arena,int slot,string mode)

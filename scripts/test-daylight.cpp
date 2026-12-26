@@ -70,7 +70,8 @@ int main()
     static_assert(SunIntensity > SkyIntensity, "Sun remains the dominant light");
     static_assert(ShadowRed >= ShadowGreen && ShadowGreen >= ShadowBlue, "Neutral warm shadows");
     static_assert(Bloom >= 0.f && Bloom <= .15f && BloomThreshold >= 1.4f, "Restrained bloom");
-    assert(ExposureMin >= 1.f && ExposureMax >= ExposureMin);
+    // The eye opens in a shaded alley by day, a little less than by night.
+    assert(ExposureMin >= NightExposureMin && ExposureMin <= .5f && ExposureMax >= ExposureMin);
     assert(SunIntensity >= 15.f && SkyIntensity >= .6f);
     DayTurnsToNight();
     NothingJumps();

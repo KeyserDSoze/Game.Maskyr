@@ -12,8 +12,9 @@ namespace MaskyrDaylight
     constexpr float ShadowRed=1.f, ShadowGreen=.95f, ShadowBlue=.84f;
     constexpr float WhiteTemperature=6900.f;
     constexpr float Bloom=.035f, BloomThreshold=1.8f;
-    // No push above middle grey, and room to stop down now that the paving bounces light.
-    constexpr float ExposureBias=0.f, ExposureMin=1.2f, ExposureMax=4.5f;
+    // No push above middle grey, room to stop down now that the paving bounces light, and room
+    // to open up in a shaded alley, which stayed black when it could not (#357).
+    constexpr float ExposureBias=0.f, ExposureMin=.45f, ExposureMax=4.5f;
     // A match is a day (#350): morning, a high noon, the golden afternoon above, then sunset when
     // the shops shut at the fifth minute and a moonlit night. The clock is the server's tick, so
     // every player sees the same sky.

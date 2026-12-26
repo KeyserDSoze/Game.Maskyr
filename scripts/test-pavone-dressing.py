@@ -103,6 +103,30 @@ class PavoneDressingTests(unittest.TestCase):
             (x0,y0),(x1,y1)=room["min"],room["max"]
             self.assertTrue(any(x0<=x<=x1 and y0<=y<=y1 and room["height"]<z<room["ceiling"] for x,y,z in lights),room)
 
+    def test_no_start_and_no_street_is_left_in_the_dark(self):
+        outdoor=[l for l in self.plan["lights"] if l["feature"] in ("torch","street","fountain","square")]
+        def nearest(x,y):return min(math.dist((x,y),l["position"][:2]) for l in outdoor)
+        piazza=self.data["piazza"]
+        self.assertEqual(len(piazza["spawns"]),8)
+        for x,y in piazza["spawns"]:self.assertLess(nearest(x,y),9.5,(x,y))
+        houses=[(b["min"],b["max"]) for b in piazza["buildings"]]
+        closed=[bounds_of for bounds_of,role in zip(self.data["boxes"],piazza["roles"]) if role in ("backdrop","boundary")]
+        dark=[]
+        for x in range(-78,79):
+            for y in range(-62,63):
+                # A street is the ground within a few steps of a house; the open square has the sky.
+                gap=min(math.hypot(max(a[0]-x,0,x-c[0]),max(a[1]-y,0,y-c[1])) for a,c in houses)
+                if not 0<gap<=5:continue
+                if any(abs(x-b["center"][0])<b["size"][0]/2 and abs(y-b["center"][1])<b["size"][1]/2 for b in closed):continue
+                if nearest(x,y)>11:dark.append((x,y))
+        self.assertEqual(dark,[])
+
+    def test_every_torch_reaches_past_the_street_it_stands_in(self):
+        torches=[l for l in self.plan["lights"] if l["feature"]=="torch"]
+        self.assertGreater(len(torches),60)
+        self.assertTrue(all(l["radius"]>=1000 and l["color"][0]>l["color"][2] for l in torches))
+        self.assertEqual(sum(p["tone"]=="Flame" and p["feature"]=="torch" for p in self.parts),len(torches))
+
     def test_doors_bridges_and_leaps_stay_clear(self):
         solid=[(bounds(p),p) for p in self.parts if max(p["size"])>=.25]
         buckets=collections.defaultdict(list)

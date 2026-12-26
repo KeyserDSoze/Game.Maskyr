@@ -1284,6 +1284,111 @@ def cityscape(data,canvas):
     canvas.add("Sphere",(cx,cy,69.6),(2,2,2),"Gold",feature="dome")
 
 
+# How far apart the wall torches burn, and how near a start one of them has to be.
+TORCH_EVERY,TORCH_BY_START=11.,7.
+
+
+def street_faces(data):
+    """Every wall that may look onto a street: the eight houses and the facades closing the quarter."""
+    faces=[]
+    for building in data["piazza"]["buildings"]:
+        faces+=[(Side(building,name),True) for name in ("S","N","W","E")]
+    for index,box in enumerate(data["boxes"]):
+        if role_of(data,index)[0]!="backdrop":continue
+        (x,y,_),(w,d,_)=box["center"],box["size"]
+        rect={"min":[x-w/2,y-d/2],"max":[x+w/2,y+d/2]}
+        faces+=[(Side(rect,name),False) for name in ("S","N","W","E")]
+    return faces
+
+
+def torches(data,canvas):
+    """Torches on the walls of every street and by every start, so no hour hides the way (#357)."""
+    walls=[box for index,box in enumerate(data["boxes"]) if role_of(data,index)[0] in ("wall","column")]
+    # What already stands out from the walls at a torch's height: windows, shutters, lamps, signs.
+    taken={}
+    for part in canvas.parts:
+        x,y,z=part["center"]
+        if 1.7<z<4.3 and part["feature"] not in ("rustication","quoin","ivy"):
+            taken.setdefault((int(x//2),int(y//2)),[]).append(part)
+
+    def clear(side,t):
+        centre,size=side.point(t,2.9,.22),side.size(.5,.36,1.2)
+        cx,cy=int(centre[0]//2),int(centre[1]//2)
+        for i in (-2,-1,0,1,2):
+            for j in (-2,-1,0,1,2):
+                for part in taken.get((cx+i,cy+j),()):
+                    # Whatever stands behind the wall, stairs included, is no obstacle.
+                    if (part["center"][1 if side.along_x else 0]-side.line)*side.outward<0:continue
+                    turned=any(part["rotation"])
+                    half=[max(part["size"])/2]*3 if turned else [v/2 for v in part["size"]]
+                    if all(abs(part["center"][k]-centre[k])<half[k]+size[k]/2 for k in range(3)):return False
+        return True
+
+    def stands(side,t,house):
+        x,y,z=side.point(t,2.9,1.)
+        if abs(x)>79. or abs(y)>63. or blocked(data,(x,y,z)):return False
+        if any(all(abs(p[k]-b["center"][k])<b["size"][k]/2 for k in range(3))
+               for b in walls for p in ((x,y,z),)):return False
+        if house:
+            inside=side.point(t,2.9,-.15)
+            if not any(all(abs(inside[k]-b["center"][k])<b["size"][k]/2+.01 for k in range(3)) for b in walls):return False
+        return clear(side,t)
+
+    def lit(point,reach):
+        return any(l["feature"] in ("street","torch","fountain") and math.dist(l["position"][:2],point[:2])<reach
+                   for l in canvas.lights)
+
+    def hang(side,t):
+        side.box(canvas,t,2.5,.02,.1,.04,.34,"Iron",False,"torch")
+        canvas.rod(side.point(t,2.5,.03),side.point(t,2.62,.22),.035,"Iron",False,"torch")
+        canvas.rod(side.point(t,2.36,.17),side.point(t,2.86,.25),.055,"Walnut",False,"torch")
+        canvas.add("Cylinder",side.point(t,2.63,.215),(.12,.12,.09),"Iron",shadow=False,feature="torch")
+        canvas.add("Cylinder",side.point(t,2.9,.255),(.11,.11,.14),"Soot",shadow=False,feature="torch")
+        canvas.add("Cone",side.point(t,3.12,.255),(.17,.17,.32),"Flame",shadow=False,feature="torch")
+        canvas.light(side.point(t,3.1,.6),(255,142,52),1400,1100,"torch")
+
+    faces=street_faces(data)
+    # The starts come first: each gets the nearest free stretch of wall.
+    for spawn in data["piazza"]["spawns"]:
+        if lit(spawn,TORCH_BY_START):continue
+        near=[]
+        for number,(side,house) in enumerate(faces):
+            along=spawn[0] if side.along_x else spawn[1]
+            for step in range(-16,17):
+                t=min(side.end-.5,max(side.start+.5,along))+step*.5
+                if not side.start+.5<=t<=side.end-.5:continue
+                x,y,_=side.point(t,0,.6)
+                if math.dist((x,y),spawn)<9.5:near.append((math.dist((x,y),spawn),number,t))
+        for _,number,t in sorted(near):
+            side,house=faces[number]
+            if stands(side,t,house):
+                hang(side,t)
+                break
+    for side,house in faces:
+        length=side.end-side.start
+        count=max(1,int(length/TORCH_EVERY+.5))
+        for k in range(count):
+            wanted=side.start+(k+.5)*length/count
+            for shift in (0,.6,-.6,1.2,-1.2,1.8,-1.8,2.4,-2.4,3.,-3.):
+                t=wanted+shift
+                if not side.start+.5<t<side.end-.5 or not stands(side,t,house):continue
+                if not lit(side.point(t,3.,.6),5.):hang(side,t)
+                break
+
+
+def square_lanterns(data,canvas):
+    """A lantern under every stall's awning and under the loggetta, so the square has its own light."""
+    def lantern(x,y,z,lumens,radius):
+        canvas.rod((x,y,z+.12),(x,y,z+.3),.02,"Iron",False,"torch")
+        canvas.box((x,y,z+.11),(.24,.24,.05),"Iron",feature="torch")
+        canvas.box((x,y,z-.04),(.17,.17,.24),"Lantern",shadow=False,feature="torch")
+        canvas.light((x,y,z-.22),(255,160,66),lumens,radius,"square")
+
+    for x,y in data["piazza"]["stalls"]:lantern(x,y,2.34,800,800)
+    x,y=data["piazza"]["loggetta"]
+    lantern(x,y,3.,1200,1000)
+
+
 def plan(data,sizes=None):
     """`sizes` names the 3D models at hand and their metres; without them everything is primitive shapes."""
     if data.get("version")!=4 or data.get("map")!=MAP:raise ValueError("Piazza del Pavone layout required")
@@ -1311,6 +1416,8 @@ def plan(data,sizes=None):
     roofs(data,canvas)
     roof_links(data,canvas)
     ivy(data,canvas)
+    torches(data,canvas)
+    square_lanterns(data,canvas)
     cityscape(data,canvas)
     tones={name:[family,list(colour),ROUGHNESS.get(family,.86),METALLIC.get(family,0.)] for name,(family,colour) in TONES.items()}
     return {"version":VERSION,"tones":tones,"boxes":surfaces(data),"parts":canvas.parts,"lights":canvas.lights,

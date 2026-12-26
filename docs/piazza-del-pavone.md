@@ -30,6 +30,10 @@ The match is also a day ([ADR 0162](../adr/0162-a-day-in-a-match.md)): morning
 at the start, noon at 2:00, a golden afternoon at 4:00, sunset from 5:00 when
 the shops shut and moonlight from 6:10. Lift the mouse to look at the sky.
 
+Torches burn on the walls of every street and beside every start, and a lantern
+hangs under each stall and under the loggetta. In a shaded alley the eye opens
+wider, so neither the morning nor the night hides the way.
+
 Crier, preacher, charlatan, auction, edict, musicians, jugglers, unveiling,
 storyteller, astrologer, quarrel, dice, tavern, alms, patrol, procession,
 wedding, funeral, dance, merchant, water chain and washing on the terraces.
