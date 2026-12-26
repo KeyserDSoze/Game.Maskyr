@@ -1052,15 +1052,15 @@ void AMaskyrPracticeView::VerticalTick(float Dt,double Now)
             float Best=1.6f;
             for(const auto& V:DoorVisuals)
             {
-                const bool Locked=V.Door.Night&&VerticalLatest->Tick>=EveningTick;
-                if((V.Door.StandsOpen&&!Locked)||(!V.Door.Hatch&&Own->Motion!=TEXT("grounded")))continue;
+                const bool bShutForNight=V.Door.Night&&VerticalLatest->Tick>=EveningTick;
+                if((V.Door.StandsOpen&&!bShutForNight)||(!V.Door.Hatch&&Own->Motion!=TEXT("grounded")))continue;
                 const float Px=float(Own->Position.X),Py=float(Own->Position.Y);
                 // A door before one comes first, a hatch only when there is none.
                 const float Away=V.Door.Hatch?1.6f:FMath::Abs(MaskyrDoorMotion::Outward(V.Door,Px,Py));
                 if(Away>Best||(V.Door.Hatch&&NearbyDoor>0)||!MaskyrDoorMotion::AtHand(V.Door,Px,Py,float(Own->Position.Z),
                     float(Own->Facing.X),float(Own->Facing.Y)))continue;
                 Best=Away;NearbyDoor=V.Door.Id;bNearbyHatch=V.Door.Hatch;bNearbyDoorOpen=VerticalLatest->OpenDoors.Contains(V.Door.Id);
-                bNearbyDoorLocked=Locked&&!bNearbyDoorOpen&&MaskyrDoorMotion::Outward(V.Door,Px,Py)>0.f;
+                bNearbyDoorLocked=bShutForNight&&!bNearbyDoorOpen&&MaskyrDoorMotion::Outward(V.Door,Px,Py)>0.f;
             }
         }
         if(Own->Motion==TEXT("grounded"))

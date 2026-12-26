@@ -52,6 +52,10 @@ Mistakes already made in this repository, with the cause and the rule that preve
   material through `FixtureMaterial`, which knows both maps and has a plain one
   to fall back to; `scripts/test-native-client-materials.py` checks it.
 - C4458 is an error: a local named `Owner`, `Skeleton` or similar shadows a member. Pick a different name.
+- The same for C4456 (#351): a `const bool Locked` inside a function that already
+  had a `Locked` stopped the build. Only Unreal compiles the client, so run
+  `scripts/test-native-shadowing.py` after editing it
+  (`pip install tree-sitter tree-sitter-cpp`; without them it is skipped).
 - `C2872: 'Projection': ambiguous symbol` in `MaskyrWorldABI.cpp`: `Projection` exists in several scopes after `using namespace`. Qualify it as `MaskyrSpatial::SurfaceSupport::Projection`.
 - Do not add or reorder fields in a frame sent to every mode. Optional data (for example `movables`) is added only where it cannot reveal a hidden role, and the client accepts the old frame unchanged.
 - Cosmetic code (poses, effects, indoor grade, grab hints) must derive only from public data; nothing client-side may tell a player from a civilian.
