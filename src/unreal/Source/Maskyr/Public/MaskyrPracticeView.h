@@ -81,7 +81,10 @@ public:
     int32 NearbyTraversal() const{return NearbyLink;}
     int32 WindowHint() const{return NearbyWindow>0?(bNearbyWindowOpen?2:1):0;}
     // 0 no door to work at hand, 1 a shut one, 2 an open one, 3 and 4 the same of a roof hatch.
-    int32 DoorHint() const{return NearbyDoor>0?(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
+    // 5 is a door locked for the night, seen from the street.
+    int32 DoorHint() const{return NearbyDoor>0?bNearbyDoorLocked?5:(bNearbyHatch?3:1)+(bNearbyDoorOpen?1:0):0;}
+    // When the shops and some palaces shut; never on a map without them.
+    int32 ClosingTick() const{return EveningTick;}
     // Before a palace portal that a guard keeps.
     bool BeforeGuardedPortal() const{return bNearGuard;}
     bool AtWindowHang() const{return bWindowHang;}
@@ -308,7 +311,8 @@ private:
     };
     TArray<FDoorVisual> DoorVisuals;
     int32 NearbyDoor=0;
-    bool bNearbyDoorOpen=false,bNearbyHatch=false,bNearGuard=false;
+    bool bNearbyDoorOpen=false,bNearbyHatch=false,bNearbyDoorLocked=false,bNearGuard=false;
+    int32 EveningTick=MAX_int32;
     bool ReadDoors(const TSharedPtr<FJsonObject>& Piazza);
     void BuildDoors();
     void UpdateDoors(float DeltaSeconds);

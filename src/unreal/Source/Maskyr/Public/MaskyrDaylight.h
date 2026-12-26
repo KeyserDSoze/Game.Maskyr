@@ -22,5 +22,13 @@ namespace MaskyrDaylight
     {
         return Tick<=Since?0.f:Tick-Since>=DuskTicks?1.f:static_cast<float>(Tick-Since)/DuskTicks;
     }
+    // The shops shut as the light first turns, a while before the evening proper.
+    constexpr int TurnTicks=1800;
+    constexpr float TurnShare=.45f;
+    constexpr float Evening(int Tick,int Shutting,bool bProper,int Since)
+    {
+        const float Turned=Tick<=Shutting?0.f:Tick-Shutting>=TurnTicks?TurnShare:TurnShare*static_cast<float>(Tick-Shutting)/TurnTicks;
+        return bProper?Turned+(1.f-Turned)*Dusk(Tick,Since):Turned;
+    }
     constexpr float Between(float Day,float Evening,float Amount){return Day+(Evening-Day)*Amount;}
 }

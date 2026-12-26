@@ -395,6 +395,9 @@ void AMaskyrPracticeHUD::DrawHUD()
             Center(Local(EnBand[F->RadarBand],ItBand[F->RadarBand]),CY+Radius+8*U,.8f,
                 F->RadarBand==0?Muted:Glow);
         }
+        if(F->State==TEXT("running")&&F->Tick>=View->ClosingTick()&&F->Tick-View->ClosingTick()<MaskyrCity::NoticeTicks)
+            Center(Local(TEXT("Closing time: shops and some palaces lock their doors"),TEXT("Ora di chiusura: botteghe e alcuni palazzi sbarrano le porte")),
+                H*.16f,1.f,FLinearColor(.93f,.89f,.81f,FMath::Min(1.f,(MaskyrCity::NoticeTicks-(F->Tick-View->ClosingTick()))/60.f)));
         // Something new in the city is told for eight seconds, under the radar; near enough, it is also heard.
         if(const auto* Happening=F->City.IsEmpty()||F->State!=TEXT("running")?nullptr:MaskyrCity::Find(TCHAR_TO_UTF8(*F->City)))
         {
@@ -531,6 +534,7 @@ void AMaskyrPracticeHUD::DrawHUD()
             else if(View->DoorHint()==2)Hint=Local(TEXT("X   Shut the door  |  V   Go through and shut it"),TEXT("X   Chiudi la porta  |  V   Passa e richiudi"));
             else if(View->DoorHint()==3)Hint=Local(TEXT("X   Open the hatch  |  V   Go through and shut it"),TEXT("X   Apri la botola  |  V   Passa e richiudi"));
             else if(View->DoorHint()==4)Hint=Local(TEXT("X   Shut the hatch"),TEXT("X   Chiudi la botola"));
+            else if(View->DoorHint()==5)Hint=Local(TEXT("Locked for the night   |   Find another way in"),TEXT("Chiuso per la notte   |   Cerca un altro ingresso"));
             if(View->WindowHint()==1)Hint=Local(TEXT("X / Click   Open window"),TEXT("X / Clic   Apri finestra"));
             else if(View->WindowHint()==2)Hint=Local(TEXT("X / Click   Close window"),TEXT("X / Clic   Chiudi finestra"));
             else if(View->AtWindowHang())Hint=Local(TEXT("SPACE   Climb up  |  C   Release"),TEXT("SPAZIO   Sali  |  C   Lascia"));

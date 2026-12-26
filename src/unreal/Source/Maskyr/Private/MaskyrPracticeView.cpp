@@ -840,8 +840,8 @@ void AMaskyrPracticeView::UpdateIndoorGrade(float DeltaSeconds)
 void AMaskyrPracticeView::UpdateDusk()
 {
     if(!SunLight.IsValid()||!SkyFill.IsValid())return;
-    const float Target=bVertical&&!bInMenu&&VerticalLatest.IsSet()&&VerticalLatest->City==TEXT("dusk")?
-        MaskyrDaylight::Dusk(VerticalLatest->Tick,VerticalLatest->CitySince):0.f;
+    const float Target=bVertical&&!bInMenu&&VerticalLatest.IsSet()?
+        MaskyrDaylight::Evening(VerticalLatest->Tick,EveningTick,VerticalLatest->City==TEXT("dusk"),VerticalLatest->CitySince):0.f;
     // Moving the sun redraws every shadow, so it moves in small steps rather than every frame.
     const bool bArrived=(Target==0.f||Target==1.f)&&Target!=DuskShown;
     if(!bArrived&&FMath::Abs(Target-DuskShown)<.01f)return;

@@ -81,8 +81,11 @@ namespace Maskyr.Rules
         public int[] Sociable{get;}
         public VerticalThief[] Thieves{get;}
         public VerticalDoorman[] Doormen{get;}
-        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null,VerticalThief[]? thieves=null,VerticalDoorman[]? doormen=null)
+        // Those who live behind street doors that are all locked at night.
+        public int[] Sealed{get;}
+        public VerticalRoster(SpatialSpawn[] spawns,SpatialPoint[] civilians,int[][] groups,SpatialPoint[] patrol,VerticalKeeper[]? keepers=null,VerticalSceneMember[]? sceneMembers=null,VerticalRounds[]? rounds=null,VerticalRoleLook[]? roleLooks=null,VerticalTradeHolder[]? trades=null,int[]? civilianSurfaces=null,VerticalCityScene[]? scenes=null,int[]? sociable=null,VerticalThief[]? thieves=null,VerticalDoorman[]? doormen=null,int[]? sealedIn=null)
         {
+            Sealed=sealedIn??Array.Empty<int>();
             Doormen=doormen??Array.Empty<VerticalDoorman>();
             Thieves=thieves??Array.Empty<VerticalThief>();
             Sociable=sociable??Array.Empty<int>();

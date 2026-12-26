@@ -26,6 +26,8 @@ int main()
     static_assert(DuskSunPitch>SunPitch && DuskSunPitch<=-8.f, "A lower sun that still reaches the square");
     static_assert(DuskSunGreen<SunGreen && DuskSunBlue<SunBlue && DuskSunRed>=DuskSunGreen, "Redder at evening");
     static_assert(Between(20.f,8.f,.5f)==14.f, "Light changes gradually");
+    static_assert(Evening(9000,9000,false,0)==0.f && Evening(9900,9000,false,0)==TurnShare/2, "The light turns as the shops shut");
+    static_assert(Evening(12600,9000,true,12600)==TurnShare && Evening(13200,9000,true,12600)==1.f, "Dusk goes on from there");
     using namespace MaskyrDoorMotion;
     assert(WantsOpen(3.f,0.f) && !WantsOpen(4.f,0.f));
     assert(WantsOpen(4.f,.5f) && !WantsOpen(4.2f,.5f));

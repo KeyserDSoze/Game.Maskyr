@@ -54,6 +54,11 @@ stand open by day, as do the portals a guard keeps. A guard stands beside the
 open portal of each great palace: press X or V to ask, and he always lets you
 in; going out needs no leave ([ADR 0160](../adr/0160-doors.md)).
 
+At the fifth minute the shops shut their doors, and so do the side doors of
+Palazzo dei Velluti and Villa degli Aironi and every door of Casa della
+Lanterna. From the street they will not open: go in by the roof, by a bridge, or
+behind somebody who left one open. From inside they always open.
+
 ## Sitting and talking
 
 Settles, benches and the throne can be sat on. Stand by a free place and press

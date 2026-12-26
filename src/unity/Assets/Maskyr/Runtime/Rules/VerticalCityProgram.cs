@@ -69,6 +69,10 @@ namespace Maskyr.Rules
     public static class VerticalCityProgram
     {
         public const int LineTicks=210,DuskTick=12600,EndTick=14401,Spoken=6;
+        // At the fifth minute the shops and some palaces shut for the night.
+        public const int EveningTick=9000;
+        // Those who would be locked out answer no call that ends later than this before the evening.
+        public const int HomeLead=1800;
         // As the light goes, some of the townsfolk make for their beds.
         public const int Bedtime=11700;
         public static readonly string[] Kinds=
@@ -94,21 +98,23 @@ namespace Maskyr.Rules
             {
                 int length=Math.Min(random.Next(1050,1500),DuskTick-tick);
                 if(length<900)break;
-                program.Add(Hold(scene,tick,tick+length,random));
+                program.Add(Hold(scene,tick,tick+length,random,roster.Sealed));
                 tick+=length+random.Next(90,300);
             }
             // The last minute is always the evening.
             program.Add(new VerticalCityEvent("dusk",DuskTick,EndTick,new SpatialPoint(0,0,0),Array.Empty<VerticalErrand>(),Array.Empty<int>()));
             return program.ToArray();
         }
-        private static VerticalCityEvent Hold(VerticalCityScene scene,int start,int end,Random random)
+        private static VerticalCityEvent Hold(VerticalCityScene scene,int start,int end,Random random,int[] indoors)
         {
             var place=scene.Places[random.Next(scene.Places.Length)];
+            // What keeps to its own house goes on; calls into the street pass over whoever could not get back.
+            var nearby=scene.Bound||end<=EveningTick-HomeLead?place.Nearby:place.Nearby.Where(o=>!indoors.Contains(o)).ToArray();
             int count=Math.Min(random.Next(scene.Least,scene.Most+1),place.Slots.Length);
             var who=scene.Bound?
                 Shuffled(Enumerable.Range(0,place.Slots.Length).ToArray(),random).Take(count).Select(i=>(Ordinal:place.Nearby[i],Slot:i)).ToArray():
                 // Not always the same neighbours: any of twice as many as are wanted.
-                Shuffled(place.Nearby.Take(count*2).ToArray(),random).Take(count).Select((o,i)=>(Ordinal:o,Slot:i)).ToArray();
+                Shuffled(nearby.Take(count*2).ToArray(),random).Take(count).Select((o,i)=>(Ordinal:o,Slot:i)).ToArray();
             var errands=who.Select(w=>new VerticalErrand(w.Ordinal,place.Slots[w.Slot].Rest,place.Slots[w.Slot].Look,place.Slots[w.Slot].Stops)).ToArray();
             var lines=Enumerable.Range(0,LineCount(scene.Kind)).ToArray();
             // A theft is told as it happens; the rest is said in no particular order.

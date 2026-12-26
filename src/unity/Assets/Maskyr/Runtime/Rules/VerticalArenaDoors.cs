@@ -18,6 +18,16 @@ namespace Maskyr.Rules
         // Hatches opened to go through: who is going, from which side, and until when it is remembered.
         private readonly Dictionary<int,(int Body,bool Below,int Until)> hatchPasses=new();
         public int[] OpenDoors()=>doors.OpenIds();
+        // In the evening some doors are locked: they open only from inside.
+        private bool Evening=>Tick>=VerticalCityProgram.EveningTick;
+        private bool Locked(VerticalDoor door)=>Evening&&door.LocksAtNight;
+        private bool StandsOpen(VerticalDoor door)=>door.StandsOpen&&!Locked(door);
+        // Doors to be shut for the night as soon as their doorway is clear.
+        private readonly HashSet<int> closing=new();
+        private void CloseForTheNight()
+        {
+            foreach(var door in doors.All)if(door.LocksAtNight)closing.Add(door.Id);
+        }
         // Doors somebody of the town has used, and when they were last in the way.
         private readonly Dictionary<int,int> shutting=new();
         // Computer opponents use doors as the townsfolk do.
@@ -25,8 +35,9 @@ namespace Maskyr.Rules
         private static bool InDoorway(VerticalDoor door,SpatialPoint p)=>door.IsHatch?
             p.Height>door.Top-3.2f&&p.Height<door.Top+.8f&&door.Aside(p)<LidEdge:
             Math.Abs(p.Height-door.Floor)<1&&Math.Abs(door.Outward(p))<.75f&&Math.Abs(door.Along(p))<door.Width/2+.45f;
-        private bool MayOpen(VerticalDoor door)=>!door.IsHatch||
-            !bodies.Values.Any(b=>Live(b)&&b.Motion.State==TraversalState.Grounded&&leaves.Leans(b.Id,b.Motion.Position));
+        private bool MayOpen(VerticalDoor door,Body by)=>door.IsHatch?
+            !bodies.Values.Any(b=>Live(b)&&b.Motion.State==TraversalState.Grounded&&leaves.Leans(b.Id,b.Motion.Position)):
+            !Locked(door)||door.Outward(by.Motion.Position)<0;
         private bool Vacant(VerticalDoor door)
         {
             var leaf=door.Leaf;
@@ -35,7 +46,7 @@ namespace Maskyr.Rules
         }
         private void DoorPushed(int entity,int id)
         {
-            if(!bodies.TryGetValue(entity,out var b)||!OfTheTown(b)||!MayOpen(doors[id]))return;
+            if(!bodies.TryGetValue(entity,out var b)||!OfTheTown(b)||!MayOpen(doors[id],b))return;
             doors.Set(id,true);shutting[id]=Tick;
         }
         private void DoorStep()
@@ -50,7 +61,7 @@ namespace Maskyr.Rules
                     if(Math.Abs(p.Height-door.Floor)>4||Math.Abs(p.X-door.X)+Math.Abs(p.Z-door.Z)>6)continue;
                     bool own=OfTheTown(b);
                     // A hatch lies flat: nobody walks into it from the side.
-                    if(own&&!door.IsHatch&&b.VelocityX*b.VelocityX+b.VelocityZ*b.VelocityZ>.2f&&SpatialBlockoutWorld.Segment(p,
+                    if(own&&!door.IsHatch&&MayOpen(door,b)&&b.VelocityX*b.VelocityX+b.VelocityZ*b.VelocityZ>.2f&&SpatialBlockoutWorld.Segment(p,
                         new SpatialPoint(p.X+b.VelocityX*DoorAhead,p.Z+b.VelocityZ*DoorAhead,p.Height),door.Leaf,
                         SpatialBlockoutWorld.Radius,SpatialBlockoutWorld.Height))
                     {doors.Set(door.Id,true);inUse=town=true;}
@@ -61,10 +72,15 @@ namespace Maskyr.Rules
                 else if(inUse)shutting[door.Id]=Tick;
                 else if(Tick-last>=ShutDelay)
                 {
-                    if(!door.StandsOpen&&!Vacant(door))continue;
+                    if(!StandsOpen(door)&&!Vacant(door))continue;
                     shutting.Remove(door.Id);
-                    if(!door.StandsOpen)doors.Set(door.Id,false);
+                    if(!StandsOpen(door))doors.Set(door.Id,false);
                 }
+            }
+            foreach(int id in closing.ToArray())
+            {
+                if(doors.IsOpen(id)&&!Vacant(doors[id]))continue;
+                doors.Set(id,false);closing.Remove(id);shutting.Remove(id);
             }
             foreach(var pass in hatchPasses.ToArray())
             {
@@ -92,7 +108,7 @@ namespace Maskyr.Rules
             {
                 if(Vacant(hatch))doors.Set(hatch.Id,false);
             }
-            else if(!doors.IsOpen(hatch.Id)&&!MayOpen(hatch))return true;
+            else if(!doors.IsOpen(hatch.Id)&&!MayOpen(hatch,b))return true;
             else
             {
                 doors.Set(hatch.Id,true);
@@ -118,8 +134,9 @@ namespace Maskyr.Rules
         // Opens a shut door or shuts an open one, which then stays as it was left.
         private bool TryDoorToggle(Body b)
         {
-            if(DoorAtHand(b) is not {} door||door.StandsOpen)return TryHatch(b,false);
-            if(!doors.IsOpen(door.Id))doors.Set(door.Id,true);
+            if(DoorAtHand(b) is not {} door||StandsOpen(door))return TryHatch(b,false);
+            // A locked door answers, but does not give.
+            if(!doors.IsOpen(door.Id)){if(!MayOpen(door,b))return true;doors.Set(door.Id,true);}
             else if(Vacant(door))doors.Set(door.Id,false);
             shutting.Remove(door.Id);
             return true;
@@ -128,6 +145,7 @@ namespace Maskyr.Rules
         private void TryPass(Body b)
         {
             if(DoorAtHand(b) is not {} door){TryHatch(b,true);return;}
+            if(!doors.IsOpen(door.Id)&&!MayOpen(door,b))return;
             if(door.Kind==DoorKind.Guarded)TryAskGuard(b);
             doors.Set(door.Id,true);
             float side=door.Outward(b.Motion.Position)>0?1:-1,half=door.Width/2-.45f;

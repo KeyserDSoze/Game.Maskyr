@@ -491,8 +491,16 @@ namespace Maskyr.Rules
             var thief=district.Roster.Thieves.First(t=>civilianBodies[t.Ordinal]==b);
             // The takings go into the strongbox, and they keep indoors from then on.
             b.Rounds=new VerticalRoundsRoutine(district,
-                new VerticalRounds(thief.Ordinal,600,thief.Safe,thief.Stays.Prepend(thief.Safe).ToArray()));
+                new VerticalRounds(thief.Ordinal,600,thief.Safe,thief.Stays.Prepend(thief.Safe).ToArray())){Evening=Evening};
             b.Sociable=false;b.Scene=true;
+        }
+        private void EveningStep()
+        {
+            if(Tick==VerticalCityProgram.EveningTick)
+            {
+                CloseForTheNight();
+                foreach(var b in civilianBodies){if(b.Rounds!=null)b.Rounds.Evening=true;if(b.Errand!=null)b.Errand.Evening=true;}
+            }
         }
         // As the light goes, those who keep early hours give up their rounds for their bed.
         private void NightStep()
@@ -503,7 +511,7 @@ namespace Maskyr.Rules
                 var b=civilianBodies[ordinal];
                 if(b.Night is {} bed)
                     b.Rounds=new VerticalRoundsRoutine(district,
-                        new VerticalRounds(ordinal,VerticalCityProgram.EndTick,bed,bed),delay:ordinal%17*9);
+                        new VerticalRounds(ordinal,VerticalCityProgram.EndTick,bed,bed),delay:ordinal%17*9){Evening=Evening};
             }
         }
         private void CityStep()
@@ -524,7 +532,7 @@ namespace Maskyr.Rules
                 // They set off one after another, not as one body.
                 b.Errand=new VerticalRoundsRoutine(district,
                     new VerticalRounds(errand.Ordinal,errand.Rest,errand.Look,errand.Stops),delay:turn++*5,settle:3.5f)
-                    {Hurries=cityProgram[now].Kind=="patrol"};
+                    {Hurries=cityProgram[now].Kind=="patrol",Evening=Evening};
             }
         }
         private void SocialStep()
@@ -780,12 +788,14 @@ namespace Maskyr.Rules
             {
                 combat.ResetRound();pulleyReady.Clear();
                 social.Reset();palaces.Reset();crowdPassage.Clear();nextInitiative.Clear();
-                doors.Reset();shutting.Clear();hatchPasses.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                doors.Reset();shutting.Clear();closing.Clear();hatchPasses.Clear();granted.Clear();asking.Clear();turned.Clear();foreach(var b in bodies.Values)b.Passing=0;
+                if(Evening)CloseForTheNight();
                 if(movingCrowd&&!match.Finished)SeedGroups();
                 foreach(var input in inputs.Values)input.Clear();
             }
             combat.Step(); // deadline before new parry; no prebuffer or client timestamp
             if(Finished){foreach(var b in bodies.Values)b.Speed=0;return;}
+            EveningStep();
             NightStep();
             CityStep();
             HeistStep();

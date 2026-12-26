@@ -26,6 +26,8 @@ namespace Maskyr.Rules
         private bool running;
         // Called from far off, as the guards are to their patrol, they run most of the way.
         public bool Hurries;
+        // After the doors are locked they come home by one that is not.
+        public bool Evening;
         public VerticalRoundsRoutine(VerticalDistrict district,VerticalPalace home,bool noble)
             :this(district,noble?district.Roster.Rounds.Single(r=>r.Ordinal==home.NobleOrdinal):
                 new VerticalRounds(home.StewardOrdinal,0,new SpatialPoint(home.Post.X,16,0))){}
@@ -124,8 +126,13 @@ namespace Maskyr.Rules
         {
             var b=district.Buildings[house];
             float cx=(b.MinX+b.MaxX)/2,cz=(b.MinZ+b.MaxZ)/2;
-            return district.Piazza!.Openings.Where(o=>o.Building==house&&o.Floor==0&&o.Kind=="entrance")
-                .Select(o=>o.AlongX?new SpatialPoint(o.X,o.Z+Math.Sign(o.Z-cz)*1.2f,0):new SpatialPoint(o.X+Math.Sign(o.X-cx)*1.2f,o.Z,0))
+            var ways=district.Piazza!.Openings.Where(o=>o.Building==house&&o.Floor==0&&o.Kind=="entrance").ToArray();
+            if(Evening)
+            {
+                var free=ways.Where(o=>!district.Doors.Any(d=>d.LocksAtNight&&d.Floor<.05f&&Math.Abs(d.X-o.X)<.3f&&Math.Abs(d.Z-o.Z)<.3f)).ToArray();
+                if(free.Length>0)ways=free;
+            }
+            return ways.Select(o=>o.AlongX?new SpatialPoint(o.X,o.Z+Math.Sign(o.Z-cz)*1.2f,0):new SpatialPoint(o.X+Math.Sign(o.X-cx)*1.2f,o.Z,0))
                 .OrderBy(p=>p.Distance(near)).First();
         }
         private void Walk(TraversalBody body,SpatialPoint target,IReadOnlyList<SocialNeighbor>? around)

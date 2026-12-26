@@ -97,6 +97,7 @@ internal static class VerticalStudyExport
             cells=Enumerable.Range(0,9).Select(cell=>PiazzaBuilder.Cell(b,cell)).Select(c=>new[]{c.X0,c.X1,c.Z0,c.Z1})}),
         rooms=plan.Rooms.Select(r=>new{building=r.Building,floor=r.Floor,cell=r.Cell,surface=r.Surface,use=r.Use.ToString(),trade=r.Trade.ToString(),
             min=new[]{r.MinX,r.MinZ},max=new[]{r.MaxX,r.MaxZ},height=r.Height,ceiling=r.Ceiling}),
+        eveningTick=VerticalCityProgram.EveningTick,
         doors=plan.Doors.Select(d=>new{id=d.Id,kind=d.Kind.ToString().ToLowerInvariant(),x=d.X,z=d.Z,floor=d.Floor,
             width=d.Width,height=d.Height,depth=d.Depth,normal=new[]{d.NormalX,d.NormalZ},night=d.LocksAtNight}),
         openings=plan.Openings.Select(o=>new{building=o.Building,floor=o.Floor,kind=o.Kind,x=o.X,z=o.Z,height=o.Height,

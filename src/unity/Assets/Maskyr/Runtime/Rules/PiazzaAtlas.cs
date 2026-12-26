@@ -169,7 +169,7 @@ namespace Maskyr.Rules
         }
         // When the evening comes the shops close, and so do the villa and the house of the lantern.
         public static bool ShutsAtNight(AtlasBuilding b,DoorKind kind)=>
-            kind==DoorKind.Shop||b.Id=='B'||b.Id=='D'||b.Id=='A'&&kind!=DoorKind.Guarded;
+            kind!=DoorKind.Guarded&&(kind==DoorKind.Shop||b.Id=='A'||b.Id=='B'||b.Id=='D');
 
         // Covered bridges at the first floor.
         public static readonly AtlasSpan[] Bridges=

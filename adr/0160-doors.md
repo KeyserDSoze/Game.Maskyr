@@ -32,6 +32,14 @@ portals that stay open for trade or under a guard (#344, #251).
   there gives nobody away. With the guard down nobody stops anyone. The two
   guards are townsfolk who used to listen to the crier; no city event calls
   them away.
+- At tick 9000, the fifth minute, the shops and some palaces shut (#345).
+  Shop portals and every street door of A, B and D are locked, as soon as their
+  doorway is clear; the guarded portals never are. A locked door opens only from
+  inside, and one left open lets anyone in. The townsfolk who live where every
+  street door locks answer no call into the street that would end after tick
+  7200, so nobody is left outside; others come home by a door left unlocked.
+  The client knows the hour and which doors lock from the layout; no frame field
+  changes. The light starts to turn at the same moment.
 
 ## Consequences
 

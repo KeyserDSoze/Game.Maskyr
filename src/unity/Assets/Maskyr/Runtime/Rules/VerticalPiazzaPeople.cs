@@ -35,6 +35,7 @@ namespace Maskyr.Rules
         private readonly List<int> sociable=new();
         private readonly List<VerticalThief> thieves=new();
         private readonly List<VerticalDoorman> doormen=new();
+        private readonly List<int> sealedIn=new();
         private PiazzaPeople(PiazzaPlan plan,List<SpatialBox> boxes,List<WalkSurface> surfaces)
         {this.plan=plan;this.boxes=boxes;this.surfaces=surfaces;}
 
@@ -48,7 +49,7 @@ namespace Maskyr.Rules
                 .Select(p=>town.Free(1,p.Item1,p.Item2)).ToArray();
             return new VerticalRoster(spawns,town.people.ToArray(),town.groups.ToArray(),patrol,town.keepers.ToArray(),
                 town.scene.ToArray(),town.rounds.ToArray(),town.looks.ToArray(),civilianSurfaces:town.levels.ToArray(),
-                scenes:town.Scenes(),sociable:town.sociable.ToArray(),thieves:town.thieves.ToArray(),doormen:town.doormen.ToArray());
+                scenes:town.Scenes(),sociable:town.sociable.ToArray(),thieves:town.thieves.ToArray(),doormen:town.doormen.ToArray(),sealedIn:town.sealedIn.ToArray());
         }
 
         private float Height(int surface)=>surfaces.First(s=>s.Id==surface).Height;
@@ -140,7 +141,7 @@ namespace Maskyr.Rules
                 int building=Array.FindIndex(PiazzaAtlas.Buildings,b=>b.Id==id);
                 var floors=PiazzaAtlas.Buildings[building].Floors;
                 var rooms=plan.Rooms.Where(r=>r.Building==building&&r.Use!=RoomUse.Stair&&!AwayThieving(r.Trade)).ToArray();
-                int ill=0;
+                int ill=0,first=people.Count;
                 for(int level=0;level<counts.Length;level++)
                 {
                     if(level>=floors.Length){Roof(building,counts[level],ref resident);continue;}
@@ -232,6 +233,9 @@ namespace Maskyr.Rules
                         Walker(room.Surface,stops,150+resident*37%240,look);
                     }
                 }
+                if(plan.Openings.Where(o=>o.Building==building&&o.Floor==0&&o.Kind=="entrance").All(o=>plan.Doors.Any(d=>
+                    d.LocksAtNight&&d.Floor<.05f&&Math.Abs(d.X-o.X)<.3f&&Math.Abs(d.Z-o.Z)<.3f)))
+                    sealedIn.AddRange(Enumerable.Range(first,people.Count-first));
             }
             // By day they also rest on a free seat, or nap, and get up again: if the townsfolk
             // who sit or lie never rose, whoever did would be a player.
